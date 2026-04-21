@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: insta-monitor-bot
+Version: 0.1.0
+Summary: Telegram bot for monitoring Instagram profiles
+Requires-Python: >=3.12
+Requires-Dist: aiogram>=3.10.0
+Requires-Dist: instaloader>=4.11
+Requires-Dist: apscheduler>=3.10.4
+Requires-Dist: pydantic-settings>=2.4.0
+Requires-Dist: aiosqlite>=0.20.0
+Requires-Dist: pytz>=2024.1
+Requires-Dist: python-dotenv>=1.0.1
