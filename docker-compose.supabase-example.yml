@@ -1,68 +1,59 @@
-# Example stack using EXTERNAL Postgres (Supabase or any managed Postgres).
-# No local postgres service — point DATABASE_URL at your Supabase connection.
+# Stack using EXTERNAL Postgres (Supabase) + EXTERNAL Redis (Upstash).
+# No local postgres or redis — both URLs come from .env.
 #
 # Usage:
-#   1. In .env set DATABASE_URL to your Supabase pooler/asyncpg URL, e.g.:
-#        DATABASE_URL=postgresql+asyncpg://postgres.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:6543/postgres
-#      and DATABASE_URL_SYNC (for Alembic, psycopg driver), e.g.:
-#        DATABASE_URL_SYNC=postgresql+psycopg://postgres.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:5432/postgres
+#   1. In .env set:
+#        DATABASE_URL=postgresql+asyncpg://postgres.<ref>:<pw>@<host>.pooler.supabase.com:5432/postgres
+#        DATABASE_URL_SYNC=postgresql+psycopg://postgres.<ref>:<pw>@<host>.pooler.supabase.com:5432/postgres
+#        REDIS_URL=rediss://default:<token>@<id>.upstash.io:6379
 #   2. Run:
 #        docker compose -f docker-compose.supabase-example.yml up --build
 #
 # The application code is identical — Supabase is treated as standard Postgres.
 services:
-  redis:
-    image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redisdata:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
   api:
     build:
       context: ./backend
     env_file: .env
-    environment:
-      REDIS_URL: redis://redis:6379/0
     command: >
       sh -c "alembic upgrade head &&
              uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers"
     volumes:
+      - ./backend:/app
       - storage:/app/storage
     ports:
       - "8000:8000"
-    depends_on:
-      redis:
-        condition: service_healthy
+    # Ready only after alembic finishes and uvicorn is serving /health.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health',timeout=2).status==200 else 1)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
 
   bot:
     build:
       context: ./backend
     env_file: .env
-    environment:
-      REDIS_URL: redis://redis:6379/0
     command: ["python", "-m", "app.bot.runner"]
     volumes:
+      - ./backend:/app
       - storage:/app/storage
     depends_on:
-      - api
-      - redis
+      api:
+        condition: service_healthy
 
   worker:
     build:
       context: ./backend
     env_file: .env
-    environment:
-      REDIS_URL: redis://redis:6379/0
     command: ["arq", "app.worker.main.WorkerSettings"]
     volumes:
+      - ./backend:/app
       - storage:/app/storage
     depends_on:
-      - redis
+      api:
+        condition: service_healthy
 
   web:
     build:
@@ -76,5 +67,4 @@ services:
       - api
 
 volumes:
-  redisdata:
   storage:

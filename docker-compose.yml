@@ -50,6 +50,13 @@ services:
       - storage:/app/storage
     ports:
       - "8000:8000"
+    # Ready only after alembic finishes and uvicorn is serving /health.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health',timeout=2).status==200 else 1)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,7 +76,7 @@ services:
       - storage:/app/storage
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
       redis:
         condition: service_healthy
 
@@ -85,6 +92,8 @@ services:
       - ./backend:/app
       - storage:/app/storage
     depends_on:
+      api:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       redis:
