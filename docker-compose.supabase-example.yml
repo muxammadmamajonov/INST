@@ -1,0 +1,80 @@
+# Example stack using EXTERNAL Postgres (Supabase or any managed Postgres).
+# No local postgres service — point DATABASE_URL at your Supabase connection.
+#
+# Usage:
+#   1. In .env set DATABASE_URL to your Supabase pooler/asyncpg URL, e.g.:
+#        DATABASE_URL=postgresql+asyncpg://postgres.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:6543/postgres
+#      and DATABASE_URL_SYNC (for Alembic, psycopg driver), e.g.:
+#        DATABASE_URL_SYNC=postgresql+psycopg://postgres.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:5432/postgres
+#   2. Run:
+#        docker compose -f docker-compose.supabase-example.yml up --build
+#
+# The application code is identical — Supabase is treated as standard Postgres.
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers"
+    volumes:
+      - storage:/app/storage
+    ports:
+      - "8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  bot:
+    build:
+      context: ./backend
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    command: ["python", "-m", "app.bot.runner"]
+    volumes:
+      - storage:/app/storage
+    depends_on:
+      - api
+      - redis
+
+  worker:
+    build:
+      context: ./backend
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    command: ["arq", "app.worker.main.WorkerSettings"]
+    volumes:
+      - storage:/app/storage
+    depends_on:
+      - redis
+
+  web:
+    build:
+      context: ./frontend
+    environment:
+      VITE_API_BASE_URL: ${API_BASE_URL:-http://localhost:8000}
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+volumes:
+  redisdata:
+  storage:

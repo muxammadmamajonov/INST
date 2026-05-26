@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+storage/*
+!storage/.gitkeep
+.env
+*.sqlite3
+.mypy_cache/
+.ruff_cache/

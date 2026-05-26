@@ -1,0 +1,133 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { money } from "../../lib/format";
+import type { Page, Plan, Tenant } from "../../lib/types";
+import { Badge, Empty, ErrorState, Field, Modal, PageHeader, Spinner } from "../../components/ui";
+import Select from "../../components/Select";
+import { MoneyInput } from "../../components/inputs";
+import { Icon } from "../../components/icons";
+
+const STATUS_FILTERS = ["all", "active", "demo_active", "suspended", "blocked", "unlimited"];
+
+export default function Tenants() {
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("all");
+  const [selected, setSelected] = useState<Tenant | null>(null);
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["tenants", q, status],
+    queryFn: () => api.get<Page<Tenant>>(`/platform/tenants?q=${encodeURIComponent(q)}${status !== "all" ? `&status=${status}` : ""}`),
+  });
+
+  return (
+    <div>
+      <PageHeader title="Tenants" />
+      <input className="input mb-3" placeholder="Search business / bot / phone" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+        {STATUS_FILTERS.map((s) => (
+          <button key={s} onClick={() => setStatus(s)} className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${status === s ? "bg-ink text-white" : "bg-surface ring-1 ring-black/5"}`}>
+            {s === "all" ? "All" : s.replace("_", " ")}
+          </button>
+        ))}
+      </div>
+      {isLoading ? <Spinner /> : error ? <ErrorState message="Couldn't load tenants." onRetry={() => refetch()} /> : !data?.items.length ? (
+        <Empty text="No tenants found." />
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {data.items.map((t) => (
+            <button key={t.id} onClick={() => setSelected(t)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:shadow-lg">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon.tenants className="h-5 w-5" /></span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">{t.business_name}</div>
+                <div className="truncate text-xs text-ink-muted">@{t.bot_username || "—"} · {money(t.balance, t.billing_currency)}</div>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <Badge value={t.status} />
+                {t.ads_enabled && <span className="text-[10px] font-medium text-accent">ads</span>}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      {selected && <TenantDrawer tenant={selected} onClose={() => setSelected(null)} />}
+    </div>
+  );
+}
+
+function TenantDrawer({ tenant, onClose }: { tenant: Tenant; onClose: () => void }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const setActiveTenant = useAuth((s) => s.setActiveTenant);
+  const [amount, setAmount] = useState(0);
+  const { data: plans } = useQuery({ queryKey: ["plans-active"], queryFn: () => api.get<Plan[]>("/platform/plans") });
+
+  const openPanel = () => { setActiveTenant(tenant.id); navigate("/"); };
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ["tenants"] });
+  const status = useMutation({ mutationFn: (s: string) => api.post(`/platform/tenants/${tenant.id}/status`, { status: s }), onSuccess: () => { refresh(); onClose(); } });
+  const credit = useMutation({ mutationFn: () => api.post(`/platform/tenants/${tenant.id}/credit`, { amount }), onSuccess: () => { refresh(); onClose(); } });
+  const setPlan = useMutation({ mutationFn: (id: string) => api.post(`/platform/tenants/${tenant.id}/plan`, { plan_id: id }), onSuccess: () => { refresh(); onClose(); } });
+  const del = useMutation({ mutationFn: () => api.del(`/platform/tenants/${tenant.id}`), onSuccess: () => { refresh(); onClose(); } });
+
+  return (
+    <Modal open onClose={onClose} title={tenant.business_name}>
+      <div className="space-y-4 text-sm">
+        <button className="btn-primary w-full" onClick={openPanel}>📊 Open this tenant's admin panel</button>
+        <div className="flex items-center justify-between">
+          <span className="text-ink-muted">Status</span>
+          <Badge value={tenant.status} />
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-ink-muted">Balance</span>
+          <span className="font-medium">{money(tenant.balance, tenant.billing_currency)}</span>
+        </div>
+
+        <Field label={`Add balance (${tenant.billing_currency})`}>
+          <div className="flex gap-2">
+            <MoneyInput value={amount} onChange={setAmount} className="flex-1" />
+            <button className="btn-primary" disabled={!amount || credit.isPending} onClick={() => credit.mutate()}>Credit</button>
+          </div>
+        </Field>
+
+        <Field label="Plan">
+          <Select
+            value={tenant.plan_id ?? ""}
+            onChange={(v) => v && setPlan.mutate(v)}
+            options={(plans ?? []).map((p) => ({ value: p.id, label: p.name, hint: `${new Intl.NumberFormat().format(Number(p.price))} ${p.currency}` }))}
+            placeholder="Select plan"
+          />
+        </Field>
+
+        <div>
+          <div className="label">Actions</div>
+          <div className="grid grid-cols-2 gap-2">
+            <ActionBtn icon={<Icon.check className="h-4 w-4" />} label="Activate" tone="green" onClick={() => status.mutate("active")} disabled={tenant.status === "active"} />
+            <ActionBtn icon={<Icon.clock className="h-4 w-4" />} label="Suspend" tone="amber" onClick={() => status.mutate("suspended")} disabled={tenant.status === "suspended"} />
+            <ActionBtn icon={<Icon.plans className="h-4 w-4" />} label="Unlimited" tone="purple" onClick={() => status.mutate("unlimited")} disabled={tenant.status === "unlimited"} />
+            <ActionBtn icon={<Icon.close className="h-4 w-4" />} label="Block" tone="red" onClick={() => status.mutate("blocked")} disabled={tenant.status === "blocked"} />
+          </div>
+        </div>
+        <button className="btn-danger w-full" onClick={() => { if (confirm("Delete this tenant? The bot will be disabled.")) del.mutate(); }}>
+          🗑 Delete tenant
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function ActionBtn({ icon, label, tone, onClick, disabled }: { icon: React.ReactNode; label: string; tone: "green" | "amber" | "purple" | "red"; onClick: () => void; disabled?: boolean }) {
+  const tones: Record<string, string> = {
+    green: "bg-green-50 text-green-700 ring-green-600/15 hover:bg-green-100",
+    amber: "bg-amber-50 text-amber-700 ring-amber-600/15 hover:bg-amber-100",
+    purple: "bg-purple-50 text-purple-700 ring-purple-600/15 hover:bg-purple-100",
+    red: "bg-red-50 text-red-700 ring-red-600/15 hover:bg-red-100",
+  };
+  return (
+    <button onClick={onClick} disabled={disabled}
+      className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium ring-1 transition disabled:opacity-40 ${tones[tone]}`}>
+      {icon} {label}
+    </button>
+  );
+}
