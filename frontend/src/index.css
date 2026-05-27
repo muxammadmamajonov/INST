@@ -10,6 +10,9 @@ html,
 body,
 #root {
   height: 100%;
+  /* Use dynamic viewport units so the app fills the screen on mobile browsers
+     even when the URL bar collapses (regular `100vh` overshoots there). */
+  min-height: 100dvh;
 }
 
 body {
@@ -18,11 +21,22 @@ body {
   color: theme("colors.ink.DEFAULT");
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;        /* no rubber-banding past the edges */
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Respect Telegram safe areas on mobile */
+#root {
+  /* Fill the actual visual viewport — important for Telegram fullscreen
+     (covers status bar) and PC fullscreen alike. */
+  min-height: 100dvh;
+}
+
+/* Respect Telegram safe areas on mobile (status bar / home indicator) */
 .safe-bottom {
   padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 0);
 }
 
 /* Kill the ugly up/down spinner arrows on every number input, app-wide. */

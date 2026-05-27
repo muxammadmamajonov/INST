@@ -6,11 +6,21 @@ interface TelegramWebApp {
   initDataUnsafe: { user?: { id: number; first_name?: string; last_name?: string }; start_param?: string };
   ready: () => void;
   expand: () => void;
+  // Bot API 7.7+ — block vertical swipes that minimize the Mini App by accident.
+  disableVerticalSwipes?: () => void;
+  // Bot API 8.0+ — true fullscreen on mobile (covers the status bar / nav bar).
+  requestFullscreen?: () => void;
+  isFullscreen?: boolean;
+  isExpanded?: boolean;
+  viewportHeight?: number;
+  viewportStableHeight?: number;
   colorScheme: "light" | "dark";
   themeParams: Record<string, string>;
   MainButton: any;
   BackButton: any;
   HapticFeedback?: { impactOccurred: (s: string) => void };
+  version?: string;
+  platform?: string;
 }
 
 declare global {
@@ -33,6 +43,20 @@ export function initTelegram() {
   if (w) {
     w.ready();
     w.expand();
+    // Bot API 7.7+: stop accidental swipe-down dismissals.
+    try { w.disableVerticalSwipes?.(); } catch {}
+    // Bot API 8.0+: actual fullscreen (covers status/nav bars on mobile).
+    // Calls are wrapped because older Telegram clients throw on unknown methods.
+    try { w.requestFullscreen?.(); } catch {}
+  }
+}
+
+/** Browser fullscreen — Telegram-independent. Must be called from a user gesture. */
+export async function requestBrowserFullscreen() {
+  const el: any = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+  if (req && !document.fullscreenElement) {
+    try { await req.call(el); } catch {}
   }
 }
 
