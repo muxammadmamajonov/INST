@@ -16,10 +16,31 @@ STRINGS: dict[str, dict[str, str]] = {
         "ctor.welcome": "👋 <b>Nasiya Bot Konstruktori</b>\n\nO'z biznesingiz uchun Telegram nasiya botini bir necha qadamda yarating.\nQuyidagi menyudan tanlang 👇",
         "ctor.welcome.short": "Assalomu alaykum! Bu — nasiya bot konstruktori.\nO'z biznesingiz uchun Telegram nasiya botini yarating.",
         "ctor.menu.plans": "Tariflar",
-        "ctor.menu.demo": "Demo bot yaratish",
+        "ctor.menu.demo": "Demo bot yaratish",   # kept for backward compat
+        "ctor.menu.add_bot": "Bot qo'shish",
         "ctor.menu.mybots": "Mening botlarim",
         "ctor.menu.pay": "To'lov qilish",
         "ctor.menu.support": "Yordam",
+        "ctor.menu.refer": "Do'st taklif qilish",
+        # Add Bot flow
+        "ctor.kind.demo": "Demo bot (bepul, sinov)",
+        "ctor.kind.paid": "To'liq bot (tarif tanlash)",
+        "ctor.kind.prompt": "🤖 <b>Bot qo'shish</b>\n\nQaysi turdagi botni yaratmoqchisiz?",
+        "ctor.demo.ask_phone": "📞 Telefon raqamingizni yuboring (faqat O'zbekiston raqami: +998…):",
+        "ctor.demo.phone_invalid": "❌ Iltimos, to'g'ri O'zbekiston raqamini kiriting (masalan: +998 90 123 45 67).",
+        # Referral
+        "refer.title": "🎁 <b>Do'st taklif qiling — bonus oling</b>",
+        "refer.body": (
+            "Botingizni do'stlaringizga ulashing. Har bir taklif qilingan kishi pullik "
+            "tarifda ro'yxatdan o'tib 14 kun faol qolsa, sizga bonus beriladi.\n\n"
+            "<b>Bonuslar:</b>\n"
+            "• 1 muvaffaqiyatli taklif — keyingi oyga chegirma\n"
+            "• 2 — bir oy bepul\n"
+            "• 5+ — Hamkor (Partner) statusi\n\n"
+            "<b>Sizning shaxsiy havolangiz:</b>\n<code>{link}</code>"
+        ),
+        "refer.no_link": "🚧 Havola hozircha tayyor emas. Birozdan keyin urinib ko'ring.",
+        "refer.stats": "📊 Holat: kutilmoqda <b>{pending}</b> · tasdiqlangan <b>{approved}</b> · bonus <b>{rewarded}</b>",
         "ctor.demo.ask_name": "Biznes nomini kiriting:",
         "ctor.demo.ask_token": "BotFather tokenini yuboring (123456:ABC...):",
         "ctor.demo.token_invalid": "Token noto'g'ri. @BotFather orqali yangi bot yarating va tokenni yuboring.",
@@ -90,10 +111,31 @@ STRINGS: dict[str, dict[str, str]] = {
         "ctor.welcome": "👋 <b>Конструктор ботов рассрочки</b>\n\nСоздайте Telegram-бот рассрочки для своего бизнеса в несколько шагов.\nВыберите из меню ниже 👇",
         "ctor.welcome.short": "Здравствуйте! Это конструктор ботов рассрочки.\nСоздайте собственного Telegram-бота рассрочки для вашего бизнеса.",
         "ctor.menu.plans": "Тарифы",
-        "ctor.menu.demo": "Создать демо-бот",
+        "ctor.menu.demo": "Создать демо-бот",   # backward compat
+        "ctor.menu.add_bot": "Добавить бота",
         "ctor.menu.mybots": "Мои боты",
         "ctor.menu.pay": "Оплатить",
         "ctor.menu.support": "Поддержка",
+        "ctor.menu.refer": "Пригласить друга",
+        # Add Bot flow
+        "ctor.kind.demo": "Демо-бот (бесплатно, тест)",
+        "ctor.kind.paid": "Полный бот (выбрать тариф)",
+        "ctor.kind.prompt": "🤖 <b>Добавить бота</b>\n\nКакого типа бота создаём?",
+        "ctor.demo.ask_phone": "📞 Отправьте ваш номер телефона (только Узбекистан: +998…):",
+        "ctor.demo.phone_invalid": "❌ Введите корректный узбекский номер (пример: +998 90 123 45 67).",
+        # Referral
+        "refer.title": "🎁 <b>Пригласи друга — получи бонус</b>",
+        "refer.body": (
+            "Поделитесь ботом с друзьями. За каждого приглашённого, кто оформит "
+            "платный тариф и проработает 14 дней, вы получите бонус.\n\n"
+            "<b>Бонусы:</b>\n"
+            "• 1 успешный реферал — скидка на следующий месяц\n"
+            "• 2 — 1 месяц бесплатно\n"
+            "• 5+ — статус Партнёр\n\n"
+            "<b>Ваша персональная ссылка:</b>\n<code>{link}</code>"
+        ),
+        "refer.no_link": "🚧 Ссылка пока не готова. Попробуйте чуть позже.",
+        "refer.stats": "📊 Статус: ожидают <b>{pending}</b> · подтверждено <b>{approved}</b> · бонусов <b>{rewarded}</b>",
         "ctor.demo.ask_name": "Введите название бизнеса:",
         "ctor.demo.ask_token": "Отправьте токен от BotFather (123456:ABC...):",
         "ctor.demo.token_invalid": "Неверный токен. Создайте бота через @BotFather и пришлите токен.",

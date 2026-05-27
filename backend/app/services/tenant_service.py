@@ -158,6 +158,14 @@ async def create_tenant_from_token(
 
     await register_bot_webhook(session, tenant, bot_token=bot_token)
 
+    # Referral hook — links any pending referral row to this tenant and bumps
+    # state to `qualified` if a paid plan was attached at creation time.
+    try:
+        from app.services import referral_service
+        await referral_service.on_tenant_created(session, tenant, plan)
+    except Exception as exc:  # noqa: BLE001 — never crash tenant creation on referral bookkeeping
+        log.warning("referral on_tenant_created hook failed for tenant %s: %s", tenant.id, exc)
+
     await audit_service.log_action(
         session,
         action="tenant.created",
@@ -237,6 +245,12 @@ async def set_status(
         tenant.deleted_at = _now()
         tenant.bot_status = BotStatus.DISABLED
     await session.flush()
+    # Referral hook — reject any open referral if tenant goes inactive.
+    try:
+        from app.services import referral_service
+        await referral_service.on_tenant_status_change(session, tenant)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("referral on_tenant_status_change hook failed for tenant %s: %s", tenant.id, exc)
     await audit_service.log_action(
         session,
         action="tenant.status_changed",

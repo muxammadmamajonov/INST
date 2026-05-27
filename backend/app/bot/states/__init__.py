@@ -2,8 +2,15 @@ from aiogram.fsm.state import State, StatesGroup
 
 
 class DemoCreate(StatesGroup):
+    """Multi-step bot creation: business name → phone (UZ-only) → token."""
     business_name = State()
+    phone = State()
     bot_token = State()
+
+
+class BotKindChoice(StatesGroup):
+    """Mid-flow: user picks demo vs paid plan before naming the bot."""
+    choose_kind = State()
 
 
 class ConstructorPay(StatesGroup):

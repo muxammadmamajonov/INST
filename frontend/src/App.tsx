@@ -16,6 +16,9 @@ import PPayments from "./pages/platform/Payments";
 import PCatalog from "./pages/platform/Catalog";
 import PAds from "./pages/platform/Ads";
 import PSettings from "./pages/platform/Settings";
+import PReferrals from "./pages/platform/Referrals";
+import PUsers from "./pages/platform/Users";
+import PPromos from "./pages/platform/Promos";
 
 // Tenant pages
 import TDashboard from "./pages/tenant/Dashboard";
@@ -32,6 +35,7 @@ import CHome from "./pages/client/Home";
 // Shared
 import Profile from "./pages/Profile";
 import ProfileSettings from "./pages/ProfileSettings";
+import Referrals from "./pages/Referrals";
 
 export default function App() {
   const { accessToken, principal, setAuth, activeTenantId } = useAuth();
@@ -87,8 +91,12 @@ export default function App() {
             <Route path="catalog" element={<PCatalog />} />
             <Route path="ads" element={<PAds />} />
             <Route path="settings" element={<PSettings />} />
+            <Route path="referrals" element={<PReferrals />} />
+            <Route path="users" element={<PUsers />} />
+            <Route path="promos" element={<PPromos />} />
             <Route path="profile" element={<Profile />} />
             <Route path="profile/settings" element={<ProfileSettings />} />
+            <Route path="referral" element={<Referrals />} />
           </>
         )}
         {tenantView && (
@@ -102,6 +110,7 @@ export default function App() {
             <Route path="settings" element={<TSettings />} />
             <Route path="profile" element={<Profile />} />
             <Route path="profile/settings" element={<ProfileSettings />} />
+            <Route path="referral" element={<Referrals />} />
           </>
         )}
         {principal.type === "client" && (

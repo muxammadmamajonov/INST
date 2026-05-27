@@ -16,13 +16,17 @@ from app.services.errors import DomainError
 from app.api.v1 import auth as auth_router
 from app.api.v1 import client as client_router
 from app.api.v1 import files as files_router
+from app.api.v1 import me as me_router
 from app.api.v1.platform import ads as p_ads
 from app.api.v1.platform import catalog as p_catalog
 from app.api.v1.platform import dashboard as p_dashboard
 from app.api.v1.platform import payments as p_payments
 from app.api.v1.platform import plans as p_plans
+from app.api.v1.platform import promos as p_promos
+from app.api.v1.platform import referrals as p_referrals
 from app.api.v1.platform import settings as p_settings
 from app.api.v1.platform import tenants as p_tenants
+from app.api.v1.platform import users as p_users
 from app.api.v1.tenant import broadcasts as t_broadcasts
 from app.api.v1.tenant import catalog as t_catalog
 from app.api.v1.tenant import clients as t_clients
@@ -120,6 +124,10 @@ for r in (
     p_catalog.router,
     p_ads.router,
     p_settings.router,
+    p_referrals.router,
+    p_promos.router,
+    p_users.router,
+    me_router.router,
     t_dashboard.router,
     t_clients.router,
     t_products.router,

@@ -302,3 +302,13 @@ async def start_scheduled_campaigns(ctx) -> dict:
             .values(status=BroadcastStatus.SENDING, started_at=_now())
         )
     return {"ok": True}
+
+
+async def referrals_promote_and_reward(ctx) -> dict:
+    """Nightly: promote `qualified` referrals to `approved` after the
+    configured holding period, then issue rewards for any approved row
+    that doesn't yet have one. Both steps are idempotent."""
+    from app.services import referral_service
+    promoted = await referral_service.promote_qualified_to_approved()
+    rewarded = await referral_service.issue_rewards_for_approved()
+    return {"promoted": promoted, "rewarded": rewarded}

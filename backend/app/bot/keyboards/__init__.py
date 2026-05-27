@@ -45,17 +45,28 @@ def language_picker_kb() -> InlineKeyboardMarkup:
 # --- Constructor (platform) bot -----------------------------------------
 def constructor_menu(lang: str = "uz") -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton(text="📋 " + t("ctor.menu.plans", lang),  callback_data="menu:plans"),
-         InlineKeyboardButton(text="🤖 " + t("ctor.menu.demo", lang),   callback_data="menu:demo")],
+        # "Add bot" replaces "Demo bot" — user picks demo vs paid plan downstream.
+        [InlineKeyboardButton(text="🤖 " + t("ctor.menu.add_bot", lang), callback_data="menu:add_bot"),
+         InlineKeyboardButton(text="📋 " + t("ctor.menu.plans", lang),   callback_data="menu:plans")],
         [InlineKeyboardButton(text="💼 " + t("ctor.menu.mybots", lang), callback_data="menu:mybots"),
          InlineKeyboardButton(text="💳 " + t("ctor.menu.pay", lang),    callback_data="menu:pay")],
-        [InlineKeyboardButton(text="🌐 " + t("kb.change_language", lang), callback_data="lang:change"),
+        [InlineKeyboardButton(text="🎁 " + t("ctor.menu.refer", lang),  callback_data="menu:refer"),
          InlineKeyboardButton(text="🆘 " + t("ctor.menu.support", lang), callback_data="menu:support")],
+        [InlineKeyboardButton(text="🌐 " + t("kb.change_language", lang), callback_data="lang:change")],
     ]
     panel = webapp_button("📊 " + t("kb.open_panel", lang))
     if panel:
         rows.insert(0, [panel])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def bot_kind_picker_kb(lang: str = "uz") -> InlineKeyboardMarkup:
+    """Choose between demo and paid plan before naming the bot."""
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🧪 " + t("ctor.kind.demo", lang), callback_data="addbot:demo")],
+        [InlineKeyboardButton(text="💎 " + t("ctor.kind.paid", lang), callback_data="addbot:paid")],
+        [InlineKeyboardButton(text="✖️ " + t("kb.cancel", lang), callback_data="cancel")],
+    ])
 
 
 def back_menu(lang: str = "uz") -> InlineKeyboardMarkup:

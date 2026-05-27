@@ -5,7 +5,7 @@ import uuid as _uuid
 from decimal import Decimal, InvalidOperation
 
 from aiogram import F, Router
-from aiogram.filters import CommandStart
+from aiogram.filters import CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import select
@@ -29,7 +29,9 @@ from app.models.platform import Plan, PlatformCard, PlatformPayment, Tenant
 from app.services import (
     bot_prefs_service,
     file_service,
+    phone_validator,
     platform_payment_service,
+    referral_service,
     settings_service,
     telegram_service,
     tenant_service,
@@ -66,6 +68,31 @@ async def _show_language_picker(message: Message, edit: bool = False):
 
 
 # ---------------------------------------------------------------- start
+@router.message(CommandStart(deep_link=True))
+async def start_with_payload(
+    message: Message, command: CommandObject, state: FSMContext,
+    lang: str = "uz", lang_picked: bool = False,
+):
+    """`/start ref_<code>` — attribute referral, then continue normal flow."""
+    payload = (command.args or "").strip()
+    if payload.startswith("ref_"):
+        code = payload[4:]
+        _, err = await referral_service.attribute(
+            invitee_telegram_id=message.from_user.id,
+            ref_code=code,
+            source="bot_start",
+        )
+        # err is informational; we never fail the /start because of it.
+        if err is None:
+            await message.answer({"uz": "🎁 Taklif havolasi tan olindi.",
+                                  "ru": "🎁 Реферальная ссылка принята."}.get(lang, ""))
+    await state.clear()
+    if not lang_picked:
+        await _show_language_picker(message)
+        return
+    await _show_home(message, lang)
+
+
 @router.message(CommandStart())
 async def start(message: Message, state: FSMContext, lang: str = "uz", lang_picked: bool = False):
     await state.clear()
@@ -191,11 +218,64 @@ async def support(call: CallbackQuery, lang: str = "uz"):
     await call.answer()
 
 
-# ---------------------------------------------------------------- demo FSM
+# ---------------------------------------------------------------- referral page
+@router.callback_query(F.data == "menu:refer")
+async def show_referral(call: CallbackQuery, lang: str = "uz"):
+    tg_id = call.from_user.id
+    summary = await referral_service.user_summary(tg_id)
+    link = summary["link"]
+    if not link:
+        # Best-effort lazy generation — code is created at first request.
+        try:
+            from app.bot.dispatch import get_constructor_bot
+            me = await get_constructor_bot().get_me()
+            code = await referral_service.get_or_create_code(tg_id)
+            link = referral_service.referral_link(me.username, code)
+        except Exception as exc:
+            log.warning("referral link generation failed: %s", exc)
+            await call.message.edit_text(t("refer.no_link", lang), reply_markup=back_menu(lang))
+            return await call.answer()
+    body = t("refer.title", lang) + "\n\n" + t("refer.body", lang, link=link) + "\n\n" + \
+           t("refer.stats", lang,
+             pending=summary["counts"].get("pending", 0),
+             approved=summary["counts"].get("approved", 0),
+             rewarded=summary["counts"].get("rewarded", 0))
+    await call.message.edit_text(body, reply_markup=back_menu(lang), disable_web_page_preview=True)
+    await call.answer()
+
+
+# ---------------------------------------------------------------- Add Bot (demo or paid)
+@router.callback_query(F.data == "menu:add_bot")
+async def add_bot_start(call: CallbackQuery, state: FSMContext, lang: str = "uz"):
+    """Replaces the old "Demo bot" entry. Lets the user pick demo vs paid."""
+    from app.bot.keyboards import bot_kind_picker_kb
+    await state.update_data(lang=lang)
+    await call.message.edit_text(t("ctor.kind.prompt", lang), reply_markup=bot_kind_picker_kb(lang))
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("addbot:"))
+async def add_bot_kind(call: CallbackQuery, state: FSMContext, lang: str = "uz"):
+    kind = call.data.split(":", 1)[1]
+    await state.update_data(bot_kind=kind, lang=lang)
+    if kind == "paid":
+        # Show plans first, then user picks one to start the create flow.
+        # For now we route to show_plans — the existing flow continues with
+        # a paid tenant once a plan is chosen via the buttons in show_plans.
+        return await show_plans(call, lang=lang)
+    # demo
+    await state.set_state(DemoCreate.business_name)
+    text = t("ctor.demo.title", lang) + "\n\n" + t("ctor.demo.step1", lang)
+    await call.message.edit_text(text, reply_markup=cancel_kb(lang))
+    await call.answer()
+
+
+# ---------------------------------------------------------------- demo FSM (kept name for FSM key)
 @router.callback_query(F.data == "menu:demo")
 async def demo_start(call: CallbackQuery, state: FSMContext, lang: str = "uz"):
+    # Legacy entry point — same behavior as picking "demo" from Add Bot.
     await state.set_state(DemoCreate.business_name)
-    await state.update_data(lang=lang)
+    await state.update_data(lang=lang, bot_kind="demo")
     text = t("ctor.demo.title", lang) + "\n\n" + t("ctor.demo.step1", lang)
     await call.message.edit_text(text, reply_markup=cancel_kb(lang))
     await call.answer()
@@ -230,6 +310,37 @@ _DEMO_TOKEN_HELP = {
 @router.message(DemoCreate.business_name)
 async def demo_name(message: Message, state: FSMContext, lang: str = "uz"):
     await state.update_data(business_name=(message.text or "").strip(), lang=lang)
+    await state.set_state(DemoCreate.phone)
+    await message.answer(t("ctor.demo.ask_phone", lang), reply_markup=cancel_kb(lang))
+
+
+@router.message(DemoCreate.phone)
+async def demo_phone(message: Message, state: FSMContext, lang: str = "uz"):
+    normalized = phone_validator.normalize_uz(message.text or "")
+    if not normalized:
+        await message.answer(t("ctor.demo.phone_invalid", lang), reply_markup=cancel_kb(lang))
+        return
+    await state.update_data(phone=normalized)
+    # Persist on bot_user_prefs so we can surface it in the non-tenant
+    # users management screen even before they finish creating a bot.
+    try:
+        from app.services import bot_prefs_service
+        async with session_scope() as session:
+            from app.models.bot_prefs import BotUserPrefs
+            row = await session.get(BotUserPrefs, message.from_user.id)
+            if not row:
+                row = BotUserPrefs(telegram_id=message.from_user.id, language=lang, phone=normalized,
+                                   first_name=message.from_user.first_name,
+                                   last_name=message.from_user.last_name,
+                                   username=message.from_user.username)
+                session.add(row)
+            else:
+                row.phone = normalized
+                row.first_name = row.first_name or message.from_user.first_name
+                row.last_name = row.last_name or message.from_user.last_name
+                row.username = message.from_user.username
+    except Exception as exc:  # noqa: BLE001
+        log.warning("persist phone failed for %s: %s", message.from_user.id, exc)
     await state.set_state(DemoCreate.bot_token)
     await message.answer(
         _DEMO_TOKEN_HELP.get(lang, _DEMO_TOKEN_HELP["uz"]),
@@ -254,8 +365,9 @@ async def demo_token(message: Message, state: FSMContext, lang: str = "uz"):
                 bot_token=token,
                 owner_telegram_id=message.from_user.id,
                 owner_full_name=message.from_user.full_name,
+                owner_phone=data.get("phone"),
                 plan=plan,
-                as_demo=True,
+                as_demo=(data.get("bot_kind", "demo") == "demo"),
             )
         except telegram_service.TelegramError:
             await wait.edit_text(

@@ -42,13 +42,18 @@ export default function Profile() {
     ? [
         { to: "/products", label: t("profile.products"), icon: "products" },
         { to: "/broadcasts", label: t("profile.broadcasts"), icon: "broadcasts" },
+        { to: "/referral", label: t("refer.title"), icon: "message" },
         { to: "/settings", label: t("profile.business"), icon: "settings" },
       ]
     : principal?.type === "platform"
     ? [
         { to: "/plans", label: t("profile.plans"), icon: "plans" },
         { to: "/ads", label: t("profile.ads"), icon: "ads" },
+        { to: "/referrals", label: t("refadmin.title"), icon: "message" },
+        { to: "/users", label: t("plusers.title"), icon: "clients" },
+        { to: "/promos", label: t("promos.title"), icon: "card" },
         { to: "/settings", label: t("profile.system"), icon: "settings" },
+        { to: "/referral", label: t("refer.title"), icon: "message" },
       ]
     : [];
 

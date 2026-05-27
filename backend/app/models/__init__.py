@@ -35,6 +35,8 @@ from app.models.payments import ClientPayment
 from app.models.broadcasts import TenantBroadcast, TenantBroadcastDelivery
 from app.models.files import File, Notification
 from app.models.bot_prefs import BotUserPrefs
+from app.models.referrals import Referral, ReferralCode, ReferralReward
+from app.models.promos import PromoCode, PromoRedemption
 
 __all__ = [
     "Base",
@@ -79,4 +81,11 @@ __all__ = [
     "Notification",
     # bot
     "BotUserPrefs",
+    # referrals
+    "Referral",
+    "ReferralCode",
+    "ReferralReward",
+    # promos
+    "PromoCode",
+    "PromoRedemption",
 ]

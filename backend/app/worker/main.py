@@ -32,6 +32,7 @@ class WorkerSettings:
         jobs.send_tenant_broadcasts,
         jobs.send_platform_ads,
         jobs.start_scheduled_campaigns,
+        jobs.referrals_promote_and_reward,
     ]
 
     cron_jobs = [
@@ -41,6 +42,9 @@ class WorkerSettings:
         cron(jobs.low_balance_warnings, hour=8, minute=0),
         cron(jobs.overdue_update, hour=1, minute=0),
         cron(jobs.due_reminders, hour=8, minute=30),
+        # Referrals — once a day at 03:00 UTC promote qualified→approved
+        # (after the configured holding period) and issue any owed rewards.
+        cron(jobs.referrals_promote_and_reward, hour=3, minute=0),
         # Delivery drains (every minute, staggered)
         cron(jobs.deliver_notifications, second=0),
         cron(jobs.start_scheduled_campaigns, second=10),
