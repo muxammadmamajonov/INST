@@ -34,6 +34,7 @@ from app.models.installments import Installment, InstallmentSchedule
 from app.models.payments import ClientPayment
 from app.models.broadcasts import TenantBroadcast, TenantBroadcastDelivery
 from app.models.files import File, Notification
+from app.models.bot_prefs import BotUserPrefs
 
 __all__ = [
     "Base",
@@ -76,4 +77,6 @@ __all__ = [
     # files
     "File",
     "Notification",
+    # bot
+    "BotUserPrefs",
 ]

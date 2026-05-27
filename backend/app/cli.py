@@ -166,6 +166,21 @@ _VARIANTS = {
     "furniture": [{"key": "color", "label": "Color", "values": ["Oak", "White", "Walnut", "Black"]}],
 }
 
+# Russian display names for the 10 top-level categories.
+_CATEGORY_RU = {
+    "Telefonlar":      "Телефоны",
+    "Noutbuklar":      "Ноутбуки",
+    "Planshetlar":     "Планшеты",
+    "Smart soatlar":   "Умные часы",
+    "Televizorlar":    "Телевизоры",
+    "Maishiy texnika": "Бытовая техника",
+    "Avtomobillar":    "Автомобили",
+    "Audio":           "Аудио",
+    "Konsollar":       "Игровые консоли",
+    "Mebel":           "Мебель",
+}
+
+
 # Full global catalog: category -> (schema_code, kind, {brand: [models]})
 # 10 categories × 10 brands × 10 models = 1000 catalog entries.
 # Idempotent — re-running `python -m app.cli catalog` skips existing rows.
@@ -324,9 +339,16 @@ async def catalog() -> None:
             cat_slug = _slug(cat_name)
             cat = await session.scalar(select(GlobalCategory).where(GlobalCategory.slug == cat_slug))
             if not cat:
-                cat = GlobalCategory(name=cat_name, slug=cat_slug, schema_id=schema.id, is_active=True)
+                cat = GlobalCategory(
+                    name=cat_name, name_ru=_CATEGORY_RU.get(cat_name),
+                    slug=cat_slug, schema_id=schema.id, is_active=True,
+                )
                 session.add(cat)
                 await session.flush()
+            elif cat.name_ru is None and cat_name in _CATEGORY_RU:
+                # Backfill RU name on existing rows so re-running the seed
+                # populates translations without touching anything else.
+                cat.name_ru = _CATEGORY_RU[cat_name]
 
             for brand_name, models in brands.items():
                 bslug = _slug(brand_name)

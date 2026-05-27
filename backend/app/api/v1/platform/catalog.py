@@ -95,7 +95,7 @@ async def list_brands(category_id: uuid.UUID | None = None, session: AsyncSessio
 
 @router.post("/brands", response_model=BrandOut, status_code=201)
 async def create_brand(body: BrandIn, session: AsyncSession = Depends(db_session), _: Principal = Depends(require_platform)):
-    return await catalog_service.create_brand(session, name=body.name, category_ids=body.category_ids)
+    return await catalog_service.create_brand(session, name=body.name, name_ru=body.name_ru, category_ids=body.category_ids)
 
 
 @router.get("/brands/{brand_id}")
@@ -119,6 +119,8 @@ async def update_brand(brand_id: uuid.UUID, body: BrandIn, session: AsyncSession
         raise HTTPException(status_code=404, detail="brand not found")
     if body.name:
         brand.name = body.name.strip()
+    if body.name_ru is not None:
+        brand.name_ru = body.name_ru or None
     await catalog_service.set_brand_categories(session, brand_id, body.category_ids)
     return {"ok": True}
 
@@ -147,9 +149,13 @@ async def list_models(
 
 @router.post("/models", response_model=ModelOut, status_code=201)
 async def create_model(body: ModelIn, session: AsyncSession = Depends(db_session), _: Principal = Depends(require_platform)):
-    return await catalog_service.create_model(
+    m = await catalog_service.create_model(
         session, brand_id=body.brand_id, name=body.name, default_category_id=body.default_category_id,
         schema_id=body.schema_id, variant_attributes=[v.model_dump() for v in body.variant_attributes])
+    if body.name_ru:
+        m.name_ru = body.name_ru
+        await session.flush()
+    return m
 
 
 @router.get("/models/{model_id}", response_model=ModelOut)
@@ -166,7 +172,7 @@ async def update_model(model_id: uuid.UUID, body: ModelUpdate, session: AsyncSes
     if not model:
         raise HTTPException(status_code=404, detail="model not found")
     va = [v.model_dump() for v in body.variant_attributes] if body.variant_attributes is not None else None
-    return await catalog_service.update_model(session, model, name=body.name, variant_attributes=va, is_active=body.is_active)
+    return await catalog_service.update_model(session, model, name=body.name, name_ru=body.name_ru, variant_attributes=va, is_active=body.is_active)
 
 
 @router.delete("/models/{model_id}", response_model=Message)

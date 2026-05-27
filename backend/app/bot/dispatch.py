@@ -40,8 +40,12 @@ _constructor_dp: Dispatcher | None = None
 def build_constructor_dispatcher() -> Dispatcher:
     from app.bot.constructor.router import router as constructor_router
     from app.bot.middlewares import RateLimitMiddleware
+    from app.bot.middlewares.lang import LanguageMiddleware
 
     dp = Dispatcher(storage=_storage())
+    # LanguageMiddleware must run before any handler so `lang` is injected.
+    dp.message.middleware(LanguageMiddleware())
+    dp.callback_query.middleware(LanguageMiddleware())
     dp.message.middleware(RateLimitMiddleware())
     dp.include_router(constructor_router)
     return dp

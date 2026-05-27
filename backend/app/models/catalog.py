@@ -97,6 +97,7 @@ class GlobalBrand(Base, UUIDPkMixin, TimestampMixin):
     __tablename__ = "global_brands"
 
     name: Mapped[str] = mapped_column(String(160))
+    name_ru: Mapped[str | None] = mapped_column(String(160))
     slug: Mapped[str] = mapped_column(String(160), unique=True, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
 
@@ -114,6 +115,7 @@ class GlobalModel(Base, UUIDPkMixin, TimestampMixin):
         ForeignKey("product_type_schemas.id", ondelete="SET NULL")
     )
     name: Mapped[str] = mapped_column(String(160))
+    name_ru: Mapped[str | None] = mapped_column(String(160))
     slug: Mapped[str] = mapped_column(String(180), index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
 

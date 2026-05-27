@@ -101,12 +101,25 @@ async def create_category(session: AsyncSession, *, name: str, name_ru: str | No
     return cat
 
 
-async def create_brand(session: AsyncSession, *, name: str, category_ids: list[uuid.UUID] | None = None) -> GlobalBrand:
-    brand = GlobalBrand(name=name.strip(), slug=_slug(name))
+async def create_brand(session: AsyncSession, *, name: str, name_ru: str | None = None, category_ids: list[uuid.UUID] | None = None) -> GlobalBrand:
+    brand = GlobalBrand(name=name.strip(), name_ru=name_ru, slug=_slug(name))
     session.add(brand)
     await session.flush()
     for cid in category_ids or []:
         session.add(GlobalBrandCategory(brand_id=brand.id, category_id=cid))
+    await session.flush()
+    return brand
+
+
+async def update_brand(session: AsyncSession, brand: GlobalBrand, *, name: str | None = None,
+                       name_ru: str | None = None, is_active: bool | None = None) -> GlobalBrand:
+    if name is not None:
+        brand.name = name.strip()
+        brand.slug = _slug(name)
+    if name_ru is not None:
+        brand.name_ru = name_ru or None
+    if is_active is not None:
+        brand.is_active = is_active
     await session.flush()
     return brand
 
@@ -125,10 +138,13 @@ async def create_model(session: AsyncSession, *, brand_id: uuid.UUID, name: str,
 
 
 async def update_model(session: AsyncSession, model: GlobalModel, *, name: str | None = None,
+                       name_ru: str | None = None,
                        variant_attributes: list | None = None, is_active: bool | None = None) -> GlobalModel:
     if name is not None:
         model.name = name.strip()
         model.slug = _slug(name)
+    if name_ru is not None:
+        model.name_ru = name_ru or None
     if variant_attributes is not None:
         model.variant_attributes = variant_attributes
     if is_active is not None:

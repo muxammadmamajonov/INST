@@ -28,12 +28,20 @@ class CategoryOut(ORMModel):
 
 class BrandIn(BaseModel):
     name: str
+    name_ru: str | None = None
     category_ids: list[uuid.UUID] = []
+
+
+class BrandUpdate(BaseModel):
+    name: str | None = None
+    name_ru: str | None = None
+    is_active: bool | None = None
 
 
 class BrandOut(ORMModel):
     id: uuid.UUID
     name: str
+    name_ru: str | None = None
     slug: str
     is_active: bool
 
@@ -47,6 +55,7 @@ class VariantAxis(BaseModel):
 class ModelIn(BaseModel):
     brand_id: uuid.UUID
     name: str
+    name_ru: str | None = None
     default_category_id: uuid.UUID | None = None
     schema_id: uuid.UUID | None = None
     variant_attributes: list[VariantAxis] = []
@@ -54,6 +63,7 @@ class ModelIn(BaseModel):
 
 class ModelUpdate(BaseModel):
     name: str | None = None
+    name_ru: str | None = None
     variant_attributes: list[VariantAxis] | None = None
     is_active: bool | None = None
 
@@ -62,6 +72,7 @@ class ModelOut(ORMModel):
     id: uuid.UUID
     brand_id: uuid.UUID
     name: str
+    name_ru: str | None = None
     slug: str
     default_category_id: uuid.UUID | None
     schema_id: uuid.UUID | None

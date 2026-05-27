@@ -57,7 +57,7 @@ async def _notify_admins(bot, session, tenant_id: uuid.UUID, text: str, kb=None)
 
 async def _show_client_home(target: Message, tenant_id: uuid.UUID, name: str, edit: bool = False):
     text = f"👋 Xush kelibsiz, <b>{name}</b>!\nQuyidagilardan birini tanlang 👇"
-    kb = client_menu(str(tenant_id))
+    kb = client_menu(str(tenant_id), lang)
     if edit:
         try:
             return await target.edit_text(text, reply_markup=kb)
@@ -125,12 +125,12 @@ async def my_installments(call: CallbackQuery, tenant_id: uuid.UUID):
             Installment.status.in_([InstallmentStatus.ACTIVE, InstallmentStatus.OVERDUE]))
         )).scalars()) if client else []
     if not rows:
-        await call.message.edit_text("Faol nasiyangiz yo'q.", reply_markup=client_back())
+        await call.message.edit_text("Faol nasiyangiz yo'q.", reply_markup=client_back(lang))
         return await call.answer()
     lines = ["📦 <b>Nasiyalarim</b>\n"]
     for i in rows:
         lines.append(f"• <b>{i.product_label or 'Nasiya'}</b>\n   Qolgan: {int(i.remaining_amount):,} / {int(i.total_payable):,} {i.currency}")
-    await call.message.edit_text("\n".join(lines), reply_markup=client_back())
+    await call.message.edit_text("\n".join(lines), reply_markup=client_back(lang))
     await call.answer()
 
 
@@ -146,10 +146,10 @@ async def next_payment(call: CallbackQuery, tenant_id: uuid.UUID):
         ) if client else None
         currency = (await session.get(Installment, row.installment_id)).currency if row else None
     if not row:
-        await call.message.edit_text("Faol to'lovingiz yo'q.", reply_markup=client_back())
+        await call.message.edit_text("Faol to'lovingiz yo'q.", reply_markup=client_back(lang))
         return await call.answer()
     due = Decimal(str(row.amount)) - Decimal(str(row.paid_amount))
-    await call.message.edit_text(f"⏭ <b>Keyingi to'lov</b>\n\n💰 {int(due):,} {currency}\n📅 {row.due_date.isoformat()}", reply_markup=client_back())
+    await call.message.edit_text(f"⏭ <b>Keyingi to'lov</b>\n\n💰 {int(due):,} {currency}\n📅 {row.due_date.isoformat()}", reply_markup=client_back(lang))
     await call.answer()
 
 
@@ -161,12 +161,12 @@ async def history(call: CallbackQuery, tenant_id: uuid.UUID):
             ClientPayment.tenant_id == tenant_id, ClientPayment.client_id == client.id)
             .order_by(ClientPayment.created_at.desc()).limit(15))).scalars()) if client else []
     if not rows:
-        await call.message.edit_text("Tarix bo'sh.", reply_markup=client_back())
+        await call.message.edit_text("Tarix bo'sh.", reply_markup=client_back(lang))
         return await call.answer()
     emoji = {"approved": "✅", "pending": "⏳", "rejected": "❌", "cancelled": "🚫"}
     lines = ["🧾 <b>To'lovlar tarixi</b>\n"] + [
         f"{emoji.get(str(p.status), '•')} {p.created_at:%d.%m.%Y} — {int(p.amount):,} {p.currency}" for p in rows]
-    await call.message.edit_text("\n".join(lines), reply_markup=client_back())
+    await call.message.edit_text("\n".join(lines), reply_markup=client_back(lang))
     await call.answer()
 
 
@@ -175,7 +175,7 @@ async def contact_admin(call: CallbackQuery, tenant_id: uuid.UUID):
     async with session_scope() as session:
         st = await session.scalar(select(TenantSettings).where(TenantSettings.tenant_id == tenant_id))
     contact = st.support_contact if st else None
-    await call.message.edit_text(f"🆘 Admin: {contact}" if contact else "🆘 Admin manzili sozlanmagan.", reply_markup=client_back())
+    await call.message.edit_text(f"🆘 Admin: {contact}" if contact else "🆘 Admin manzili sozlanmagan.", reply_markup=client_back(lang))
     await call.answer()
 
 
@@ -189,12 +189,12 @@ async def pay_start(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID
             Installment.status.in_([InstallmentStatus.ACTIVE, InstallmentStatus.OVERDUE]))
         )).scalars()) if client else []
     if not rows:
-        await call.message.edit_text("Faol nasiyangiz yo'q.", reply_markup=client_back())
+        await call.message.edit_text("Faol nasiyangiz yo'q.", reply_markup=client_back(lang))
         return await call.answer()
     chosen = rows[0]
     await state.set_state(ClientPay.enter_amount)
     await state.update_data(installment_id=str(chosen.id), currency=str(chosen.currency), client_id=str(chosen.client_id))
-    await call.message.edit_text("💳 <b>To'lov</b>\n\nTo'lov summasini kiriting:", reply_markup=client_back())
+    await call.message.edit_text("💳 <b>To'lov</b>\n\nTo'lov summasini kiriting:", reply_markup=client_back(lang))
     await call.answer()
 
 
@@ -208,7 +208,7 @@ async def pay_amount(message: Message, state: FSMContext):
         return await message.answer("❌ Noto'g'ri summa. Raqam kiriting:")
     await state.update_data(amount=str(amount))
     await state.set_state(ClientPay.choose_method)
-    await message.answer("To'lov turini tanlang:", reply_markup=payment_method_kb())
+    await message.answer("To'lov turini tanlang:", reply_markup=payment_method_kb(lang))
 
 
 @router.callback_query(ClientPay.choose_method, F.data.startswith("paym:"))
@@ -257,7 +257,7 @@ async def _finalize(target: Message, state: FSMContext, tenant_id: uuid.UUID, *,
                              f"🧾 Yangi to'lov: {int(payment.amount):,} {payment.currency} ({payment.method})\nMijoz tg: {payer_tg}",
                              kb=client_payment_review_kb(str(payment.id)))
     await state.clear()
-    await target.answer("✅ To'lov yuborildi. Admin tasdiqlashini kuting.", reply_markup=client_menu(str(tenant_id)))
+    await target.answer("✅ To'lov yuborildi. Admin tasdiqlashini kuting.", reply_markup=client_menu(str(tenant_id), lang))
 
 
 # ---------------------------------------------------------------- admin review
