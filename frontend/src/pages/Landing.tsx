@@ -1,32 +1,20 @@
 /**
- * muddato.uz — public landing page + Telegram Login Widget.
+ * muddato.uz — public landing page (v4 Muddato Redesign).
  *
- * Implements the v3 Muddato Redesign (warm coral on cream + deep ink).
- * Sticky brand header with logo→top, language toggle (UZ/RU), and a
- * Dashboard/Login CTA. Pricing pulls live plans from /public/plans.
+ * Warm coral on cream + deep ink. Sticky brand header (UZ/RU toggle + login).
+ * Pricing pulls live plans from /public/plans.
  *
- * The Telegram Login Widget mounts in the hero — its global
- * `onTelegramAuth` callback POSTs to `/auth/telegram-web` for HMAC
- * verification. After success the app re-routes to the relevant panel.
- *
- * Security:
- *  - Widget loads from telegram.org (whitelisted by CSP `script-src`).
- *  - Server verifies hash + auth_date freshness (5-min window).
- *  - We never trust client-side fields — server is authoritative.
+ * Sign-in flow: the Telegram Login Widget itself lives on the dedicated
+ * /login page (split-screen design). The landing hero shows a bold
+ * "Telegram orqali kirish →" button that routes to /login. This keeps the
+ * landing as a marketing surface and gives the widget the room it needs.
  */
-import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { authTelegramWeb, ApiError, publicPlans, type PublicPlan } from "../lib/api";
-import { useAuth } from "../lib/auth";
+import { Link } from "react-router-dom";
+import { publicPlans, type PublicPlan } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { Mark } from "../components/Logo";
 import SiteShell, { BOT_USERNAME } from "../components/SiteShell";
-
-declare global {
-  interface Window {
-    onTelegramAuth?: (user: any) => void;
-  }
-}
 
 // Number formatter — group thousands with a thin space so 240000 → "240 000".
 function fmtPrice(n: number | string): string {
@@ -37,11 +25,6 @@ function fmtPrice(n: number | string): string {
 
 export default function Landing() {
   const t = useT();
-  const setAuth = useAuth((s) => s.setAuth);
-  const widgetMountRef = useRef<HTMLDivElement>(null);
-  const [authing, setAuthing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const { data: plans = [] } = useQuery({
     queryKey: ["public-plans"],
     queryFn: publicPlans,
@@ -52,49 +35,6 @@ export default function Landing() {
   // Falls back to 14 only while the API is still loading so the badge isn't blank.
   const demoPlan = plans.find((p) => p.demo_available) ?? plans.find((p) => p.slug === "demo");
   const demoDays = demoPlan?.demo_days ?? 14;
-
-  useEffect(() => {
-    window.onTelegramAuth = async (user: any) => {
-      setAuthing(true);
-      setError(null);
-      try {
-        const res = await authTelegramWeb({
-          id: Number(user.id),
-          first_name: user.first_name,
-          last_name: user.last_name,
-          username: user.username,
-          photo_url: user.photo_url,
-          auth_date: Number(user.auth_date),
-          hash: String(user.hash),
-        });
-        setAuth(res);
-      } catch (e: any) {
-        if (e instanceof ApiError && e.status === 403) {
-          setError(t("auth.no_account"));
-        } else {
-          setError(e?.message || "Auth failed");
-        }
-        setAuthing(false);
-      }
-    };
-
-    const node = widgetMountRef.current;
-    if (!node) return;
-    node.innerHTML = "";
-    const s = document.createElement("script");
-    s.src = "https://telegram.org/js/telegram-widget.js?22";
-    s.async = true;
-    s.setAttribute("data-telegram-login", BOT_USERNAME);
-    s.setAttribute("data-size", "large");
-    s.setAttribute("data-radius", "12");
-    s.setAttribute("data-onauth", "onTelegramAuth(user)");
-    s.setAttribute("data-request-access", "write");
-    node.appendChild(s);
-
-    return () => {
-      window.onTelegramAuth = undefined;
-    };
-  }, [setAuth, t]);
 
   return (
     <SiteShell>
@@ -118,27 +58,21 @@ export default function Landing() {
               {t("land.hero.subtitle", { days: demoDays })}
             </p>
 
-            <div className="mt-7 flex flex-col items-start gap-3">
-              {authing ? (
-                <div className="rounded-xl bg-surface-subtle px-4 py-3 text-sm">
-                  {t("auth.signing_in")}
-                </div>
-              ) : (
-                <div ref={widgetMountRef} aria-label={t("land.hero.cta_signin")} />
-              )}
-              {error && (
-                <div className="max-w-md rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-700 ring-1 ring-red-200">
-                  {error}
-                </div>
-              )}
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-[14.5px] font-semibold text-white"
+                style={{ background: "var(--ink-900)" }}
+              >
+                {t("land.hero.cta_signin")} <span aria-hidden>→</span>
+              </Link>
               <a
                 href={`https://t.me/${BOT_USERNAME}`}
                 target="_blank"
                 rel="noreferrer"
-                className="text-sm font-medium hover:underline"
-                style={{ color: "var(--primary)" }}
+                className="inline-flex items-center gap-2 rounded-xl border border-black/[0.12] bg-transparent px-6 py-3.5 text-[14.5px] font-semibold text-ink-900"
               >
-                {t("land.hero.cta_signup")} →
+                {t("land.hero.cta_signup")}
               </a>
             </div>
 

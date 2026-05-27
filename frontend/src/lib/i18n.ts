@@ -13,6 +13,7 @@ const uz: Record<string, string> = {
   // app titles
   "app.superadmin": "Super admin",
   "app.business": "Biznes panel",
+  "app.staff": "Sotuvchi (xodim)",
   "app.tenantpanel": "Tenant panel",
   "app.client": "Mening nasiyalarim",
   // nav
@@ -43,6 +44,9 @@ const uz: Record<string, string> = {
   // common buttons
   "common.signout": "Chiqish",
   "common.back_to_admin": "Adminga qaytish",
+  "common.welcome": "Xush kelibsiz",
+  "common.notifications": "Bildirishnomalar",
+  "common.no_notifications": "Yangi bildirishnomalar yo'q",
   "common.new": "Yangi",
   "common.save": "Saqlash",
   "common.cancel": "Bekor qilish",
@@ -536,7 +540,7 @@ const uz: Record<string, string> = {
 };
 
 const ru: Record<string, string> = {
-  "app.superadmin": "Супер админ", "app.business": "Бизнес-панель", "app.tenantpanel": "Панель тенанта", "app.client": "Мои рассрочки",
+  "app.superadmin": "Супер админ", "app.business": "Бизнес-панель", "app.tenantpanel": "Панель тенанта", "app.client": "Мои рассрочки", "app.staff": "Продавец (сотрудник)",
   "nav.overview": "Обзор", "nav.tenants": "Тенанты", "nav.plans": "Тарифы", "nav.payments": "Платежи",
   "nav.catalog": "Каталог", "nav.ads": "Реклама", "nav.settings": "Настройки", "nav.clients": "Клиенты",
   "nav.products": "Товары", "nav.installments": "Рассрочки", "nav.broadcasts": "Рассылки", "nav.account": "Мой счёт",
@@ -545,6 +549,7 @@ const ru: Record<string, string> = {
   "profile.plans": "Тарифы", "profile.ads": "Рекламные кампании", "profile.system": "Системные настройки",
   "profile.products": "Товары", "profile.broadcasts": "Рассылки", "profile.business": "Настройки бизнеса",
   "common.signout": "Выйти", "common.back_to_admin": "Назад к админу", "common.new": "Новый", "common.save": "Сохранить",
+  "common.welcome": "Добро пожаловать", "common.notifications": "Уведомления", "common.no_notifications": "Новых уведомлений нет",
   "common.cancel": "Отмена", "common.delete": "Удалить", "common.edit": "Изменить", "common.view": "Посмотреть",
   "common.close": "Закрыть", "common.approve": "Подтвердить", "common.reject": "Отклонить",
   "common.search": "Поиск", "common.none": "Нет", "common.loading": "Загрузка…", "common.add": "Добавить",

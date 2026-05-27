@@ -1,10 +1,12 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
+import { useState } from "react";
 import { Icon, type IconName } from "./icons";
 import { Lockup } from "./Logo";
 import { RouteErrorBoundary } from "./ErrorBoundary";
 import { Dropdown } from "./Dropdown";
+import { useI18n, LANGS, type Lang } from "../lib/i18n";
 import type { PrincipalType } from "../lib/types";
 
 interface Tab { to: string; key: string; icon: IconName }
@@ -19,6 +21,8 @@ function ScopedRouteBoundary({ children }: { children: React.ReactNode }) {
 }
 
 // Max 5 primary tabs per surface. Secondary pages live under Profile.
+// Tenant operators (sub-role under tenant owner — "staff" in the design)
+// see a reduced nav: no Products / Broadcasts / Settings tabs.
 const TABS: Record<PrincipalType, Tab[]> = {
   platform: [
     { to: "/", key: "nav.overview", icon: "overview" },
@@ -40,13 +44,29 @@ const TABS: Record<PrincipalType, Tab[]> = {
   ],
 };
 
+// Staff (tenant operator) — same surface as tenant_admin but with stricter nav.
+const STAFF_TABS: Tab[] = [
+  { to: "/", key: "nav.overview", icon: "overview" },
+  { to: "/clients", key: "nav.clients", icon: "clients" },
+  { to: "/installments", key: "nav.installments", icon: "installments" },
+  { to: "/payments", key: "nav.payments", icon: "payments" },
+  { to: "/profile", key: "nav.profile", icon: "account" },
+];
+
 export default function Layout() {
   const t = useT();
+  const { lang, setLang } = useI18n();
   const { principal, memberships, activeTenantId, setActiveTenant } = useAuth();
+  const [notifOpen, setNotifOpen] = useState(false);
   const impersonating = principal?.type === "platform" && !!activeTenantId;
   const surface: PrincipalType = impersonating ? "tenant_admin" : principal?.type ?? "client";
-  const tabs = TABS[surface];
+  // Tenant sub-role: "operator" / "admin" mapped to the design's Staff role.
+  // Owner sees the full nav; staff sees the reduced one.
+  const isStaff = surface === "tenant_admin" && !impersonating &&
+    principal?.role && principal.role !== "owner";
+  const tabs = isStaff ? STAFF_TABS : TABS[surface];
   const title = impersonating ? t("app.tenantpanel")
+    : isStaff ? t("app.staff")
     : principal?.type === "platform" ? t("app.superadmin")
     : principal?.type === "client" ? t("app.client") : t("app.business");
 
@@ -145,6 +165,65 @@ export default function Layout() {
               className="max-w-[40%]"
             />
           )}
+        </header>
+
+        {/* Desktop topbar — kicker + search chip + bell. Mirrors the
+            DesktopShell topbar from the v4 design. Hidden on mobile (the
+            mobile header above covers the same role with safe-area padding). */}
+        <header className="hidden items-center justify-between gap-4 border-b border-black/[0.05] bg-white px-8 py-4 md:flex">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500">
+              {title}
+            </div>
+            <div className="mt-0.5 truncate text-[14.5px] font-semibold tracking-tight">
+              {principal?.name || t("common.welcome")}
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <div className="flex w-60 items-center gap-2 rounded-xl border border-black/[0.04] bg-surface-subtle px-3 py-2 text-[12.5px] text-ink-500">
+              <span aria-hidden>⌕</span>
+              <span className="flex-1 truncate">{t("common.search")}…</span>
+              <span className="rounded border border-black/10 px-1.5 font-mono text-[10px]">
+                ⌘K
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNotifOpen((v) => !v)}
+              className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-black/[0.04] bg-surface-subtle hover:bg-white"
+              aria-label="Notifications"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 10a6 6 0 0112 0c0 4 2 5 2 6H4c0-1 2-2 2-6z" />
+                <path d="M10 19a2 2 0 004 0" />
+              </svg>
+              <span
+                className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full"
+                style={{ background: "var(--primary)" }}
+              />
+            </button>
+            <Dropdown<Lang>
+              value={lang}
+              onChange={setLang}
+              options={LANGS.map((l) => ({ value: l.code, label: l.label }))}
+              size="sm"
+              align="end"
+              ariaLabel="language"
+              buttonClassName="!w-auto !px-2.5"
+            />
+            {notifOpen && (
+              <div
+                className="absolute right-8 top-[68px] z-40 w-72 rounded-2xl border border-black/[0.06] bg-white p-4 shadow-soft"
+              >
+                <div className="text-[13px] font-semibold tracking-tight">
+                  {t("common.notifications")}
+                </div>
+                <div className="mt-2 text-[12px] text-ink-500">
+                  {t("common.no_notifications")}
+                </div>
+              </div>
+            )}
+          </div>
         </header>
 
         <main className="flex-1 p-4 pb-24 md:p-6 md:pb-6">
