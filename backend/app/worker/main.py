@@ -33,6 +33,7 @@ class WorkerSettings:
         jobs.send_platform_ads,
         jobs.start_scheduled_campaigns,
         jobs.referrals_promote_and_reward,
+        jobs.daily_owner_summary,
     ]
 
     cron_jobs = [
@@ -45,6 +46,8 @@ class WorkerSettings:
         # Referrals — once a day at 03:00 UTC promote qualified→approved
         # (after the configured holding period) and issue any owed rewards.
         cron(jobs.referrals_promote_and_reward, hour=3, minute=0),
+        # Daily owner summary — 06:00 UTC ≈ 11:00 Tashkent.
+        cron(jobs.daily_owner_summary, hour=6, minute=0),
         # Delivery drains (every minute, staggered)
         cron(jobs.deliver_notifications, second=0),
         cron(jobs.start_scheduled_campaigns, second=10),

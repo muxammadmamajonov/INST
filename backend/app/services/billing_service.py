@@ -151,11 +151,20 @@ async def charge_due(
     price = Decimal(str(tenant.plan.price))
     period = await _period_days(session, tenant)
 
-    if Decimal(str(tenant.balance)) >= price:
+    # ── Quest 8 — apply referral reward / promo if owner has one available.
+    # Serial within this transaction: SELECT then UPDATE before the actual
+    # CHARGE record is written. Two concurrent billing runs would see the
+    # same reward locked → one wins, the other re-reads as used.
+    discount, reward_used_note = await _consume_eligible_reward(session, tenant, price, period)
+    effective_price = max(Decimal("0"), price - discount)
+
+    if Decimal(str(tenant.balance)) >= effective_price:
         await record_transaction(
-            session, tenant, txn_type=BillingTxnType.CHARGE, amount=price,
+            session, tenant, txn_type=BillingTxnType.CHARGE, amount=effective_price,
             plan_id=tenant.plan_id, actor_type=ActorType.SYSTEM,
-            note=f"Subscription charge: {tenant.plan.name}",
+            note=f"Subscription charge: {tenant.plan.name}" + (
+                f" (after discount: {reward_used_note})" if reward_used_note else ""
+            ),
         )
         tenant.last_charged_at = now
         anchor = tenant.next_billing_at or now
@@ -203,3 +212,53 @@ async def needs_low_balance_warning(session: AsyncSession, tenant: Tenant) -> bo
     if not tenant.plan:
         return False
     return Decimal(str(tenant.balance)) < Decimal(str(tenant.plan.price))
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Quest 8 — consume a referral reward at billing time.
+# ─────────────────────────────────────────────────────────────────────────
+async def _consume_eligible_reward(
+    session: AsyncSession, tenant: Tenant, full_price: Decimal, period_days: int,
+) -> tuple[Decimal, str | None]:
+    """If the tenant owner has an unused referral reward, mark it used and
+    return (discount, human_note). Otherwise (0, None).
+
+    Reward kinds:
+      - one_month_free        → discount = full_price (this cycle free)
+      - discount_next_month   → 10% off (configurable later via settings)
+      - partner_status        → no monetary discount; status badge only
+
+    Selection is FIFO by created_at. Concurrent runs are race-safe because
+    we WITH ... FOR UPDATE SKIP LOCKED — only one worker can claim a row.
+    """
+    if not tenant.owner_telegram_id:
+        return Decimal("0"), None
+    from sqlalchemy import text as _text
+    from app.models.referrals import ReferralReward
+    # SELECT FOR UPDATE SKIP LOCKED — single-row claim, serialized across runs.
+    row = await session.scalar(
+        select(ReferralReward)
+        .where(
+            ReferralReward.user_telegram_id == tenant.owner_telegram_id,
+            ReferralReward.is_used.is_(False),
+            ReferralReward.kind.in_(("one_month_free", "discount_next_month")),
+        )
+        .order_by(ReferralReward.created_at)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if not row:
+        return Decimal("0"), None
+
+    if row.kind == "one_month_free":
+        discount = full_price
+        note = "one_month_free reward"
+    else:  # discount_next_month — flat 10% (parameterize in future)
+        discount = (full_price * Decimal("0.10")).quantize(Decimal("1"))
+        note = "discount_next_month -10%"
+
+    row.is_used = True
+    row.used_at = _now()
+    row.applied_to_tenant_id = tenant.id
+    await session.flush()
+    return discount, note

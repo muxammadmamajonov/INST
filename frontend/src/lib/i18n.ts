@@ -287,6 +287,16 @@ const uz: Record<string, string> = {
   "promos.starts_at": "Boshlanish",
   "promos.expires_at": "Tugash",
   "promos.new": "Yangi promokod",
+  // Quest 1+2 — contracts
+  "contract.number": "Shartnoma raqami",
+  "contract.agreement": "Shartnoma matni",
+  "contract.accepted": "Mijoz tomonidan tasdiqlangan",
+  "contract.pending": "Tasdiqlash kutilmoqda",
+  "contract.iagree": "✅ Roziman",
+  // Quest 7 — exports
+  "report.export": "Yuklab olish",
+  "report.csv": "CSV",
+  "report.xlsx": "Excel",
 };
 
 const ru: Record<string, string> = {
@@ -413,6 +423,14 @@ const ru: Record<string, string> = {
   "promos.value": "Значение", "promos.audience": "Аудитория",
   "promos.starts_at": "Начало", "promos.expires_at": "Конец",
   "promos.new": "Новый промокод",
+  "contract.number": "Номер договора",
+  "contract.agreement": "Текст договора",
+  "contract.accepted": "Подтверждено клиентом",
+  "contract.pending": "Ожидает подтверждения",
+  "contract.iagree": "✅ Согласен",
+  "report.export": "Скачать",
+  "report.csv": "CSV",
+  "report.xlsx": "Excel",
 };
 
 const messages: Record<Lang, Record<string, string>> = { uz, ru };

@@ -34,6 +34,7 @@ from app.api.v1.tenant import dashboard as t_dashboard
 from app.api.v1.tenant import installments as t_installments
 from app.api.v1.tenant import payments as t_payments
 from app.api.v1.tenant import products as t_products
+from app.api.v1.tenant import reports as t_reports
 from app.api.v1.tenant import settings as t_settings
 from app.api.v1.tg import webhooks as tg_webhooks
 
@@ -135,6 +136,7 @@ for r in (
     t_installments.router,
     t_payments.router,
     t_settings.router,
+    t_reports.router,
     t_broadcasts.router,
 ):
     app.include_router(r, prefix=API)

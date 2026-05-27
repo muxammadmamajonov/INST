@@ -91,6 +91,13 @@ async def create_installment(
     session.add(inst)
     await session.flush()
 
+    # Quest 1 — assign human-readable contract number now that we have a row.
+    from app.services import contract_service
+    await contract_service.assign_contract_number(session, inst)
+
+    # Quest 2 — snapshot the agreement text for later display + client acceptance.
+    inst.agreement_text = contract_service.render_agreement_text(inst, comp)
+
     for row in comp.schedule:
         session.add(
             InstallmentSchedule(

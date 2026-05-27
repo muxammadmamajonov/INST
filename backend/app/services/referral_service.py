@@ -112,12 +112,17 @@ async def attribute(
     invitee_telegram_id: int,
     ref_code: str,
     source: str = "bot_start",
+    fingerprint_ip: str | None = None,
+    fingerprint_ua: str | None = None,
 ) -> tuple[Referral | None, str | None]:
     """Try to attribute an invitee to an inviter. Idempotent.
 
     Returns (referral_row, error_string). On any block (self, duplicate,
     existing tenant owner, unknown code) the referral is *not* created and
     we return (None, "<reason>"). On success returns (row, None).
+
+    Quest 9 anti-fraud: persist IP + UA when available (bot updates rarely
+    carry these — they're more useful from the Mini App entry point).
     """
     if not await _attribution_pre_checks_global():
         return None, "disabled"
@@ -151,6 +156,8 @@ async def attribute(
             invitee_telegram_id=invitee_telegram_id,
             status="pending",
             source=source,
+            attribution_ip=(fingerprint_ip or None),
+            attribution_ua=(fingerprint_ua or None)[:400] if fingerprint_ua else None,
         )
         session.add(row)
         await session.flush()

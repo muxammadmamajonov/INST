@@ -29,7 +29,15 @@ export default function Installments() {
 
   return (
     <div>
-      <PageHeader title={t("installments.title")} action={<button className="btn-primary" onClick={() => setOpen(true)}><Icon.plus className="h-4 w-4" /> {t("common.new")}</button>} />
+      <PageHeader
+        title={t("installments.title")}
+        action={
+          <div className="flex gap-2">
+            <a className="btn-ghost px-3 py-2 text-xs" href={(import.meta.env.VITE_API_BASE_URL || "") + "/api/v1/tenant/reports/installments.xlsx"} target="_blank" rel="noreferrer">{t("report.xlsx")}</a>
+            <button className="btn-primary" onClick={() => setOpen(true)}><Icon.plus className="h-4 w-4" /> {t("common.new")}</button>
+          </div>
+        }
+      />
       {isLoading ? <Spinner /> : !data?.items.length ? <Empty text={t("installments.empty")} /> : (
         <div className="grid gap-3 sm:grid-cols-2">
           {data.items.map((i) => {
@@ -41,7 +49,10 @@ export default function Installments() {
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon.products className="h-5 w-5" /></span>
                     <div className="min-w-0">
                       <div className="truncate font-medium">{i.product_label || t("nav.installments")}</div>
-                      <div className="text-xs text-ink-muted">{i.currency}</div>
+                      <div className="text-xs text-ink-muted">
+                        {i.contract_number ? <span className="font-mono">{i.contract_number}</span> : null}
+                        {i.contract_number ? " · " : ""}{i.currency}
+                      </div>
                     </div>
                   </div>
                   <Badge value={i.status} />

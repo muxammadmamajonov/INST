@@ -41,6 +41,9 @@ class Referral(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending", index=True)
     reject_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
     source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Quest 9 — anti-fraud fingerprint at attribution time.
+    attribution_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    attribution_ua: Mapped[str | None] = mapped_column(String(400), nullable=True)
     qualified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     rewarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

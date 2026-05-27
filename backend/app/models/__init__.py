@@ -37,6 +37,7 @@ from app.models.files import File, Notification
 from app.models.bot_prefs import BotUserPrefs
 from app.models.referrals import Referral, ReferralCode, ReferralReward
 from app.models.promos import PromoCode, PromoRedemption
+from app.models.ops import CollectionNote, InstallmentCounter, NotificationSentLog
 
 __all__ = [
     "Base",
@@ -88,4 +89,8 @@ __all__ = [
     # promos
     "PromoCode",
     "PromoRedemption",
+    # ops
+    "CollectionNote",
+    "InstallmentCounter",
+    "NotificationSentLog",
 ]

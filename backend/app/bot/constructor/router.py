@@ -13,10 +13,12 @@ from sqlalchemy import select
 from app.bot.common.receipts import extract_receipt
 from app.bot.keyboards import (
     back_menu,
+    bots_submenu,
     cancel_kb,
     constructor_menu,
     language_picker_kb,
     platform_review_kb,
+    prefs_submenu,
     success_panel_kb,
 )
 from app.bot.states import ConstructorPay, DemoCreate, PlatformApprove
@@ -121,6 +123,18 @@ async def lang_pick(call: CallbackQuery, state: FSMContext):
 async def go_home(call: CallbackQuery, state: FSMContext, lang: str = "uz"):
     await state.clear()
     await _show_home(call.message, lang, edit=True)
+    await call.answer()
+
+
+@router.callback_query(F.data == "menu:bots")
+async def show_bots_submenu(call: CallbackQuery, lang: str = "uz"):
+    await call.message.edit_text(t("ctor.bots.title", lang), reply_markup=bots_submenu(lang))
+    await call.answer()
+
+
+@router.callback_query(F.data == "menu:prefs")
+async def show_prefs_submenu(call: CallbackQuery, lang: str = "uz"):
+    await call.message.edit_text(t("ctor.prefs.title", lang), reply_markup=prefs_submenu(lang))
     await call.answer()
 
 

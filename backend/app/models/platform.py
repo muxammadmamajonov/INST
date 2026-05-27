@@ -108,6 +108,11 @@ class Tenant(Base, UUIDPkMixin, TimestampMixin):
 
     language: Mapped[str] = mapped_column(String(5), default="uz")
 
+    # Quest 10 — business profile completion.
+    category: Mapped[str | None] = mapped_column(String(40))
+    address: Mapped[str | None] = mapped_column(String(300))
+    logo_url: Mapped[str | None] = mapped_column(String(600))
+
     demo_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     demo_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -77,6 +77,11 @@ class Installment(Base, UUIDPkMixin, TimestampMixin):
     reminder_days_before: Mapped[list | None] = mapped_column(JSONB)  # override tenant default
     notes: Mapped[str | None] = mapped_column(Text)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Human-readable contract number, format "MUD-YYYY-NNNNNN" (per tenant+year).
+    contract_number: Mapped[str | None] = mapped_column(String(20))
+    # Agreement text snapshot + client acceptance (Quest 2).
+    agreement_text: Mapped[str | None] = mapped_column(Text)
+    agreement_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     schedule: Mapped[list["InstallmentSchedule"]] = relationship(
         back_populates="installment",

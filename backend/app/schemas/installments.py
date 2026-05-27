@@ -68,11 +68,14 @@ class InstallmentOut(ORMModel):
     received_profit: Decimal
     status: InstallmentStatus
     notes: str | None
+    contract_number: str | None = None
+    agreement_accepted_at: datetime | None = None
     created_at: datetime
 
 
 class InstallmentDetailOut(InstallmentOut):
     schedule: list[ScheduleRowOut] = []
+    agreement_text: str | None = None
 
 
 class QuoteOut(BaseModel):

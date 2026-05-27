@@ -44,20 +44,38 @@ def language_picker_kb() -> InlineKeyboardMarkup:
 
 # --- Constructor (platform) bot -----------------------------------------
 def constructor_menu(lang: str = "uz") -> InlineKeyboardMarkup:
+    """4 functional buttons + 1 webapp button. Minimal by design.
+
+    Submenus expand from "Bots" (mybots/add/plans) and "Settings"
+    (language/support). Avoids the 8-button noise of the original menu.
+    """
     rows = [
-        # "Add bot" replaces "Demo bot" — user picks demo vs paid plan downstream.
-        [InlineKeyboardButton(text="🤖 " + t("ctor.menu.add_bot", lang), callback_data="menu:add_bot"),
-         InlineKeyboardButton(text="📋 " + t("ctor.menu.plans", lang),   callback_data="menu:plans")],
-        [InlineKeyboardButton(text="💼 " + t("ctor.menu.mybots", lang), callback_data="menu:mybots"),
-         InlineKeyboardButton(text="💳 " + t("ctor.menu.pay", lang),    callback_data="menu:pay")],
-        [InlineKeyboardButton(text="🎁 " + t("ctor.menu.refer", lang),  callback_data="menu:refer"),
-         InlineKeyboardButton(text="🆘 " + t("ctor.menu.support", lang), callback_data="menu:support")],
-        [InlineKeyboardButton(text="🌐 " + t("kb.change_language", lang), callback_data="lang:change")],
+        [InlineKeyboardButton(text="🤖 " + t("ctor.menu.bots", lang),  callback_data="menu:bots"),
+         InlineKeyboardButton(text="💳 " + t("ctor.menu.pay", lang),   callback_data="menu:pay")],
+        [InlineKeyboardButton(text="🎁 " + t("ctor.menu.refer", lang), callback_data="menu:refer"),
+         InlineKeyboardButton(text="⚙ "  + t("ctor.menu.prefs", lang), callback_data="menu:prefs")],
     ]
     panel = webapp_button("📊 " + t("kb.open_panel", lang))
     if panel:
         rows.insert(0, [panel])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def bots_submenu(lang: str = "uz") -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="💼 " + t("ctor.menu.mybots", lang),  callback_data="menu:mybots")],
+        [InlineKeyboardButton(text="➕ " + t("ctor.menu.add_bot", lang), callback_data="menu:add_bot")],
+        [InlineKeyboardButton(text="📋 " + t("ctor.menu.plans", lang),   callback_data="menu:plans")],
+        [InlineKeyboardButton(text="⬅️ " + t("kb.back", lang), callback_data="menu:home")],
+    ])
+
+
+def prefs_submenu(lang: str = "uz") -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🌐 " + t("kb.change_language", lang), callback_data="lang:change")],
+        [InlineKeyboardButton(text="🆘 " + t("ctor.menu.support", lang),  callback_data="menu:support")],
+        [InlineKeyboardButton(text="⬅️ " + t("kb.back", lang), callback_data="menu:home")],
+    ])
 
 
 def bot_kind_picker_kb(lang: str = "uz") -> InlineKeyboardMarkup:

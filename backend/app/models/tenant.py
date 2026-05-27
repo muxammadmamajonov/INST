@@ -65,6 +65,9 @@ class TenantSettings(Base, UUIDPkMixin, TimestampMixin):
     overdue_repeat_days: Mapped[int] = mapped_column(Integer, default=3)
     reminder_templates: Mapped[dict] = mapped_column(JSONB, default=dict)
 
+    # Quest 5 — daily owner summary push toggle (default on).
+    daily_summary_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+
     extra: Mapped[dict] = mapped_column(JSONB, default=dict)
 
 

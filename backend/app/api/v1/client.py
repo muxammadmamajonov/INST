@@ -25,6 +25,43 @@ def require_client(principal: Principal = Depends(get_principal)) -> Principal:
     return principal
 
 
+@router.get("/installments/{installment_id}/agreement")
+async def get_agreement(
+    installment_id: uuid.UUID,
+    principal: Principal = Depends(require_client),
+    session: AsyncSession = Depends(db_session),
+):
+    """Return the snapshotted agreement text for one of the client's installments."""
+    inst = await session.get(Installment, installment_id)
+    if not inst or inst.tenant_id != principal.tenant_id or str(inst.client_id) != principal.user_id:
+        raise HTTPException(status_code=404, detail="installment not found")
+    return {
+        "contract_number": inst.contract_number,
+        "agreement_text": inst.agreement_text,
+        "accepted_at": inst.agreement_accepted_at,
+    }
+
+
+@router.post("/installments/{installment_id}/agreement/accept")
+async def accept_agreement(
+    installment_id: uuid.UUID,
+    principal: Principal = Depends(require_client),
+    session: AsyncSession = Depends(db_session),
+):
+    """Mark the agreement as accepted by the *authenticated* client.
+
+    Security: the principal's user_id MUST match the installment's client_id.
+    No "accept on behalf of" — owner cannot bypass this from the platform
+    surface; agreement acceptance is intentionally client-self-service.
+    """
+    inst = await session.get(Installment, installment_id)
+    if not inst or inst.tenant_id != principal.tenant_id or str(inst.client_id) != principal.user_id:
+        raise HTTPException(status_code=404, detail="installment not found")
+    from app.services import contract_service
+    await contract_service.mark_agreement_accepted(session, inst)
+    return {"accepted_at": inst.agreement_accepted_at}
+
+
 @router.get("/overview")
 async def overview(principal: Principal = Depends(require_client), session: AsyncSession = Depends(db_session)):
     tenant_id = principal.tenant_id

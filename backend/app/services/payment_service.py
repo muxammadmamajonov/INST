@@ -42,6 +42,20 @@ async def create_payment(
         raise ValidationError("amount must be positive")
     if method == PaymentMethod.CARD and not receipt_file_id and submitted_via == "bot":
         raise ValidationError("card payments require a receipt")
+    # Quest 6 — server-side overpayment guard. Cap to remaining_amount.
+    # If a client tries to over-pay, we accept ONLY the remaining and require
+    # the caller to surface the difference (which they pass through `amount`).
+    # Admin can override by setting `auto_approve=True` on a deliberate
+    # rebate/correction; that's logged in audit.
+    if installment_id and not auto_approve:
+        installment = await session.get(Installment, installment_id)
+        if installment and installment.tenant_id == tenant_id:
+            remaining = Decimal(str(installment.remaining_amount or 0))
+            if amount > remaining and remaining > 0:
+                raise ValidationError(
+                    f"amount exceeds remaining ({remaining}); use auto_approve=True to override",
+                    code="overpayment",
+                )
 
     payment = ClientPayment(
         tenant_id=tenant_id,
@@ -101,8 +115,13 @@ async def reject_payment(
 ) -> ClientPayment:
     if payment.status != ClientPaymentStatus.PENDING:
         raise ConflictError("payment is not pending")
+    # Quest 6 — mandatory cancellation reason. UI should validate too, but the
+    # server is authoritative so screenshots stay accountable.
+    cleaned = (reason or "").strip()
+    if not cleaned or len(cleaned) < 3:
+        raise ValidationError("rejection reason is required (min 3 chars)", code="missing_reason")
     payment.status = ClientPaymentStatus.REJECTED
-    payment.review_reason = reason
+    payment.review_reason = cleaned
     payment.reviewed_by_admin_id = admin_id
     payment.reviewed_at = _now()
     await session.flush()

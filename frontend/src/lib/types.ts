@@ -109,6 +109,8 @@ export interface Installment {
   paid_amount: number;
   remaining_amount: number;
   status: string;
+  contract_number?: string | null;
+  agreement_accepted_at?: string | null;
   created_at: string;
 }
 
