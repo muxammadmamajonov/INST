@@ -31,3 +31,6 @@ graphify-out/
 
 # Vercel
 .vercel/
+
+# Cloudflare Wrangler local cache + dev state
+.wrangler/
