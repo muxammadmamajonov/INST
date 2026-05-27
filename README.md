@@ -1,4 +1,4 @@
-# Telegram Installment Bot Constructor — Multi-Tenant SaaS
+# MuddatoBot — Telegram Installment CRM (multi-tenant SaaS)
 
 A production-oriented, multi-tenant SaaS platform that lets business owners
 create and operate their own Telegram-based installment (rassrochka) bots.
@@ -6,6 +6,16 @@ create and operate their own Telegram-based installment (rassrochka) bots.
 Five actors: **platform owner** (you) → **constructor bot** → **tenant/bot owner**
 → **tenant bot** → **end client**. See [docs/Project-Architect.md](docs/Project-Architect.md)
 for the full spec.
+
+> **👉 [ROADMAP.md](ROADMAP.md) — single source of truth for what's done,
+> in progress, and queued.** Every quest, every feature, every tier. Update
+> that file before/after each meaningful change.
+
+| Status | Surface | URL |
+|---|---|---|
+| live | Mini App | https://installment-chi.vercel.app *(migrating → Cloudflare Pages)* |
+| live | API + worker | https://installment-saas.fly.dev |
+| live | Bot | `@MuddatoBot` |
 
 ## Stack
 
