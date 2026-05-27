@@ -1,0 +1,75 @@
+# Fly.io multi-process app — one app, three process groups, free-tier sized.
+#
+# Processes:
+#   app    → FastAPI (publicly exposed via Fly proxy on 443)
+#   bot    → aiogram webhook registrar (runs once, then idles)
+#   worker → ARQ background job runner (Redis-backed cron + queues)
+#
+# Backing services are external:
+#   - Supabase Postgres (DATABASE_URL / DATABASE_URL_SYNC)
+#   - Upstash Redis    (REDIS_URL)
+#
+# Secrets are set with `fly secrets set KEY=val` — never committed.
+# Deploy: `fly deploy`
+app = "installment"
+primary_region = "syd"  # close to Supabase ap-southeast-2
+
+[build]
+  dockerfile = "backend/Dockerfile"
+
+[deploy]
+  # Run migrations once per deploy from a fresh release_command machine.
+  # Production-safe: alembic versions are idempotent.
+  release_command = "alembic upgrade head"
+
+[env]
+  APP_ENV = "production"
+  LOG_LEVEL = "INFO"
+  BOT_RUN_MODE = "webhook"
+  FILE_STORAGE_DRIVER = "local"
+  JWT_ACCESS_TTL_MINUTES = "60"
+  JWT_REFRESH_TTL_DAYS = "30"
+
+# ─── Process groups ─────────────────────────────────────────────────────────
+[processes]
+  app    = "uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*"
+  bot    = "python -m app.bot.runner"
+  worker = "arq app.worker.main.WorkerSettings"
+
+# ─── HTTP service (only the `app` process serves traffic) ──────────────────
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "off"   # never sleep — Telegram webhooks need always-on
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "connections"
+    hard_limit = 200
+    soft_limit = 150
+
+  # Match the docker-compose healthcheck — alembic blocks until ready.
+  [[http_service.checks]]
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "30s"
+    method = "GET"
+    path = "/health"
+
+# ─── Machine sizing — free tier is 3x shared-cpu-1x @ 256MB ────────────────
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+  processes = ["app"]
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+  processes = ["bot"]
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+  processes = ["worker"]
