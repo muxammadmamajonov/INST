@@ -17,7 +17,7 @@ export default function Broadcasts() {
 
   return (
     <div>
-      <PageHeader title={t("broadcasts.title")} back action={<button className="btn-primary" onClick={() => setOpen(true)}>{t("broadcasts.new")}</button>} />
+      <PageHeader kicker={t("app.business")} title={t("broadcasts.title")} back action={<button className="btn-primary" onClick={() => setOpen(true)}>{t("broadcasts.new")}</button>} />
       {isLoading ? <Spinner /> : !data?.length ? <Empty text={t("broadcasts.empty")} /> : (
         <div className="space-y-2">
           {data.map((b) => (

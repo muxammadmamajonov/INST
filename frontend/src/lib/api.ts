@@ -72,6 +72,24 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    // 401 = JWT is stale, expired, or signed with an old key (e.g. after a
+    // deploy). Self-heal: drop the persisted auth so the next render kicks
+    // the user back to /login. We do this only when there WAS a token —
+    // an unauthenticated request can legitimately 401 without needing a
+    // page reload.
+    if (res.status === 401 && useAuth.getState().accessToken) {
+      try {
+        useAuth.getState().logout();
+      } catch {}
+      // Defer the reload one tick so the throw still flows up to query
+      // boundaries that want to render their own error state if the user
+      // is mid-action.
+      setTimeout(() => {
+        if (typeof location !== "undefined" && location.pathname !== "/login") {
+          location.assign("/login");
+        }
+      }, 0);
+    }
     throw new ApiError(res.status, (data as any)?.detail || res.statusText, (data as any)?.code);
   }
   return data as T;

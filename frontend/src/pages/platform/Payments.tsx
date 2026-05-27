@@ -29,7 +29,7 @@ export default function Payments() {
 
   return (
     <div>
-      <PageHeader title={t("payments.title")} />
+      <PageHeader kicker={t("app.superadmin")} title={t("payments.title")} />
       <div className="mb-4 flex gap-2">
         {["pending", "approved", "rejected"].map((s) => (
           <button key={s} onClick={() => setStatus(s)} className={`rounded-lg px-3.5 py-1.5 text-sm ${status === s ? "bg-ink text-white" : "bg-surface ring-1 ring-black/5"}`}>{labelOf(s)}</button>

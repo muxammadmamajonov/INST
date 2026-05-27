@@ -23,7 +23,7 @@ export default function PlatformUsers() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title={t("plusers.title")} back />
+      <PageHeader kicker={t("app.superadmin")} title={t("plusers.title")} back />
       <Card className="space-y-2">
         <input className="input" placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
         <Toggle label={t("plusers.only_non_tenant")} checked={onlyNon} onChange={setOnlyNon} />

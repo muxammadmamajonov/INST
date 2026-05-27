@@ -44,7 +44,7 @@ export default function Settings() {
 
   return (
     <div>
-      <PageHeader title={t("settings.title")} back action={<button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? t("common.loading") : t("common.save")}</button>} />
+      <PageHeader kicker={t("app.superadmin")} title={t("settings.title")} back action={<button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? t("common.loading") : t("common.save")}</button>} />
       <Card className="space-y-3">
         {text("platform_support_username", t("settings.support_username"))}
         {num("demo_days_default", t("plans.demo_days"))}

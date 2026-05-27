@@ -7,16 +7,18 @@ import { Badge, Empty, Field, Modal, PageHeader, Spinner } from "../../component
 import Select from "../../components/Select";
 import { MoneyInput } from "../../components/inputs";
 import { Icon } from "../../components/icons";
+import { useT } from "../../lib/i18n";
 
 export default function Products() {
+  const t = useT();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const { data, isLoading } = useQuery({ queryKey: ["products"], queryFn: () => api.get<Page<Product>>("/tenant/products") });
 
   return (
     <div>
-      <PageHeader title="Products" back action={<button className="btn-primary" onClick={() => setOpen(true)}>New product</button>} />
-      {isLoading ? <Spinner /> : !data?.items.length ? <Empty text="No products yet." /> : (
+      <PageHeader kicker={t("app.business")} title={t("nav.products")} back action={<button className="btn-primary" onClick={() => setOpen(true)}>{t("common.new")}</button>} />
+      {isLoading ? <Spinner /> : !data?.items.length ? <Empty text={t("common.empty")} /> : (
         <div className="space-y-2">
           {data.items.map((p) => (
             <div key={p.id} className="card flex items-center justify-between p-4">

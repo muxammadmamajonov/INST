@@ -31,7 +31,7 @@ export default function Settings() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t("settings.title")} back action={<button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? t("common.loading") : t("common.save")}</button>} />
+      <PageHeader kicker={t("app.business")} title={t("settings.title")} back action={<button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? t("common.loading") : t("common.save")}</button>} />
       <Card className="space-y-3">
         <Field label={t("settings.business_name")}><input className="input" value={form.business_name ?? ""} onChange={(e) => setForm({ ...form, business_name: e.target.value })} /></Field>
         <Field label={t("settings.welcome_text")}><textarea className="input min-h-[80px]" value={form.welcome_text ?? ""} onChange={(e) => setForm({ ...form, welcome_text: e.target.value })} /></Field>

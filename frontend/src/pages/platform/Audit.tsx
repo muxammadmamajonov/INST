@@ -29,7 +29,7 @@ export default function Audit() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <PageHeader title={t("feat.audit_log")} back />
+      <PageHeader kicker={t("app.superadmin")} title={t("feat.audit_log")} back />
       <Card>
         <input
           className="input"

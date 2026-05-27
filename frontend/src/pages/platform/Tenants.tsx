@@ -35,7 +35,7 @@ export default function Tenants() {
 
   return (
     <div>
-      <PageHeader title={t("tenants.title")} />
+      <PageHeader kicker={t("app.superadmin")} title={t("tenants.title")} />
       <input className="input mb-3" placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {STATUS_FILTERS.map((s) => (

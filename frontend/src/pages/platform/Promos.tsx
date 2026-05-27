@@ -26,7 +26,7 @@ export default function Promos() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title={t("promos.title")} back
+      <PageHeader kicker={t("app.superadmin")} title={t("promos.title")} back
         action={<button className="btn-primary" onClick={() => setOpen(true)}>{t("promos.new")}</button>} />
       {isLoading ? <Spinner /> : !data?.length ? <Empty text={t("common.empty")} /> : (
         <Card>

@@ -27,7 +27,7 @@ export default function Plans() {
 
   return (
     <div>
-      <PageHeader title={t("plans.title")} back action={<button className="btn-primary" onClick={() => setEditing({ ...EMPTY })}>{t("common.new")}</button>} />
+      <PageHeader kicker={t("app.superadmin")} title={t("plans.title")} back action={<button className="btn-primary" onClick={() => setEditing({ ...EMPTY })}>{t("common.new")}</button>} />
       {!data?.length ? (
         <Empty text={t("common.empty")} />
       ) : (

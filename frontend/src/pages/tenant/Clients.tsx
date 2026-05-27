@@ -38,7 +38,7 @@ export default function Clients() {
 
   return (
     <div>
-      <PageHeader title={t("clients.title")} action={<button className="btn-primary" onClick={() => setOpen(true)}><Icon.plus className="h-4 w-4" /> {t("common.new")}</button>} />
+      <PageHeader kicker={t("app.business")} title={t("clients.title")} action={<button className="btn-primary" onClick={() => setOpen(true)}><Icon.plus className="h-4 w-4" /> {t("common.new")}</button>} />
       <input className="input mb-4" placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
       {isLoading ? <Spinner /> : !data?.items.length ? <Empty text={t("clients.empty")} /> : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

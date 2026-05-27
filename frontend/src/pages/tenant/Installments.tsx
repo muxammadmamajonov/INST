@@ -30,6 +30,7 @@ export default function Installments() {
   return (
     <div>
       <PageHeader
+        kicker={t("app.business")}
         title={t("installments.title")}
         action={
           <div className="flex gap-2">

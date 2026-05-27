@@ -21,7 +21,7 @@ export default function Ads() {
 
   return (
     <div>
-      <PageHeader title={t("ads.title")} back action={<button className="btn-primary" onClick={() => setOpen(true)}>{t("ads.create")}</button>} />
+      <PageHeader kicker={t("app.superadmin")} title={t("ads.title")} back action={<button className="btn-primary" onClick={() => setOpen(true)}>{t("ads.create")}</button>} />
       {isLoading ? <Spinner /> : !data?.length ? <Empty text={t("ads.empty")} /> : (
         <div className="space-y-2">
           {data.map((c) => (

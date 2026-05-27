@@ -31,7 +31,7 @@ export default function PlatformReferrals() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <PageHeader title={t("refadmin.title")} back />
+      <PageHeader kicker={t("app.superadmin")} title={t("refadmin.title")} back />
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">

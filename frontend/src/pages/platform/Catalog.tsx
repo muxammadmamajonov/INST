@@ -42,7 +42,9 @@ export default function Catalog() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
+        kicker={t("app.superadmin")}
         title={t("nav.catalog")}
+        subtitle={cat ? localizedName(lang, cat.name, cat.name_ru) : undefined}
         action={!cat ? <button className="btn-primary" onClick={() => setNewCat(true)}><Icon.plus className="h-4 w-4" /> {t("common.new")}</button> : undefined}
       />
 
