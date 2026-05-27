@@ -1,0 +1,135 @@
+# Render Blueprint — provisions api (Web Service) + bot/worker (Background Workers)
+# from the existing backend/ Docker image, one command per service.
+#
+# Backing services are external:
+#   - Supabase Postgres (DATABASE_URL / DATABASE_URL_SYNC)
+#   - Upstash Redis    (REDIS_URL)
+# Secrets are marked sync:false — set them once in the Render dashboard after
+# the blueprint is applied. The non-secret config (BOT_RUN_MODE, etc.) lives here.
+#
+# After apply: take the api service's public URL and paste it as
+# WEBHOOK_BASE_URL + API_BASE_URL on all 3 services so the bot can register
+# webhooks with Telegram.
+
+services:
+  # ─── Public HTTP API (FastAPI) ─────────────────────────────────────────────
+  - type: web
+    name: installment-api
+    runtime: docker
+    repo: https://github.com/muxammadmamajonov/Installment
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: oregon
+    autoDeploy: true
+    healthCheckPath: /health
+    # Run migrations on boot, then serve. --forwarded-allow-ips=* trusts Render's LB.
+    dockerCommand: >-
+      sh -c "alembic upgrade head &&
+             uvicorn app.api.main:app --host 0.0.0.0 --port $PORT
+             --proxy-headers --forwarded-allow-ips=*"
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: BOT_RUN_MODE
+        value: webhook
+      - key: FILE_STORAGE_DRIVER
+        value: local           # file_service stores metadata + telegram_file_id; no disk IO
+      - key: JWT_ACCESS_TTL_MINUTES
+        value: "60"
+      - key: JWT_REFRESH_TTL_DAYS
+        value: "30"
+      # Secrets — set in the Render dashboard after blueprint applies.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_SYNC
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        sync: false           # Fernet key — paste same one used locally to read existing data
+      - key: CONSTRUCTOR_BOT_TOKEN
+        sync: false
+      - key: PLATFORM_OWNER_TELEGRAM_IDS
+        sync: false
+      - key: PLATFORM_ADMIN_CHAT_ID
+        sync: false
+      # URLs that depend on the api's own public hostname — fill in after first deploy
+      # (Render assigns <service>.onrender.com). Setting them as sync:false lets you
+      # paste the URL in the dashboard once available.
+      - key: API_BASE_URL
+        sync: false
+      - key: WEB_BASE_URL
+        sync: false           # Vercel URL, e.g. https://installment-chi.vercel.app
+      - key: WEBHOOK_BASE_URL
+        sync: false           # Same as API_BASE_URL
+
+  # ─── Telegram bot webhook registrar / poller ───────────────────────────────
+  # In webhook mode (production), this process registers webhooks at startup
+  # then idles. FastAPI handles incoming /tg/webhook/* updates.
+  - type: worker
+    name: installment-bot
+    runtime: docker
+    repo: https://github.com/muxammadmamajonov/Installment
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: starter            # Background Workers require a paid plan ($7/mo)
+    region: oregon
+    autoDeploy: true
+    dockerCommand: python -m app.bot.runner
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: BOT_RUN_MODE
+        value: webhook
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_SYNC
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: CONSTRUCTOR_BOT_TOKEN
+        sync: false
+      - key: PLATFORM_OWNER_TELEGRAM_IDS
+        sync: false
+      - key: WEBHOOK_BASE_URL
+        sync: false
+
+  # ─── Background job worker (ARQ on Redis) ──────────────────────────────────
+  # Runs billing/reminder/broadcast/ad-delivery cron jobs.
+  - type: worker
+    name: installment-worker
+    runtime: docker
+    repo: https://github.com/muxammadmamajonov/Installment
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: oregon
+    autoDeploy: true
+    dockerCommand: arq app.worker.main.WorkerSettings
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_SYNC
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: CONSTRUCTOR_BOT_TOKEN
+        sync: false
