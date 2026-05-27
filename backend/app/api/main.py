@@ -82,9 +82,16 @@ app = FastAPI(
     openapi_url=None if settings.is_production else "/openapi.json",
 )
 
-# CORS: the Mini App is served same-origin (via nginx), so cross-origin requests
-# are only the dev case. Never use "*" with credentials.
-_cors_origins = [settings.web_base_url, "https://web.telegram.org"]
+# CORS: WEB_BASE_URL may be a single URL or comma-separated list — this
+# lets us support multiple frontends at once during migrations (e.g. the
+# Cloudflare Pages prod URL + the Vercel URL during cutover). Never use
+# "*" with credentials.
+_web_urls: list[str] = []
+for url in (settings.web_base_url or "").split(","):
+    url = url.strip().rstrip("/")
+    if url:
+        _web_urls.append(url)
+_cors_origins = _web_urls + ["https://web.telegram.org"]
 if not settings.is_production:
     _cors_origins += ["http://localhost:5173", "http://localhost:8080"]
 _cors_origins = [o for o in dict.fromkeys(_cors_origins) if o]
@@ -92,7 +99,9 @@ _cors_origins = [o for o in dict.fromkeys(_cors_origins) if o]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
-    allow_origin_regex=r"https://.*\.telegram\.org",
+    # Allow any Cloudflare Pages preview/branch URL (*.muddato.pages.dev),
+    # plus any Vercel preview (*.vercel.app), plus Telegram's embed origins.
+    allow_origin_regex=r"https://(.*\.telegram\.org|.*\.pages\.dev|.*\.vercel\.app)",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
