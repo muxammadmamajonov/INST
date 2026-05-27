@@ -7,6 +7,7 @@ import Layout from "./components/Layout";
 import { Spinner } from "./components/ui";
 import Login from "./pages/Login";
 import TelegramGate from "./pages/TelegramGate";
+import Landing from "./pages/Landing";
 
 // Platform pages
 import PDashboard from "./pages/platform/Dashboard";
@@ -71,9 +72,11 @@ export default function App() {
 
   if (booting) return <Spinner />;
   if (!accessToken || !principal) {
-    // Production rule: the app opens ONLY inside Telegram. On a public URL in a
-    // normal browser we show a gate. localhost keeps the dev sign-in for testing.
-    if (!isTelegram() && !isLocalhost()) return <TelegramGate />;
+    // Production: web users (not inside Telegram, not localhost) see the
+    // muddato.uz landing page with the Telegram Login Widget. Telegram
+    // Mini App users go straight through the WebApp initData flow.
+    // Localhost keeps the dev sign-in for testing.
+    if (!isTelegram() && !isLocalhost()) return <Landing />;
     return <Login error={error} />;
   }
 

@@ -44,6 +44,67 @@ async def my_plan(
         }
 
 
+@router.get("/pay-options")
+async def my_pay_options(
+    amount: float | None = None,
+    principal: Principal = Depends(get_principal),
+):
+    """Return checkout URLs for available providers + bank cards.
+
+    Always returns the manual-card option (read from platform_settings.cards)
+    because not every tenant has Payme/Click set up. Payme/Click URLs only
+    appear when credentials are configured.
+
+    `amount` defaults to the tenant's current plan price.
+    """
+    from decimal import Decimal
+    from app.db.session import session_scope
+    from app.models.platform import Tenant, PlatformCard
+    from app.services import payme_service, click_service
+    from sqlalchemy import select
+
+    if not principal.tenant_id and principal.type != "platform":
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="tenant context required")
+
+    async with session_scope() as session:
+        tenant = None
+        if principal.tenant_id:
+            tenant = await session.get(Tenant, principal.tenant_id)
+        amt = Decimal(str(amount)) if amount else (
+            Decimal(str(tenant.plan.price)) if tenant and tenant.plan else Decimal("0")
+        )
+
+        cards = (await session.execute(
+            select(PlatformCard).where(PlatformCard.is_active.is_(True))
+            .order_by(PlatformCard.sort_order)
+        )).scalars().all()
+
+        out: dict = {
+            "amount": float(amt),
+            "currency": "UZS",
+            "providers": [],
+            "manual_cards": [
+                {
+                    "id": str(c.id),
+                    "last4": c.card_last4 or "",
+                    "holder": c.card_holder or "",
+                    "bank": c.bank or "",
+                    "card_type": c.card_type or "",
+                }
+                for c in cards
+            ],
+        }
+        if tenant:
+            payme_url = await payme_service.checkout_url(session, tenant.id, amt)
+            if payme_url:
+                out["providers"].append({"provider": "payme", "url": payme_url, "name": "Payme"})
+            click_url = await click_service.checkout_url(session, tenant.id, int(amt))
+            if click_url:
+                out["providers"].append({"provider": "click", "url": click_url, "name": "Click"})
+        return out
+
+
 @router.get("/referral")
 async def my_referral(principal: Principal = Depends(get_principal), creds=Depends(bearer)) -> dict:
     """Personal referral dashboard: link, counts, rewards."""

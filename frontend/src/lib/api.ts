@@ -64,6 +64,25 @@ export async function authDev(scope: string, opts: { tenant_id?: string; role?: 
   return request<TokenResponse>("POST", "/auth/dev", { scope, ...opts });
 }
 
+/**
+ * Telegram Login Widget callback — POSTs the user payload (id + signed hash)
+ * to the API, which verifies HMAC-SHA256 against the bot token and returns
+ * a JWT. Used by the muddato.uz landing page.
+ */
+export interface TelegramWebUser {
+  id: number;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
+  auth_date: number;
+  hash: string;
+}
+
+export async function authTelegramWeb(user: TelegramWebUser) {
+  return request<TokenResponse>("POST", "/auth/telegram-web", user);
+}
+
 export function fileUrl(fileId: string): string {
   const token = useAuth.getState().accessToken;
   return `${API}/files/${fileId}/download${token ? `?_t=${token.slice(-8)}` : ""}`;

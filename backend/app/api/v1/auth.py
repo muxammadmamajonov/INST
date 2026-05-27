@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -139,6 +140,109 @@ async def telegram_auth(body: TelegramAuthIn, session: AsyncSession = Depends(db
     a, r, p = _build_tokens(ptype="tenant_admin", role="owner", telegram_id=tg, user_id=None,
                             tenant_id=first_tenant, name=name)
     return TokenOut(access_token=a, refresh_token=r, principal=p, memberships=memberships)
+
+
+class TelegramWebLoginIn(BaseModel):
+    """Payload from Telegram Login Widget — exactly the fields the JS widget
+    sends to its callback. We require the hash + auth_date and verify the
+    HMAC-SHA256 against the constructor bot token."""
+    id: int
+    first_name: str | None = None
+    last_name: str | None = None
+    username: str | None = None
+    photo_url: str | None = None
+    auth_date: int
+    hash: str
+
+
+def _verify_telegram_login(data: dict, bot_token: str) -> bool:
+    """Per https://core.telegram.org/widgets/login#checking-authorization:
+
+      secret_key = SHA256(bot_token)
+      data_check_string = "\\n".join(sorted("key=value" for k,v in data if k != "hash"))
+      hash_expected = HMAC-SHA256(data_check_string, secret_key).hex()
+
+    Compare hash constant-time. Missing/empty fields are excluded.
+    """
+    import hashlib, hmac as _hmac
+    received_hash = data.get("hash") or ""
+    pairs = [f"{k}={v}" for k, v in data.items() if k != "hash" and v is not None and v != ""]
+    pairs.sort()
+    data_check_string = "\n".join(pairs)
+    secret = hashlib.sha256(bot_token.encode()).digest()
+    expected = _hmac.new(secret, data_check_string.encode(), hashlib.sha256).hexdigest()
+    return _hmac.compare_digest(received_hash, expected)
+
+
+@router.post("/telegram-web", response_model=TokenOut)
+async def telegram_web_login(body: TelegramWebLoginIn, session: AsyncSession = Depends(db_session)) -> TokenOut:
+    """Telegram Login Widget callback — for the muddato.uz landing page.
+
+    Security:
+      - HMAC over all fields except `hash`, keyed by SHA256(bot_token).
+      - auth_date must be within 5 minutes (replay protection).
+      - User must already exist as a PlatformUser, TenantAdmin, or
+        platform-owner telegram_id. We do NOT auto-create accounts —
+        unknown telegram_ids get 403. Tenant-admin lookup uses the most
+        recent ACTIVE TenantAdmin row for the telegram_id.
+    """
+    if not settings.constructor_bot_token:
+        raise HTTPException(status_code=503, detail="constructor bot not configured")
+
+    # Drop None / empty fields before signing — Telegram does the same.
+    payload = body.model_dump(exclude_none=True)
+    if not _verify_telegram_login(payload, settings.constructor_bot_token):
+        raise HTTPException(status_code=401, detail="invalid Telegram signature")
+
+    # Replay-protection: reject if auth_date too old (5-min window).
+    now = int(datetime.now(tz=timezone.utc).timestamp())
+    if abs(now - body.auth_date) > 300:
+        raise HTTPException(status_code=401, detail="auth_date too old")
+
+    tg = int(body.id)
+    name = " ".join(filter(None, [body.first_name, body.last_name])) or body.username or ""
+
+    # Platform user / owner first (highest privilege).
+    pu = await session.scalar(
+        select(PlatformUser).where(PlatformUser.telegram_id == tg, PlatformUser.is_active.is_(True))
+    )
+    if pu or tg in settings.owner_telegram_ids:
+        role = PlatformRole.OWNER.value if (tg in settings.owner_telegram_ids or (pu and pu.role == PlatformRole.OWNER)) else (pu.role if pu else PlatformRole.ADMIN.value)
+        a, r, p = _build_tokens(
+            ptype="platform", role=str(role), telegram_id=tg,
+            user_id=str(pu.id) if pu else None, tenant_id=None,
+            name=(pu.full_name if pu else name),
+        )
+        return TokenOut(access_token=a, refresh_token=r, principal=p)
+
+    # Tenant owner with memberships?
+    memberships = await _owner_memberships(session, tg)
+    if memberships:
+        a, r, p = _build_tokens(
+            ptype="tenant_admin", role="owner", telegram_id=tg, user_id=None,
+            tenant_id=memberships[0].tenant_id, name=name,
+        )
+        return TokenOut(access_token=a, refresh_token=r, principal=p, memberships=memberships)
+
+    # Tenant admin? (linked via TenantAdmin.telegram_id, most recent ACTIVE)
+    admin = await session.scalar(
+        select(TenantAdmin).where(
+            TenantAdmin.telegram_id == tg, TenantAdmin.is_active.is_(True),
+        ).order_by(TenantAdmin.created_at.desc())
+    )
+    if admin:
+        a, r, p = _build_tokens(
+            ptype="tenant_admin", role=str(admin.role), telegram_id=tg,
+            user_id=str(admin.id), tenant_id=admin.tenant_id,
+            name=admin.full_name or name,
+        )
+        return TokenOut(access_token=a, refresh_token=r, principal=p)
+
+    # Unknown user — never auto-create here.
+    raise HTTPException(
+        status_code=403,
+        detail="No MuddatoBot account linked to this Telegram. Open @MuddatoBot to create one.",
+    )
 
 
 @router.post("/login", response_model=TokenOut)

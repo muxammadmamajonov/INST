@@ -328,3 +328,14 @@ _STATE_MAP = {"created": 1, "paid": 2, "cancelled": -1, "cancelled_after_pay": -
 
 def _state_int(s: str) -> int:
     return _STATE_MAP.get(s, 1)
+
+
+async def checkout_url(session: AsyncSession, tenant_id, amount_uzs: Decimal) -> str | None:
+    """Build a Payme checkout URL (https://checkout.paycom.uz/<base64>)."""
+    import base64 as _b64
+    merchant_id = await settings_service.get_setting(session, "payme_merchant_id", "")
+    if not merchant_id:
+        return None
+    tiyin = int(amount_uzs * 100)
+    params = f"m={merchant_id};ac.tenant_id={tenant_id};a={tiyin};l=uz"
+    return f"https://checkout.paycom.uz/{_b64.b64encode(params.encode()).decode()}"

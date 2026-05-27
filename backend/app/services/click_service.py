@@ -65,6 +65,25 @@ async def _settings(session: AsyncSession) -> dict:
     }
 
 
+async def checkout_url(session: AsyncSession, tenant_id, amount_uzs) -> str | None:
+    """Build a Click checkout URL (https://my.click.uz/services/pay/...).
+
+    Format per Click docs:
+      https://my.click.uz/services/pay?service_id=…&merchant_id=…&amount=…
+        &transaction_param=<tenant_id>&return_url=<return_url>
+    """
+    cfg = await _settings(session)
+    if not cfg["service_id"] or not cfg["merchant_id"]:
+        return None
+    return (
+        "https://my.click.uz/services/pay"
+        f"?service_id={cfg['service_id']}"
+        f"&merchant_id={cfg['merchant_id']}"
+        f"&amount={amount_uzs}"
+        f"&transaction_param={tenant_id}"
+    )
+
+
 def _err(code: int, note: str) -> dict:
     return {"error": code, "error_note": note}
 
