@@ -17,6 +17,7 @@ from app.api.v1 import auth as auth_router
 from app.api.v1 import client as client_router
 from app.api.v1 import files as files_router
 from app.api.v1 import me as me_router
+from app.api.v1 import public as public_router
 from app.api.v1.payments import webhooks as payments_webhooks
 from app.api.v1.platform import ads as p_ads
 from app.api.v1.platform import audit as p_audit
@@ -141,6 +142,7 @@ for r in (
     p_users.router,
     p_audit.router,
     me_router.router,
+    public_router.router,
     payments_webhooks.router,
     t_dashboard.router,
     t_clients.router,

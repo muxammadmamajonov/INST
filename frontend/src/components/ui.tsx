@@ -6,11 +6,46 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <div className={`card p-5 ${className}`}>{children}</div>;
 }
 
-export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+export function Stat({
+  label,
+  value,
+  sub,
+  tone = "default",
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  tone?: "default" | "hero" | "warn" | "success";
+}) {
+  if (tone === "hero") {
+    return (
+      <div
+        className="rounded-xl2 p-5 text-white shadow-soft"
+        style={{ background: "var(--ink-900)" }}
+      >
+        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] opacity-60">
+          {label}
+        </div>
+        <div className="mono mt-1 text-3xl font-medium tracking-tighter">{value}</div>
+        {sub && (
+          <div
+            className="mt-1.5 text-xs font-medium"
+            style={{ color: "var(--primary-light)" }}
+          >
+            {sub}
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="card p-5">
-      <div className="text-xs font-medium text-ink-muted">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tracking-tight text-ink">{value}</div>
+      <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">
+        {label}
+      </div>
+      <div className="mono mt-1 text-2xl font-semibold tracking-tighter text-ink">
+        {value}
+      </div>
       {sub && <div className="mt-1 text-xs text-ink-muted">{sub}</div>}
     </div>
   );

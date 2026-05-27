@@ -27,8 +27,15 @@ export default function Dashboard() {
 
       <OnboardingCard />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={t("dash.outstanding")} value={money(data.total_outstanding)} />
+      {/* Hero metric — total outstanding, the number that matters most */}
+      <Stat
+        label={t("dash.outstanding")}
+        value={money(data.total_outstanding)}
+        sub={`${data.active_installments} ${t("dash.active_installments").toLowerCase()}`}
+        tone="hero"
+      />
+
+      <div className="grid grid-cols-3 gap-3">
         <Stat label={t("status.overdue")} value={money(data.overdue_amount)} />
         <Stat label={t("dash.pending_payments")} value={data.pending_confirmations} />
         <Stat label={t("dash.active_installments")} value={data.active_installments} />
@@ -44,8 +51,8 @@ export default function Dashboard() {
 
         <ChartCard title={t("nav.installments")} hint={`${t("status.active")} / ${t("status.completed")}`}>
           <Donut data={[
-            { name: t("status.active"),    value: data.active_installments, color: "#0a84ff" },
-            { name: t("status.completed"), value: data.closed_installments, color: "#34c759" },
+            { name: t("status.active"),    value: data.active_installments, color: "#e07347" },
+            { name: t("status.completed"), value: data.closed_installments, color: "#4a9a72" },
           ]} />
         </ChartCard>
 
@@ -55,8 +62,8 @@ export default function Dashboard() {
 
         <ChartCard title={t("installments.markup")} hint={`${t("installments.principal")} → ${t("installments.total_payable")}`}>
           <ValueBars money data={[
-            { name: t("status.pending"),   value: data.expected_profit, color: "#c7c7cc" },
-            { name: t("status.completed"), value: data.received_profit, color: "#34c759" },
+            { name: t("status.pending"),   value: data.expected_profit, color: "#cdcfd6" },
+            { name: t("status.completed"), value: data.received_profit, color: "#4a9a72" },
           ]} />
         </ChartCard>
       </div>

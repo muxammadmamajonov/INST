@@ -30,10 +30,10 @@ export default function Dashboard() {
   if (error || !data) return <><PageHeader title={t("page.dashboard")} /><ErrorState message={t("dash.couldnt_load")} onRetry={() => refetch()} /></>;
 
   const statusData = [
-    { name: t("status.active"),    value: data.tenants.active,    color: "#34c759" },
-    { name: t("status.demo"),      value: data.tenants.demo,      color: "#0a84ff" },
-    { name: t("status.suspended"), value: data.tenants.suspended, color: "#ff9f0a" },
-    { name: t("status.blocked"),   value: data.tenants.blocked,   color: "#ff3b30" },
+    { name: t("status.active"),    value: data.tenants.active,    color: "#4a9a72" },
+    { name: t("status.demo"),      value: data.tenants.demo,      color: "#e07347" },
+    { name: t("status.suspended"), value: data.tenants.suspended, color: "#d4a23a" },
+    { name: t("status.blocked"),   value: data.tenants.blocked,   color: "#cf3f30" },
   ];
   const hasTenants = data.tenants.total > 0;
 
@@ -41,8 +41,15 @@ export default function Dashboard() {
     <div className="space-y-4">
       <PageHeader title={t("page.dashboard")} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={t("dash.mrr")} value={money(data.mrr_estimate)} />
+      {/* Hero metric — MRR is the platform's North Star */}
+      <Stat
+        label={t("dash.mrr")}
+        value={money(data.mrr_estimate)}
+        sub={`${data.tenants.total} ${t("dash.total").toLowerCase()} · ${data.tenants.active} ${t("status.active").toLowerCase()}`}
+        tone="hero"
+      />
+
+      <div className="grid grid-cols-3 gap-3">
         <Stat label={t("dash.approved_month")} value={money(data.approved_payments_this_month)} />
         <Stat label={t("dash.pending_payments")} value={data.pending_platform_payments} />
         <Stat label={t("dash.active_installments")} value={data.active_installments} />
@@ -63,8 +70,8 @@ export default function Dashboard() {
 
       <ChartCard title={t("dash.ad_reach")}>
         <ValueBars data={[
-          { name: t("dash.ad_tenants"), value: data.ad_supported_tenants, color: "#af52de" },
-          { name: t("dash.ad_clients"), value: data.ad_supported_end_clients, color: "#5ac8fa" },
+          { name: t("dash.ad_tenants"), value: data.ad_supported_tenants, color: "#e07347" },
+          { name: t("dash.ad_clients"), value: data.ad_supported_end_clients, color: "#3a3d49" },
         ]} />
       </ChartCard>
     </div>

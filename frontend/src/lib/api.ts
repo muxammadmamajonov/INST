@@ -1,13 +1,38 @@
 import { useAuth } from "./auth";
 import type { TokenResponse } from "./types";
 
-// API base resolution (tunnel-URL-agnostic):
-//  - If VITE_API_BASE_URL is set, use it.
-//  - Else if running on the raw Vite dev port (5173), talk to the API on :8000.
-//  - Else use SAME ORIGIN (relative) — works behind nginx + cloudflared without
-//    rebuilding when the tunnel URL changes.
+// API base resolution:
+//  - Explicit VITE_API_BASE_URL always wins.
+//  - Localhost dev (port 5173) → backend on :8000.
+//  - Telegram Mini App / Cloudflare Pages / muddato.uz → the Fly backend.
+//  - Anywhere else → SAME ORIGIN (legacy nginx + cloudflared setups).
+//
+// Cloudflare Pages serves an SPA fallback for `/*` so same-origin
+// `/api/v1/...` returns HTML, not JSON — JSON.parse then crashes the app.
+// Hardcoding the Fly host for known production origins prevents that.
+const PROD_API_HOST = "https://installment-saas.fly.dev";
 const RAW = (import.meta.env.VITE_API_BASE_URL as string) || "";
-const BASE = RAW || (location.port === "5173" ? "http://localhost:8000" : "");
+
+function resolveBase(): string {
+  if (RAW) return RAW;
+  if (typeof location === "undefined") return "";
+  if (location.port === "5173") return "http://localhost:8000";
+  const host = location.hostname;
+  // Anything served from a Cloudflare Pages alias OR the canonical domain
+  // must call the Fly backend explicitly (SPA fallback would serve HTML).
+  if (
+    host.endsWith(".pages.dev") ||
+    host === "muddato.uz" ||
+    host.endsWith(".muddato.uz") ||
+    // Telegram opens the WebApp at the configured WEB_BASE_URL — same logic.
+    host === "muddato.pages.dev"
+  ) {
+    return PROD_API_HOST;
+  }
+  return "";
+}
+
+const BASE = resolveBase();
 const API = `${BASE}/api/v1`;
 
 export class ApiError extends Error {
@@ -36,6 +61,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   });
 
   if (res.status === 204) return undefined as T;
+
+  // Defensive: if some upstream proxy (or a misconfigured SPA fallback) returns
+  // an HTML body with a 2xx status, JSON.parse would silently yield {} and the
+  // rest of the app would consume {} as if it were the expected shape. Detect
+  // and surface as a clear error instead.
+  const ctype = res.headers.get("content-type") ?? "";
+  if (!ctype.includes("application/json") && !ctype.includes("application/problem+json")) {
+    throw new ApiError(res.status, `Unexpected response (${ctype || "no content-type"})`);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new ApiError(res.status, (data as any)?.detail || res.statusText, (data as any)?.code);
@@ -81,6 +115,33 @@ export interface TelegramWebUser {
 
 export async function authTelegramWeb(user: TelegramWebUser) {
   return request<TokenResponse>("POST", "/auth/telegram-web", user);
+}
+
+// --- Public (unauthenticated, used by the marketing site) ---
+export interface PublicPlan {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  price: string;
+  currency: string;
+  billing_period_days: number;
+  demo_available: boolean;
+  demo_days: number;
+  client_limit: number | null;
+  active_installment_limit: number | null;
+  product_limit: number | null;
+  admin_limit: number | null;
+  storage_limit_mb: number | null;
+  broadcast_enabled: boolean;
+  analytics_level: string;
+  platform_ads_enabled: boolean;
+  features: Record<string, unknown>;
+  sort_order: number;
+}
+
+export async function publicPlans() {
+  return request<PublicPlan[]>("GET", "/public/plans");
 }
 
 export function fileUrl(fileId: string): string {

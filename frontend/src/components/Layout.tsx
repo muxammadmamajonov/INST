@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
 import { Icon, type IconName } from "./icons";
+import { Lockup } from "./Logo";
 import type { PrincipalType } from "../lib/types";
 
 interface Tab { to: string; key: string; icon: IconName }
@@ -47,8 +48,14 @@ export default function Layout() {
         end={tab.to === "/"}
         className={({ isActive }) =>
           variant === "side"
-            ? `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive ? "bg-ink text-white" : "text-ink-soft hover:bg-surface-subtle"}`
-            : `flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[10px] font-medium transition ${isActive ? "text-accent" : "text-ink-muted"}`
+            ? `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                isActive
+                  ? "bg-ink-900 text-white"
+                  : "text-ink-700 hover:bg-surface-subtle"
+              }`
+            : `flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[10px] font-semibold transition ${
+                isActive ? "text-accent" : "text-ink-muted"
+              }`
         }
       >
         <I className={variant === "side" ? "h-5 w-5 shrink-0" : "h-[22px] w-[22px]"} />
@@ -58,39 +65,75 @@ export default function Layout() {
   };
 
   return (
-    <div className="flex min-h-full">
+    <div className="flex min-h-full" style={{ background: "var(--bg)" }}>
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-black/5 bg-surface px-3 py-4 md:flex">
-        <div className="px-2">
-          <div className="text-[15px] font-semibold tracking-tight">{title}</div>
-          <div className="truncate text-xs text-ink-muted">{principal?.name || principal?.type}</div>
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-black/[0.06] bg-surface px-3 py-4 md:flex">
+        <div className="mb-1 flex items-center gap-2 px-2 py-1">
+          <Lockup size={18} />
+        </div>
+        <div className="px-2 pt-3">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500">
+            {title}
+          </div>
+          <div className="mt-0.5 truncate text-[13px] font-medium text-ink-700">
+            {principal?.name || principal?.type}
+          </div>
         </div>
         {impersonating && (
-          <button className="mt-3 rounded-lg bg-accent/10 px-3 py-2 text-xs font-medium text-accent" onClick={() => setActiveTenant(null)}>
+          <button
+            className="mt-3 rounded-xl px-3 py-2 text-xs font-semibold"
+            style={{ background: "var(--primary-soft)", color: "var(--primary)" }}
+            onClick={() => setActiveTenant(null)}
+          >
             ← {t("common.back_to_admin")}
           </button>
         )}
         <nav className="mt-4 flex flex-1 flex-col gap-1">{tabs.map((tb) => navLink(tb, "side"))}</nav>
+        <div className="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-muted">
+          muddato.uz
+        </div>
       </aside>
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile header — `tg-header` pads the top by the larger of
-            env(safe-area-inset-top) and Telegram's contentSafeAreaInset.top
-            so the Close/Minimize/3-dot buttons in fullscreen never overlap
-            our title or action buttons. */}
-        <header className="tg-header sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-black/5 bg-surface/85 px-4 pb-3 backdrop-blur md:hidden">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-base font-semibold tracking-tight text-ink">{title}</div>
-            {impersonating ? (
-              <button className="text-xs font-medium text-accent" onClick={() => setActiveTenant(null)}>← {t("common.back_to_admin")}</button>
-            ) : (
-              <div className="truncate text-xs text-ink-muted">{principal?.name || principal?.type || ""}</div>
-            )}
+        {/* Mobile header — `.tg-header` pads top by max(env(safe-area-inset-top),
+            Telegram's contentSafeAreaInset.top) AND right/left by the safe-area
+            insets so the Close/Min/3-dot overlay never covers the title or the
+            right-side action button. */}
+        <header className="tg-header sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-black/[0.06] pb-3 md:hidden"
+                style={{ background: "color-mix(in oklch, var(--bg) 92%, transparent)", backdropFilter: "blur(10px)" }}>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <Lockup size={15} />
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">
+                {title}
+              </div>
+              {impersonating ? (
+                <button
+                  className="text-xs font-semibold"
+                  style={{ color: "var(--primary)" }}
+                  onClick={() => setActiveTenant(null)}
+                >
+                  ← {t("common.back_to_admin")}
+                </button>
+              ) : (
+                <div className="truncate text-[13px] font-semibold text-ink-900">
+                  {principal?.name || principal?.type || ""}
+                </div>
+              )}
+            </div>
           </div>
           {!impersonating && memberships.length > 1 && (
-            <select className="max-w-[40%] shrink-0 truncate rounded-lg bg-surface-subtle px-2 py-1.5 text-xs ring-1 ring-black/5" value={activeTenantId ?? ""} onChange={(e) => setActiveTenant(e.target.value)}>
-              {memberships.map((m) => <option key={m.tenant_id} value={m.tenant_id}>{m.business_name}</option>)}
+            <select
+              className="max-w-[38%] shrink-0 truncate rounded-lg bg-surface-subtle px-2 py-1.5 text-xs font-medium ring-1 ring-black/[0.06]"
+              value={activeTenantId ?? ""}
+              onChange={(e) => setActiveTenant(e.target.value)}
+            >
+              {memberships.map((m) => (
+                <option key={m.tenant_id} value={m.tenant_id}>
+                  {m.business_name}
+                </option>
+              ))}
             </select>
           )}
         </header>
@@ -102,7 +145,10 @@ export default function Layout() {
 
       {/* Mobile bottom nav */}
       {tabs.length > 1 && (
-        <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-black/5 bg-surface/95 backdrop-blur md:hidden safe-bottom">
+        <nav
+          className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex border-t border-black/[0.06] md:hidden"
+          style={{ background: "color-mix(in oklch, white 92%, transparent)", backdropFilter: "blur(12px)" }}
+        >
           {tabs.map((tb) => navLink(tb, "bottom"))}
         </nav>
       )}

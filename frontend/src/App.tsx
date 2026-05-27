@@ -6,8 +6,12 @@ import { getInitData, getScopeAndTenant, isLocalhost, isTelegram } from "./lib/t
 import Layout from "./components/Layout";
 import { Spinner } from "./components/ui";
 import Login from "./pages/Login";
-import TelegramGate from "./pages/TelegramGate";
 import Landing from "./pages/Landing";
+import TelegramAuthError from "./pages/TelegramAuthError";
+import Product from "./pages/marketing/Product";
+import Company from "./pages/marketing/Company";
+import Legal from "./pages/marketing/Legal";
+import Contact from "./pages/marketing/Contact";
 
 // Platform pages
 import PDashboard from "./pages/platform/Dashboard";
@@ -73,10 +77,26 @@ export default function App() {
   if (booting) return <Spinner />;
   if (!accessToken || !principal) {
     // Production: web users (not inside Telegram, not localhost) see the
-    // muddato.uz landing page with the Telegram Login Widget. Telegram
-    // Mini App users go straight through the WebApp initData flow.
-    // Localhost keeps the dev sign-in for testing.
-    if (!isTelegram() && !isLocalhost()) return <Landing />;
+    // muddato.uz marketing site — landing + Product/Company/Legal/Contact
+    // routes — with the Telegram Login Widget on the landing hero.
+    // Telegram Mini App users go straight through the WebApp initData
+    // flow (handled above). Localhost keeps the dev sign-in for testing.
+    if (!isTelegram() && !isLocalhost()) {
+      return (
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/product" element={<Product />} />
+          <Route path="/company" element={<Company />} />
+          <Route path="/legal" element={<Legal />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/login" element={<Login error={error} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      );
+    }
+    // Inside Telegram: if auth bootstrapped but failed, show a real error
+    // screen (NOT the dev login form). Only localhost gets the dev form.
+    if (isTelegram()) return <TelegramAuthError error={error} />;
     return <Login error={error} />;
   }
 
