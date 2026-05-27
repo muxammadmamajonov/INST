@@ -7,11 +7,26 @@ import { Card } from "./ui";
 
 const COLORS = ["#0a84ff", "#34c759", "#ff9f0a", "#ff3b30", "#af52de", "#5ac8fa", "#ffcc00"];
 
-export function ChartCard({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) {
+export function ChartCard({
+  title,
+  children,
+  hint,
+  action,
+}: {
+  title: string;
+  children: React.ReactNode;
+  hint?: string;
+  action?: React.ReactNode;
+}) {
   return (
     <Card>
-      <div className="mb-1 text-sm font-semibold text-ink">{title}</div>
-      {hint && <div className="mb-2 text-xs text-ink-muted">{hint}</div>}
+      <div className="mb-1 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-sm font-semibold text-ink">{title}</div>
+          {hint && <div className="mt-0.5 text-[11px] text-ink-muted">{hint}</div>}
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
       {children}
     </Card>
   );

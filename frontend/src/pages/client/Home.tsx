@@ -23,7 +23,7 @@ export default function Home() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t("client.greeting").replace("{name}", data.client.full_name)} />
+      <PageHeader kicker={t("app.client")} title={t("client.greeting").replace("{name}", data.client.full_name)} />
 
       {/* Hero — the next payment is the most important thing on screen */}
       {data.next_payment && (

@@ -157,11 +157,20 @@ export function Stat({
   value,
   sub,
   tone = "default",
+  toneColor,
+  trend,
+  currency,
 }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   tone?: "default" | "hero" | "warn" | "success";
+  /** Small color dot before the label — matches v4 StatCard `tone` prop. */
+  toneColor?: string;
+  /** Right-aligned percent change. Positive = success, negative = danger. */
+  trend?: string;
+  /** Small currency suffix beside the value (e.g. "UZS"). */
+  currency?: string;
 }) {
   if (tone === "hero") {
     return (
@@ -172,7 +181,10 @@ export function Stat({
         <div className="text-[11px] font-semibold uppercase tracking-[0.08em] opacity-60">
           {label}
         </div>
-        <div className="mono mt-1 text-3xl font-medium tracking-tighter">{value}</div>
+        <div className="mono mt-1 flex items-baseline gap-1.5 text-3xl font-medium tracking-tighter">
+          {value}
+          {currency && <span className="text-sm opacity-50">{currency}</span>}
+        </div>
         {sub && (
           <div
             className="mt-1.5 text-xs font-medium"
@@ -186,13 +198,30 @@ export function Stat({
   }
   return (
     <div className="card p-5">
-      <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">
+        {toneColor && (
+          <span
+            className="inline-block h-1.5 w-1.5 rounded-full"
+            style={{ background: toneColor }}
+          />
+        )}
         {label}
       </div>
-      <div className="mono mt-1 text-2xl font-semibold tracking-tighter text-ink">
+      <div className="mono mt-1.5 flex items-baseline gap-1.5 text-2xl font-semibold tracking-tighter text-ink">
         {value}
+        {currency && <span className="text-xs text-ink-muted">{currency}</span>}
       </div>
-      {sub && <div className="mt-1 text-xs text-ink-muted">{sub}</div>}
+      <div className="mt-1.5 flex items-center justify-between text-[11px] text-ink-muted">
+        <span>{sub}</span>
+        {trend && (
+          <span
+            className="font-semibold"
+            style={{ color: trend.startsWith("+") ? "var(--success)" : "var(--danger)" }}
+          >
+            {trend}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

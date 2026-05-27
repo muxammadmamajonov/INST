@@ -140,6 +140,9 @@ const uz: Record<string, string> = {
   "dash.no_tenants": "Hozircha tenant yo'q.",
   "dash.couldnt_load": "Boshqaruv panelini yuklab bo'lmadi.",
   "dash.outstanding": "Qoplanmagan balans",
+  "dash.today_expected": "Bugun kutilmoqda",
+  "dash.today_received": "Bugun olindi",
+  "dash.month_expected": "Oyiga kutilmoqda",
   "dash.balance": "Balans",
   // platform tenants
   "tenants.title": "Tenantlar",
@@ -588,6 +591,7 @@ const ru: Record<string, string> = {
   "dash.total": "Всего", "dash.no_tenants": "Пока нет тенантов.",
   "dash.couldnt_load": "Не удалось загрузить панель.",
   "dash.outstanding": "Непогашенный остаток", "dash.balance": "Баланс",
+  "dash.today_expected": "Ожидается сегодня", "dash.today_received": "Получено сегодня", "dash.month_expected": "Ожидается за месяц",
   "tenants.title": "Тенанты", "tenants.empty": "Пока нет тенантов.",
   "tenants.credit": "Пополнить", "tenants.debit": "Списать",
   "tenants.change_plan": "Сменить тариф", "tenants.suspend": "Приостановить",
