@@ -37,11 +37,22 @@ export default function Login({ error: initialError }: { error?: string | null }
   const t = useT();
   const { lang, setLang } = useI18n();
   const setAuth = useAuth((s) => s.setAuth);
+  const accessToken = useAuth((s) => s.accessToken);
+  const principal = useAuth((s) => s.principal);
   const navigate = useNavigate();
   const widgetMountRef = useRef<HTMLDivElement>(null);
   const [widgetLoaded, setWidgetLoaded] = useState(false);
   const [authing, setAuthing] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
+
+  // If we ever land on /login while already authenticated, just leave.
+  // This catches the case where the Telegram popup callback ran async after
+  // a router/effect boundary and the dashboard didn't take over by itself.
+  useEffect(() => {
+    if (accessToken && principal) {
+      navigate("/", { replace: true });
+    }
+  }, [accessToken, principal, navigate]);
 
   // Refs keep the auth handler's closures fresh without re-running the
   // mount effect. `t` is a new function instance on every render, so we

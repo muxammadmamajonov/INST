@@ -8,6 +8,7 @@ import { Spinner } from "./components/ui";
 import Login from "./pages/Login";
 import Landing from "./pages/Landing";
 import TelegramAuthError from "./pages/TelegramAuthError";
+import TelegramCallback from "./pages/TelegramCallback";
 import Product from "./pages/marketing/Product";
 import Company from "./pages/marketing/Company";
 import Legal from "./pages/marketing/Legal";
@@ -90,6 +91,7 @@ export default function App() {
           <Route path="/legal" element={<Legal />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/login" element={<Login error={error} />} />
+          <Route path="/auth/telegram-callback" element={<TelegramCallback />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       );
