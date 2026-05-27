@@ -12,7 +12,8 @@ Legend: ✅ done · 🚧 in progress · ⏳ queued · ⏸ deferred · ❌ reject
 
 | Surface | URL |
 |---|---|
-| Mini App (web) | https://installment-chi.vercel.app *(moving → Cloudflare Pages)* |
+| Mini App (canonical) | **https://muddato.pages.dev** |
+| Mini App (legacy, will retire) | https://installment-chi.vercel.app |
 | API + worker | https://installment-saas.fly.dev |
 | Telegram bot | `@MuddatoBot` |
 | Repo | https://github.com/muxammadmamajonov/Installment |
@@ -157,19 +158,19 @@ Production-grade — adding a new language is one entry per key.
 
 ---
 
-## Phase 3 — Cloudflare migration 🚧
+## Phase 3 — Cloudflare migration ✅
 
 | # | Work | Status |
 |---|------|--------|
 | C1 | `_headers` + `_redirects` + `wrangler.toml` for Pages | ✅ |
 | C2 | Install `wrangler` CLI globally (npm) | ✅ |
 | C3 | `wrangler login` (user OAuth) | ✅ |
-| C4 | Create Cloudflare Pages project + first deploy | 🚧 |
-| C5 | Set `VITE_API_BASE_URL` env var on Pages | 🚧 |
-| C6 | Update CORS allowlist on Fly to include `*.pages.dev` | 🚧 |
-| C7 | Update bot's `web_app` URL to new Pages host | 🚧 |
-| C8 | Verify Mini App opens + auth round-trip works | 🚧 |
-| C9 | Disable Vercel project after Cloudflare verified | ⏳ |
+| C4 | Create Cloudflare Pages project + first deploy → **https://muddato.pages.dev** | ✅ |
+| C5 | Bake `VITE_API_BASE_URL` into build (Fly hostname) | ✅ |
+| C6 | Multi-origin CORS allowlist on Fly (`*.pages.dev` + `*.vercel.app` regex + explicit list) | ✅ |
+| C7 | Bot's `web_app` URL = canonical (first WEB_BASE_URL entry → muddato.pages.dev) | ✅ |
+| C8 | Verify Mini App opens + CORS handshake works from both origins | ✅ |
+| C9 | Disable Vercel project after a settling period | ⏳ |
 
 ---
 

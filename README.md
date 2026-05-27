@@ -13,7 +13,8 @@ for the full spec.
 
 | Status | Surface | URL |
 |---|---|---|
-| live | Mini App | https://installment-chi.vercel.app *(migrating → Cloudflare Pages)* |
+| live | Mini App | **https://muddato.pages.dev** *(Cloudflare Pages — canonical)* |
+| live | Mini App (legacy) | https://installment-chi.vercel.app *(will retire after settling period)* |
 | live | API + worker | https://installment-saas.fly.dev |
 | live | Bot | `@MuddatoBot` |
 
