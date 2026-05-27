@@ -69,18 +69,28 @@ async def run_polling() -> None:
     await asyncio.gather(*tasks)
 
 
-async def run_webhook() -> None:
+async def register_webhooks_once() -> None:
+    """Register constructor + per-tenant webhooks with Telegram. One-shot.
+
+    Safe to call from api lifespan in webhook mode — survives transient
+    Telegram errors per-tenant (logs and continues). New tenants register
+    their own webhook via tenant_service on creation, so this only matters
+    on cold start or for re-registration after a base-URL change.
+    """
     base = (settings.webhook_base_url or "").rstrip("/")
     if not base:
         log.error("WEBHOOK_BASE_URL is required for webhook mode")
         return
 
     if settings.constructor_bot_token:
-        bot = get_constructor_bot()
-        url = f"{base}/tg/webhook/constructor"
-        await bot.set_webhook(url, drop_pending_updates=True,
-                              allowed_updates=["message", "callback_query", "my_chat_member"])
-        log.info("constructor webhook set: %s", url)
+        try:
+            bot = get_constructor_bot()
+            url = f"{base}/tg/webhook/constructor"
+            await bot.set_webhook(url, drop_pending_updates=True,
+                                  allowed_updates=["message", "callback_query", "my_chat_member"])
+            log.info("constructor webhook set: %s", url)
+        except Exception as exc:
+            log.warning("constructor webhook registration failed: %s", exc)
 
     for tenant in await _active_tenants():
         try:
@@ -94,6 +104,15 @@ async def run_webhook() -> None:
         except telegram_service.TelegramError as exc:
             log.warning("tenant webhook failed for %s: %s", tenant.id, exc)
 
+
+async def run_webhook() -> None:
+    """Standalone bot-process entrypoint for webhook mode.
+
+    Production deploys (Fly/Render) prefer calling register_webhooks_once()
+    from the api lifespan instead — drops a process and ~150MB of RSS.
+    This entrypoint stays for completeness / parity with polling mode.
+    """
+    await register_webhooks_once()
     log.info("webhook mode active; FastAPI handles updates. Idling.")
     while True:
         await asyncio.sleep(3600)

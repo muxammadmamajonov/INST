@@ -1,6 +1,7 @@
 """FastAPI application entrypoint (super-admin + tenant Mini App APIs + webhooks)."""
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -35,11 +36,33 @@ from app.api.v1.tg import webhooks as tg_webhooks
 log = get_logger("api")
 
 
+async def _register_webhooks_background() -> None:
+    """Best-effort Telegram webhook registration, run after api is serving.
+
+    Skipped in polling mode (the bot.runner long-polls instead).
+    Errors are swallowed by register_webhooks_once() per-tenant; we wrap
+    the whole call too so a Telegram outage never crashes the api process.
+    """
+    if settings.bot_run_mode != "webhook":
+        return
+    # Tiny delay so /health is already green before we hit the network.
+    await asyncio.sleep(2)
+    try:
+        from app.bot.runner import register_webhooks_once
+        await register_webhooks_once()
+    except Exception as exc:  # noqa: BLE001 - never crash the api on webhook setup
+        log.warning("webhook registration failed (will retry on next deploy): %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
     log.info("API starting (env=%s, bot_mode=%s)", settings.app_env, settings.bot_run_mode)
-    yield
+    task = asyncio.create_task(_register_webhooks_background())
+    try:
+        yield
+    finally:
+        task.cancel()
 
 
 app = FastAPI(

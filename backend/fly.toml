@@ -1,8 +1,9 @@
-# Fly.io multi-process app — one app, three process groups, free-tier sized.
+# Fly.io multi-process app — one app, two process groups, free-tier sized.
 #
 # Processes:
-#   app    → FastAPI (publicly exposed via Fly proxy on 443)
-#   bot    → aiogram webhook registrar (runs once, then idles)
+#   app    → FastAPI (publicly exposed via Fly proxy on 443).
+#            Registers Telegram webhooks from its lifespan startup so we
+#            don't need a separate bot process (saves a 512MB machine).
 #   worker → ARQ background job runner (Redis-backed cron + queues)
 #
 # Backing services are external:
@@ -10,12 +11,13 @@
 #   - Upstash Redis    (REDIS_URL)
 #
 # Secrets are set with `fly secrets set KEY=val` — never committed.
-# Deploy: `fly deploy`
-app = "installment"
+# Deploy from repo root: `fly deploy --config backend/fly.toml`
+# Or from this directory: `fly deploy`
+app = "installment-saas"
 primary_region = "syd"  # close to Supabase ap-southeast-2
 
 [build]
-  dockerfile = "backend/Dockerfile"
+  dockerfile = "Dockerfile"
 
 [deploy]
   # Run migrations once per deploy from a fresh release_command machine.
@@ -33,7 +35,6 @@ primary_region = "syd"  # close to Supabase ap-southeast-2
 # ─── Process groups ─────────────────────────────────────────────────────────
 [processes]
   app    = "uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*"
-  bot    = "python -m app.bot.runner"
   worker = "arq app.worker.main.WorkerSettings"
 
 # ─── HTTP service (only the `app` process serves traffic) ──────────────────
@@ -61,13 +62,8 @@ primary_region = "syd"  # close to Supabase ap-southeast-2
 # ─── Machine sizing — free tier is 3x shared-cpu-1x @ 256MB ────────────────
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "256mb"
+  memory = "512mb"             # api also handles webhook setup + bot dispatch — 256MB was tight
   processes = ["app"]
-
-[[vm]]
-  size = "shared-cpu-1x"
-  memory = "256mb"
-  processes = ["bot"]
 
 [[vm]]
   size = "shared-cpu-1x"
