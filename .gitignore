@@ -28,3 +28,6 @@ frontend/.vite/
 
 # graphify local analysis output
 graphify-out/
+
+# Vercel
+.vercel/
