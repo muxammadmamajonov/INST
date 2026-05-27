@@ -18,6 +18,7 @@ from app.api.v1 import client as client_router
 from app.api.v1 import files as files_router
 from app.api.v1 import me as me_router
 from app.api.v1.platform import ads as p_ads
+from app.api.v1.platform import audit as p_audit
 from app.api.v1.platform import catalog as p_catalog
 from app.api.v1.platform import dashboard as p_dashboard
 from app.api.v1.platform import payments as p_payments
@@ -129,6 +130,7 @@ for r in (
     p_referrals.router,
     p_promos.router,
     p_users.router,
+    p_audit.router,
     me_router.router,
     t_dashboard.router,
     t_clients.router,

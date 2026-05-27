@@ -86,8 +86,7 @@ async def start_with_payload(
         )
         # err is informational; we never fail the /start because of it.
         if err is None:
-            await message.answer({"uz": "🎁 Taklif havolasi tan olindi.",
-                                  "ru": "🎁 Реферальная ссылка принята."}.get(lang, ""))
+            await message.answer(t("refer.attributed", lang))
     await state.clear()
     if not lang_picked:
         await _show_language_picker(message)
@@ -146,35 +145,20 @@ async def cancel(call: CallbackQuery, state: FSMContext, lang: str = "uz"):
 
 
 # ---------------------------------------------------------------- plans
-_PLAN_LABELS = {
-    "uz": {
-        "price": "Narx", "clients": "Mijozlar", "products": "Mahsulotlar",
-        "broadcast": "E'lonlar (broadcast)", "ads": "Platforma reklamasi",
-        "switch": "Boshqa tarifni ko'rish uchun tugmani bosing 👇",
-        "per_days": "kun",
-    },
-    "ru": {
-        "price": "Цена", "clients": "Клиенты", "products": "Товары",
-        "broadcast": "Рассылки (broadcast)", "ads": "Реклама платформы",
-        "switch": "Нажмите на кнопку, чтобы увидеть другой тариф 👇",
-        "per_days": "дн.",
-    },
-}
-
-
 def _plan_card(plan: Plan, plans: list[Plan], lang: str = "uz") -> tuple[str, InlineKeyboardMarkup]:
-    L = _PLAN_LABELS.get(lang, _PLAN_LABELS["uz"])
+    # Labels resolved through the central i18n table (strings.py).
     text = (
         f"💎 <b>{plan.name}</b>\n\n"
-        f"💵 {L['price']}: <b>{int(plan.price):,} {plan.currency}</b> / {plan.billing_period_days} {L['per_days']}\n"
-        f"👥 {L['clients']}: {plan.client_limit or '∞'}\n"
-        f"📦 {L['products']}: {plan.product_limit or '∞'}\n"
-        f"📨 {L['broadcast']}: {'✅' if plan.broadcast_enabled else '—'}\n"
-        f"📣 {L['ads']}: {'✅' if plan.platform_ads_enabled else '—'}\n"
+        f"💵 {t('plans.label.price', lang)}: <b>{int(plan.price):,} {plan.currency}</b> "
+        f"/ {plan.billing_period_days} {t('plans.label.per_days', lang)}\n"
+        f"👥 {t('plans.label.clients', lang)}: {plan.client_limit or '∞'}\n"
+        f"📦 {t('plans.label.products', lang)}: {plan.product_limit or '∞'}\n"
+        f"📨 {t('plans.label.broadcast', lang)}: {'✅' if plan.broadcast_enabled else '—'}\n"
+        f"📣 {t('plans.label.ads', lang)}: {'✅' if plan.platform_ads_enabled else '—'}\n"
     )
     if plan.description:
         text += f"\n<i>{plan.description}</i>\n"
-    text += f"\n{L['switch']}"
+    text += f"\n{t('plans.label.switch', lang)}"
 
     rows: list[list[InlineKeyboardButton]] = []
     row: list[InlineKeyboardButton] = []
@@ -405,9 +389,6 @@ async def demo_token(message: Message, state: FSMContext, lang: str = "uz"):
 
 
 # ---------------------------------------------------------------- my bots
-_BALANCE_LABEL = {"uz": "Balans", "ru": "Баланс"}
-
-
 @router.callback_query(F.data == "menu:mybots")
 async def my_bots(call: CallbackQuery, lang: str = "uz"):
     async with session_scope() as session:
@@ -419,7 +400,7 @@ async def my_bots(call: CallbackQuery, lang: str = "uz"):
     if not tenants:
         await call.message.edit_text(t("ctor.mybots.empty", lang), reply_markup=back_menu(lang))
         return await call.answer()
-    bal = _BALANCE_LABEL.get(lang, "Balans")
+    bal = t("ctor.mybots.balance", lang)
     lines = [t("ctor.mybots.title", lang) + "\n"]
     for tn in tenants:
         emoji = {"active": "🟢", "demo_active": "🔵", "suspended": "🟠", "blocked": "🔴", "unlimited": "🟣"}.get(str(tn.status), "⚪️")
@@ -442,7 +423,7 @@ async def pay_pick_tenant(call: CallbackQuery, state: FSMContext, lang: str = "u
         return await call.answer()
     if len(tenants) == 1:
         return await _pay_show_cards(call, state, tenants[0].id, lang)
-    prompt = {"uz": "Qaysi bot uchun to'lov qilasiz?", "ru": "Для какого бота вы оплачиваете?"}.get(lang, "Qaysi bot uchun to'lov qilasiz?")
+    prompt = t("ctor.pay.choose_bot", lang)
     rows = [[InlineKeyboardButton(text=f"💼 {tn.business_name}", callback_data=f"pay:{tn.id}")] for tn in tenants]
     rows.append([InlineKeyboardButton(text="⬅️ " + t("kb.back", lang), callback_data="menu:home")])
     await call.message.edit_text(prompt, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
@@ -460,15 +441,12 @@ async def _pay_show_cards(call: CallbackQuery, state: FSMContext, tenant_id: _uu
         cards = list((await session.execute(
             select(PlatformCard).where(PlatformCard.is_active.is_(True)).order_by(PlatformCard.sort_order)
         )).scalars())
-    no_cards = {"uz": "To'lov kartalari sozlanmagan. Admin bilan bog'laning.",
-                "ru": "Платёжные карты не настроены. Свяжитесь с админом."}.get(lang)
+    no_cards = t("ctor.pay.no_cards", lang)
     if not cards:
         await call.message.edit_text(no_cards, reply_markup=back_menu(lang))
         return await call.answer()
-    pay_title = {"uz": "💳 <b>To'lov</b>\n\nQuyidagi kartaga to'lov qiling:",
-                 "ru": "💳 <b>Платёж</b>\n\nОплатите на следующую карту:"}.get(lang)
-    pay_tail = {"uz": "So'ng <b>chek</b>ni (rasm yoki PDF) shu yerga yuboring 👇",
-                "ru": "Затем пришлите <b>чек</b> (фото или PDF) сюда 👇"}.get(lang)
+    pay_title = t("ctor.pay.title", lang)
+    pay_tail = t("ctor.pay.tail", lang)
     card_lines = "\n".join(f"💳 <code>•••• {c.card_last4 or '****'}</code> {c.card_holder or ''} ({c.bank or c.currency})" for c in cards)
     await state.set_state(ConstructorPay.waiting_receipt)
     await state.update_data(tenant_id=str(tenant_id), lang=lang)
@@ -521,7 +499,7 @@ async def pay_receipt(message: Message, state: FSMContext, lang: str = "uz"):
 async def pp_approve(call: CallbackQuery, state: FSMContext):
     await state.set_state(PlatformApprove.waiting_amount)
     await state.update_data(payment_id=call.data.split(":")[-1])
-    await call.message.reply("💰 Qabul qilingan summani kiriting (faqat raqam):")
+    await call.message.reply(t("pp.ask_amount", "uz"))
     await call.answer()
 
 
@@ -531,12 +509,12 @@ async def pp_amount(message: Message, state: FSMContext):
     try:
         amount = Decimal((message.text or "").replace(" ", "").replace(",", ""))
     except (InvalidOperation, AttributeError):
-        return await message.answer("❌ Noto'g'ri summa. Raqam kiriting:")
+        return await message.answer(t("pp.bad_amount", "uz"))
     async with session_scope() as session:
         payment = await session.get(PlatformPayment, _uuid.UUID(data["payment_id"]))
         if not payment:
             await state.clear()
-            return await message.answer("To'lov topilmadi.")
+            return await message.answer(t("ctor.pay.notfound", "uz"))
         try:
             payment = await platform_payment_service.approve_payment(session, payment, amount=amount, actor_id=str(message.from_user.id))
         except DomainError as exc:
@@ -545,10 +523,10 @@ async def pp_amount(message: Message, state: FSMContext):
         tenant = await session.get(Tenant, payment.tenant_id)
         owner_tg, balance, currency = payment.submitted_by_telegram_id, tenant.balance, tenant.billing_currency
     await state.clear()
-    await message.answer(f"✅ Tasdiqlandi: {int(amount):,}. Yangi balans: {int(balance):,} {currency}")
+    await message.answer(t("pp.approved", "uz", amount=f"{int(amount):,}", balance=f"{int(balance):,}", currency=currency))
     if owner_tg:
         try:
-            await message.bot.send_message(owner_tg, f"✅ To'lovingiz tasdiqlandi: {int(amount):,} {currency}.\nBalans: {int(balance):,} {currency}")
+            await message.bot.send_message(owner_tg, t("pp.approved_dm", "uz", amount=f"{int(amount):,}", balance=f"{int(balance):,}", currency=currency))
         except Exception:
             pass
 
@@ -557,7 +535,7 @@ async def pp_amount(message: Message, state: FSMContext):
 async def pp_reject(call: CallbackQuery, state: FSMContext):
     await state.set_state(PlatformApprove.waiting_reason)
     await state.update_data(payment_id=call.data.split(":")[-1])
-    await call.message.reply("✍️ Rad etish sababini kiriting:")
+    await call.message.reply(t("pp.ask_reason", "uz"))
     await call.answer()
 
 
@@ -568,7 +546,7 @@ async def pp_reason(message: Message, state: FSMContext):
         payment = await session.get(PlatformPayment, _uuid.UUID(data["payment_id"]))
         if not payment:
             await state.clear()
-            return await message.answer("To'lov topilmadi.")
+            return await message.answer(t("ctor.pay.notfound", "uz"))
         try:
             payment = await platform_payment_service.reject_payment(session, payment, reason=message.text or "-", actor_id=str(message.from_user.id))
         except DomainError as exc:
@@ -576,9 +554,9 @@ async def pp_reason(message: Message, state: FSMContext):
             return await message.answer(f"❌ {exc.message}")
         owner_tg = payment.submitted_by_telegram_id
     await state.clear()
-    await message.answer("❌ Rad etildi.")
+    await message.answer(t("pp.rejected", "uz"))
     if owner_tg:
         try:
-            await message.bot.send_message(owner_tg, f"❌ To'lovingiz rad etildi.\nSabab: {message.text or '-'}")
+            await message.bot.send_message(owner_tg, t("pp.rejected_dm", "uz", reason=message.text or "-"))
         except Exception:
             pass

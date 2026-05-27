@@ -4,6 +4,7 @@ import { money } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { PageHeader, Spinner, Stat } from "../../components/ui";
 import { ChartCard, Donut, GroupedBars, Trend, ValueBars } from "../../components/charts";
+import OnboardingCard from "../../components/OnboardingCard";
 
 interface Dash {
   today_expected: number; today_received: number;
@@ -23,6 +24,8 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
       <PageHeader title={t("page.dashboard")} />
+
+      <OnboardingCard />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label={t("dash.outstanding")} value={money(data.total_outstanding)} />

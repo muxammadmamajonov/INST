@@ -19,6 +19,8 @@ import PSettings from "./pages/platform/Settings";
 import PReferrals from "./pages/platform/Referrals";
 import PUsers from "./pages/platform/Users";
 import PPromos from "./pages/platform/Promos";
+import PAudit from "./pages/platform/Audit";
+import PricingPlans from "./pages/PricingPlans";
 
 // Tenant pages
 import TDashboard from "./pages/tenant/Dashboard";
@@ -94,6 +96,8 @@ export default function App() {
             <Route path="referrals" element={<PReferrals />} />
             <Route path="users" element={<PUsers />} />
             <Route path="promos" element={<PPromos />} />
+            <Route path="audit" element={<PAudit />} />
+            <Route path="pricing" element={<PricingPlans />} />
             <Route path="profile" element={<Profile />} />
             <Route path="profile/settings" element={<ProfileSettings />} />
             <Route path="referral" element={<Referrals />} />
@@ -108,6 +112,7 @@ export default function App() {
             <Route path="payments" element={<TPayments />} />
             <Route path="broadcasts" element={<TBroadcasts />} />
             <Route path="settings" element={<TSettings />} />
+            <Route path="pricing" element={<PricingPlans />} />
             <Route path="profile" element={<Profile />} />
             <Route path="profile/settings" element={<ProfileSettings />} />
             <Route path="referral" element={<Referrals />} />

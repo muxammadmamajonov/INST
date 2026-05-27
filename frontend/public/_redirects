@@ -1,0 +1,6 @@
+# Cloudflare Pages SPA fallback — every unknown path → index.html so React
+# Router can handle it. The 200 status (not 301) keeps the URL intact in the
+# address bar. /assets/* is excluded so hashed JS/CSS still return 404 if
+# they're missing rather than getting an HTML body.
+/assets/*  /assets/:splat  200
+/*         /index.html     200

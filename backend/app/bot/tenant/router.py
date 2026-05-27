@@ -23,6 +23,7 @@ from app.bot.keyboards import (
 )
 from app.bot.states import AdminReject, ClientPay
 from app.core.enums import FileKind, InstallmentStatus, PaymentMethod, ScheduleStatus
+from app.core.i18n import t
 from app.core.logging import get_logger
 from app.db.session import session_scope
 from app.models.installments import Installment, InstallmentSchedule
@@ -55,7 +56,7 @@ async def _notify_admins(bot, session, tenant_id: uuid.UUID, text: str, kb=None)
             pass
 
 
-async def _show_client_home(target: Message, tenant_id: uuid.UUID, name: str, edit: bool = False):
+async def _show_client_home(target: Message, tenant_id: uuid.UUID, name: str, lang: str = "uz", edit: bool = False):
     text = f"👋 Xush kelibsiz, <b>{name}</b>!\nQuyidagilardan birini tanlang 👇"
     kb = client_menu(str(tenant_id), lang)
     if edit:
@@ -86,7 +87,7 @@ async def start_with_token(message: Message, command: CommandObject, state: FSMC
         except DomainError:
             await message.answer("❌ Profilingiz topilmadi. Sotuvchi yuborgan havoladan foydalaning yoki admin bilan bog'laning.")
             return
-    await _show_client_home(message, tenant_id, name)
+    await _show_client_home(message, tenant_id, name, lang)
 
 
 @router.message(CommandStart())
@@ -102,11 +103,11 @@ async def start_plain(message: Message, state: FSMContext, tenant_id: uuid.UUID,
     if not client:
         await message.answer("❌ Profilingiz topilmadi. Sotuvchi yuborgan havoladan foydalaning yoki admin bilan bog'laning.")
         return
-    await _show_client_home(message, tenant_id, name)
+    await _show_client_home(message, tenant_id, name, lang)
 
 
 @router.callback_query(F.data == "cli:home")
-async def cli_home(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID):
+async def cli_home(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID, lang: str = "uz"):
     await state.clear()
     async with session_scope() as session:
         client = await _client(session, tenant_id, call.from_user.id)
@@ -117,7 +118,7 @@ async def cli_home(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID)
 
 # ---------------------------------------------------------------- views
 @router.callback_query(F.data == "cli:installments")
-async def my_installments(call: CallbackQuery, tenant_id: uuid.UUID):
+async def my_installments(call: CallbackQuery, tenant_id: uuid.UUID, lang: str = "uz"):
     async with session_scope() as session:
         client = await _client(session, tenant_id, call.from_user.id)
         rows = list((await session.execute(select(Installment).where(
@@ -135,7 +136,7 @@ async def my_installments(call: CallbackQuery, tenant_id: uuid.UUID):
 
 
 @router.callback_query(F.data == "cli:next")
-async def next_payment(call: CallbackQuery, tenant_id: uuid.UUID):
+async def next_payment(call: CallbackQuery, tenant_id: uuid.UUID, lang: str = "uz"):
     async with session_scope() as session:
         client = await _client(session, tenant_id, call.from_user.id)
         row = await session.scalar(
@@ -154,7 +155,7 @@ async def next_payment(call: CallbackQuery, tenant_id: uuid.UUID):
 
 
 @router.callback_query(F.data == "cli:history")
-async def history(call: CallbackQuery, tenant_id: uuid.UUID):
+async def history(call: CallbackQuery, tenant_id: uuid.UUID, lang: str = "uz"):
     async with session_scope() as session:
         client = await _client(session, tenant_id, call.from_user.id)
         rows = list((await session.execute(select(ClientPayment).where(
@@ -171,7 +172,7 @@ async def history(call: CallbackQuery, tenant_id: uuid.UUID):
 
 
 @router.callback_query(F.data == "cli:contact")
-async def contact_admin(call: CallbackQuery, tenant_id: uuid.UUID):
+async def contact_admin(call: CallbackQuery, tenant_id: uuid.UUID, lang: str = "uz"):
     async with session_scope() as session:
         st = await session.scalar(select(TenantSettings).where(TenantSettings.tenant_id == tenant_id))
     contact = st.support_contact if st else None
@@ -181,7 +182,7 @@ async def contact_admin(call: CallbackQuery, tenant_id: uuid.UUID):
 
 # ---------------------------------------------------------------- pay flow
 @router.callback_query(F.data == "cli:pay")
-async def pay_start(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID):
+async def pay_start(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID, lang: str = "uz"):
     async with session_scope() as session:
         client = await _client(session, tenant_id, call.from_user.id)
         rows = list((await session.execute(select(Installment).where(
@@ -208,11 +209,11 @@ async def pay_amount(message: Message, state: FSMContext):
         return await message.answer("❌ Noto'g'ri summa. Raqam kiriting:")
     await state.update_data(amount=str(amount))
     await state.set_state(ClientPay.choose_method)
-    await message.answer("To'lov turini tanlang:", reply_markup=payment_method_kb(lang))
+    await message.answer(t("cli.pay.choose_method", lang), reply_markup=payment_method_kb(lang))
 
 
 @router.callback_query(ClientPay.choose_method, F.data.startswith("paym:"))
-async def pay_method(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID):
+async def pay_method(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID, lang: str = "uz"):
     method = call.data.split(":")[1]
     await state.update_data(method=method)
     if method == "card":
@@ -224,7 +225,7 @@ async def pay_method(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUI
 
 
 @router.message(ClientPay.waiting_receipt, F.photo | F.document)
-async def pay_receipt(message: Message, state: FSMContext, tenant_id: uuid.UUID):
+async def pay_receipt(message: Message, state: FSMContext, tenant_id: uuid.UUID, lang: str = "uz"):
     receipt = extract_receipt(message)
     if not receipt:
         return await message.answer("❌ Faqat JPG, PNG yoki PDF qabul qilinadi.")
@@ -262,14 +263,14 @@ async def _finalize(target: Message, state: FSMContext, tenant_id: uuid.UUID, *,
 
 # ---------------------------------------------------------------- admin review
 @router.callback_query(F.data.startswith("cp:approve:"))
-async def cp_approve(call: CallbackQuery, tenant_id: uuid.UUID):
+async def cp_approve(call: CallbackQuery, tenant_id: uuid.UUID, lang: str = "uz"):
     async with session_scope() as session:
         admin = await _admin(session, tenant_id, call.from_user.id)
         if not admin:
-            return await call.answer("Ruxsat yo'q", show_alert=True)
+            return await call.answer(t("common.no_permission", lang), show_alert=True)
         payment = await session.get(ClientPayment, uuid.UUID(call.data.split(":")[-1]))
         if not payment or payment.tenant_id != tenant_id:
-            return await call.answer("Topilmadi", show_alert=True)
+            return await call.answer(t("common.not_found", lang), show_alert=True)
         try:
             payment, inst = await payment_service.approve_payment(session, payment, admin_id=str(admin.id))
         except DomainError as exc:
@@ -288,11 +289,11 @@ async def cp_approve(call: CallbackQuery, tenant_id: uuid.UUID):
 
 
 @router.callback_query(F.data.startswith("cp:reject:"))
-async def cp_reject(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID):
+async def cp_reject(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID, lang: str = "uz"):
     async with session_scope() as session:
         admin = await _admin(session, tenant_id, call.from_user.id)
     if not admin:
-        return await call.answer("Ruxsat yo'q", show_alert=True)
+        return await call.answer(t("common.no_permission", lang), show_alert=True)
     await state.set_state(AdminReject.waiting_reason)
     await state.update_data(payment_id=call.data.split(":")[-1])
     await call.message.reply("✍️ Rad etish sababini kiriting:")
@@ -300,7 +301,7 @@ async def cp_reject(call: CallbackQuery, state: FSMContext, tenant_id: uuid.UUID
 
 
 @router.message(AdminReject.waiting_reason)
-async def cp_reason(message: Message, state: FSMContext, tenant_id: uuid.UUID):
+async def cp_reason(message: Message, state: FSMContext, tenant_id: uuid.UUID, lang: str = "uz"):
     data = await state.get_data()
     async with session_scope() as session:
         admin = await _admin(session, tenant_id, message.from_user.id)
@@ -310,7 +311,7 @@ async def cp_reason(message: Message, state: FSMContext, tenant_id: uuid.UUID):
         payment = await session.get(ClientPayment, uuid.UUID(data["payment_id"]))
         if not payment or payment.tenant_id != tenant_id:
             await state.clear()
-            return await message.answer("Topilmadi")
+            return await message.answer(t("common.not_found", lang))
         try:
             payment = await payment_service.reject_payment(session, payment, reason=message.text or "-", admin_id=str(admin.id))
         except DomainError as exc:

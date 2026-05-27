@@ -6,6 +6,7 @@ import { tg } from "../../lib/telegram";
 import { useT } from "../../lib/i18n";
 import type { ClientRow, Page } from "../../lib/types";
 import { Badge, Empty, Field, Modal, PageHeader, Spinner } from "../../components/ui";
+import CollectionNotes from "../../components/CollectionNotes";
 import { PhoneInput } from "../../components/inputs";
 import { Icon } from "../../components/icons";
 
@@ -24,6 +25,16 @@ export default function Clients() {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<ClientRow | null>(null);
   const { data, isLoading } = useQuery({ queryKey: ["clients", q], queryFn: () => api.get<Page<ClientRow>>(`/tenant/clients?q=${encodeURIComponent(q)}`) });
+  // Bulk-fetch risk for visible clients (Q16). Gated tiers return {gated:true}.
+  const clientIds = (data?.items ?? []).map((c) => c.id).join(",");
+  const risk = useQuery({
+    queryKey: ["clients-risk", clientIds],
+    queryFn: () => api.get<{ items: Record<string, { level: string }>; gated?: boolean }>(
+      `/tenant/clients/risk?ids=${clientIds}`,
+    ),
+    enabled: !!clientIds,
+  });
+  const riskOf = (id: string) => risk.data?.items?.[id]?.level ?? null;
 
   return (
     <div>
@@ -31,16 +42,26 @@ export default function Clients() {
       <input className="input mb-4" placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
       {isLoading ? <Spinner /> : !data?.items.length ? <Empty text={t("clients.empty")} /> : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {data.items.map((c) => (
+          {data.items.map((c) => {
+            const r = riskOf(c.id);
+            const ring =
+              r === "high"   ? "ring-2 ring-red-400" :
+              r === "medium" ? "ring-2 ring-amber-400" :
+              r === "low"    ? "ring-2 ring-green-400" :
+              "";
+            return (
             <button key={c.id} onClick={() => setSelected(c)} className="card flex items-center gap-3 p-4 text-left transition hover:shadow-lg">
-              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white font-semibold ${avatarColor(c.id)}`}>{initials(c)}</span>
+              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white font-semibold ${avatarColor(c.id)} ${ring}`}>{initials(c)}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{c.full_name}</div>
-                <div className="truncate text-xs text-ink-muted">{c.phone || "—"}</div>
+                <div className="truncate text-xs text-ink-muted">
+                  {c.phone || "—"}{r ? ` · ${t(`risk.${r}`)}` : ""}
+                </div>
               </div>
               {c.telegram_id ? <span className="text-green-500"><Icon.check className="h-4 w-4" /></span> : null}
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
       {open && <ClientForm onClose={() => setOpen(false)} onSaved={() => qc.invalidateQueries({ queryKey: ["clients"] })} />}
@@ -79,6 +100,8 @@ function ClientCard({ client, onClose, onChanged }: { client: ClientRow; onClose
             ? <button className="btn-primary" onClick={() => makeInvite.mutate()}>{t("clients.invite_link")}</button>
             : <button className="btn-ghost" disabled>✓</button>}
         </div>
+
+        <CollectionNotes clientId={client.id} />
       </div>
     </Modal>
   );
