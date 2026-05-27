@@ -20,10 +20,40 @@ function ScopedRouteBoundary({ children }: { children: React.ReactNode }) {
   return <RouteErrorBoundary key={pathname}>{children}</RouteErrorBoundary>;
 }
 
-// Max 5 primary tabs per surface. Secondary pages live under Profile.
-// Tenant operators (sub-role under tenant owner — "staff" in the design)
-// see a reduced nav: no Products / Broadcasts / Settings tabs.
-const TABS: Record<PrincipalType, Tab[]> = {
+// FULL nav per the v4 design — 11 platform routes, 7 tenant routes, 4 staff.
+// Desktop sidebar shows every item. Mobile bottom-nav is capped at 5 (the
+// physical viewport limit) and overflow is reachable via Profile.
+const SIDEBAR_TABS: Record<PrincipalType, Tab[]> = {
+  platform: [
+    { to: "/", key: "nav.overview", icon: "overview" },
+    { to: "/tenants", key: "nav.tenants", icon: "tenants" },
+    { to: "/payments", key: "nav.payments", icon: "payments" },
+    { to: "/catalog", key: "nav.catalog", icon: "catalog" },
+    { to: "/plans", key: "nav.plans", icon: "plans" },
+    { to: "/ads", key: "nav.ads", icon: "ads" },
+    { to: "/promos", key: "promos.title", icon: "promos" },
+    { to: "/referrals", key: "refadmin.title", icon: "referrals" },
+    { to: "/users", key: "plusers.title", icon: "users" },
+    { to: "/audit", key: "feat.audit_log", icon: "audit" },
+    { to: "/settings", key: "nav.settings", icon: "settings" },
+  ],
+  tenant_admin: [
+    { to: "/", key: "nav.overview", icon: "overview" },
+    { to: "/clients", key: "nav.clients", icon: "clients" },
+    { to: "/products", key: "nav.products", icon: "products" },
+    { to: "/installments", key: "nav.installments", icon: "installments" },
+    { to: "/payments", key: "nav.payments", icon: "payments" },
+    { to: "/broadcasts", key: "nav.broadcasts", icon: "broadcasts" },
+    { to: "/settings", key: "nav.settings", icon: "settings" },
+  ],
+  client: [
+    { to: "/", key: "nav.account", icon: "overview" },
+    { to: "/profile", key: "nav.profile", icon: "account" },
+  ],
+};
+
+// Mobile bottom-nav — top 5 items by frequency. Overflow lives under Profile.
+const MOBILE_TABS: Record<PrincipalType, Tab[]> = {
   platform: [
     { to: "/", key: "nav.overview", icon: "overview" },
     { to: "/tenants", key: "nav.tenants", icon: "tenants" },
@@ -44,8 +74,9 @@ const TABS: Record<PrincipalType, Tab[]> = {
   ],
 };
 
-// Staff (tenant operator) — same surface as tenant_admin but with stricter nav.
-const STAFF_TABS: Tab[] = [
+// Staff (tenant operator) — strict subset per the design: only the 4 core
+// routes plus Profile. No Products / Broadcasts / Settings.
+const STAFF_SIDEBAR_TABS: Tab[] = [
   { to: "/", key: "nav.overview", icon: "overview" },
   { to: "/clients", key: "nav.clients", icon: "clients" },
   { to: "/installments", key: "nav.installments", icon: "installments" },
@@ -64,7 +95,8 @@ export default function Layout() {
   // Owner sees the full nav; staff sees the reduced one.
   const isStaff = surface === "tenant_admin" && !impersonating &&
     principal?.role && principal.role !== "owner";
-  const tabs = isStaff ? STAFF_TABS : TABS[surface];
+  const sidebarTabs = isStaff ? STAFF_SIDEBAR_TABS : SIDEBAR_TABS[surface];
+  const mobileTabs = isStaff ? STAFF_SIDEBAR_TABS : MOBILE_TABS[surface];
   const title = impersonating ? t("app.tenantpanel")
     : isStaff ? t("app.staff")
     : principal?.type === "platform" ? t("app.superadmin")
@@ -133,7 +165,9 @@ export default function Layout() {
             ← {t("common.back_to_admin")}
           </button>
         )}
-        <nav className="mt-4 flex flex-1 flex-col gap-1">{tabs.map((tb) => navLink(tb, "side"))}</nav>
+        <nav className="mt-4 flex flex-1 flex-col gap-1 overflow-y-auto">
+          {sidebarTabs.map((tb) => navLink(tb, "side"))}
+        </nav>
         <div className="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-muted">
           muddato.uz
         </div>
@@ -239,13 +273,13 @@ export default function Layout() {
         </main>
       </div>
 
-      {/* Mobile bottom nav */}
-      {tabs.length > 1 && (
+      {/* Mobile bottom nav — top 5 only (physical viewport limit). */}
+      {mobileTabs.length > 1 && (
         <nav
           className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex border-t border-black/[0.06] md:hidden"
           style={{ background: "color-mix(in oklch, white 92%, transparent)", backdropFilter: "blur(12px)" }}
         >
-          {tabs.map((tb) => navLink(tb, "bottom"))}
+          {mobileTabs.map((tb) => navLink(tb, "bottom"))}
         </nav>
       )}
     </div>

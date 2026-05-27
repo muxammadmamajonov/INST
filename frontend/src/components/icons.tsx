@@ -30,6 +30,13 @@ export const Icon = {
   installments: (p: P) => <S {...p}><rect x="3.5" y="4.5" width="17" height="16" rx="2" /><path d="M3.5 9h17M8 3v3M16 3v3" /><path d="M7.5 13h3M7.5 16.5h3M14 13h2.5" /></S>,
   broadcasts: (p: P) => <S {...p}><path d="m22 3-10 9" /><path d="M22 3 15 21l-4-8-8-4 19-6Z" /></S>,
   account: (p: P) => <S {...p}><circle cx="12" cy="8" r="3.5" /><path d="M5 21a7 7 0 0 1 14 0" /></S>,
+  promos: (p: P) => <S {...p}><path d="M5 4h10l5 5v11H5z" /><path d="M15 4v5h5" /><path d="M9 14l3 3 4-4" /></S>,
+  referrals: (p: P) => <S {...p}><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M8 11l8-4M8 13l8 4" /></S>,
+  audit: (p: P) => <S {...p}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></S>,
+  users: (p: P) => <S {...p}><circle cx="9" cy="9" r="3.5" /><circle cx="17" cy="9" r="2.5" /><path d="M3 19c0-3 3-5 6-5s6 2 6 5" /></S>,
+  bell: (p: P) => <S {...p}><path d="M6 10a6 6 0 0112 0c0 4 2 5 2 6H4c0-1 2-2 2-6z" /><path d="M10 19a2 2 0 004 0" /></S>,
+  search: (p: P) => <S {...p}><circle cx="11" cy="11" r="6" /><path d="m20 20-3-3" strokeLinecap="round" /></S>,
+  chevron: (p: P) => <S {...p}><path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" /></S>,
 };
 
 export type IconName = keyof typeof Icon;
