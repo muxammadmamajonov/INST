@@ -10,6 +10,40 @@ from app.services import referral_service
 router = APIRouter(prefix="/me", tags=["me"])
 
 
+@router.get("/plan")
+async def my_plan(
+    principal: Principal = Depends(get_principal),
+):
+    """Return the effective plan + flattened features for the current tenant.
+
+    Frontend reads this once on app boot and uses it to hide gated UI
+    (server gates remain authoritative). For platform principals impersonating
+    a tenant we return that tenant's plan; for tenant_admin/client we return
+    their own tenant's plan. For a platform principal not impersonating, returns
+    `null`.
+    """
+    if principal.type == "platform" and not principal.tenant_id:
+        return {"plan": None, "features": {}}
+    if not principal.tenant_id:
+        return {"plan": None, "features": {}}
+    from app.db.session import session_scope
+    from app.models.platform import Tenant
+    from app.services import plan_service
+    async with session_scope() as session:
+        tenant = await session.get(Tenant, principal.tenant_id)
+        if not tenant:
+            return {"plan": None, "features": {}}
+        plan = tenant.plan
+        return {
+            "plan": (
+                {"id": str(plan.id), "name": plan.name, "slug": plan.slug,
+                 "price": float(plan.price), "currency": str(plan.currency.value if hasattr(plan.currency, 'value') else plan.currency)}
+                if plan else None
+            ),
+            "features": plan_service.features_for_response(plan),
+        }
+
+
 @router.get("/referral")
 async def my_referral(principal: Principal = Depends(get_principal), creds=Depends(bearer)) -> dict:
     """Personal referral dashboard: link, counts, rewards."""

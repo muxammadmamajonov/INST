@@ -32,6 +32,7 @@ from app.api.v1.tenant import catalog as t_catalog
 from app.api.v1.tenant import clients as t_clients
 from app.api.v1.tenant import dashboard as t_dashboard
 from app.api.v1.tenant import installments as t_installments
+from app.api.v1.tenant import notes as t_notes
 from app.api.v1.tenant import payments as t_payments
 from app.api.v1.tenant import products as t_products
 from app.api.v1.tenant import reports as t_reports
@@ -137,6 +138,7 @@ for r in (
     t_payments.router,
     t_settings.router,
     t_reports.router,
+    t_notes.router,
     t_broadcasts.router,
 ):
     app.include_router(r, prefix=API)

@@ -34,6 +34,45 @@ async def list_clients(
     return Page(items=list(rows.scalars()), total=total or 0, page=page, size=size)
 
 
+@router.get("/risk")
+async def bulk_risk(
+    ids: str = "",   # comma-separated client UUIDs
+    ctx: tuple[uuid.UUID, Principal] = Depends(tenant_context),
+    session: AsyncSession = Depends(db_session),
+):
+    """Bulk-compute risk for many clients in one round-trip.
+
+    Gated by plan feature `risk_scoring`. Returns {client_id: {level, ...}}.
+    """
+    tenant_id, _ = ctx
+    # Plan gate.
+    from app.models.platform import Tenant
+    from app.services import plan_service, risk_service
+    tenant = await session.get(Tenant, tenant_id)
+    if not plan_service.feature_gate(tenant.plan, "risk_scoring"):
+        return {"items": {}, "gated": True}
+    if not ids:
+        return {"items": {}}
+    cids = []
+    for chunk in ids.split(","):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        try:
+            cids.append(uuid.UUID(chunk))
+        except ValueError:
+            continue
+    scores = await risk_service.compute_bulk(session, tenant_id, cids)
+    return {
+        "items": {
+            str(cid): {"level": s.level, "overdue_count": s.overdue_count,
+                       "max_days_late": s.max_days_late, "unpaid": float(s.unpaid_amount),
+                       "reason": s.reason}
+            for cid, s in scores.items()
+        },
+    }
+
+
 def _full_name(first: str | None, last: str | None) -> str:
     return " ".join(p for p in [(first or "").strip(), (last or "").strip()] if p).strip()
 
@@ -42,6 +81,14 @@ def _full_name(first: str | None, last: str | None) -> str:
 async def create_client(body: ClientIn, ctx: tuple[uuid.UUID, Principal] = Depends(tenant_context),
                         session: AsyncSession = Depends(db_session)):
     tenant_id, _ = ctx
+    # Plan limit gate (server-side authoritative).
+    from app.models.platform import Tenant
+    from app.services import plan_service
+    tenant = await session.get(Tenant, tenant_id)
+    try:
+        await plan_service.enforce_limit(session, tenant, "client")
+    except plan_service.LimitError as e:
+        raise HTTPException(status_code=402, detail={"code": "plan_limit_reached", "kind": e.kind, "limit": e.limit})
     client = Client(
         tenant_id=tenant_id,
         first_name=body.first_name.strip(),

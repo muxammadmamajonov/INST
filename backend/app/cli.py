@@ -30,23 +30,66 @@ from app.services import settings_service
 log = get_logger("cli")
 
 
+# Tier structure — single source of truth for limits & feature flags.
+# `features` JSONB carries fine-grained feature gates the rest of the app
+# reads via plan_service.feature_gate(tenant, key).
 DEFAULT_PLANS = [
-    dict(name="Demo", price=0, demo_available=True, demo_days=1, broadcast_enabled=False,
-         platform_ads_enabled=False, client_limit=20, product_limit=20, active_installment_limit=20,
-         analytics_level=AnalyticsLevel.BASIC, sort_order=0,
-         description="1-day trial."),
-    dict(name="Ad-Supported", price=50000, demo_available=True, demo_days=1, broadcast_enabled=False,
-         platform_ads_enabled=True, client_limit=200, product_limit=200, active_installment_limit=200,
-         analytics_level=AnalyticsLevel.BASIC, sort_order=1,
-         description="Cheap plan. Platform may send service/partner messages to your clients."),
-    dict(name="Standard", price=200000, demo_available=True, demo_days=1, broadcast_enabled=True,
-         platform_ads_enabled=False, client_limit=1000, product_limit=1000, active_installment_limit=1000,
-         analytics_level=AnalyticsLevel.ADVANCED, sort_order=2,
-         description="Full features, no platform ads."),
-    dict(name="Unlimited", price=500000, demo_available=False, demo_days=0, broadcast_enabled=True,
-         platform_ads_enabled=False, client_limit=None, product_limit=None, active_installment_limit=None,
-         analytics_level=AnalyticsLevel.ADVANCED, sort_order=3,
-         description="No limits."),
+    dict(
+        name="Demo", price=0, demo_available=True, demo_days=7,
+        broadcast_enabled=False, platform_ads_enabled=True,
+        client_limit=5, product_limit=3, active_installment_limit=5,
+        admin_limit=1, storage_limit_mb=50,
+        analytics_level=AnalyticsLevel.BASIC, sort_order=0,
+        description="7-kunlik bepul sinov / 7-дневный бесплатный пробный период",
+        features=dict(
+            exports=False, contract_pdf=False, custom_templates=False,
+            collection_notes=True, audit_log=False,
+            risk_scoring=False, ai_assistant=False, multi_branch=False,
+            priority_support=False,
+        ),
+    ),
+    dict(
+        name="Starter", price=99000, demo_available=False, demo_days=0,
+        broadcast_enabled=False, platform_ads_enabled=True,  # ad-supported
+        client_limit=50, product_limit=50, active_installment_limit=100,
+        admin_limit=1, storage_limit_mb=500,
+        analytics_level=AnalyticsLevel.BASIC, sort_order=1,
+        description="Kichik biznes uchun / Для малого бизнеса. Reklama qo'llab-quvvatlangan.",
+        features=dict(
+            exports="basic", contract_pdf=False, custom_templates=False,
+            collection_notes=True, audit_log=False,
+            risk_scoring="basic", ai_assistant=False, multi_branch=False,
+            priority_support=False,
+        ),
+    ),
+    dict(
+        name="Business", price=299000, demo_available=False, demo_days=0,
+        broadcast_enabled=True, platform_ads_enabled=False,
+        client_limit=500, product_limit=500, active_installment_limit=1000,
+        admin_limit=3, storage_limit_mb=5000,
+        analytics_level=AnalyticsLevel.ADVANCED, sort_order=2,
+        description="O'rtacha biznes uchun / Для среднего бизнеса. Reklama yo'q.",
+        features=dict(
+            exports="full", contract_pdf=True, custom_templates=True,
+            collection_notes=True, audit_log=True,
+            risk_scoring="full", ai_assistant=False, multi_branch=False,
+            priority_support=True,
+        ),
+    ),
+    dict(
+        name="Pro", price=599000, demo_available=False, demo_days=0,
+        broadcast_enabled=True, platform_ads_enabled=False,
+        client_limit=None, product_limit=None, active_installment_limit=None,
+        admin_limit=10, storage_limit_mb=None,
+        analytics_level=AnalyticsLevel.ADVANCED, sort_order=3,
+        description="Premium / Премиум. Hammasi cheksiz + AI + multi-filial.",
+        features=dict(
+            exports="full", contract_pdf=True, custom_templates=True,
+            collection_notes=True, audit_log=True,
+            risk_scoring="full", ai_assistant=True, multi_branch=True,
+            priority_support=True,
+        ),
+    ),
 ]
 
 PHONE_SCHEMA_FIELDS = [
@@ -87,12 +130,28 @@ async def seed() -> None:
                                          role=PlatformRole.OWNER, full_name="Platform Owner", is_active=True))
                 log.info("created bootstrap admin %s", email)
 
-        # Plans
+        # Plans — UPSERT by slug. Re-seeding refreshes prices/limits
+        # without breaking tenants that already reference a plan.
+        new_slugs: set[str] = set()
         for spec in DEFAULT_PLANS:
             slug = slugify(spec["name"])
-            if not await session.scalar(select(Plan).where(Plan.slug == slug)):
+            new_slugs.add(slug)
+            existing = await session.scalar(select(Plan).where(Plan.slug == slug))
+            if not existing:
                 session.add(Plan(slug=slug, currency=Currency.UZS, billing_period_days=30, is_active=True, **spec))
                 log.info("created plan %s", spec["name"])
+            else:
+                for k, v in spec.items():
+                    setattr(existing, k, v)
+                existing.is_active = True
+                log.info("updated plan %s", spec["name"])
+        # Deactivate any legacy plan not in the new tier set. Tenants on those
+        # plans keep working (FK is intact), but they're hidden from new pickers.
+        legacy = await session.execute(select(Plan).where(Plan.slug.notin_(new_slugs)))
+        for p in legacy.scalars():
+            if p.is_active:
+                p.is_active = False
+                log.info("deactivated legacy plan %s", p.name)
 
         # Default platform settings
         await settings_service.update_many(session, {

@@ -11,6 +11,10 @@ from app.core.enums import NotificationChannel, NotificationStatus
 from app.models.files import Notification
 
 
+_POWERED_FOOTER_UZ = "\n\n— Bot @MuddatoBot orqali yaratilgan"
+_POWERED_FOOTER_RU = "\n\n— Бот создан через @MuddatoBot"
+
+
 async def enqueue(
     session: AsyncSession,
     *,
@@ -22,13 +26,27 @@ async def enqueue(
     payload: dict | None = None,
     scheduled_at: datetime | None = None,
 ) -> Notification:
+    """Enqueue an outbound message.
+
+    Quest 14 — if the message goes through a tenant's own bot AND that tenant
+    is on an ad-supported plan (tenant.ads_enabled), append a small footer
+    pointing at @MuddatoBot. Tenants on paid/no-ads plans never see it.
+    """
+    final_body = body
+    if bot_scope == "tenant" and tenant_id is not None:
+        from app.models.platform import Tenant
+        tn = await session.get(Tenant, tenant_id)
+        if tn and tn.ads_enabled:
+            footer = _POWERED_FOOTER_RU if (tn.language or "uz") == "ru" else _POWERED_FOOTER_UZ
+            final_body = body + footer
+
     note = Notification(
         tenant_id=str(tenant_id) if tenant_id else None,
         channel=NotificationChannel.TELEGRAM,
         target_telegram_id=telegram_id,
         bot_scope=bot_scope,
         title=title,
-        body=body,
+        body=final_body,
         payload=payload or {},
         status=NotificationStatus.PENDING,
         scheduled_at=scheduled_at,

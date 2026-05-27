@@ -40,6 +40,14 @@ async def list_products(
 async def create_product(body: ProductIn, ctx: tuple[uuid.UUID, Principal] = Depends(tenant_context),
                          session: AsyncSession = Depends(db_session)):
     tenant_id, p = ctx
+    # Plan limit gate (server-side authoritative).
+    from app.models.platform import Tenant
+    from app.services import plan_service
+    tenant_obj = await session.get(Tenant, tenant_id)
+    try:
+        await plan_service.enforce_limit(session, tenant_obj, "product")
+    except plan_service.LimitError as e:
+        raise HTTPException(status_code=402, detail={"code": "plan_limit_reached", "kind": e.kind, "limit": e.limit})
     try:
         return await product_service.create_product(
             session, tenant_id,
