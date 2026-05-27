@@ -4,6 +4,7 @@ import { api, ApiError } from "../../lib/api";
 import { datetime } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { Badge, Empty, Field, Modal, PageHeader, Spinner } from "../../components/ui";
+import Select from "../../components/Select";
 
 interface Broadcast { id: string; message_text: string; audience: string; status: string; total_targets: number; sent_count: number; created_at: string }
 
@@ -53,11 +54,15 @@ function CreateModal({ open, onClose, onSaved }: { open: boolean; onClose: () =>
       <div className="space-y-3">
         {err && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err}</div>}
         <Field label={t("ads.target_segment")}>
-          <select className="input" value={form.audience} onChange={(e) => setForm({ ...form, audience: e.target.value })}>
-            <option value="all">{t("nav.clients")}</option>
-            <option value="active_installments">{t("dash.active_installments")}</option>
-            <option value="overdue">{t("status.overdue")}</option>
-          </select>
+          <Select
+            value={form.audience}
+            onChange={(v) => setForm({ ...form, audience: v })}
+            options={[
+              { value: "all", label: t("nav.clients") },
+              { value: "active_installments", label: t("dash.active_installments") },
+              { value: "overdue", label: t("status.overdue") },
+            ]}
+          />
         </Field>
         <Field label={t("broadcasts.message")}><textarea className="input min-h-[100px]" value={form.message_text} onChange={(e) => setForm({ ...form, message_text: e.target.value })} /></Field>
         <button className="btn-primary w-full" disabled={!form.message_text || create.isPending} onClick={() => { setErr(null); create.mutate(); }}>{t("common.create")}</button>

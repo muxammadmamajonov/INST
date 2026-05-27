@@ -1,11 +1,22 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
 import { Icon, type IconName } from "./icons";
 import { Lockup } from "./Logo";
+import { RouteErrorBoundary } from "./ErrorBoundary";
+import { Dropdown } from "./Dropdown";
 import type { PrincipalType } from "../lib/types";
 
 interface Tab { to: string; key: string; icon: IconName }
+
+// Per-route crash isolation. The `key={pathname}` forces the boundary to
+// unmount and remount whenever the user navigates — so a page that crashed
+// gets a fresh boundary on the next route, and the user "heals" by simply
+// switching tabs and coming back, exactly as requested.
+function ScopedRouteBoundary({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  return <RouteErrorBoundary key={pathname}>{children}</RouteErrorBoundary>;
+}
 
 // Max 5 primary tabs per surface. Secondary pages live under Profile.
 const TABS: Record<PrincipalType, Tab[]> = {
@@ -124,22 +135,22 @@ export default function Layout() {
             </div>
           </div>
           {!impersonating && memberships.length > 1 && (
-            <select
-              className="max-w-[38%] shrink-0 truncate rounded-lg bg-surface-subtle px-2 py-1.5 text-xs font-medium ring-1 ring-black/[0.06]"
-              value={activeTenantId ?? ""}
-              onChange={(e) => setActiveTenant(e.target.value)}
-            >
-              {memberships.map((m) => (
-                <option key={m.tenant_id} value={m.tenant_id}>
-                  {m.business_name}
-                </option>
-              ))}
-            </select>
+            <Dropdown
+              value={activeTenantId ?? memberships[0]?.tenant_id ?? ""}
+              onChange={(v) => setActiveTenant(v)}
+              options={memberships.map((m) => ({ value: m.tenant_id, label: m.business_name }))}
+              size="sm"
+              align="end"
+              ariaLabel="business"
+              className="max-w-[40%]"
+            />
           )}
         </header>
 
         <main className="flex-1 p-4 pb-24 md:p-6 md:pb-6">
-          <Outlet />
+          <ScopedRouteBoundary>
+            <Outlet />
+          </ScopedRouteBoundary>
         </main>
       </div>
 

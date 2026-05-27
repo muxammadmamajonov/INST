@@ -16,6 +16,7 @@ from app.services.errors import DomainError
 from app.api.v1 import auth as auth_router
 from app.api.v1 import client as client_router
 from app.api.v1 import files as files_router
+from app.api.v1 import internal as internal_router
 from app.api.v1 import me as me_router
 from app.api.v1 import public as public_router
 from app.api.v1.payments import webhooks as payments_webhooks
@@ -143,6 +144,7 @@ for r in (
     p_audit.router,
     me_router.router,
     public_router.router,
+    internal_router.router,
     payments_webhooks.router,
     t_dashboard.router,
     t_clients.router,

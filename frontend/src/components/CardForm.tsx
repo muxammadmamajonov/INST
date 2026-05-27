@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CARD_LEN, CARD_TYPES, cardTypeMeta, formatCardNumber } from "../lib/cards";
 import { lookupCard } from "../lib/bin";
 import BankSelect, { BankLogo } from "./BankSelect";
+import Select from "./Select";
 import { Field } from "./ui";
 
 export interface CardPayload {
@@ -72,14 +73,12 @@ export default function CardForm({ onSubmit, submitting, withTitle = false }: {
       </Field>
 
       <Field label="Card type (auto-detected from card number)">
-        <select
-          className="input"
+        <Select
           value={effectiveType ?? ""}
-          onChange={(e) => { setManualType(true); setType(e.target.value); }}
-        >
-          <option value="">— select —</option>
-          {CARD_TYPES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
-        </select>
+          onChange={(v) => { setManualType(true); setType(v); }}
+          options={CARD_TYPES.map((c) => ({ value: c.code, label: c.label }))}
+          placeholder="— select —"
+        />
         {effectiveType && (
           <p className="mt-1 text-xs text-ink-muted">
             Detected: <b>{meta?.label}</b>{lookup.bank ? <> · {lookup.bank}</> : ""}

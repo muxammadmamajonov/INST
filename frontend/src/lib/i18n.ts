@@ -368,6 +368,9 @@ const uz: Record<string, string> = {
   "client.recent_payments": "Oxirgi to'lovlar",
   "client.no_payments": "Hali to'lovlar yo'q.",
   "client.payment_hint": "To'lash uchun bot suhbatidagi tugmalardan foydalaning.",
+  // Platform → client-error notifications
+  "dash.client_errors_title": "Veb-saytda xatolar aniqlandi",
+  "dash.client_errors_hint": "Oxirgi 24 soatda {n} ta xato — audit jurnalini ko'ring",
   // ===== Landing site nav + sections =====
   "land.nav.product": "Mahsulot",
   "land.nav.pricing": "Tariflar",
@@ -716,6 +719,9 @@ const ru: Record<string, string> = {
   "client.recent_payments": "Последние платежи",
   "client.no_payments": "Платежей пока нет.",
   "client.payment_hint": "Чтобы оплатить, используйте кнопки в чате с ботом.",
+  // Платформа → ошибки клиента
+  "dash.client_errors_title": "Ошибки на сайте",
+  "dash.client_errors_hint": "{n} ошибок за 24 ч — посмотреть журнал аудита",
   // Landing
   "land.nav.product": "Продукт",
   "land.nav.pricing": "Тарифы",

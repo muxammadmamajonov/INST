@@ -16,6 +16,7 @@ interface Dash {
   mrr_estimate: number;
   active_installments: number;
   revenue_series: { month: string; amount: number }[];
+  client_errors_24h?: number;
 }
 
 export default function Dashboard() {
@@ -37,9 +38,39 @@ export default function Dashboard() {
   ];
   const hasTenants = data.tenants.total > 0;
 
+  const errors24h = data.client_errors_24h ?? 0;
+
   return (
     <div className="space-y-4">
       <PageHeader title={t("page.dashboard")} />
+
+      {errors24h > 0 && (
+        <a
+          href="/audit?action=client_error"
+          className="flex items-center justify-between rounded-xl2 px-4 py-3 ring-1 ring-inset"
+          style={{
+            background: "rgba(207,63,48,0.06)",
+            color: "var(--danger)",
+            borderColor: "rgba(207,63,48,0.2)",
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-base"
+              style={{ background: "rgba(207,63,48,0.12)" }}
+            >
+              ⚠
+            </div>
+            <div>
+              <div className="text-[13.5px] font-semibold">{t("dash.client_errors_title")}</div>
+              <div className="text-[11.5px] opacity-80">
+                {t("dash.client_errors_hint", { n: errors24h })}
+              </div>
+            </div>
+          </div>
+          <div className="font-mono text-base font-semibold">{errors24h}</div>
+        </a>
+      )}
 
       {/* Hero metric — MRR is the platform's North Star */}
       <Stat

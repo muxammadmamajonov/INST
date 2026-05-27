@@ -6,10 +6,12 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from datetime import timedelta
+
 from app.api.deps import Principal, db_session, require_platform
 from app.core.enums import InstallmentStatus, PlatformPaymentStatus, TenantStatus
 from app.models.installments import Installment
-from app.models.platform import Plan, PlatformPayment, Tenant
+from app.models.platform import AuditLog, Plan, PlatformPayment, Tenant
 from app.models.tenant import Client
 
 router = APIRouter(prefix="/platform/dashboard", tags=["platform:dashboard"])
@@ -82,6 +84,19 @@ async def dashboard(months: int = 6, session: AsyncSession = Depends(db_session)
         ) or 0
         revenue_series.append({"month": label, "amount": float(amt)})
 
+    # Client-side crashes in the last 24h — surface on the platform dashboard
+    # so the super-admin sees a notification badge whenever the frontend has
+    # been throwing for users. The full list lives on the Audit page filtered
+    # by action="client_error".
+    one_day_ago = now - timedelta(hours=24)
+    client_errors_24h = await session.scalar(
+        select(func.count()).select_from(
+            select(AuditLog.id)
+            .where(AuditLog.action == "client_error", AuditLog.created_at >= one_day_ago)
+            .subquery()
+        )
+    ) or 0
+
     return {
         "tenants": {"total": total, "active": active, "demo": demo, "suspended": suspended, "blocked": blocked},
         "ad_supported_tenants": ad_tenants,
@@ -91,4 +106,5 @@ async def dashboard(months: int = 6, session: AsyncSession = Depends(db_session)
         "mrr_estimate": float(mrr),
         "active_installments": active_installments,
         "revenue_series": revenue_series,
+        "client_errors_24h": int(client_errors_24h),
     }

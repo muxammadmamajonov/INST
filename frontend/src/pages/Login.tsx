@@ -4,6 +4,8 @@ import { useAuth } from "../lib/auth";
 import { useT, useI18n, LANGS, type Lang } from "../lib/i18n";
 import { Field } from "../components/ui";
 import { Lockup, Mark } from "../components/Logo";
+import { Dropdown } from "../components/Dropdown";
+import Select from "../components/Select";
 
 // Shown when running outside Telegram (dev) or when Telegram auth failed.
 // In production inside Telegram, App.tsx authenticates automatically via initData.
@@ -61,17 +63,15 @@ export default function Login({ error }: { error?: string | null }) {
               </div>
               <p className="mt-1 text-sm leading-relaxed text-ink-500">{t("login.subtitle")}</p>
             </div>
-            <select
-              className="shrink-0 rounded-lg bg-surface-subtle px-2 py-1.5 text-xs font-medium ring-1 ring-black/5"
+            <Dropdown<Lang>
               value={lang}
-              onChange={(e) => setLang(e.target.value as Lang)}
-            >
-              {LANGS.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
+              onChange={setLang}
+              options={LANGS.map((l) => ({ value: l.code, label: l.label }))}
+              size="sm"
+              align="end"
+              ariaLabel="language"
+              buttonClassName="!w-auto !px-2.5"
+            />
           </div>
 
           {err && (
@@ -82,11 +82,15 @@ export default function Login({ error }: { error?: string | null }) {
 
           <div className="space-y-3">
             <Field label={t("login.as")}>
-              <select className="input" value={scope} onChange={(e) => setScope(e.target.value)}>
-                <option value="platform">{t("login.platform")}</option>
-                <option value="tenant_admin">{t("login.tenant")}</option>
-                <option value="client">{t("login.client")}</option>
-              </select>
+              <Select
+                value={scope}
+                onChange={setScope}
+                options={[
+                  { value: "platform", label: t("login.platform") },
+                  { value: "tenant_admin", label: t("login.tenant") },
+                  { value: "client", label: t("login.client") },
+                ]}
+              />
             </Field>
             {scope !== "platform" && (
               <Field label={t("login.tenant_id")}>

@@ -11,6 +11,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useI18n, useT, LANGS, type Lang } from "../lib/i18n";
 import { Lockup } from "./Logo";
+import { Dropdown } from "./Dropdown";
 
 const BOT_USERNAME = "MuddatoBot";
 
@@ -101,18 +102,15 @@ function HeaderInner() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <select
+          <Dropdown<Lang>
             value={lang}
-            onChange={(e) => setLang(e.target.value as Lang)}
-            className="rounded-lg bg-surface-subtle px-2 py-1.5 text-xs font-semibold ring-1 ring-black/[0.06]"
-            aria-label="language"
-          >
-            {LANGS.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.label}
-              </option>
-            ))}
-          </select>
+            onChange={setLang}
+            options={LANGS.map((l) => ({ value: l.code, label: l.label }))}
+            size="sm"
+            align="end"
+            ariaLabel="language"
+            buttonClassName="!w-auto !px-2.5"
+          />
 
           {isAuthed ? (
             <button
