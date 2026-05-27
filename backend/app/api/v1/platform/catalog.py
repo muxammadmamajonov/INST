@@ -134,8 +134,15 @@ async def delete_brand(brand_id: uuid.UUID, session: AsyncSession = Depends(db_s
 
 # --- Models (full CRUD + variants) ---
 @router.get("/models", response_model=list[ModelOut])
-async def list_models(brand_id: uuid.UUID | None = None, session: AsyncSession = Depends(db_session), _: Principal = Depends(require_platform)):
-    return await catalog_service.list_models(session, brand_id=brand_id, active_only=False)
+async def list_models(
+    brand_id: uuid.UUID | None = None,
+    category_id: uuid.UUID | None = None,
+    session: AsyncSession = Depends(db_session),
+    _: Principal = Depends(require_platform),
+):
+    return await catalog_service.list_models(
+        session, brand_id=brand_id, category_id=category_id, active_only=False,
+    )
 
 
 @router.post("/models", response_model=ModelOut, status_code=201)

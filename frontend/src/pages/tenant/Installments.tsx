@@ -137,7 +137,11 @@ function CreateInstallment({ onClose, onSaved }: { onClose: () => void; onSaved:
   const clients = useQuery({ queryKey: ["t-clients-all"], queryFn: () => api.get<Page<ClientRow>>("/tenant/clients?size=300") });
   const cats = useQuery({ queryKey: ["t-cats"], queryFn: () => api.get<Category[]>("/tenant/catalog/categories") });
   const brands = useQuery({ queryKey: ["t-brands", catId], queryFn: () => api.get<Brand[]>(`/tenant/catalog/brands?category_id=${catId}`), enabled: !!catId });
-  const models = useQuery({ queryKey: ["t-models", brandId], queryFn: () => api.get<Model[]>(`/tenant/catalog/models?brand_id=${brandId}`), enabled: !!brandId });
+  const models = useQuery({
+    queryKey: ["t-models", brandId, catId],
+    queryFn: () => api.get<Model[]>(`/tenant/catalog/models?brand_id=${brandId}&category_id=${catId}`),
+    enabled: !!brandId && !!catId,
+  });
   const selectedModel = models.data?.find((m) => m.id === modelId);
   const axes = selectedModel?.variant_attributes ?? [];
 

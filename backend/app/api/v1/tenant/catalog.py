@@ -34,8 +34,13 @@ async def brands(category_id: uuid.UUID | None = None, _ctx=Depends(tenant_conte
 
 
 @router.get("/models", response_model=list[ModelOut])
-async def models(brand_id: uuid.UUID | None = None, _ctx=Depends(tenant_context), session: AsyncSession = Depends(db_session)):
-    return await catalog_service.list_models(session, brand_id=brand_id)
+async def models(
+    brand_id: uuid.UUID | None = None,
+    category_id: uuid.UUID | None = None,
+    _ctx=Depends(tenant_context),
+    session: AsyncSession = Depends(db_session),
+):
+    return await catalog_service.list_models(session, brand_id=brand_id, category_id=category_id)
 
 
 @router.get("/schema", response_model=ProductTypeSchemaOut | None)

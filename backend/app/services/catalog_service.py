@@ -70,10 +70,24 @@ async def set_brand_categories(session: AsyncSession, brand_id: uuid.UUID, categ
     await session.flush()
 
 
-async def list_models(session: AsyncSession, *, brand_id: uuid.UUID | None = None, active_only: bool = True) -> list[GlobalModel]:
+async def list_models(
+    session: AsyncSession,
+    *,
+    brand_id: uuid.UUID | None = None,
+    category_id: uuid.UUID | None = None,
+    active_only: bool = True,
+) -> list[GlobalModel]:
+    """List models, optionally scoped by brand AND category.
+
+    Required when a brand spans categories (Apple → Phones + Laptops + Tablets):
+    without the category filter, picking "Phones → Apple" returns every Apple
+    SKU, including iPads and MacBooks.
+    """
     stmt = select(GlobalModel).order_by(GlobalModel.name)
     if brand_id:
         stmt = stmt.where(GlobalModel.brand_id == brand_id)
+    if category_id:
+        stmt = stmt.where(GlobalModel.default_category_id == category_id)
     if active_only:
         stmt = stmt.where(GlobalModel.is_active.is_(True))
     return list((await session.execute(stmt)).scalars())

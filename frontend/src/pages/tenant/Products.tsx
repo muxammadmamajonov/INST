@@ -58,9 +58,9 @@ function CreateProduct({ open, onClose, onSaved }: { open: boolean; onClose: () 
     enabled: open && !!categoryId,
   });
   const models = useQuery({
-    queryKey: ["t-models", brandId],
-    queryFn: () => api.get<Model[]>(`/tenant/catalog/models?brand_id=${brandId}`),
-    enabled: open && !!brandId,
+    queryKey: ["t-models", brandId, categoryId],
+    queryFn: () => api.get<Model[]>(`/tenant/catalog/models?brand_id=${brandId}&category_id=${categoryId}`),
+    enabled: open && !!brandId && !!categoryId,
   });
   const schema = useQuery({
     queryKey: ["t-schema", categoryId, modelId],
