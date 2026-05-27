@@ -40,9 +40,21 @@ export default function Login({ error: initialError }: { error?: string | null }
   const [authing, setAuthing] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
 
-  // Mount the Telegram Login Widget. The widget calls `onTelegramAuth(user)`
-  // globally after the user approves in the popup; we POST that signed payload
-  // to /auth/telegram-web for HMAC verification.
+  // Refs keep the auth handler's closures fresh without re-running the
+  // mount effect. `t` is a new function instance on every render, so we
+  // can't list it as a dep — we'd thrash the script tag on every state
+  // change and the widget iframe would never get to render.
+  const tRef = useRef(t);
+  const setAuthRef = useRef(setAuth);
+  const navigateRef = useRef(navigate);
+  tRef.current = t;
+  setAuthRef.current = setAuth;
+  navigateRef.current = navigate;
+
+  // Mount the Telegram Login Widget exactly once. The widget script comes
+  // from telegram.org; on load it inserts an <iframe> right after itself
+  // inside our mount node. The widget calls window.onTelegramAuth(user)
+  // after the user approves in the popup.
   useEffect(() => {
     window.onTelegramAuth = async (user: any) => {
       setAuthing(true);
@@ -57,11 +69,11 @@ export default function Login({ error: initialError }: { error?: string | null }
           auth_date: Number(user.auth_date),
           hash: String(user.hash),
         });
-        setAuth(res);
-        navigate("/");
+        setAuthRef.current(res);
+        navigateRef.current("/");
       } catch (e: any) {
         if (e instanceof ApiError && e.status === 403) {
-          setError(t("auth.no_account"));
+          setError(tRef.current("auth.no_account"));
         } else {
           setError(e?.message || "Auth failed");
         }
@@ -71,7 +83,11 @@ export default function Login({ error: initialError }: { error?: string | null }
 
     const node = widgetMountRef.current;
     if (!node) return;
-    node.innerHTML = "";
+    // Don't wipe and re-inject if the widget is already there.
+    if (node.querySelector("script[src*='telegram-widget']") || node.querySelector("iframe")) {
+      setWidgetLoaded(true);
+      return;
+    }
     const s = document.createElement("script");
     s.src = "https://telegram.org/js/telegram-widget.js?22";
     s.async = true;
@@ -80,21 +96,25 @@ export default function Login({ error: initialError }: { error?: string | null }
     s.setAttribute("data-radius", "12");
     s.setAttribute("data-onauth", "onTelegramAuth(user)");
     s.setAttribute("data-request-access", "write");
-    s.onload = () => setWidgetLoaded(true);
     node.appendChild(s);
 
-    // Detect a stuck/blocked widget: if no iframe appears in 4 seconds, surface
-    // a fallback message + direct bot link. The most common cause is the
-    // BotFather domain not matching the page origin.
+    // Detect a stuck/blocked widget: if no iframe appears in 5 seconds,
+    // surface a fallback button + diagnostic note. Most common causes are
+    // a BotFather domain mismatch, ad-blocker, or DNS issue.
     const widgetTimeout = window.setTimeout(() => {
-      if (!node.querySelector("iframe")) setWidgetLoaded(false);
-    }, 4000);
+      if (node.querySelector("iframe")) setWidgetLoaded(true);
+      // else: leave widgetLoaded=false to show the fallback CTA
+    }, 5000);
 
     return () => {
       window.clearTimeout(widgetTimeout);
-      window.onTelegramAuth = undefined;
+      // Intentionally do NOT clear window.onTelegramAuth or remove the
+      // injected script — if React unmounts/remounts (StrictMode in dev,
+      // route transitions), we want the existing widget iframe to remain
+      // usable.
     };
-  }, [setAuth, t, navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]" style={{ background: "var(--bg)" }}>
@@ -188,24 +208,34 @@ export default function Login({ error: initialError }: { error?: string | null }
                 {t("auth.signing_in")}
               </div>
             ) : (
-              <div
-                ref={widgetMountRef}
-                className="flex justify-center"
-                aria-label={t("land.hero.cta_signin")}
-              />
-            )}
-
-            {/* Fallback if the widget refuses to render — most common cause is
-                the domain not matching the one set in BotFather. */}
-            {!widgetLoaded && !authing && (
-              <a
-                href={`https://t.me/${BOT_USERNAME}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 block w-full rounded-xl border border-black/[0.08] bg-white py-3 text-center text-[13.5px] font-semibold text-ink-900"
-              >
-                @{BOT_USERNAME} botda kirish →
-              </a>
+              <>
+                <div
+                  ref={widgetMountRef}
+                  className="flex min-h-[48px] justify-center"
+                  aria-label={t("land.hero.cta_signin")}
+                />
+                {/* Fallback / extra option — always visible so the user has a
+                    way in even if the widget hasn't rendered yet or is blocked. */}
+                <a
+                  href={`https://t.me/${BOT_USERNAME}?start=login`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-black/[0.08] bg-white py-3 text-[13.5px] font-semibold text-ink-900 hover:bg-surface-subtle"
+                >
+                  <span
+                    className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                    style={{ background: "#229ED9" }}
+                  >
+                    ✈
+                  </span>
+                  @{BOT_USERNAME} botda ochish
+                </a>
+                {!widgetLoaded && (
+                  <div className="mt-2.5 text-center text-[11px] text-ink-muted">
+                    Tugma ko'rinmadimi? Yuqoridagi @{BOT_USERNAME} ni bosing
+                  </div>
+                )}
+              </>
             )}
           </div>
 
