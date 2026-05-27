@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { datetime } from "../../lib/format";
 import { useT } from "../../lib/i18n";
-import { Badge, Card, Empty, Field, Modal, PageHeader, Spinner } from "../../components/ui";
+import { Badge, Card, Empty, Field, Modal, PageHeader, RowCard, SectionLabel, Spinner } from "../../components/ui";
 import Select from "../../components/Select";
 
 interface Promo {
@@ -29,28 +29,43 @@ export default function Promos() {
       <PageHeader kicker={t("app.superadmin")} title={t("promos.title")} back
         action={<button className="btn-primary" onClick={() => setOpen(true)}>{t("promos.new")}</button>} />
       {isLoading ? <Spinner /> : !data?.length ? <Empty text={t("common.empty")} /> : (
-        <Card>
-          <ul className="divide-y divide-black/5">
+        <>
+          <SectionLabel>{data.length} {t("dash.total").toLowerCase()}</SectionLabel>
+          <div className="grid gap-2">
             {data.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-surface-subtle px-2 py-0.5 font-mono text-sm">{p.code}</span>
-                    <span className="text-xs text-ink-muted">{p.kind} {p.value}{p.currency ? ` ${p.currency}` : p.kind === "percent" ? "%" : ""}</span>
+              <RowCard
+                key={p.id}
+                avatar={
+                  <div
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-mono text-[11px] font-bold"
+                    style={{ background: "var(--bg-soft)", color: "var(--ink-700)" }}
+                  >
+                    %
                   </div>
-                  <div className="mt-0.5 text-xs text-ink-muted">
-                    {p.audience} · max {p.max_per_user}/user{p.max_redemptions ? ` · cap ${p.max_redemptions}` : ""}
+                }
+                title={<span className="mono text-[14px]">{p.code}</span>}
+                subtitle={
+                  <>
+                    {p.kind} {p.value}{p.currency ? ` ${p.currency}` : p.kind === "percent" ? "%" : ""} · {p.audience} · max {p.max_per_user}/user
                     {p.expires_at ? ` · until ${datetime(p.expires_at)}` : ""}
-                  </div>
-                </div>
-                <Badge value={p.is_active ? "active" : "closed"} />
-                <button className="text-xs text-accent hover:underline" onClick={() => toggle.mutate(p)}>
-                  {p.is_active ? t("tenants.suspend") : t("tenants.reactivate")}
-                </button>
-              </li>
+                  </>
+                }
+                meta={
+                  <>
+                    <Badge value={p.is_active ? "active" : "closed"} />
+                    <button
+                      className="text-[11px] font-semibold hover:underline"
+                      style={{ color: "var(--primary)" }}
+                      onClick={(e) => { e.stopPropagation(); toggle.mutate(p); }}
+                    >
+                      {p.is_active ? t("tenants.suspend") : t("tenants.reactivate")}
+                    </button>
+                  </>
+                }
+              />
             ))}
-          </ul>
-        </Card>
+          </div>
+        </>
       )}
       {open && <PromoModal onClose={() => setOpen(false)} onSaved={() => qc.invalidateQueries({ queryKey: ["promos"] })} />}
     </div>

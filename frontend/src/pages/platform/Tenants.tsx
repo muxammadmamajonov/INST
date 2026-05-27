@@ -6,7 +6,7 @@ import { useAuth } from "../../lib/auth";
 import { money } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import type { Page, Plan, Tenant } from "../../lib/types";
-import { Badge, Empty, ErrorState, Field, Modal, PageHeader, Spinner } from "../../components/ui";
+import { Badge, Empty, ErrorState, Field, InitialAvatar, Modal, PageHeader, RowCard, SectionLabel, Spinner } from "../../components/ui";
 import Select from "../../components/Select";
 import { MoneyInput } from "../../components/inputs";
 import { Icon } from "../../components/icons";
@@ -39,7 +39,15 @@ export default function Tenants() {
       <input className="input mb-3" placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {STATUS_FILTERS.map((s) => (
-          <button key={s} onClick={() => setStatus(s)} className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${status === s ? "bg-ink text-white" : "bg-surface ring-1 ring-black/5"}`}>
+          <button
+            key={s}
+            onClick={() => setStatus(s)}
+            className={`whitespace-nowrap rounded-xl px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+              status === s
+                ? "bg-ink-900 text-white"
+                : "bg-surface text-ink-700 ring-1 ring-black/[0.06] hover:bg-surface-subtle"
+            }`}
+          >
             {statusLabel(s)}
           </button>
         ))}
@@ -47,21 +55,40 @@ export default function Tenants() {
       {isLoading ? <Spinner /> : error ? <ErrorState message={t("err.load_failed")} onRetry={() => refetch()} /> : !data?.items.length ? (
         <Empty text={t("tenants.empty")} />
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {data.items.map((tn) => (
-            <button key={tn.id} onClick={() => setSelected(tn)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:shadow-lg">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon.tenants className="h-5 w-5" /></span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{tn.business_name}</div>
-                <div className="truncate text-xs text-ink-muted">@{tn.bot_username || "—"} · {money(tn.balance, tn.billing_currency)}</div>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
-                <Badge value={tn.status} />
-                {tn.ads_enabled && <span className="text-[10px] font-medium text-accent">ads</span>}
-              </div>
-            </button>
-          ))}
-        </div>
+        <>
+          <SectionLabel>
+            {data.items.length} {t("dash.total").toLowerCase()}
+          </SectionLabel>
+          <div className="grid gap-2 lg:grid-cols-2">
+            {data.items.map((tn) => (
+              <RowCard
+                key={tn.id}
+                onClick={() => setSelected(tn)}
+                avatar={
+                  <InitialAvatar
+                    text={tn.business_name}
+                    tone={tn.status === "active" || tn.status === "unlimited" ? "primary" : "ink"}
+                  />
+                }
+                title={tn.business_name}
+                subtitle={`@${tn.bot_username || "—"} · ${money(tn.balance, tn.billing_currency)}`}
+                meta={
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <Badge value={tn.status} />
+                    {tn.ads_enabled && (
+                      <span
+                        className="text-[10px] font-semibold uppercase tracking-wider"
+                        style={{ color: "var(--primary)" }}
+                      >
+                        ads
+                      </span>
+                    )}
+                  </div>
+                }
+              />
+            ))}
+          </div>
+        </>
       )}
       {selected && <TenantDrawer tenant={selected} onClose={() => setSelected(null)} />}
     </div>

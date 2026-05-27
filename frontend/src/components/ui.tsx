@@ -6,6 +6,152 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <div className={`card p-5 ${className}`}>{children}</div>;
 }
 
+/* ============== v4 design primitives ============== */
+
+/**
+ * Row card — replaces the legacy table row. Used on every list page
+ * (Tenants, Clients, Installments, Payments, Plans, Ads, Promos, etc.)
+ * to keep the visual rhythm identical across the app.
+ *
+ *  - `avatar`: 36×36 colored square with initials or icon
+ *  - `title` / `subtitle`: primary identity (left)
+ *  - `meta`: free-form right side (badges, money, dates)
+ *  - `onClick`: makes the whole row tappable
+ */
+export function RowCard({
+  avatar,
+  title,
+  subtitle,
+  meta,
+  onClick,
+  className = "",
+}: {
+  avatar?: ReactNode;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  meta?: ReactNode;
+  onClick?: () => void;
+  className?: string;
+}) {
+  return (
+    <div
+      onClick={onClick}
+      className={`flex items-center justify-between gap-3 rounded-xl2 bg-surface px-4 py-3 shadow-card ring-1 ring-black/[0.04] transition ${
+        onClick ? "cursor-pointer hover:bg-surface-subtle" : ""
+      } ${className}`}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        {avatar}
+        <div className="min-w-0">
+          <div className="truncate text-[14px] font-semibold tracking-tight text-ink-900">
+            {title}
+          </div>
+          {subtitle && (
+            <div className="truncate text-[12px] text-ink-500">{subtitle}</div>
+          )}
+        </div>
+      </div>
+      {meta && <div className="flex shrink-0 items-center gap-2">{meta}</div>}
+    </div>
+  );
+}
+
+/**
+ * Colored initial avatar in the design's house style — small rounded square
+ * with bold initials over a coral/ink background.
+ */
+export function InitialAvatar({
+  text,
+  tone = "ink",
+  size = 36,
+}: {
+  text: string;
+  tone?: "ink" | "primary" | "success" | "warn" | "danger";
+  size?: number;
+}) {
+  const tones: Record<string, string> = {
+    ink: "var(--ink-900)",
+    primary: "var(--primary)",
+    success: "var(--success)",
+    warn: "var(--warn)",
+    danger: "var(--danger)",
+  };
+  const initials = text
+    .trim()
+    .split(/\s+/)
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+  return (
+    <div
+      className="flex shrink-0 items-center justify-center rounded-xl font-bold text-white"
+      style={{
+        width: size,
+        height: size,
+        background: tones[tone],
+        fontSize: size * 0.36,
+        letterSpacing: "-0.02em",
+      }}
+    >
+      {initials || "?"}
+    </div>
+  );
+}
+
+/** Small uppercase section heading used between content blocks. */
+export function SectionLabel({
+  children,
+  action,
+  className = "",
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`mb-2.5 flex items-baseline justify-between ${className}`}>
+      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500">
+        {children}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** Money display per v4 — JetBrains Mono number + small ink-muted currency. */
+export function Money({
+  value,
+  currency = "UZS",
+  size = 14,
+  className = "",
+}: {
+  value: number | string;
+  currency?: string;
+  size?: number;
+  className?: string;
+}) {
+  const fmt =
+    typeof value === "number"
+      ? Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ")
+      : value;
+  return (
+    <span
+      className={`mono font-medium ${className}`}
+      style={{ fontSize: size, letterSpacing: "-0.018em" }}
+    >
+      {fmt}
+      <span
+        className="ml-1 text-ink-muted"
+        style={{ fontSize: size * 0.72, fontWeight: 500 }}
+      >
+        {currency}
+      </span>
+    </span>
+  );
+}
+
 export function Stat({
   label,
   value,

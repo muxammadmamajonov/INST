@@ -5,7 +5,7 @@ import { date } from "../../lib/format";
 import { tg } from "../../lib/telegram";
 import { useT } from "../../lib/i18n";
 import type { ClientRow, Page } from "../../lib/types";
-import { Badge, Empty, Field, Modal, PageHeader, Spinner } from "../../components/ui";
+import { Badge, Empty, Field, InitialAvatar, Modal, PageHeader, RowCard, Spinner } from "../../components/ui";
 import CollectionNotes from "../../components/CollectionNotes";
 import { PhoneInput } from "../../components/inputs";
 import { Icon } from "../../components/icons";
@@ -41,28 +41,42 @@ export default function Clients() {
       <PageHeader kicker={t("app.business")} title={t("clients.title")} action={<button className="btn-primary" onClick={() => setOpen(true)}><Icon.plus className="h-4 w-4" /> {t("common.new")}</button>} />
       <input className="input mb-4" placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
       {isLoading ? <Spinner /> : !data?.items.length ? <Empty text={t("clients.empty")} /> : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {data.items.map((c) => {
-            const r = riskOf(c.id);
-            const ring =
-              r === "high"   ? "ring-2 ring-red-400" :
-              r === "medium" ? "ring-2 ring-amber-400" :
-              r === "low"    ? "ring-2 ring-green-400" :
-              "";
-            return (
-            <button key={c.id} onClick={() => setSelected(c)} className="card flex items-center gap-3 p-4 text-left transition hover:shadow-lg">
-              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white font-semibold ${avatarColor(c.id)} ${ring}`}>{initials(c)}</span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{c.full_name}</div>
-                <div className="truncate text-xs text-ink-muted">
-                  {c.phone || "—"}{r ? ` · ${t(`risk.${r}`)}` : ""}
-                </div>
-              </div>
-              {c.telegram_id ? <span className="text-green-500"><Icon.check className="h-4 w-4" /></span> : null}
-            </button>
-            );
-          })}
-        </div>
+        <>
+          <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500">
+            {data.items.length} {t("dash.total").toLowerCase()}
+          </div>
+          <div className="grid gap-2 lg:grid-cols-2">
+            {data.items.map((c) => {
+              const r = riskOf(c.id);
+              const riskTone =
+                r === "high"   ? "danger" as const :
+                r === "medium" ? "warn"   as const :
+                r === "low"    ? "success" as const :
+                "ink"  as const;
+              return (
+                <RowCard
+                  key={c.id}
+                  onClick={() => setSelected(c)}
+                  avatar={<InitialAvatar text={c.full_name} tone={riskTone} />}
+                  title={c.full_name}
+                  subtitle={
+                    <>
+                      {c.phone || "—"}
+                      {r && <> · <span style={{ color: "var(--ink-700)" }}>{t(`risk.${r}`)}</span></>}
+                    </>
+                  }
+                  meta={
+                    c.telegram_id ? (
+                      <span className="text-[color:var(--success)]">
+                        <Icon.check className="h-4 w-4" />
+                      </span>
+                    ) : null
+                  }
+                />
+              );
+            })}
+          </div>
+        </>
       )}
       {open && <ClientForm onClose={() => setOpen(false)} onSaved={() => qc.invalidateQueries({ queryKey: ["clients"] })} />}
       {selected && <ClientCard client={selected} onClose={() => setSelected(null)} onChanged={() => qc.invalidateQueries({ queryKey: ["clients"] })} />}

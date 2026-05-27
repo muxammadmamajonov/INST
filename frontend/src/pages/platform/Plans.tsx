@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { money } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import type { Plan } from "../../lib/types";
-import { Badge, Empty, Field, Modal, PageHeader, Spinner, Toggle } from "../../components/ui";
+import { Badge, Empty, Field, InitialAvatar, Modal, PageHeader, RowCard, SectionLabel, Spinner, Toggle } from "../../components/ui";
 import { MoneyInput, NumberInput } from "../../components/inputs";
 
 const EMPTY: Partial<Plan> = {
@@ -31,27 +31,32 @@ export default function Plans() {
       {!data?.length ? (
         <Empty text={t("common.empty")} />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {data.map((p) => (
-            <button key={p.id} onClick={() => setEditing(p)} className="card p-5 text-left transition hover:shadow-lg">
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="font-semibold">{p.name}</div>
-                  <div className="text-sm text-ink-muted">{money(p.price, p.currency)} / {p.billing_period_days}d</div>
-                </div>
-                <Badge value={p.is_active ? "active" : "closed"} />
-              </div>
-              {p.description && <p className="mt-2 text-sm text-ink-soft">{p.description}</p>}
-              <div className="mt-3 flex flex-wrap gap-2 text-xs text-ink-muted">
-                <span>{t("nav.clients")}: {p.client_limit ?? "∞"}</span>
-                <span>· {t("nav.products")}: {p.product_limit ?? "∞"}</span>
-                {p.broadcast_enabled && <span>· {t("plans.broadcast")}</span>}
-                {p.platform_ads_enabled && <span className="font-medium text-accent">· {t("plans.platform_ads")}</span>}
-              </div>
-              <div className="mt-3 text-xs text-accent">{t("common.edit")} →</div>
-            </button>
-          ))}
-        </div>
+        <>
+          <SectionLabel>{data.length} {t("dash.total").toLowerCase()}</SectionLabel>
+          <div className="grid gap-2 lg:grid-cols-2">
+            {data.map((p, i) => (
+              <RowCard
+                key={p.id}
+                onClick={() => setEditing(p)}
+                avatar={
+                  <InitialAvatar
+                    text={p.name}
+                    tone={i === 0 ? "ink" : i === 1 ? "primary" : i === 2 ? "success" : "warn"}
+                  />
+                }
+                title={p.name}
+                subtitle={
+                  <>
+                    {money(p.price, p.currency)} / {p.billing_period_days}d
+                    {p.broadcast_enabled && " · " + t("plans.broadcast")}
+                    {p.platform_ads_enabled && " · ads"}
+                  </>
+                }
+                meta={<Badge value={p.is_active ? "active" : "closed"} />}
+              />
+            ))}
+          </div>
+        </>
       )}
       {editing && <PlanModal plan={editing} onClose={() => setEditing(null)} onSaved={refresh} />}
     </div>

@@ -4,13 +4,13 @@ import { api, fileUrl } from "../../lib/api";
 import { datetime, money } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import type { Page, PlatformPayment } from "../../lib/types";
-import { Badge, Empty, ErrorState, Field, Modal, PageHeader, Spinner } from "../../components/ui";
+import { Badge, Empty, ErrorState, Field, Modal, PageHeader, RowCard, SectionLabel, Spinner } from "../../components/ui";
 import { Icon } from "../../components/icons";
 
-const STATUS_META: Record<string, { tone: string; icon: JSX.Element }> = {
-  pending: { tone: "bg-amber-50 text-amber-600", icon: <Icon.clock className="h-5 w-5" /> },
-  approved: { tone: "bg-green-50 text-green-600", icon: <Icon.check className="h-5 w-5" /> },
-  rejected: { tone: "bg-red-50 text-red-600", icon: <Icon.close className="h-5 w-5" /> },
+const STATUS_AVATAR: Record<string, { bg: string; color: string; icon: JSX.Element }> = {
+  pending:  { bg: "rgba(212,162,58,0.18)", color: "#9c7416",            icon: <Icon.clock className="h-5 w-5" /> },
+  approved: { bg: "rgba(74,154,114,0.16)", color: "var(--success)",     icon: <Icon.check className="h-5 w-5" /> },
+  rejected: { bg: "rgba(220,70,55,0.14)",  color: "var(--danger)",      icon: <Icon.close className="h-5 w-5" /> },
 };
 
 export default function Payments() {
@@ -32,28 +32,50 @@ export default function Payments() {
       <PageHeader kicker={t("app.superadmin")} title={t("payments.title")} />
       <div className="mb-4 flex gap-2">
         {["pending", "approved", "rejected"].map((s) => (
-          <button key={s} onClick={() => setStatus(s)} className={`rounded-lg px-3.5 py-1.5 text-sm ${status === s ? "bg-ink text-white" : "bg-surface ring-1 ring-black/5"}`}>{labelOf(s)}</button>
+          <button
+            key={s}
+            onClick={() => setStatus(s)}
+            className={`rounded-xl px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+              status === s ? "bg-ink-900 text-white" : "bg-surface text-ink-700 ring-1 ring-black/[0.06] hover:bg-surface-subtle"
+            }`}
+          >
+            {labelOf(s)}
+          </button>
         ))}
       </div>
       {isLoading ? <Spinner /> : error ? <ErrorState message={t("err.load_failed")} onRetry={() => refetch()} /> : !data?.items.length ? (
         <Empty text={t("payments.empty")} />
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {data.items.map((p) => {
-            const m = STATUS_META[p.status] ?? STATUS_META.pending;
-            return (
-              <button key={p.id} onClick={() => setActive(p)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:shadow-lg">
-                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${m.tone}`}>{m.icon}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold">{money(p.approved_amount ?? p.declared_amount, p.currency)}</div>
-                  <div className="truncate text-xs text-ink-muted">tg {p.submitted_by_telegram_id ?? "—"} · {datetime(p.created_at)}</div>
-                </div>
-                {p.receipt_file_id && <Icon.card className="h-4 w-4 text-ink-muted" />}
-                <Badge value={p.status} />
-              </button>
-            );
-          })}
-        </div>
+        <>
+          <SectionLabel>{data.items.length} {t("dash.total").toLowerCase()}</SectionLabel>
+          <div className="grid gap-2 lg:grid-cols-2">
+            {data.items.map((p) => {
+              const m = STATUS_AVATAR[p.status] ?? STATUS_AVATAR.pending;
+              return (
+                <RowCard
+                  key={p.id}
+                  onClick={() => setActive(p)}
+                  avatar={
+                    <div
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                      style={{ background: m.bg, color: m.color }}
+                    >
+                      {m.icon}
+                    </div>
+                  }
+                  title={money(p.approved_amount ?? p.declared_amount, p.currency)}
+                  subtitle={`tg ${p.submitted_by_telegram_id ?? "—"} · ${datetime(p.created_at)}`}
+                  meta={
+                    <>
+                      {p.receipt_file_id && <Icon.card className="h-4 w-4 text-ink-muted" />}
+                      <Badge value={p.status} />
+                    </>
+                  }
+                />
+              );
+            })}
+          </div>
+        </>
       )}
       {active && <ReviewModal payment={active} onClose={() => setActive(null)} />}
     </div>

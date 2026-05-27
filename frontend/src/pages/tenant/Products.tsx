@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../../lib/api";
 import { money } from "../../lib/format";
 import type { Category, Page, Product, ProductTypeSchema } from "../../lib/types";
-import { Badge, Empty, Field, Modal, PageHeader, Spinner } from "../../components/ui";
+import { Badge, Empty, Field, InitialAvatar, Modal, PageHeader, RowCard, SectionLabel, Spinner } from "../../components/ui";
 import Select from "../../components/Select";
 import { MoneyInput } from "../../components/inputs";
 import { Icon } from "../../components/icons";
@@ -19,20 +19,25 @@ export default function Products() {
     <div>
       <PageHeader kicker={t("app.business")} title={t("nav.products")} back action={<button className="btn-primary" onClick={() => setOpen(true)}>{t("common.new")}</button>} />
       {isLoading ? <Spinner /> : !data?.items.length ? <Empty text={t("common.empty")} /> : (
-        <div className="space-y-2">
-          {data.items.map((p) => (
-            <div key={p.id} className="card flex items-center justify-between p-4">
-              <div>
-                <div className="font-medium">{p.name}</div>
-                <div className="text-xs text-ink-muted">
-                  {money(p.base_price, p.currency)}
-                  {Object.entries(p.dynamic_attrs || {}).slice(0, 2).map(([k, v]) => ` · ${k}: ${v}`)}
-                </div>
-              </div>
-              <Badge value={p.status} />
-            </div>
-          ))}
-        </div>
+        <>
+          <SectionLabel>{data.items.length} {t("dash.total").toLowerCase()}</SectionLabel>
+          <div className="grid gap-2 lg:grid-cols-2">
+            {data.items.map((p) => (
+              <RowCard
+                key={p.id}
+                avatar={<InitialAvatar text={p.name} tone="primary" />}
+                title={p.name}
+                subtitle={
+                  <>
+                    {money(p.base_price, p.currency)}
+                    {Object.entries(p.dynamic_attrs || {}).slice(0, 2).map(([k, v]) => ` · ${k}: ${v}`)}
+                  </>
+                }
+                meta={<Badge value={p.status} />}
+              />
+            ))}
+          </div>
+        </>
       )}
       <CreateProduct open={open} onClose={() => setOpen(false)} onSaved={() => qc.invalidateQueries({ queryKey: ["products"] })} />
     </div>
