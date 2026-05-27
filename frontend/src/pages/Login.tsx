@@ -23,6 +23,9 @@ import { Dropdown } from "../components/Dropdown";
 import Select from "../components/Select";
 
 const BOT_USERNAME = "MuddatoBot";
+// New BotFather OAuth: the public client_id is the bot's numeric prefix.
+// Safe to ship — only the client_secret stays server-side (Fly).
+const TELEGRAM_CLIENT_ID = "8820628022";
 
 declare global {
   interface Window {
@@ -84,26 +87,38 @@ export default function Login({ error: initialError }: { error?: string | null }
     const node = widgetMountRef.current;
     if (!node) return;
     // Don't wipe and re-inject if the widget is already there.
-    if (node.querySelector("script[src*='telegram-widget']") || node.querySelector("iframe")) {
+    if (node.querySelector("script[src*='telegram-login']") || node.querySelector(".tg-auth-button")) {
       setWidgetLoaded(true);
       return;
     }
+
+    // Telegram's NEW OAuth flow (BotFather Native Login). The widget
+    // script lives on oauth.telegram.org, is keyed by data-client-id, and
+    // requires a sibling <button class="tg-auth-button"> that the script
+    // upgrades into the live login button on load.
     const s = document.createElement("script");
-    s.src = "https://telegram.org/js/telegram-widget.js?22";
+    s.src = "https://oauth.telegram.org/js/telegram-login.js?5";
     s.async = true;
-    s.setAttribute("data-telegram-login", BOT_USERNAME);
-    s.setAttribute("data-size", "large");
-    s.setAttribute("data-radius", "12");
+    s.setAttribute("data-client-id", TELEGRAM_CLIENT_ID);
     s.setAttribute("data-onauth", "onTelegramAuth(user)");
     s.setAttribute("data-request-access", "write");
     node.appendChild(s);
 
-    // Detect a stuck/blocked widget: if no iframe appears in 5 seconds,
-    // surface a fallback button + diagnostic note. Most common causes are
-    // a BotFather domain mismatch, ad-blocker, or DNS issue.
+    const btn = document.createElement("button");
+    btn.className = "tg-auth-button";
+    btn.setAttribute("data-style", "shine");
+    btn.textContent = "Sign In with Telegram";
+    node.appendChild(btn);
+
+    // Detect a stuck/blocked widget: if the button isn't upgraded into
+    // the live OAuth one within 5 seconds, surface the fallback CTA.
+    // Common causes: client_id wrong, Trusted Origins not whitelisted in
+    // BotFather, ad-blocker.
     const widgetTimeout = window.setTimeout(() => {
-      if (node.querySelector("iframe")) setWidgetLoaded(true);
-      // else: leave widgetLoaded=false to show the fallback CTA
+      // The OAuth script either swaps the button or appends an iframe.
+      if (node.querySelector("iframe") || (btn.dataset.upgraded === "true")) {
+        setWidgetLoaded(true);
+      }
     }, 5000);
 
     return () => {

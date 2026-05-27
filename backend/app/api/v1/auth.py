@@ -155,23 +155,45 @@ class TelegramWebLoginIn(BaseModel):
     hash: str
 
 
-def _verify_telegram_login(data: dict, bot_token: str) -> bool:
-    """Per https://core.telegram.org/widgets/login#checking-authorization:
+def _telegram_signature_matches(data: dict, secret_source: str) -> bool:
+    """Check the Telegram-login hash against one specific signing secret.
 
-      secret_key = SHA256(bot_token)
+    Per https://core.telegram.org/widgets/login#checking-authorization:
+      secret_key        = SHA256(secret_source)
       data_check_string = "\\n".join(sorted("key=value" for k,v in data if k != "hash"))
-      hash_expected = HMAC-SHA256(data_check_string, secret_key).hex()
-
-    Compare hash constant-time. Missing/empty fields are excluded.
+      hash_expected     = HMAC-SHA256(data_check_string, secret_key).hex()
     """
     import hashlib, hmac as _hmac
     received_hash = data.get("hash") or ""
     pairs = [f"{k}={v}" for k, v in data.items() if k != "hash" and v is not None and v != ""]
     pairs.sort()
     data_check_string = "\n".join(pairs)
-    secret = hashlib.sha256(bot_token.encode()).digest()
+    secret = hashlib.sha256(secret_source.encode()).digest()
     expected = _hmac.new(secret, data_check_string.encode(), hashlib.sha256).hexdigest()
     return _hmac.compare_digest(received_hash, expected)
+
+
+def _verify_telegram_login(data: dict, bot_token: str) -> bool:
+    """Verify Telegram-login HMAC against either signing secret.
+
+    Telegram rolled out a new OAuth flow that uses BotFather's new
+    `client_secret` instead of the raw bot token. The widget script is
+    `oauth.telegram.org/js/telegram-login.js?5` (vs the legacy
+    `telegram.org/js/telegram-widget.js`). Payload format is identical, only
+    the HMAC secret changes.
+
+    We accept either signature so the swap doesn't lock anyone out:
+      1) Try the new client_secret (TELEGRAM_OAUTH_CLIENT_SECRET env var).
+      2) Fall back to the legacy bot_token.
+    """
+    # 1) New OAuth client_secret path.
+    client_secret = getattr(settings, "telegram_oauth_client_secret", "") or ""
+    if client_secret and _telegram_signature_matches(data, client_secret):
+        return True
+    # 2) Legacy bot-token path (kept for safety during the transition).
+    if bot_token and _telegram_signature_matches(data, bot_token):
+        return True
+    return False
 
 
 @router.post("/telegram-web", response_model=TokenOut)

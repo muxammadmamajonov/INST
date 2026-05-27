@@ -52,6 +52,14 @@ class Settings(BaseSettings):
     platform_owner_telegram_ids: str = ""  # comma separated
     platform_admin_chat_id: str = ""
 
+    # --- Telegram Login OAuth (new BotFather "Native login" flow) ---
+    # client_id is the bot's numeric ID (same prefix as bot_token).
+    # client_secret comes from BotFather → Bot Settings → Configure Login →
+    # Generate Secret. Used to HMAC-sign callback payloads from
+    # oauth.telegram.org/js/telegram-login.js?5.
+    telegram_oauth_client_id: str = ""
+    telegram_oauth_client_secret: str = ""
+
     # --- File storage ---
     file_storage_driver: Literal["local", "s3"] = "local"
     local_storage_path: str = "./storage"
