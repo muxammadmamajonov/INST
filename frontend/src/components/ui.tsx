@@ -51,23 +51,29 @@ export function Stat({
   );
 }
 
-const STATUS_TONES: Record<string, string> = {
-  active: "bg-green-50 text-green-700 ring-green-600/20",
-  demo_active: "bg-blue-50 text-accent ring-blue-600/20",
-  approved: "bg-green-50 text-green-700 ring-green-600/20",
-  pending: "bg-amber-50 text-amber-700 ring-amber-600/20",
-  suspended: "bg-amber-50 text-amber-700 ring-amber-600/20",
-  overdue: "bg-red-50 text-red-700 ring-red-600/20",
-  rejected: "bg-red-50 text-red-700 ring-red-600/20",
-  blocked: "bg-red-50 text-red-700 ring-red-600/20",
-  closed: "bg-gray-100 text-ink-soft ring-black/10",
-  unlimited: "bg-purple-50 text-purple-700 ring-purple-600/20",
+// Brand-consistent status chips per v4 design. Same JetBrains Mono uppercase
+// styling everywhere so the eye learns the meaning quickly.
+const STATUS_TONES: Record<string, { bg: string; color: string }> = {
+  active:      { bg: "rgba(74,154,114,0.12)",  color: "var(--success)" },
+  approved:    { bg: "rgba(74,154,114,0.12)",  color: "var(--success)" },
+  completed:   { bg: "rgba(74,154,114,0.12)",  color: "var(--success)" },
+  demo_active: { bg: "rgba(224,115,71,0.14)",  color: "var(--primary)" },
+  pending:     { bg: "rgba(212,162,58,0.18)",  color: "#9c7416" },
+  suspended:   { bg: "rgba(212,162,58,0.18)",  color: "#9c7416" },
+  overdue:     { bg: "rgba(220,70,55,0.12)",   color: "var(--danger)" },
+  rejected:    { bg: "rgba(220,70,55,0.12)",   color: "var(--danger)" },
+  blocked:     { bg: "rgba(220,70,55,0.12)",   color: "var(--danger)" },
+  closed:      { bg: "rgba(0,0,0,0.06)",       color: "var(--ink-700)" },
+  unlimited:   { bg: "var(--ink-900)",         color: "#fff" },
 };
 
 export function Badge({ value }: { value: string }) {
-  const tone = STATUS_TONES[value] ?? "bg-gray-100 text-ink-soft ring-black/10";
+  const tone = STATUS_TONES[value] ?? { bg: "rgba(0,0,0,0.06)", color: "var(--ink-700)" };
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${tone}`}>
+    <span
+      className="m-chip"
+      style={{ background: tone.bg, color: tone.color }}
+    >
       {value.replace(/_/g, " ")}
     </span>
   );
@@ -85,19 +91,53 @@ export function Empty({ text }: { text: string }) {
   return <div className="card p-10 text-center text-sm text-ink-muted">{text}</div>;
 }
 
-export function PageHeader({ title, action, back }: { title: string; action?: ReactNode; back?: boolean }) {
+/**
+ * Page header per the v4 design — small uppercase kicker label + bigger
+ * tracking-tight title + optional one-liner subtitle + right-side action
+ * slot. Used at the top of every routed page so the visual rhythm is
+ * identical everywhere.
+ */
+export function PageHeader({
+  title,
+  subtitle,
+  kicker,
+  action,
+  back,
+}: {
+  title: string;
+  subtitle?: string;
+  kicker?: string;
+  action?: ReactNode;
+  back?: boolean;
+}) {
   const navigate = useNavigate();
   return (
-    <div className="mb-5 flex items-center justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-1">
+    <div className="mb-5 flex items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-1.5">
         {back && (
-          <button onClick={() => navigate(-1)} className="-ml-2 mr-1 flex h-9 w-9 items-center justify-center rounded-full text-ink-soft hover:bg-surface-subtle" aria-label="Back">
+          <button
+            onClick={() => navigate(-1)}
+            className="-ml-2 mr-1 mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-surface-subtle"
+            aria-label="Back"
+          >
             <Icon.back className="h-5 w-5" />
           </button>
         )}
-        <h1 className="truncate text-xl font-semibold tracking-tight text-ink">{title}</h1>
+        <div className="min-w-0">
+          {kicker && (
+            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500">
+              {kicker}
+            </div>
+          )}
+          <h1 className="truncate text-[22px] font-semibold tracking-tighter text-ink">
+            {title}
+          </h1>
+          {subtitle && (
+            <div className="mt-0.5 truncate text-[12.5px] text-ink-500">{subtitle}</div>
+          )}
+        </div>
       </div>
-      {action}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }

@@ -48,15 +48,15 @@ export default function Profile() {
       ]
     : principal?.type === "platform"
     ? [
-        { to: "/plans", label: t("profile.plans"), icon: "plans" },
-        { to: "/pricing", label: t("plans.title"), icon: "plans" },
+        // Single "Plans" entry — admin CRUD for plans. The public /pricing
+        // showcase isn't shown here; it belongs to the marketing site.
+        { to: "/plans", label: t("profile.plans_manage"), icon: "plans" },
         { to: "/ads", label: t("profile.ads"), icon: "ads" },
+        { to: "/promos", label: t("promos.title"), icon: "card" },
         { to: "/referrals", label: t("refadmin.title"), icon: "message" },
         { to: "/users", label: t("plusers.title"), icon: "clients" },
-        { to: "/promos", label: t("promos.title"), icon: "card" },
         { to: "/audit", label: t("feat.audit_log"), icon: "settings" },
         { to: "/settings", label: t("profile.system"), icon: "settings" },
-        { to: "/referral", label: t("refer.title"), icon: "message" },
       ]
     : [];
 

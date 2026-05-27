@@ -19,11 +19,25 @@ export default function Dashboard() {
   const t = useT();
   const { data, isLoading, error } = useQuery({ queryKey: ["tenant-dashboard"], queryFn: () => api.get<Dash>("/tenant/dashboard") });
   if (isLoading) return <Spinner />;
-  if (error || !data) return <div className="card p-6 text-sm text-ink-muted">{t("dash.couldnt_load")}</div>;
+  if (error || !data) {
+    // Surface what actually broke so the user (and the audit log) can see it.
+    const msg = (error as any)?.message ?? t("dash.couldnt_load");
+    return (
+      <div className="card mx-auto max-w-md p-6 text-center text-sm">
+        <div className="mb-2 text-2xl">⚠</div>
+        <div className="font-semibold tracking-tight">{t("dash.couldnt_load")}</div>
+        <div className="mt-1.5 text-xs text-ink-muted">{msg}</div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t("page.dashboard")} />
+      <PageHeader
+        kicker={t("app.business")}
+        title={t("page.dashboard")}
+        subtitle={`${data.active_installments} ${t("dash.active_installments").toLowerCase()}`}
+      />
 
       <OnboardingCard />
 

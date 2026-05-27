@@ -121,8 +121,10 @@ export async function authTelegramWeb(user: TelegramWebUser) {
 export interface PublicPlan {
   id: string;
   name: string;
+  name_ru: string | null;
   slug: string;
   description: string | null;
+  description_ru: string | null;
   price: string;
   currency: string;
   billing_period_days: number;

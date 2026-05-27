@@ -12,7 +12,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { publicPlans, type PublicPlan } from "../lib/api";
-import { useT } from "../lib/i18n";
+import { useT, useI18n } from "../lib/i18n";
 import { Mark } from "../components/Logo";
 import SiteShell, { BOT_USERNAME } from "../components/SiteShell";
 
@@ -417,6 +417,12 @@ export default function Landing() {
 /* ---------- Plan card (derives features from DB columns) ---------- */
 function PlanCard({ plan, idx, totalPlans }: { plan: PublicPlan; idx: number; totalPlans: number }) {
   const t = useT();
+  // Use the current language for plan name/description. If the per-lang
+  // field is missing on a particular plan, fall back to the canonical one
+  // so we never show an empty card.
+  const { lang } = useI18n();
+  const planName = lang === "ru" ? (plan.name_ru || plan.name) : plan.name;
+  const planDesc = lang === "ru" ? (plan.description_ru || plan.description) : plan.description;
   // Pick a "popular" plan — second-tier when there are 3+, otherwise the last paid one.
   const isPopular =
     (totalPlans >= 3 && idx === 1) || (totalPlans === 2 && idx === 1) || false;
@@ -483,7 +489,7 @@ function PlanCard({ plan, idx, totalPlans }: { plan: PublicPlan; idx: number; to
         className="text-[11px] font-bold uppercase tracking-[0.06em]"
         style={{ color: dark ? "rgba(255,255,255,0.55)" : "var(--ink-500)" }}
       >
-        {plan.name}
+        {planName}
       </div>
       <div className="mt-4 flex items-baseline gap-1.5">
         <span className="font-mono text-[38px] font-medium tracking-tighter">
@@ -496,12 +502,12 @@ function PlanCard({ plan, idx, totalPlans }: { plan: PublicPlan; idx: number; to
           {plan.billing_period_days >= 360 ? t("land.pricing.year") : t("land.pricing.month")}
         </span>
       </div>
-      {plan.description && (
+      {planDesc && (
         <div
           className="mt-1.5 text-[13px]"
           style={{ color: dark ? "rgba(255,255,255,0.7)" : "var(--ink-500)" }}
         >
-          {plan.description}
+          {planDesc}
         </div>
       )}
       <a

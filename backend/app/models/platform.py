@@ -52,8 +52,13 @@ class Plan(Base, UUIDPkMixin, TimestampMixin):
     __tablename__ = "plans"
 
     name: Mapped[str] = mapped_column(String(120))
+    name_ru: Mapped[str | None] = mapped_column(String(120))
     slug: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    # UZ description shown on the landing pricing block to Uzbek users.
     description: Mapped[str | None] = mapped_column(Text)
+    # RU description shown to Russian users — added so we stop concatenating
+    # "uz / ru" into a single string at the DB level.
+    description_ru: Mapped[str | None] = mapped_column(Text)
     price: Mapped[Decimal] = mapped_column(Money, default=0)
     currency: Mapped[Currency] = mapped_column(_enum(Currency), default=Currency.UZS)
     billing_period_days: Mapped[int] = mapped_column(Integer, default=30)

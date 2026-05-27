@@ -42,7 +42,11 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t("page.dashboard")} />
+      <PageHeader
+        kicker={t("app.superadmin")}
+        title={t("page.dashboard")}
+        subtitle={`${data.tenants.total} ${t("dash.total").toLowerCase()} · ${data.tenants.active} ${t("status.active").toLowerCase()}`}
+      />
 
       {errors24h > 0 && (
         <a

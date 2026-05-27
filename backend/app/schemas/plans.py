@@ -55,8 +55,10 @@ class PlanUpdate(BaseModel):
 class PlanOut(ORMModel):
     id: uuid.UUID
     name: str
+    name_ru: str | None = None
     slug: str
     description: str | None
+    description_ru: str | None = None
     price: Decimal
     currency: Currency
     billing_period_days: int
