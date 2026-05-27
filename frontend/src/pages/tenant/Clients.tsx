@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { date } from "../../lib/format";
 import { tg } from "../../lib/telegram";
+import { useT } from "../../lib/i18n";
 import type { ClientRow, Page } from "../../lib/types";
 import { Badge, Empty, Field, Modal, PageHeader, Spinner } from "../../components/ui";
 import { PhoneInput } from "../../components/inputs";
@@ -17,6 +18,7 @@ const AVATAR_COLORS = ["bg-blue-500", "bg-emerald-500", "bg-rose-500", "bg-amber
 function avatarColor(id: string) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return AVATAR_COLORS[h % AVATAR_COLORS.length]; }
 
 export default function Clients() {
+  const t = useT();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -25,9 +27,9 @@ export default function Clients() {
 
   return (
     <div>
-      <PageHeader title="Clients" action={<button className="btn-primary" onClick={() => setOpen(true)}><Icon.plus className="h-4 w-4" /> New</button>} />
-      <input className="input mb-4" placeholder="Search name / phone" value={q} onChange={(e) => setQ(e.target.value)} />
-      {isLoading ? <Spinner /> : !data?.items.length ? <Empty text="No clients yet." /> : (
+      <PageHeader title={t("clients.title")} action={<button className="btn-primary" onClick={() => setOpen(true)}><Icon.plus className="h-4 w-4" /> {t("common.new")}</button>} />
+      <input className="input mb-4" placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+      {isLoading ? <Spinner /> : !data?.items.length ? <Empty text={t("clients.empty")} /> : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {data.items.map((c) => (
             <button key={c.id} onClick={() => setSelected(c)} className="card flex items-center gap-3 p-4 text-left transition hover:shadow-lg">
@@ -48,7 +50,7 @@ export default function Clients() {
 }
 
 function ClientCard({ client, onClose, onChanged }: { client: ClientRow; onClose: () => void; onChanged: () => void }) {
-  const qc = useQueryClient();
+  const t = useT();
   const [editing, setEditing] = useState(false);
   const [invite, setInvite] = useState<string | null>(null);
   const makeInvite = useMutation({ mutationFn: () => api.post<{ deep_link: string }>(`/tenant/clients/${client.id}/invite`), onSuccess: (d) => setInvite(d.deep_link) });
@@ -57,7 +59,7 @@ function ClientCard({ client, onClose, onChanged }: { client: ClientRow; onClose
   if (invite) return <InviteModal link={invite} onClose={() => setInvite(null)} />;
 
   return (
-    <Modal open onClose={onClose} title="Client">
+    <Modal open onClose={onClose} title={t("clients.title")}>
       <div className="space-y-4">
         <div className="flex items-center gap-3">
           <span className={`flex h-16 w-16 items-center justify-center rounded-full text-xl text-white font-semibold ${avatarColor(client.id)}`}>{initials(client)}</span>
@@ -67,16 +69,15 @@ function ClientCard({ client, onClose, onChanged }: { client: ClientRow; onClose
           </div>
         </div>
         <div className="space-y-2 text-sm">
-          <Row icon={<Icon.phone className="h-4 w-4" />} label="Phone" value={client.phone || "—"} />
-          <Row icon={<Icon.message className="h-4 w-4" />} label="Telegram" value={client.telegram_id ? "Linked ✓" : "Not linked"} />
-          <Row icon={<Icon.clock className="h-4 w-4" />} label="Joined" value={date(client.created_at)} />
-          {client.notes && <Row icon={<Icon.products className="h-4 w-4" />} label="Notes" value={client.notes} />}
+          <Row icon={<Icon.phone className="h-4 w-4" />} label={t("clients.phone")} value={client.phone || "—"} />
+          <Row icon={<Icon.message className="h-4 w-4" />} label="Telegram" value={client.telegram_id ? "✓" : "—"} />
+          <Row icon={<Icon.clock className="h-4 w-4" />} label={t("common.created" as any) || "✦"} value={date(client.created_at)} />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <button className="btn-ghost" onClick={() => setEditing(true)}>Edit</button>
+          <button className="btn-ghost" onClick={() => setEditing(true)}>{t("common.edit")}</button>
           {!client.telegram_id
-            ? <button className="btn-primary" onClick={() => makeInvite.mutate()}>Invite link</button>
-            : <button className="btn-ghost" disabled>Linked</button>}
+            ? <button className="btn-primary" onClick={() => makeInvite.mutate()}>{t("clients.invite_link")}</button>
+            : <button className="btn-ghost" disabled>✓</button>}
         </div>
       </div>
     </Modal>
@@ -94,6 +95,7 @@ function Row({ icon, label, value }: { icon: React.ReactNode; label: string; val
 }
 
 function ClientForm({ client, onClose, onSaved }: { client?: ClientRow; onClose: () => void; onSaved: () => void }) {
+  const t = useT();
   const isEdit = !!client;
   const [form, setForm] = useState({
     first_name: client?.first_name ?? "", last_name: client?.last_name ?? "",
@@ -104,14 +106,14 @@ function ClientForm({ client, onClose, onSaved }: { client?: ClientRow; onClose:
     onSuccess: () => { onSaved(); onClose(); },
   });
   return (
-    <Modal open onClose={onClose} title={isEdit ? "Edit client" : "New client"}>
+    <Modal open onClose={onClose} title={isEdit ? t("common.edit") : t("common.new")}>
       <div className="space-y-3">
-        <Field label="First name"><input className="input" placeholder="Ism" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} /></Field>
-        <Field label="Last name (optional)"><input className="input" placeholder="Familiya" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} /></Field>
-        <Field label="Phone"><PhoneInput value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} /></Field>
-        <Field label="Notes"><input className="input" placeholder="Optional" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
+        <Field label={t("clients.first_name")}><input className="input" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} /></Field>
+        <Field label={t("clients.last_name") + " (" + t("common.optional") + ")"}><input className="input" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} /></Field>
+        <Field label={t("clients.phone")}><PhoneInput value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} /></Field>
+        <Field label={t("common.optional")}><input className="input" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
         <button className="btn-primary w-full" disabled={!form.first_name || save.isPending} onClick={() => save.mutate()}>
-          {save.isPending ? "Saving…" : isEdit ? "Save changes" : "Create client"}
+          {save.isPending ? t("common.loading") : isEdit ? t("common.save") : t("common.create")}
         </button>
       </div>
     </Modal>
@@ -119,6 +121,7 @@ function ClientForm({ client, onClose, onSaved }: { client?: ClientRow; onClose:
 }
 
 function InviteModal({ link, onClose }: { link: string; onClose: () => void }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); }
@@ -130,12 +133,11 @@ function InviteModal({ link, onClose }: { link: string; onClose: () => void }) {
     const w = tg(); if (w && (w as any).openTelegramLink) (w as any).openTelegramLink(url); else window.open(url, "_blank");
   };
   return (
-    <Modal open onClose={onClose} title="Invite link">
-      <p className="mb-3 text-sm text-ink-muted">Send this link to the client. Opening it links their Telegram account to this profile.</p>
+    <Modal open onClose={onClose} title={t("clients.invite_link")}>
       <div className="mb-3 break-all rounded-xl bg-surface-subtle px-3 py-2.5 text-sm">{link}</div>
       <div className="flex gap-2">
-        <button className="btn-primary flex-1" onClick={copy}>{copied ? "✓ Copied" : "Copy link"}</button>
-        <button className="btn-ghost flex-1" onClick={share}>Share via Telegram</button>
+        <button className="btn-primary flex-1" onClick={copy}>{copied ? "✓ " + t("common.copied") : t("clients.copy")}</button>
+        <button className="btn-ghost flex-1" onClick={share}>{t("clients.share")}</button>
       </div>
     </Modal>
   );

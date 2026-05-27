@@ -52,7 +52,7 @@ export default function Profile() {
       ]
     : [];
 
-  const langLabel = LANGS.find((l) => l.code === lang)?.label ?? "English";
+  const langLabel = LANGS.find((l) => l.code === lang)?.label ?? "O'zbekcha";
 
   return (
     <div className="mx-auto max-w-xl space-y-5">
@@ -93,11 +93,21 @@ export default function Profile() {
 function LanguageModal({ onClose }: { onClose: () => void }) {
   const t = useT();
   const { lang, setLang } = useI18n();
+  const pick = async (code: Lang) => {
+    setLang(code);
+    // Mirror the choice into the bot so Telegram replies use the same language.
+    // Errors are non-fatal: web side is already updated.
+    try {
+      const { api } = await import("../lib/api");
+      await api.post("/auth/me/language", { language: code });
+    } catch {}
+    onClose();
+  };
   return (
     <Modal open onClose={onClose} title={t("common.language")}>
       <div className="space-y-2">
         {LANGS.map((l) => (
-          <button key={l.code} onClick={() => { setLang(l.code as Lang); onClose(); }}
+          <button key={l.code} onClick={() => pick(l.code as Lang)}
             className={`flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left transition ${lang === l.code ? "bg-accent/10 text-accent ring-1 ring-accent/30" : "bg-surface-subtle hover:bg-surface"}`}>
             <span className="flex-1 font-medium">{l.label}</span>
             {lang === l.code && <Icon.check className="h-5 w-5" />}

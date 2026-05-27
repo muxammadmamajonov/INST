@@ -219,6 +219,31 @@ async def update_me(body: ProfileUpdateIn, session: AsyncSession = Depends(db_se
     return TokenOut(access_token=a, refresh_token=r, principal=p)
 
 
+class LanguageIn(BaseModel):
+    language: str  # "uz" | "ru"
+
+
+@router.post("/me/language")
+async def set_my_language(body: LanguageIn, creds=Depends(bearer)) -> dict:
+    """Persist the user's language preference.
+
+    Stored in bot_user_prefs (telegram_id → language) so the constructor
+    bot uses the same language as the web Mini App. Token is required so
+    we can read the user's telegram_id without trusting the request body.
+    """
+    from app.services import bot_prefs_service
+
+    try:
+        data = decode_token(creds.credentials)
+    except Exception:
+        raise HTTPException(status_code=401, detail="invalid token")
+    tg = data.get("tg")
+    if not tg:
+        raise HTTPException(status_code=401, detail="invalid token")
+    saved = await bot_prefs_service.set_language(int(tg), body.language)
+    return {"language": saved}
+
+
 if settings.app_env != "production":
     class DevAuthIn(BaseModel):
         telegram_id: int = 1

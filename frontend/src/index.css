@@ -31,12 +31,28 @@ body {
   min-height: 100dvh;
 }
 
-/* Respect Telegram safe areas on mobile (status bar / home indicator) */
+/* Respect Telegram safe areas on mobile (status bar / home indicator).
+   `--tg-safe-*` are emitted by lib/telegram.ts and account for the new
+   Bot API 8.0 Close/Minimize/3-dot overlay; env(safe-area-inset-*) is the
+   normal iOS notch/home-indicator fallback. We take the max of both so
+   the layout works whether or not we're in Telegram. */
+:root {
+  --safe-top:    max(env(safe-area-inset-top, 0px),    var(--tg-safe-top,    0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-bottom, 0px));
+  --safe-left:   max(env(safe-area-inset-left, 0px),   var(--tg-safe-left,   0px));
+  --safe-right:  max(env(safe-area-inset-right, 0px),  var(--tg-safe-right,  0px));
+}
+
 .safe-bottom {
-  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+  padding-bottom: calc(var(--safe-bottom) + 0.75rem);
 }
 .safe-top {
-  padding-top: max(env(safe-area-inset-top), 0);
+  padding-top: var(--safe-top);
+}
+/* Mobile header: pad enough to clear Telegram's Close/Min/3-dot overlay
+   in fullscreen mode, plus a comfortable visual gap (12px). */
+.tg-header {
+  padding-top: calc(var(--safe-top) + 0.75rem);
 }
 
 /* Kill the ugly up/down spinner arrows on every number input, app-wide. */

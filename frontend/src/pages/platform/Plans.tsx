@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { money } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import type { Plan } from "../../lib/types";
 import { Badge, Empty, Field, Modal, PageHeader, Spinner, Toggle } from "../../components/ui";
 import { MoneyInput, NumberInput } from "../../components/inputs";
@@ -13,6 +14,7 @@ const EMPTY: Partial<Plan> = {
 };
 
 export default function Plans() {
+  const t = useT();
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Partial<Plan> | null>(null);
   const { data, isLoading } = useQuery({
@@ -25,9 +27,9 @@ export default function Plans() {
 
   return (
     <div>
-      <PageHeader title="Plans" back action={<button className="btn-primary" onClick={() => setEditing({ ...EMPTY })}>New plan</button>} />
+      <PageHeader title={t("plans.title")} back action={<button className="btn-primary" onClick={() => setEditing({ ...EMPTY })}>{t("common.new")}</button>} />
       {!data?.length ? (
-        <Empty text="No plans yet." />
+        <Empty text={t("common.empty")} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {data.map((p) => (
@@ -41,12 +43,12 @@ export default function Plans() {
               </div>
               {p.description && <p className="mt-2 text-sm text-ink-soft">{p.description}</p>}
               <div className="mt-3 flex flex-wrap gap-2 text-xs text-ink-muted">
-                <span>Clients: {p.client_limit ?? "∞"}</span>
-                <span>· Products: {p.product_limit ?? "∞"}</span>
-                {p.broadcast_enabled && <span>· Broadcast</span>}
-                {p.platform_ads_enabled && <span className="font-medium text-accent">· Platform ads</span>}
+                <span>{t("nav.clients")}: {p.client_limit ?? "∞"}</span>
+                <span>· {t("nav.products")}: {p.product_limit ?? "∞"}</span>
+                {p.broadcast_enabled && <span>· {t("plans.broadcast")}</span>}
+                {p.platform_ads_enabled && <span className="font-medium text-accent">· {t("plans.platform_ads")}</span>}
               </div>
-              <div className="mt-3 text-xs text-accent">Tap to edit →</div>
+              <div className="mt-3 text-xs text-accent">{t("common.edit")} →</div>
             </button>
           ))}
         </div>
@@ -57,6 +59,7 @@ export default function Plans() {
 }
 
 function PlanModal({ plan, onClose, onSaved }: { plan: Partial<Plan>; onClose: () => void; onSaved: () => void }) {
+  const t = useT();
   const isEdit = !!plan.id;
   const [form, setForm] = useState<Partial<Plan>>(plan);
   const done = () => { onSaved(); onClose(); };
@@ -74,33 +77,33 @@ function PlanModal({ plan, onClose, onSaved }: { plan: Partial<Plan>; onClose: (
   const set = (k: keyof Plan, v: any) => setForm({ ...form, [k]: v });
 
   return (
-    <Modal open onClose={onClose} title={isEdit ? "Edit plan" : "New plan"}>
+    <Modal open onClose={onClose} title={isEdit ? t("common.edit") + " " + t("plans.title").toLowerCase() : t("common.new") + " " + t("plans.title").toLowerCase()}>
       <div className="space-y-3">
-        <Field label="Name"><input className="input" value={form.name ?? ""} onChange={(e) => set("name", e.target.value)} /></Field>
-        <Field label="Description"><textarea className="input min-h-[60px]" value={form.description ?? ""} onChange={(e) => set("description", e.target.value)} /></Field>
+        <Field label={t("plans.name")}><input className="input" value={form.name ?? ""} onChange={(e) => set("name", e.target.value)} /></Field>
+        <Field label={t("plans.description")}><textarea className="input min-h-[60px]" value={form.description ?? ""} onChange={(e) => set("description", e.target.value)} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Price"><MoneyInput value={Number(form.price ?? 0)} onChange={(n) => set("price", n)} /></Field>
-          <Field label="Billing days"><NumberInput value={form.billing_period_days ?? 30} min={1} max={365} onChange={(n) => set("billing_period_days", n ?? 30)} /></Field>
-          <Field label="Client limit (∞ blank)"><NumberInput value={form.client_limit ?? null} min={0} max={1000000} onChange={(n) => set("client_limit", n)} /></Field>
-          <Field label="Product limit (∞ blank)"><NumberInput value={form.product_limit ?? null} min={0} max={1000000} onChange={(n) => set("product_limit", n)} /></Field>
+          <Field label={t("plans.price")}><MoneyInput value={Number(form.price ?? 0)} onChange={(n) => set("price", n)} /></Field>
+          <Field label={t("plans.billing_period")}><NumberInput value={form.billing_period_days ?? 30} min={1} max={365} onChange={(n) => set("billing_period_days", n ?? 30)} /></Field>
+          <Field label={t("plans.client_limit")}><NumberInput value={form.client_limit ?? null} min={0} max={1000000} onChange={(n) => set("client_limit", n)} /></Field>
+          <Field label={t("plans.product_limit")}><NumberInput value={form.product_limit ?? null} min={0} max={1000000} onChange={(n) => set("product_limit", n)} /></Field>
         </div>
 
         <div className="space-y-3 rounded-xl bg-surface-subtle p-3">
-          <Toggle label="Demo available" checked={!!form.demo_available} onChange={(v) => set("demo_available", v)} />
+          <Toggle label={t("plans.demo_available")} checked={!!form.demo_available} onChange={(v) => set("demo_available", v)} />
           {form.demo_available && (
-            <Field label="Demo days"><NumberInput value={form.demo_days ?? 1} min={1} max={90} onChange={(n) => set("demo_days", n ?? 1)} /></Field>
+            <Field label={t("plans.demo_days")}><NumberInput value={form.demo_days ?? 1} min={1} max={90} onChange={(n) => set("demo_days", n ?? 1)} /></Field>
           )}
-          <Toggle label="Tenant broadcasts" checked={!!form.broadcast_enabled} onChange={(v) => set("broadcast_enabled", v)} />
-          <Toggle label="Platform ads" hint="Ad-supported plan (platform can message clients)" checked={!!form.platform_ads_enabled} onChange={(v) => set("platform_ads_enabled", v)} />
+          <Toggle label={t("plans.broadcast")} checked={!!form.broadcast_enabled} onChange={(v) => set("broadcast_enabled", v)} />
+          <Toggle label={t("plans.platform_ads")} checked={!!form.platform_ads_enabled} onChange={(v) => set("platform_ads_enabled", v)} />
         </div>
 
         <button className="btn-primary w-full" disabled={!form.name || save.isPending} onClick={() => save.mutate()}>
-          {save.isPending ? "Saving…" : isEdit ? "Save changes" : "Create plan"}
+          {save.isPending ? t("common.loading") : isEdit ? t("common.save") : t("common.create")}
         </button>
         {isEdit && (
           <div className="flex gap-2">
-            <button className="btn-ghost flex-1" onClick={() => toggle.mutate()}>{plan.is_active ? "Deactivate" : "Activate"}</button>
-            <button className="btn-danger flex-1" onClick={() => { if (confirm("Delete this plan permanently?")) del.mutate(); }}>Delete</button>
+            <button className="btn-ghost flex-1" onClick={() => toggle.mutate()}>{plan.is_active ? t("tenants.suspend") : t("tenants.reactivate")}</button>
+            <button className="btn-danger flex-1" onClick={() => { if (confirm(t("common.delete") + "?")) del.mutate(); }}>{t("common.delete")}</button>
           </div>
         )}
       </div>

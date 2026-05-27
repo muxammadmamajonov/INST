@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { useT } from "../../lib/i18n";
 import { Card, Field, PageHeader, Spinner } from "../../components/ui";
 import CardForm from "../../components/CardForm";
 import Select from "../../components/Select";
@@ -15,6 +16,7 @@ const ALL_CURRENCIES = ["UZS", "USD", "RUB", "EUR"];
 interface Card { id: string; title?: string | null; card_last4?: string | null; card_holder?: string | null; card_type?: string | null; bank?: string | null; currency: string }
 
 export default function Settings() {
+  const t = useT();
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["t-settings"], queryFn: () => api.get<TSettings>("/tenant/settings") });
   const cards = useQuery({ queryKey: ["t-cards"], queryFn: () => api.get<Card[]>("/tenant/settings/cards") });
@@ -29,12 +31,12 @@ export default function Settings() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Settings" back action={<button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>Save</button>} />
+      <PageHeader title={t("settings.title")} back action={<button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? t("common.loading") : t("common.save")}</button>} />
       <Card className="space-y-3">
-        <Field label="Business name"><input className="input" value={form.business_name ?? ""} onChange={(e) => setForm({ ...form, business_name: e.target.value })} /></Field>
-        <Field label="Welcome text"><textarea className="input min-h-[80px]" value={form.welcome_text ?? ""} onChange={(e) => setForm({ ...form, welcome_text: e.target.value })} /></Field>
-        <Field label="Support contact"><input className="input" value={form.support_contact ?? ""} onChange={(e) => setForm({ ...form, support_contact: e.target.value })} /></Field>
-        <Field label="Currencies accepted">
+        <Field label={t("settings.business_name")}><input className="input" value={form.business_name ?? ""} onChange={(e) => setForm({ ...form, business_name: e.target.value })} /></Field>
+        <Field label={t("settings.welcome_text")}><textarea className="input min-h-[80px]" value={form.welcome_text ?? ""} onChange={(e) => setForm({ ...form, welcome_text: e.target.value })} /></Field>
+        <Field label={t("settings.support_contact")}><input className="input" value={form.support_contact ?? ""} onChange={(e) => setForm({ ...form, support_contact: e.target.value })} /></Field>
+        <Field label={t("settings.title")}>
           <div className="flex flex-wrap gap-2">
             {ALL_CURRENCIES.map((c) => {
               const on = (form.allowed_currencies ?? ["UZS"]).includes(c);
@@ -52,19 +54,18 @@ export default function Settings() {
               );
             })}
           </div>
-          <p className="mt-1.5 text-xs text-ink-muted">Default: <b>{form.default_currency ?? "UZS"}</b>. Tap a currency to set default · more (e.g. RUB) can be added anytime.</p>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Default annual %"><input className="input tabular-nums" inputMode="decimal" value={form.default_annual_percent ?? 0} onChange={(e) => setForm({ ...form, default_annual_percent: parseFloat(e.target.value.replace(",", ".")) || 0 })} /></Field>
-          <Field label="Bot language">
+          <Field label={t("installment.percent")}><input className="input tabular-nums" inputMode="decimal" value={form.default_annual_percent ?? 0} onChange={(e) => setForm({ ...form, default_annual_percent: parseFloat(e.target.value.replace(",", ".")) || 0 })} /></Field>
+          <Field label={t("settings.bot_language")}>
             <Select value={form.language ?? "uz"} onChange={(v) => setForm({ ...form, language: v })}
-              options={[{ value: "uz", label: "O‘zbekcha" }, { value: "ru", label: "Русский" }]} />
+              options={[{ value: "uz", label: "O'zbekcha" }, { value: "ru", label: "Русский" }]} />
           </Field>
         </div>
       </Card>
 
       <Card>
-        <div className="mb-3 text-sm font-medium">Payment cards <span className="text-ink-muted">(shown to your clients on card payment)</span></div>
+        <div className="mb-3 text-sm font-medium">{t("settings.cards")}</div>
         <div className="mb-4 space-y-2">
           {cards.data?.map((c) => {
             const meta = cardTypeMeta(c.card_type);
@@ -79,7 +80,7 @@ export default function Settings() {
               </div>
             );
           })}
-          {!cards.data?.length && <div className="text-sm text-ink-muted">No cards yet.</div>}
+          {!cards.data?.length && <div className="text-sm text-ink-muted">{t("common.empty")}</div>}
         </div>
         <CardForm withTitle submitting={addCard.isPending} onSubmit={(p) => addCard.mutate(p)} />
       </Card>

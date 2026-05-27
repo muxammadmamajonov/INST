@@ -2,11 +2,13 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, fileUrl } from "../../lib/api";
 import { datetime, money } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import type { ClientPayment, Page } from "../../lib/types";
 import { Badge, Empty, Field, Modal, PageHeader, Spinner } from "../../components/ui";
 import { Icon } from "../../components/icons";
 
 export default function Payments() {
+  const t = useT();
   const [status, setStatus] = useState("pending");
   const [active, setActive] = useState<ClientPayment | null>(null);
   const { data, isLoading } = useQuery({
@@ -14,15 +16,19 @@ export default function Payments() {
     queryFn: () => api.get<Page<ClientPayment>>(`/tenant/payments?status=${status}`),
   });
 
+  const labelOf = (s: string) => s === "pending" ? t("status.pending")
+    : s === "approved" ? t("status.completed")
+    : s === "rejected" ? t("common.reject") : s;
+
   return (
     <div>
-      <PageHeader title="Payments" />
+      <PageHeader title={t("payments.title")} />
       <div className="mb-4 flex gap-2">
         {["pending", "approved", "rejected"].map((s) => (
-          <button key={s} onClick={() => setStatus(s)} className={`rounded-lg px-3 py-1.5 text-sm ${status === s ? "bg-ink text-white" : "bg-surface ring-1 ring-black/5"}`}>{s}</button>
+          <button key={s} onClick={() => setStatus(s)} className={`rounded-lg px-3 py-1.5 text-sm ${status === s ? "bg-ink text-white" : "bg-surface ring-1 ring-black/5"}`}>{labelOf(s)}</button>
         ))}
       </div>
-      {isLoading ? <Spinner /> : !data?.items.length ? <Empty text="No payments." /> : (
+      {isLoading ? <Spinner /> : !data?.items.length ? <Empty text={t("payments.empty")} /> : (
         <div className="space-y-2">
           {data.items.map((p) => (
             <button key={p.id} onClick={() => setActive(p)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:shadow-lg">
@@ -45,6 +51,7 @@ export default function Payments() {
 }
 
 function ReviewModal({ payment, onClose }: { payment: ClientPayment; onClose: () => void }) {
+  const t = useT();
   const qc = useQueryClient();
   const [reason, setReason] = useState("");
   const done = () => { qc.invalidateQueries({ queryKey: ["tenant-payments"] }); qc.invalidateQueries({ queryKey: ["tenant-dashboard"] }); onClose(); };
@@ -52,9 +59,9 @@ function ReviewModal({ payment, onClose }: { payment: ClientPayment; onClose: ()
   const reject = useMutation({ mutationFn: () => api.post(`/tenant/payments/${payment.id}/reject`, { reason }), onSuccess: done });
 
   return (
-    <Modal open onClose={onClose} title="Review payment">
+    <Modal open onClose={onClose} title={t("payments.review")}>
       <div className="space-y-3">
-        <div className="text-sm text-ink-muted">Amount: <span className="font-medium text-ink">{money(payment.amount, payment.currency)}</span> · {payment.method}</div>
+        <div className="text-sm text-ink-muted">{t("tenants.amount")}: <span className="font-medium text-ink">{money(payment.amount, payment.currency)}</span> · {payment.method}</div>
         {payment.receipt_file_id && (
           <a href={fileUrl(payment.receipt_file_id)} target="_blank" rel="noreferrer">
             <img src={fileUrl(payment.receipt_file_id)} alt="receipt" className="max-h-60 w-full rounded-xl object-contain ring-1 ring-black/5" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
@@ -62,11 +69,11 @@ function ReviewModal({ payment, onClose }: { payment: ClientPayment; onClose: ()
         )}
         {payment.status === "pending" ? (
           <>
-            <button className="btn-primary w-full" disabled={approve.isPending} onClick={() => approve.mutate()}>Approve</button>
-            <Field label="Or reject with reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-            <button className="btn-danger w-full" disabled={!reason || reject.isPending} onClick={() => reject.mutate()}>Reject</button>
+            <button className="btn-primary w-full" disabled={approve.isPending} onClick={() => approve.mutate()}>{t("common.approve")}</button>
+            <Field label={t("payments.reject_reason")}><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+            <button className="btn-danger w-full" disabled={!reason || reject.isPending} onClick={() => reject.mutate()}>{t("common.reject")}</button>
           </>
-        ) : <div className="text-sm text-ink-muted">This payment is {payment.status}.</div>}
+        ) : <div className="text-sm text-ink-muted">{payment.status}.</div>}
       </div>
     </Modal>
   );

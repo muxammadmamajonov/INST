@@ -75,21 +75,24 @@ export default function Layout() {
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile header */}
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-black/5 bg-surface/80 px-4 py-3 backdrop-blur md:hidden">
-          <div className="min-w-0">
-            <div className="truncate text-[15px] font-semibold tracking-tight">{title}</div>
-            {impersonating && (
-              <button className="text-xs text-accent" onClick={() => setActiveTenant(null)}>← {t("common.back_to_admin")}</button>
+        {/* Mobile header — `tg-header` pads the top by the larger of
+            env(safe-area-inset-top) and Telegram's contentSafeAreaInset.top
+            so the Close/Minimize/3-dot buttons in fullscreen never overlap
+            our title or action buttons. */}
+        <header className="tg-header sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-black/5 bg-surface/85 px-4 pb-3 backdrop-blur md:hidden">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-base font-semibold tracking-tight text-ink">{title}</div>
+            {impersonating ? (
+              <button className="text-xs font-medium text-accent" onClick={() => setActiveTenant(null)}>← {t("common.back_to_admin")}</button>
+            ) : (
+              <div className="truncate text-xs text-ink-muted">{principal?.name || principal?.type || ""}</div>
             )}
           </div>
-          <div className="flex items-center gap-2">
-            {!impersonating && memberships.length > 1 && (
-              <select className="rounded-lg bg-surface-subtle px-2 py-1 text-xs ring-1 ring-black/5" value={activeTenantId ?? ""} onChange={(e) => setActiveTenant(e.target.value)}>
-                {memberships.map((m) => <option key={m.tenant_id} value={m.tenant_id}>{m.business_name}</option>)}
-              </select>
-            )}
-          </div>
+          {!impersonating && memberships.length > 1 && (
+            <select className="max-w-[40%] shrink-0 truncate rounded-lg bg-surface-subtle px-2 py-1.5 text-xs ring-1 ring-black/5" value={activeTenantId ?? ""} onChange={(e) => setActiveTenant(e.target.value)}>
+              {memberships.map((m) => <option key={m.tenant_id} value={m.tenant_id}>{m.business_name}</option>)}
+            </select>
+          )}
         </header>
 
         <main className="flex-1 p-4 pb-24 md:p-6 md:pb-6">

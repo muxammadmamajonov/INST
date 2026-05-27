@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { useT } from "../../lib/i18n";
 import { Card, Field, PageHeader, Spinner } from "../../components/ui";
 import CardForm from "../../components/CardForm";
 import { BankLogo } from "../../components/BankSelect";
@@ -16,6 +17,7 @@ const NUM_LIMITS: Record<string, number> = {
 interface PlatformCard { id: string; title?: string | null; card_last4?: string | null; card_holder?: string | null; card_type?: string | null; bank?: string | null; currency: string }
 
 export default function Settings() {
+  const t = useT();
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["platform-settings"], queryFn: () => api.get<Record<string, any>>("/platform/settings") });
   const [form, setForm] = useState<Record<string, any>>({});
@@ -42,28 +44,24 @@ export default function Settings() {
 
   return (
     <div>
-      <PageHeader title="System settings" back action={<button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save"}</button>} />
+      <PageHeader title={t("settings.title")} back action={<button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? t("common.loading") : t("common.save")}</button>} />
       <Card className="space-y-3">
-        {text("platform_support_username", "Support username")}
-        {num("demo_days_default", "Default demo days")}
-        {num("billing_period_default_days", "Default billing period (days)")}
-        {num("max_file_size_mb", "Max receipt size (MB)")}
-        <Field label="Ad notice text (ad-supported plans)">
+        {text("platform_support_username", t("settings.support_username"))}
+        {num("demo_days_default", t("plans.demo_days"))}
+        {num("billing_period_default_days", t("plans.billing_period"))}
+        {num("max_file_size_mb", t("payments.receipt"))}
+        <Field label={t("settings.title")}>
           <textarea className="input min-h-[80px]" value={form.ad_notice_text ?? ""} onChange={(e) => setForm({ ...form, ad_notice_text: e.target.value })} />
-        </Field>
-        <Field label="Legal text">
-          <textarea className="input min-h-[80px]" value={form.legal_text ?? ""} onChange={(e) => setForm({ ...form, legal_text: e.target.value })} />
         </Field>
       </Card>
 
       <PlatformCards />
-
-      <p className="mt-3 text-xs text-ink-muted">These business settings live in the database and are editable here — not in .env.</p>
     </div>
   );
 }
 
 function PlatformCards() {
+  const t = useT();
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["platform-cards"], queryFn: () => api.get<PlatformCard[]>("/platform/settings/cards") });
   const refresh = () => qc.invalidateQueries({ queryKey: ["platform-cards"] });
@@ -72,7 +70,7 @@ function PlatformCards() {
 
   return (
     <Card className="mt-4">
-      <div className="mb-3 text-sm font-medium">Platform payment cards <span className="text-ink-muted">(shown to tenants when they pay)</span></div>
+      <div className="mb-3 text-sm font-medium">{t("settings.cards")}</div>
       <div className="mb-4 space-y-2">
         {data?.map((c) => {
           const meta = cardTypeMeta(c.card_type);
@@ -83,11 +81,11 @@ function PlatformCards() {
                 {meta && <span className={`rounded bg-gradient-to-br ${meta.cls} px-1.5 py-0.5 text-[10px] font-medium text-white`}>{meta.label}</span>}
                 •••• {c.card_last4} · {c.card_holder || "—"} <span className="text-ink-muted">({c.bank || c.currency})</span>
               </span>
-              <button className="text-xs text-red-600 hover:underline" onClick={() => del.mutate(c.id)}>Remove</button>
+              <button className="text-xs text-red-600 hover:underline" onClick={() => del.mutate(c.id)}>{t("common.delete")}</button>
             </div>
           );
         })}
-        {!data?.length && <div className="text-sm text-ink-muted">No cards yet.</div>}
+        {!data?.length && <div className="text-sm text-ink-muted">{t("common.empty")}</div>}
       </div>
       <CardForm withTitle submitting={add.isPending} onSubmit={(p) => add.mutate(p)} />
     </Card>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { datetime } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import type { Page, Plan, Tenant } from "../../lib/types";
 import { Badge, Empty, Field, Modal, PageHeader, Spinner, Toggle } from "../../components/ui";
 import Select from "../../components/Select";
@@ -12,6 +13,7 @@ interface Campaign {
 }
 
 export default function Ads() {
+  const t = useT();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const { data, isLoading } = useQuery({ queryKey: ["campaigns"], queryFn: () => api.get<Campaign[]>("/platform/ads/campaigns") });
@@ -19,24 +21,19 @@ export default function Ads() {
 
   return (
     <div>
-      <PageHeader title="Platform ads" back action={<button className="btn-primary" onClick={() => setOpen(true)}>New campaign</button>} />
-      <div className="card mb-4 bg-accent/5 p-4 text-xs text-ink-soft ring-accent/10">
-        📣 Ads are delivered <b>only</b> to end-clients of <b>ad-supported</b> tenants. Mark a campaign as a
-        <b> service notice</b> to bypass that gate (system messages to all operational tenants).
-      </div>
-      {isLoading ? <Spinner /> : !data?.length ? <Empty text="No campaigns." /> : (
+      <PageHeader title={t("ads.title")} back action={<button className="btn-primary" onClick={() => setOpen(true)}>{t("ads.create")}</button>} />
+      {isLoading ? <Spinner /> : !data?.length ? <Empty text={t("ads.empty")} /> : (
         <div className="space-y-2">
           {data.map((c) => (
             <div key={c.id} className="card p-4">
               <div className="flex items-center justify-between">
-                <div className="font-medium">{c.title} {c.is_service_notice && <span className="text-xs text-accent">· notice</span>}</div>
+                <div className="font-medium">{c.title}</div>
                 <Badge value={c.status} />
               </div>
               <p className="mt-1 line-clamp-2 text-sm text-ink-soft">{c.message_text}</p>
               <div className="mt-2 flex items-center justify-between text-xs text-ink-muted">
-                <span>📤 {c.sent_count}/{c.total_targets} sent{c.failed_count ? ` · ${c.failed_count} failed` : ""} · {datetime(c.created_at)}</span>
-                {(c.status === "draft") && <button className="btn-primary px-3 py-1.5 text-xs" onClick={() => start.mutate(c.id)}>Start sending</button>}
-                {c.status === "sending" && <span className="text-accent">sending…</span>}
+                <span>📤 {c.sent_count}/{c.total_targets} · {datetime(c.created_at)}</span>
+                {(c.status === "draft") && <button className="btn-primary px-3 py-1.5 text-xs" onClick={() => start.mutate(c.id)}>{t("ads.start")}</button>}
               </div>
             </div>
           ))}
@@ -48,6 +45,7 @@ export default function Ads() {
 }
 
 function CreateModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const t = useT();
   const [form, setForm] = useState({
     title: "", message_text: "", target_mode: "all_ad_supported",
     target_plan_ids: [] as string[], target_tenant_ids: [] as string[],
@@ -85,16 +83,16 @@ function CreateModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
     setForm({ ...form, [key]: form[key].includes(id) ? form[key].filter((x) => x !== id) : [...form[key], id] });
 
   return (
-    <Modal open onClose={onClose} title="New campaign">
+    <Modal open onClose={onClose} title={t("ads.create")}>
       <div className="space-y-3">
-        <Field label="Title"><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
-        <Field label="Message"><textarea className="input min-h-[90px]" value={form.message_text} onChange={(e) => setForm({ ...form, message_text: e.target.value })} /></Field>
+        <Field label={t("ads.name")}><input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
+        <Field label={t("ads.message")}><textarea className="input min-h-[90px]" value={form.message_text} onChange={(e) => setForm({ ...form, message_text: e.target.value })} /></Field>
 
-        <Field label="Target">
+        <Field label={t("ads.target_segment")}>
           <Select value={form.target_mode} onChange={(v) => setForm({ ...form, target_mode: v })} options={[
-            { value: "all_ad_supported", label: "All ad-supported tenants" },
-            { value: "by_plan", label: "By plan" },
-            { value: "by_tenant", label: "By tenant" },
+            { value: "all_ad_supported", label: t("plans.platform_ads") },
+            { value: "by_plan", label: t("nav.plans") },
+            { value: "by_tenant", label: t("nav.tenants") },
           ]} />
         </Field>
 
@@ -108,27 +106,26 @@ function CreateModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
         )}
         {form.target_mode === "by_tenant" && (
           <div className="max-h-32 overflow-y-auto rounded-xl bg-surface-subtle p-2">
-            {tenants.data?.items.map((t) => (
-              <label key={t.id} className="flex items-center gap-2 px-1 py-1 text-sm">
-                <input type="checkbox" checked={form.target_tenant_ids.includes(t.id)} onChange={() => toggleId("target_tenant_ids", t.id)} />
-                {t.business_name} {t.ads_enabled ? "" : <span className="text-xs text-ink-muted">(no ads)</span>}
+            {tenants.data?.items.map((tn) => (
+              <label key={tn.id} className="flex items-center gap-2 px-1 py-1 text-sm">
+                <input type="checkbox" checked={form.target_tenant_ids.includes(tn.id)} onChange={() => toggleId("target_tenant_ids", tn.id)} />
+                {tn.business_name}
               </label>
             ))}
           </div>
         )}
 
         <div className="space-y-2 rounded-xl bg-surface-subtle p-3">
-          <div className="label">Client filters</div>
-          <Toggle label="Only clients with active installments" checked={!!form.client_filters.has_active_installment} onChange={() => toggleFilter("has_active_installment")} />
-          <Toggle label="Only overdue clients" checked={!!form.client_filters.overdue} onChange={() => toggleFilter("overdue")} />
-          <Toggle label="Service / system notice" hint="Bypasses the ad-supported gate" checked={form.is_service_notice} onChange={(v) => setForm({ ...form, is_service_notice: v })} />
+          <Toggle label={t("nav.installments")} checked={!!form.client_filters.has_active_installment} onChange={() => toggleFilter("has_active_installment")} />
+          <Toggle label={t("status.overdue")} checked={!!form.client_filters.overdue} onChange={() => toggleFilter("overdue")} />
+          <Toggle label={t("settings.title")} checked={form.is_service_notice} onChange={(v) => setForm({ ...form, is_service_notice: v })} />
         </div>
 
-        {preview !== null && <div className="rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent">Estimated audience: <b>{preview}</b> clients</div>}
+        {preview !== null && <div className="rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent">{t("ads.preview")}: <b>{preview}</b></div>}
 
         <div className="flex gap-2">
-          <button className="btn-ghost flex-1" disabled={!form.title || !form.message_text || doPreview.isPending} onClick={() => doPreview.mutate()}>Preview audience</button>
-          <button className="btn-primary flex-1" disabled={!form.title || !form.message_text || start.isPending} onClick={() => start.mutate()}>{start.isPending ? "Starting…" : "Create & send"}</button>
+          <button className="btn-ghost flex-1" disabled={!form.title || !form.message_text || doPreview.isPending} onClick={() => doPreview.mutate()}>{t("common.preview")}</button>
+          <button className="btn-primary flex-1" disabled={!form.title || !form.message_text || start.isPending} onClick={() => start.mutate()}>{start.isPending ? t("common.loading") : t("ads.start")}</button>
         </div>
       </div>
     </Modal>

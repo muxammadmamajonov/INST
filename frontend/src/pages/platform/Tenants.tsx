@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { money } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import type { Page, Plan, Tenant } from "../../lib/types";
 import { Badge, Empty, ErrorState, Field, Modal, PageHeader, Spinner } from "../../components/ui";
 import Select from "../../components/Select";
@@ -13,6 +14,7 @@ import { Icon } from "../../components/icons";
 const STATUS_FILTERS = ["all", "active", "demo_active", "suspended", "blocked", "unlimited"];
 
 export default function Tenants() {
+  const t = useT();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState<Tenant | null>(null);
@@ -21,31 +23,41 @@ export default function Tenants() {
     queryFn: () => api.get<Page<Tenant>>(`/platform/tenants?q=${encodeURIComponent(q)}${status !== "all" ? `&status=${status}` : ""}`),
   });
 
+  const statusLabel = (s: string) => {
+    if (s === "all") return t("payments.all");
+    if (s === "active") return t("status.active");
+    if (s === "demo_active") return t("status.demo");
+    if (s === "suspended") return t("status.suspended");
+    if (s === "blocked") return t("status.blocked");
+    if (s === "unlimited") return "Unlimited";
+    return s.replace("_", " ");
+  };
+
   return (
     <div>
-      <PageHeader title="Tenants" />
-      <input className="input mb-3" placeholder="Search business / bot / phone" value={q} onChange={(e) => setQ(e.target.value)} />
+      <PageHeader title={t("tenants.title")} />
+      <input className="input mb-3" placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {STATUS_FILTERS.map((s) => (
           <button key={s} onClick={() => setStatus(s)} className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${status === s ? "bg-ink text-white" : "bg-surface ring-1 ring-black/5"}`}>
-            {s === "all" ? "All" : s.replace("_", " ")}
+            {statusLabel(s)}
           </button>
         ))}
       </div>
-      {isLoading ? <Spinner /> : error ? <ErrorState message="Couldn't load tenants." onRetry={() => refetch()} /> : !data?.items.length ? (
-        <Empty text="No tenants found." />
+      {isLoading ? <Spinner /> : error ? <ErrorState message={t("err.load_failed")} onRetry={() => refetch()} /> : !data?.items.length ? (
+        <Empty text={t("tenants.empty")} />
       ) : (
         <div className="grid gap-2 sm:grid-cols-2">
-          {data.items.map((t) => (
-            <button key={t.id} onClick={() => setSelected(t)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:shadow-lg">
+          {data.items.map((tn) => (
+            <button key={tn.id} onClick={() => setSelected(tn)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:shadow-lg">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon.tenants className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{t.business_name}</div>
-                <div className="truncate text-xs text-ink-muted">@{t.bot_username || "—"} · {money(t.balance, t.billing_currency)}</div>
+                <div className="truncate font-medium">{tn.business_name}</div>
+                <div className="truncate text-xs text-ink-muted">@{tn.bot_username || "—"} · {money(tn.balance, tn.billing_currency)}</div>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <Badge value={t.status} />
-                {t.ads_enabled && <span className="text-[10px] font-medium text-accent">ads</span>}
+                <Badge value={tn.status} />
+                {tn.ads_enabled && <span className="text-[10px] font-medium text-accent">ads</span>}
               </div>
             </button>
           ))}
@@ -57,6 +69,7 @@ export default function Tenants() {
 }
 
 function TenantDrawer({ tenant, onClose }: { tenant: Tenant; onClose: () => void }) {
+  const t = useT();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const setActiveTenant = useAuth((s) => s.setActiveTenant);
@@ -74,43 +87,43 @@ function TenantDrawer({ tenant, onClose }: { tenant: Tenant; onClose: () => void
   return (
     <Modal open onClose={onClose} title={tenant.business_name}>
       <div className="space-y-4 text-sm">
-        <button className="btn-primary w-full" onClick={openPanel}>📊 Open this tenant's admin panel</button>
+        <button className="btn-primary w-full" onClick={openPanel}>📊 {t("app.tenantpanel")}</button>
         <div className="flex items-center justify-between">
-          <span className="text-ink-muted">Status</span>
+          <span className="text-ink-muted">{t("status.active")}</span>
           <Badge value={tenant.status} />
         </div>
         <div className="flex items-center justify-between">
-          <span className="text-ink-muted">Balance</span>
+          <span className="text-ink-muted">{t("dash.balance")}</span>
           <span className="font-medium">{money(tenant.balance, tenant.billing_currency)}</span>
         </div>
 
-        <Field label={`Add balance (${tenant.billing_currency})`}>
+        <Field label={`${t("tenants.confirm_credit")} (${tenant.billing_currency})`}>
           <div className="flex gap-2">
             <MoneyInput value={amount} onChange={setAmount} className="flex-1" />
-            <button className="btn-primary" disabled={!amount || credit.isPending} onClick={() => credit.mutate()}>Credit</button>
+            <button className="btn-primary" disabled={!amount || credit.isPending} onClick={() => credit.mutate()}>{t("tenants.credit")}</button>
           </div>
         </Field>
 
-        <Field label="Plan">
+        <Field label={t("nav.plans")}>
           <Select
             value={tenant.plan_id ?? ""}
             onChange={(v) => v && setPlan.mutate(v)}
             options={(plans ?? []).map((p) => ({ value: p.id, label: p.name, hint: `${new Intl.NumberFormat().format(Number(p.price))} ${p.currency}` }))}
-            placeholder="Select plan"
+            placeholder={t("common.search")}
           />
         </Field>
 
         <div>
-          <div className="label">Actions</div>
+          <div className="label">{t("common.actions")}</div>
           <div className="grid grid-cols-2 gap-2">
-            <ActionBtn icon={<Icon.check className="h-4 w-4" />} label="Activate" tone="green" onClick={() => status.mutate("active")} disabled={tenant.status === "active"} />
-            <ActionBtn icon={<Icon.clock className="h-4 w-4" />} label="Suspend" tone="amber" onClick={() => status.mutate("suspended")} disabled={tenant.status === "suspended"} />
+            <ActionBtn icon={<Icon.check className="h-4 w-4" />} label={t("tenants.reactivate")} tone="green" onClick={() => status.mutate("active")} disabled={tenant.status === "active"} />
+            <ActionBtn icon={<Icon.clock className="h-4 w-4" />} label={t("tenants.suspend")} tone="amber" onClick={() => status.mutate("suspended")} disabled={tenant.status === "suspended"} />
             <ActionBtn icon={<Icon.plans className="h-4 w-4" />} label="Unlimited" tone="purple" onClick={() => status.mutate("unlimited")} disabled={tenant.status === "unlimited"} />
-            <ActionBtn icon={<Icon.close className="h-4 w-4" />} label="Block" tone="red" onClick={() => status.mutate("blocked")} disabled={tenant.status === "blocked"} />
+            <ActionBtn icon={<Icon.close className="h-4 w-4" />} label={t("tenants.block")} tone="red" onClick={() => status.mutate("blocked")} disabled={tenant.status === "blocked"} />
           </div>
         </div>
-        <button className="btn-danger w-full" onClick={() => { if (confirm("Delete this tenant? The bot will be disabled.")) del.mutate(); }}>
-          🗑 Delete tenant
+        <button className="btn-danger w-full" onClick={() => { if (confirm(t("common.delete") + "?")) del.mutate(); }}>
+          🗑 {t("common.delete")}
         </button>
       </div>
     </Modal>

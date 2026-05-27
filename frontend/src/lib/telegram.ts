@@ -1,6 +1,13 @@
 // Telegram WebApp bridge. Exposes initData + theme helpers, with a graceful
 // fallback for running in a normal browser during development.
 
+interface TelegramSafeArea {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 interface TelegramWebApp {
   initData: string;
   initDataUnsafe: { user?: { id: number; first_name?: string; last_name?: string }; start_param?: string };
@@ -14,6 +21,11 @@ interface TelegramWebApp {
   isExpanded?: boolean;
   viewportHeight?: number;
   viewportStableHeight?: number;
+  // Bot API 8.0+ — safe-area insets (status bar) + content-safe-area insets
+  // (Telegram's own Close/Minimize/3-dot buttons overlap). Both reported in CSS px.
+  safeAreaInset?: TelegramSafeArea;
+  contentSafeAreaInset?: TelegramSafeArea;
+  onEvent?: (event: string, handler: () => void) => void;
   colorScheme: "light" | "dark";
   themeParams: Record<string, string>;
   MainButton: any;
@@ -38,6 +50,21 @@ export function isTelegram(): boolean {
   return !!w && !!w.initData;
 }
 
+function applySafeAreaCssVars() {
+  // In Telegram fullscreen (Bot API 8.0+) the Close/Minimize/3-dot buttons sit
+  // on top of our content. Mirror Telegram's safe-area + content-safe-area
+  // insets into CSS variables so Layout/header can pad around them.
+  const w = tg();
+  const root = document.documentElement;
+  const safe = w?.safeAreaInset ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const content = w?.contentSafeAreaInset ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  // Combined top inset = status bar + Telegram's controls overlap.
+  root.style.setProperty("--tg-safe-top", `${(safe.top || 0) + (content.top || 0)}px`);
+  root.style.setProperty("--tg-safe-bottom", `${(safe.bottom || 0) + (content.bottom || 0)}px`);
+  root.style.setProperty("--tg-safe-left", `${(safe.left || 0) + (content.left || 0)}px`);
+  root.style.setProperty("--tg-safe-right", `${(safe.right || 0) + (content.right || 0)}px`);
+}
+
 export function initTelegram() {
   const w = tg();
   if (w) {
@@ -48,6 +75,21 @@ export function initTelegram() {
     // Bot API 8.0+: actual fullscreen (covers status/nav bars on mobile).
     // Calls are wrapped because older Telegram clients throw on unknown methods.
     try { w.requestFullscreen?.(); } catch {}
+    // Initial safe-area read + re-read on orientation / mode changes.
+    applySafeAreaCssVars();
+    try {
+      w.onEvent?.("safeAreaChanged", applySafeAreaCssVars);
+      w.onEvent?.("contentSafeAreaChanged", applySafeAreaCssVars);
+      w.onEvent?.("fullscreenChanged", applySafeAreaCssVars);
+      w.onEvent?.("viewportChanged", applySafeAreaCssVars);
+    } catch {}
+  } else {
+    // Browser fallback: zero insets so CSS calc() doesn't yield NaN.
+    const root = document.documentElement;
+    root.style.setProperty("--tg-safe-top", "0px");
+    root.style.setProperty("--tg-safe-bottom", "0px");
+    root.style.setProperty("--tg-safe-left", "0px");
+    root.style.setProperty("--tg-safe-right", "0px");
   }
 }
 
