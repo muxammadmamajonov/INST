@@ -24,7 +24,14 @@ def _https(url: str | None) -> bool:
 
 
 def web_base() -> str:
-    return (settings.web_base_url or "").rstrip("/")
+    """First entry of WEB_BASE_URL (it may be comma-separated for CORS).
+
+    The bot's web_app button + tenant webhook URLs both use the canonical
+    primary URL — only CORS needs the full list.
+    """
+    raw = (settings.web_base_url or "")
+    first = raw.split(",")[0].strip() if "," in raw else raw
+    return first.rstrip("/")
 
 
 def webapp_button(text: str, path: str = "") -> InlineKeyboardButton | None:
