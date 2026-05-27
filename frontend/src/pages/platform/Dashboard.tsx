@@ -11,7 +11,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
-import { money } from "../../lib/format";
+import { money, moneyNum } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { ErrorState, PageHeader, Spinner, Stat } from "../../components/ui";
 import { Segmented } from "../../components/Select";
@@ -60,7 +60,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
       <PageHeader
-        kicker={t("app.superadmin")}
+        kicker={`${t("app.superadmin")} · ${t("page.dashboard")}`}
         title={t("page.dashboard")}
         subtitle={`${data.tenants.total} ${t("dash.total").toLowerCase()} · ${data.active_installments} ${t("dash.active_installments").toLowerCase()}`}
       />
@@ -86,14 +86,14 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label={t("dash.mrr")}
-          value={money(data.mrr_estimate)}
+          value={moneyNum(data.mrr_estimate)}
           currency="UZS"
           sub={`${data.tenants.active} ${t("status.active").toLowerCase()}`}
           toneColor="var(--primary)"
         />
         <Stat
           label={t("dash.approved_month")}
-          value={money(data.approved_payments_this_month)}
+          value={moneyNum(data.approved_payments_this_month)}
           currency="UZS"
           sub={t("dash.revenue_hint")}
           toneColor="var(--success)"

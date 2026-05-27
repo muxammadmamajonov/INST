@@ -8,7 +8,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import { money } from "../../lib/format";
+import { money, moneyNum } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { PageHeader, Spinner, Stat } from "../../components/ui";
 import { ChartCard, Donut, GroupedBars, Trend } from "../../components/charts";
@@ -51,7 +51,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
       <PageHeader
-        kicker={t("app.business")}
+        kicker={`${t("app.business")} · ${t("page.dashboard")}`}
         title={t("page.dashboard")}
         subtitle={`${data.active_installments} ${t("dash.active_installments").toLowerCase()}`}
       />
@@ -62,21 +62,21 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label={t("dash.outstanding")}
-          value={money(data.total_outstanding)}
+          value={moneyNum(data.total_outstanding)}
           currency="UZS"
           sub={`${data.active_installments} ${t("dash.active_installments").toLowerCase()}`}
           toneColor="var(--ink-900)"
         />
         <Stat
           label={t("status.overdue")}
-          value={money(data.overdue_amount)}
+          value={moneyNum(data.overdue_amount)}
           currency="UZS"
           sub={t("status.overdue").toLowerCase()}
           toneColor="var(--primary)"
         />
         <Stat
           label={t("dash.today_expected")}
-          value={money(data.today_expected)}
+          value={moneyNum(data.today_expected)}
           currency="UZS"
           sub={`${t("dash.today_received").toLowerCase()}: ${money(data.today_received)}`}
           toneColor="var(--warn)"

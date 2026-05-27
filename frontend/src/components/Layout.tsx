@@ -99,15 +99,29 @@ export default function Layout() {
     <div className="flex min-h-full" style={{ background: "var(--bg)" }}>
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-black/[0.06] bg-surface px-3 py-4 md:flex">
-        <div className="mb-1 flex items-center gap-2 px-2 py-1">
+        <div className="mb-3 flex items-center gap-2 px-2 py-1">
           <Lockup size={18} />
         </div>
-        <div className="px-2 pt-3">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500">
-            {title}
+        {/* Org / role chip — matches the v4 design's sidebar header card.
+            Bigger ink/coral square avatar + business name + role line. */}
+        <div className="mx-1 mb-2 flex items-center gap-2.5 rounded-xl bg-surface-subtle p-2.5">
+          <div
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white"
+            style={{ background: principal?.type === "platform" ? "var(--ink-900)" : "var(--primary)" }}
+          >
+            {(principal?.name || "?")
+              .split(/\s+/)
+              .map((w) => w[0])
+              .filter(Boolean)
+              .slice(0, 2)
+              .join("")
+              .toUpperCase() || "?"}
           </div>
-          <div className="mt-0.5 truncate text-[13px] font-medium text-ink-700">
-            {principal?.name || principal?.type}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[12.5px] font-semibold tracking-tight">
+              {principal?.name || principal?.type}
+            </div>
+            <div className="truncate text-[10.5px] text-ink-500">{title}</div>
           </div>
         </div>
         {impersonating && (
@@ -167,18 +181,10 @@ export default function Layout() {
           )}
         </header>
 
-        {/* Desktop topbar — kicker + search chip + bell. Mirrors the
-            DesktopShell topbar from the v4 design. Hidden on mobile (the
-            mobile header above covers the same role with safe-area padding). */}
-        <header className="hidden items-center justify-between gap-4 border-b border-black/[0.05] bg-white px-8 py-4 md:flex">
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500">
-              {title}
-            </div>
-            <div className="mt-0.5 truncate text-[14.5px] font-semibold tracking-tight">
-              {principal?.name || t("common.welcome")}
-            </div>
-          </div>
+        {/* Desktop topbar — search + bell + language only.
+            The page-level kicker + title live in the PageHeader of each
+            routed page, so the topbar stays clean (no duplicate name). */}
+        <header className="hidden items-center justify-end gap-4 border-b border-black/[0.05] bg-white px-8 py-4 md:flex">
           <div className="flex items-center gap-2.5">
             <div className="flex w-60 items-center gap-2 rounded-xl border border-black/[0.04] bg-surface-subtle px-3 py-2 text-[12.5px] text-ink-500">
               <span aria-hidden>⌕</span>
