@@ -178,19 +178,31 @@ Production-grade — adding a new language is one entry per key.
 
 The next batch after Cloudflare is live.
 
-### Tier 1.1 — Click + Payme webhook integration ⏳
-Auto-confirm tenant subscription payments via UZ payment providers.
-Drops the screenshot-confirmation step. **Biggest revenue lever.**
+### Tier 1.1 — Click + Payme webhook integration 🟡 backend ready
 
-Steps:
-- Provider client modules (`click_service.py`, `payme_service.py`) with
-  signature verification per provider's docs.
-- New `payment_provider` field on `ClientPayment` (manual / click / payme / uzum).
-- Webhook receivers under `/api/v1/payments/webhook/{provider}`.
-- Auto-credit + auto-confirm on verified callback.
-- Per-tenant settings: merchant_id, signing key, on/off per provider.
-- Mini App: "💳 Onlayn to'lash" button alongside the current
-  "Send receipt" flow.
+**Backend shipped (Phase 4):**
+- `provider_transactions` ledger table — UNIQUE(provider, provider_txn_id)
+  guarantees idempotency under webhook retries.
+- `payme_service.py` — full JSON-RPC 2.0 handler: CheckPerformTransaction,
+  CreateTransaction, PerformTransaction, CancelTransaction, CheckTransaction,
+  GetStatement. Basic-auth `Paycom:<key>` checked with `secrets.compare_digest`.
+  Cancel/refund reverses the credit.
+- `click_service.py` — PREPARE + COMPLETE handlers. MD5 signature
+  verified constant-time. Cancellation handled.
+- Endpoints: `POST /api/v1/payments/webhook/payme` (JSON-RPC),
+  `POST /api/v1/payments/webhook/click` (form-urlencoded).
+- Both reject when credentials aren't set (Payme: error -32504; Click: -1).
+
+**Required from user:**
+- Payme merchant account → set `payme_merchant_key` in platform settings.
+- Click merchant account → set `click_service_id`, `click_merchant_id`,
+  `click_secret_key`.
+
+**Still TODO (next iteration):**
+- Tenant settings UI to paste merchant credentials.
+- Mini App "💳 Onlayn to'lash" button to generate the payment URL.
+- End-client installment payments (currently only platform subscription).
+- Sandbox test runs with real provider credentials.
 
 ### Tier 1.2 — Tenant onboarding video + tooltip tour ⏳
 60-second video on first login + interactive walkthrough.

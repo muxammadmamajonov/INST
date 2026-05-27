@@ -17,6 +17,7 @@ from app.api.v1 import auth as auth_router
 from app.api.v1 import client as client_router
 from app.api.v1 import files as files_router
 from app.api.v1 import me as me_router
+from app.api.v1.payments import webhooks as payments_webhooks
 from app.api.v1.platform import ads as p_ads
 from app.api.v1.platform import audit as p_audit
 from app.api.v1.platform import catalog as p_catalog
@@ -99,9 +100,8 @@ _cors_origins = [o for o in dict.fromkeys(_cors_origins) if o]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
-    # Allow any Cloudflare Pages preview/branch URL (*.muddato.pages.dev),
-    # plus any Vercel preview (*.vercel.app), plus Telegram's embed origins.
-    allow_origin_regex=r"https://(.*\.telegram\.org|.*\.pages\.dev|.*\.vercel\.app)",
+    # Allow Cloudflare Pages preview/branch URLs (*.pages.dev) + Telegram embeds.
+    allow_origin_regex=r"https://(.*\.telegram\.org|.*\.pages\.dev)",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -141,6 +141,7 @@ for r in (
     p_users.router,
     p_audit.router,
     me_router.router,
+    payments_webhooks.router,
     t_dashboard.router,
     t_clients.router,
     t_products.router,

@@ -38,6 +38,7 @@ from app.models.bot_prefs import BotUserPrefs
 from app.models.referrals import Referral, ReferralCode, ReferralReward
 from app.models.promos import PromoCode, PromoRedemption
 from app.models.ops import CollectionNote, InstallmentCounter, NotificationSentLog
+from app.models.provider_txn import ProviderTransaction
 
 __all__ = [
     "Base",
@@ -93,4 +94,6 @@ __all__ = [
     "CollectionNote",
     "InstallmentCounter",
     "NotificationSentLog",
+    # provider transactions
+    "ProviderTransaction",
 ]
