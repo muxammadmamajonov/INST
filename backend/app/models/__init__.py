@@ -9,6 +9,7 @@ from .audit import AuditLog
 from .broadcast import Broadcast, BroadcastRecipient
 from .catalog import CatalogBrand, CatalogCategory, CatalogModel
 from .customer import Customer
+from .holiday import Holiday
 from .installment import Installment, InstallmentItem
 from .invitation import Invitation, TenantRole as TenantCustomRole
 from .notification import Notification
@@ -24,6 +25,7 @@ __all__ = (
     "Broadcast", "BroadcastRecipient",
     "CatalogBrand", "CatalogCategory", "CatalogModel",
     "Customer",
+    "Holiday",
     "Installment", "InstallmentItem",
     "Invitation", "TenantCustomRole",
     "Notification",

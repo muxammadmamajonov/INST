@@ -30,6 +30,13 @@ dependencies = [
     "orjson>=3.10",
     "python-dotenv>=1.0",
     "structlog>=24.4",
+    # background jobs (Round 18+) — APScheduler over Celery: single-process,
+    # no extra worker daemon, persists job state in the Postgres via SQLAlchemy
+    # jobstore so a Fly machine restart doesn't lose schedule.
+    "apscheduler>=3.10",
+    # tzdata is pre-installed on Python 3.12 stdlib but APScheduler's pytz fallback
+    # path expects pytz on some Alpine images.
+    "pytz>=2024.1",
 ]
 
 [dependency-groups]

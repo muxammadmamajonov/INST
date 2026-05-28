@@ -20,7 +20,19 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info("muddato.start env=%s frontend=%s", settings.environment, settings.frontend_url)
+    # Round 18 — boot APScheduler. The job store is Postgres-backed so a
+    # `fly deploy` doesn't lose the schedule, and `coalesce=True` keeps a
+    # long outage from firing N catch-up runs at once.
+    from app.services.scheduler import setup_scheduler, shutdown_scheduler
+    try:
+        await setup_scheduler()
+    except Exception:
+        logger.exception("scheduler.boot_failed — running without background jobs")
     yield
+    try:
+        await shutdown_scheduler()
+    except Exception:
+        logger.exception("scheduler.shutdown_failed")
     logger.info("muddato.stop")
 
 

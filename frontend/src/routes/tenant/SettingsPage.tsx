@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import {
-  Bell, Bot, Building2, Calculator, CheckCircle2, CreditCard, ExternalLink,
-  Loader2, Plus, Trash2, UserPlus,
+  Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, CreditCard,
+  ExternalLink, Loader2, Plus, Send, Trash2, UserPlus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
+import { api } from '@/lib/api';
 import { useTenantSettings, type TenantSettingsBundle, type CustomFieldDef } from '@/lib/queries';
 import {
   usePatchTenantSettings, useActivateTenantBot, useDeactivateTenantBot,
@@ -612,23 +614,143 @@ function RemindersTab({ data }: { data: TenantSettingsBundle }) {
       <div className="mt-6 space-y-4">
         <div className="text-[11px] uppercase tracking-wider text-muted">{t('tenantSettings.templatesTitle')}</div>
         <p className="text-[12px] text-muted">{t('tenantSettings.templatesHint')}</p>
-        <TplField label={t('tenantSettings.tpl_before_due')}  value={tpl('before_due')}  onChange={(v) => setTpl('before_due', v)} />
-        <TplField label={t('tenantSettings.tpl_due_today')}   value={tpl('due_today')}   onChange={(v) => setTpl('due_today', v)} />
-        <TplField label={t('tenantSettings.tpl_overdue')}     value={tpl('overdue')}     onChange={(v) => setTpl('overdue', v)} />
-        <TplField label={t('tenantSettings.tpl_owner_alert')} value={tpl('owner_overdue_alert')} onChange={(v) => setTpl('owner_overdue_alert', v)} />
+        <PlaceholderHint />
+        <TplField tplKey="before_due"          label={t('tenantSettings.tpl_before_due')}  value={tpl('before_due')}          override={f.reminder_templates['before_due']}          onChange={(v) => setTpl('before_due', v)} />
+        <TplField tplKey="due_today"           label={t('tenantSettings.tpl_due_today')}   value={tpl('due_today')}           override={f.reminder_templates['due_today']}           onChange={(v) => setTpl('due_today', v)} />
+        <TplField tplKey="overdue"             label={t('tenantSettings.tpl_overdue')}     value={tpl('overdue')}             override={f.reminder_templates['overdue']}             onChange={(v) => setTpl('overdue', v)} />
+        <TplField tplKey="owner_overdue_alert" label={t('tenantSettings.tpl_owner_alert')} value={tpl('owner_overdue_alert')} override={f.reminder_templates['owner_overdue_alert']} onChange={(v) => setTpl('owner_overdue_alert', v)} />
       </div>
+
+      <HolidaysList />
 
       <SaveBar onSave={save} pending={patch.isPending} ok={ok} />
     </SectionLayout>
   );
 }
 
-function TplField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function PlaceholderHint() {
+  return (
+    <div className="rounded-xl border border-line bg-cream/60 px-3 py-2 text-[11px] text-ink-soft">
+      <div className="font-medium text-ink">Placeholder'lar:</div>
+      <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono">
+        <span>{'{customer_name}'}</span>
+        <span>{'{amount}'}</span>
+        <span>{'{due_date}'}</span>
+        <span>{'{contract_number}'}</span>
+        <span>{'{remaining}'}</span>
+        <span>{'{days_overdue}'}</span>
+      </div>
+    </div>
+  );
+}
+
+function TplField({
+  tplKey, label, value, override, onChange,
+}: {
+  tplKey: 'before_due' | 'due_today' | 'overdue' | 'owner_overdue_alert';
+  label: string; value: string; override: string | undefined;
+  onChange: (v: string) => void;
+}) {
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const onTest = async () => {
+    setSending(true);
+    setResult(null);
+    try {
+      const { data } = await api.post<{ sent: boolean; rendered: string }>(
+        '/tenant/settings/reminders/test',
+        { template_key: tplKey, template_override: override },
+      );
+      setResult({
+        ok: data.sent,
+        msg: data.sent ? 'Telegram\'ga yuborildi' : 'Yuborilmadi (Telegram ID yo\'q yoki xato)',
+      });
+    } catch (err) {
+      const e = err as { response?: { data?: { detail?: string } }; message?: string };
+      setResult({ ok: false, msg: e.response?.data?.detail ?? e.message ?? 'failed' });
+    } finally {
+      setSending(false);
+      if (result?.ok !== false) setTimeout(() => setResult(null), 4000);
+    }
+  };
+
   return (
     <Field label={label}>
       <textarea className={inputCls + ' min-h-[60px] resize-y py-2 font-mono text-[12px]'}
                 value={value} onChange={(e) => onChange(e.target.value)} />
+      <div className="mt-1.5 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onTest}
+          disabled={sending}
+          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-accent hover:underline disabled:opacity-50"
+        >
+          {sending ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+          Telegram'ga test yuborish
+        </button>
+        {result && (
+          <span className={cn(
+            'text-[11px]',
+            result.ok ? 'text-success' : 'text-danger',
+          )}>{result.msg}</span>
+        )}
+      </div>
     </Field>
+  );
+}
+
+function HolidaysList() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [year, setYear] = useState(new Date().getFullYear());
+  const q = useQuery({
+    queryKey: ['holidays', year],
+    queryFn: async () =>
+      (await api.get<Array<{ date: string; name_uz: string; name_ru: string; kind: string }>>(
+        `/tenant/settings/holidays?year=${year}`,
+      )).data,
+    enabled: open,
+  });
+
+  return (
+    <div className="mt-6 rounded-xl border border-line p-4">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center justify-between text-left"
+      >
+        <span className="inline-flex items-center gap-2 text-sm font-medium">
+          <CalendarDays size={14} className="text-accent" />
+          {t('tenantSettings.holidaysTitle', 'Bayram kunlari (eslatma yuborilmaydi)')}
+        </span>
+        <span className="text-[11px] text-muted">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && (
+        <div className="mt-3">
+          <div className="mb-2 flex items-center gap-2 text-[12px]">
+            <button onClick={() => setYear(year - 1)} className="rounded-pill border border-line px-2 py-0.5 hover:bg-cream">←</button>
+            <span className="font-mono">{year}</span>
+            <button onClick={() => setYear(year + 1)} className="rounded-pill border border-line px-2 py-0.5 hover:bg-cream">→</button>
+          </div>
+          {q.isLoading && <div className="text-[12px] text-muted">Yuklanmoqda…</div>}
+          {q.data && (
+            <ul className="space-y-1 text-[12px]">
+              {q.data.length === 0 && (
+                <li className="text-muted">Bu yil uchun bayramlar yo'q.</li>
+              )}
+              {q.data.map((h) => (
+                <li key={h.date} className="flex items-center justify-between border-b border-line/50 py-1 last:border-0">
+                  <span className="font-mono text-ink-soft">{h.date}</span>
+                  <span>{h.name_uz}</span>
+                  <span className="text-[10px] uppercase tracking-wider text-muted">{h.kind}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

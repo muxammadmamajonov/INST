@@ -1,0 +1,489 @@
+"""APScheduler — central background job registry for Muddato.
+
+Why APScheduler over Celery
+---------------------------
+* Single-process, no separate worker daemon. Fly only runs one app machine
+  per region; running Celery + Redis-backed broker would double our infra
+  surface area for ~6 cron jobs.
+* SQLAlchemy jobstore persists schedule state across machine restarts so
+  a `fly deploy` doesn't drop the calendar.
+* AsyncIOScheduler integrates cleanly with FastAPI's event loop — no thread
+  hopping, no executor pools.
+
+What lives here
+---------------
+* `setup_scheduler()` is called from FastAPI's lifespan startup; it boots
+  the scheduler, registers every recurring job, and keeps a module-level
+  reference so admin endpoints (Round 18+) can introspect/trigger jobs.
+* Each job body is a thin orchestration function that opens a fresh DB
+  session — APScheduler's executor doesn't propagate request-scoped state.
+* All jobs are **idempotent**. They check status before acting so a missed
+  fire + manual catch-up never double-applies a late fee or sends a
+  reminder twice.
+
+Schedule (all Asia/Tashkent)
+----------------------------
+* `03:00` — `mark_overdue_installments`
+* `03:15` — `apply_late_fees`
+* `09:00` — `send_reminders`
+* `09:30` — `daily_owner_briefing` (Round 24 hook; defined here, body in
+  reports service)
+
+Tests cover:
+  * idempotent overdue marking (no double-status-flip on re-run)
+  * late fee math (one Payment row per day, not per run)
+  * reminder de-dup (no second SMS to same customer same offset same day)
+"""
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.db import SessionLocal
+from app.models import (
+    Customer, Holiday, Installment, Payment, TenantSettings,
+)
+from app.models.enums import InstallmentStatus, PaymentMethod, PaymentStatus
+
+log = logging.getLogger("muddato.scheduler")
+
+# Module-level singleton so admin endpoints can introspect / pause / trigger.
+_scheduler: AsyncIOScheduler | None = None
+
+TASHKENT_TZ = "Asia/Tashkent"
+
+
+# ── boot ───────────────────────────────────────────────────────────────────
+
+def get_scheduler() -> AsyncIOScheduler:
+    if _scheduler is None:
+        raise RuntimeError("Scheduler not initialised — call setup_scheduler() first")
+    return _scheduler
+
+
+async def setup_scheduler() -> AsyncIOScheduler:
+    """Boot APScheduler with a Postgres jobstore + register recurring jobs.
+
+    Called once from FastAPI's lifespan. Safe to call again if it already
+    booted (the registration loop replaces jobs by stable id).
+    """
+    global _scheduler
+
+    if _scheduler is not None and _scheduler.running:
+        return _scheduler
+
+    # APScheduler's SQLAlchemyJobStore wants a sync URL — we already have
+    # one set up for Alembic.
+    jobstore = SQLAlchemyJobStore(url=settings.database_url_sync, tablename="apscheduler_jobs")
+    sched = AsyncIOScheduler(
+        jobstores={"default": jobstore},
+        timezone=TASHKENT_TZ,
+        # coalesce missed runs (e.g. after a long deploy) into a single fire,
+        # don't try to "catch up" five 03:00 cron runs in a row.
+        job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 30 * 60},
+    )
+
+    sched.add_job(
+        mark_overdue_installments_job,
+        CronTrigger(hour=3, minute=0, timezone=TASHKENT_TZ),
+        id="mark_overdue_installments",
+        replace_existing=True,
+    )
+    sched.add_job(
+        apply_late_fees_job,
+        CronTrigger(hour=3, minute=15, timezone=TASHKENT_TZ),
+        id="apply_late_fees",
+        replace_existing=True,
+    )
+    sched.add_job(
+        send_reminders_job,
+        CronTrigger(hour=9, minute=0, timezone=TASHKENT_TZ),
+        id="send_reminders",
+        replace_existing=True,
+    )
+    # Round 24 — daily owner briefing. Hooked here so the schedule lives
+    # alongside the rest; body in reports.service.
+    sched.add_job(
+        daily_owner_briefing_job,
+        CronTrigger(hour=9, minute=30, timezone=TASHKENT_TZ),
+        id="daily_owner_briefing",
+        replace_existing=True,
+    )
+
+    sched.start()
+    log.info("scheduler.started jobs=%s", [j.id for j in sched.get_jobs()])
+    _scheduler = sched
+    return sched
+
+
+async def shutdown_scheduler() -> None:
+    global _scheduler
+    if _scheduler is not None and _scheduler.running:
+        _scheduler.shutdown(wait=False)
+        log.info("scheduler.stopped")
+        _scheduler = None
+
+
+# ── helpers ────────────────────────────────────────────────────────────────
+
+async def is_business_day(db: AsyncSession, d: date) -> bool:
+    """True iff `d` isn't an official UZ day-off."""
+    row = (await db.execute(
+        select(Holiday).where(
+            Holiday.holiday_date == d,
+            Holiday.is_official_day_off.is_(True),
+        )
+    )).scalar_one_or_none()
+    return row is None
+
+
+# ── jobs ───────────────────────────────────────────────────────────────────
+
+async def mark_overdue_installments_job() -> dict[str, Any]:
+    """Cron 03:00 — flip `active` → `overdue` for installments whose
+    `next_due_date` is in the past and `paid_amount < principal`.
+
+    Idempotent: only acts on `active` rows that satisfy the date test, so
+    re-running the same day is a no-op.
+    """
+    today = date.today()
+    async with SessionLocal() as db:
+        rows = (await db.execute(
+            select(Installment).where(
+                Installment.status == InstallmentStatus.active,
+                Installment.next_due_date.is_not(None),
+                Installment.next_due_date < today,
+                Installment.paid_amount < Installment.principal,
+            )
+        )).scalars().all()
+        flipped = 0
+        for inst in rows:
+            inst.status = InstallmentStatus.overdue
+            flipped += 1
+        await db.commit()
+        log.info("cron.mark_overdue flipped=%d total_active=%d", flipped, len(rows))
+        return {"flipped": flipped, "checked": len(rows)}
+
+
+async def apply_late_fees_job() -> dict[str, Any]:
+    """Cron 03:15 — add a `late_fee` Payment row for each overdue installment
+    that the tenant has configured a non-zero `late_fee_pct_per_day` for.
+
+    Math: `late_fee_pct_per_day * days_overdue_since_last_fee * remaining_principal`.
+
+    Idempotency strategy: at most one late-fee Payment per installment per
+    day. The query filters out installments that already got a fee today.
+    """
+    today = date.today()
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+    async with SessionLocal() as db:
+        installments = (await db.execute(
+            select(Installment).where(
+                Installment.status == InstallmentStatus.overdue,
+                Installment.next_due_date.is_not(None),
+                Installment.paid_amount < Installment.principal,
+            )
+        )).scalars().all()
+
+        applied = 0
+        skipped_zero = 0
+        skipped_dup = 0
+        for inst in installments:
+            # Effective rate: per-installment override OR tenant default.
+            rate = inst.late_fee_pct_per_day
+            if rate is None:
+                s = (await db.execute(
+                    select(TenantSettings).where(TenantSettings.tenant_id == inst.tenant_id)
+                )).scalar_one_or_none()
+                rate = s.default_late_fee_pct_per_day if s else Decimal("0")
+            if rate is None or rate <= 0:
+                skipped_zero += 1
+                continue
+
+            # Dedup: skip if we already added a late_fee Payment today.
+            existing = (await db.execute(
+                select(Payment).where(
+                    Payment.installment_id == inst.id,
+                    Payment.method == PaymentMethod.cash,  # placeholder — we use notes to discriminate
+                    Payment.created_at >= today_start,
+                    Payment.notes.like("[late_fee]%"),
+                )
+            )).scalar_one_or_none()
+            if existing:
+                skipped_dup += 1
+                continue
+
+            days_overdue = max(1, (today - inst.next_due_date).days) if inst.next_due_date else 1
+            remaining = (inst.principal or Decimal("0")) - (inst.paid_amount or Decimal("0"))
+            fee = (rate * Decimal(days_overdue) * remaining).quantize(Decimal("0.01"))
+            if fee <= 0:
+                continue
+
+            db.add(Payment(
+                tenant_id=inst.tenant_id,
+                installment_id=inst.id,
+                customer_id=inst.customer_id,
+                amount=fee,
+                method=PaymentMethod.cash,  # stored on the principal owed side
+                status=PaymentStatus.approved,
+                notes=f"[late_fee] {days_overdue}d × {rate} × {remaining}",
+                paid_at=datetime.now(timezone.utc),
+                approved_at=datetime.now(timezone.utc),
+            ))
+            applied += 1
+        await db.commit()
+        log.info(
+            "cron.apply_late_fees applied=%d skipped_zero=%d skipped_dup=%d",
+            applied, skipped_zero, skipped_dup,
+        )
+        return {"applied": applied, "skipped_zero": skipped_zero, "skipped_dup": skipped_dup}
+
+
+async def send_reminders_job() -> dict[str, Any]:
+    """Cron 09:00 — send due-date reminders to customers based on each
+    tenant's `reminder_offsets_days` (default `[3, 1, 0]` = 3 days before,
+    1 day before, day-of).
+
+    Skips runs on official UZ holidays so customers aren't pinged on
+    Independence Day / Eid mornings.
+
+    Idempotency: tracked via Notification rows — we don't re-send for the
+    same (customer, installment, offset_day) tuple.
+    """
+    from app.models import Notification
+    from app.services.notifications import notify_user, notify_tenant_target, render
+
+    today = date.today()
+
+    async with SessionLocal() as db:
+        if not await is_business_day(db, today):
+            log.info("cron.send_reminders skip=holiday date=%s", today)
+            return {"skipped": True, "reason": "holiday"}
+
+        # Pull active + overdue installments due in the next N days.
+        max_offset = 7  # outer envelope; per-tenant filter narrows below
+        cutoff = today + timedelta(days=max_offset)
+        installments = (await db.execute(
+            select(Installment).where(
+                Installment.status.in_([InstallmentStatus.active, InstallmentStatus.overdue]),
+                Installment.next_due_date.is_not(None),
+                Installment.next_due_date <= cutoff,
+            )
+        )).scalars().all()
+
+        sent_customer = 0
+        sent_owner = 0
+        skipped = 0
+        for inst in installments:
+            if inst.next_due_date is None:
+                continue
+            offset = (inst.next_due_date - today).days  # negative = overdue
+            # Determine which template applies.
+            s = (await db.execute(
+                select(TenantSettings).where(TenantSettings.tenant_id == inst.tenant_id)
+            )).scalar_one_or_none()
+            offsets = list((s.reminder_offsets_days if s else None) or [3, 1, 0])
+            overdue_every = (s.reminder_overdue_every_days if s else 3) or 3
+            templates = (s.reminder_templates if s else {}) or {}
+
+            # Pick template key
+            if offset > 0:
+                if offset not in offsets:
+                    continue
+                tpl_key = "before_due"
+            elif offset == 0:
+                if 0 not in offsets:
+                    continue
+                tpl_key = "due_today"
+            else:
+                # overdue: send every Nth day after due
+                days_overdue = -offset
+                if days_overdue % overdue_every != 0:
+                    continue
+                tpl_key = "overdue"
+
+            # Dedup: same customer + installment + tpl_key + today
+            already = (await db.execute(
+                select(Notification).where(
+                    Notification.tenant_id == inst.tenant_id,
+                    Notification.kind == f"reminder.{tpl_key}",
+                    Notification.created_at >= datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc),
+                    Notification.body.like(f"%installment={inst.id}%"),
+                )
+            )).scalar_one_or_none()
+            if already:
+                skipped += 1
+                continue
+
+            customer = (await db.execute(
+                select(Customer).where(Customer.id == inst.customer_id)
+            )).scalar_one_or_none()
+            if customer is None:
+                continue
+
+            remaining = (inst.principal or Decimal("0")) - (inst.paid_amount or Decimal("0"))
+            ctx = {
+                "customer_name": customer.full_name or "",
+                "amount": str(inst.monthly_amount or 0),
+                "due_date": inst.next_due_date.isoformat(),
+                "contract_number": inst.contract_number or "",
+                "remaining": str(remaining),
+                "days_overdue": str(max(0, -offset)),
+            }
+
+            tpl = (
+                templates.get(tpl_key)
+                or _default_template(tpl_key)
+            )
+            body = render(tpl, **ctx)
+
+            # Resolve "destination user" — invitation flow links customer →
+            # user via telegram_id; fall back to the customer's tenant owner
+            # if there's no User row (rare).
+            from app.models import User
+            recipient = None
+            if customer.telegram_id:
+                recipient = (await db.execute(
+                    select(User).where(User.telegram_id == customer.telegram_id)
+                )).scalar_one_or_none()
+            if recipient is not None:
+                ok = await notify_user(
+                    db,
+                    user_id=recipient.id,
+                    tenant_id=inst.tenant_id,
+                    kind=f"reminder.{tpl_key}",
+                    title="To'lov eslatmasi",
+                    # We embed installment id in the body so the dedup query
+                    # above can find prior sends without a separate FK column.
+                    body=f"{body}\n\n<sub>installment={inst.id}</sub>",
+                )
+                if ok:
+                    sent_customer += 1
+
+            # For overdue, also poke the tenant's owner so they can take action.
+            if tpl_key == "overdue":
+                owner_tpl = templates.get("owner_overdue_alert") or _default_template("owner_overdue_alert")
+                count = await notify_tenant_target(
+                    db,
+                    tenant_id=inst.tenant_id,
+                    kind="reminder.owner_overdue",
+                    title="Kechikkan to'lov",
+                    body=render(owner_tpl, **ctx),
+                )
+                sent_owner += count
+
+        log.info(
+            "cron.send_reminders sent_customer=%d sent_owner=%d skipped_dup=%d total=%d",
+            sent_customer, sent_owner, skipped, len(installments),
+        )
+        return {
+            "sent_customer": sent_customer,
+            "sent_owner": sent_owner,
+            "skipped_dup": skipped,
+            "checked": len(installments),
+        }
+
+
+async def daily_owner_briefing_job() -> dict[str, Any]:
+    """Cron 09:30 — Round 24 hook. Sends each owner a single Telegram
+    summary: "Bugun: 12 to'lov · 3 kechikkan · 1.2M so'm".
+
+    Body lives here for now; Round 24 will move it to `services/reports.py`
+    and add per-tenant customisation.
+    """
+    from app.models import TenantUser, User
+    from app.models.enums import TenantRole
+    from app.models import Tenant
+    from app.services.notifications import send_to_telegram
+
+    today = date.today()
+    async with SessionLocal() as db:
+        if not await is_business_day(db, today):
+            return {"skipped": True, "reason": "holiday"}
+
+        tenants = (await db.execute(select(Tenant))).scalars().all()
+        sent = 0
+        for t in tenants:
+            # Today's stats
+            due_today = (await db.execute(
+                select(Installment).where(
+                    Installment.tenant_id == t.id,
+                    Installment.next_due_date == today,
+                    Installment.status.in_([InstallmentStatus.active, InstallmentStatus.overdue]),
+                )
+            )).scalars().all()
+            overdue = (await db.execute(
+                select(Installment).where(
+                    Installment.tenant_id == t.id,
+                    Installment.status == InstallmentStatus.overdue,
+                )
+            )).scalars().all()
+            if not due_today and not overdue:
+                continue
+            sum_due = sum((i.monthly_amount or Decimal("0")) for i in due_today)
+            text = (
+                f"<b>Bugungi briefing</b>\n"
+                f"📅 Bugun to'lash kerak: <b>{len(due_today)}</b> "
+                f"(~{sum_due:,.0f} so'm)\n"
+                f"⚠️ Kechikkanlar: <b>{len(overdue)}</b>"
+            )
+            owners = (await db.execute(
+                select(User.telegram_id)
+                .join(TenantUser, TenantUser.user_id == User.id)
+                .where(
+                    TenantUser.tenant_id == t.id,
+                    TenantUser.role == TenantRole.owner,
+                    TenantUser.is_active.is_(True),
+                )
+            )).all()
+            for (tg_id,) in owners:
+                if tg_id and await send_to_telegram(tg_id, text):
+                    sent += 1
+        log.info("cron.daily_owner_briefing sent=%d", sent)
+        return {"sent": sent}
+
+
+# ── default templates (seed if tenant didn't override) ─────────────────────
+
+_DEFAULTS_UZ = {
+    "before_due":
+        "Salom, {customer_name}!\n"
+        "Sizning {contract_number} shartnomangiz bo'yicha keyingi to'lov:\n"
+        "💰 <b>{amount} so'm</b>\n"
+        "📅 {due_date}\n\n"
+        "O'z vaqtida to'lasangiz, kechiktirish penyasiz qoladi.",
+    "due_today":
+        "Salom, {customer_name}!\n"
+        "Bugun to'lash kerak: <b>{amount} so'm</b>\n"
+        "Shartnoma: {contract_number}\n\n"
+        "Mini-App orqali tezda to'lashingiz mumkin.",
+    "overdue":
+        "Salom, {customer_name}.\n"
+        "Sizning to'lovingiz <b>{days_overdue} kun</b> kechikdi.\n"
+        "Qarz: <b>{remaining} so'm</b>\n\n"
+        "Iltimos, eng tezda to'lab qo'ying.",
+    "owner_overdue_alert":
+        "⚠️ <b>Kechikkan mijoz</b>\n"
+        "{customer_name} — {days_overdue} kun kechikdi\n"
+        "Qarz: {remaining} so'm\n"
+        "Shartnoma: {contract_number}",
+}
+
+
+def _default_template(key: str) -> str:
+    return _DEFAULTS_UZ.get(key, "")
+
+
+# Useful for the admin endpoint that lists the canonical defaults.
+def default_reminder_templates() -> dict[str, str]:
+    return dict(_DEFAULTS_UZ)

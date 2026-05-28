@@ -549,3 +549,100 @@ async def revoke_staff(
     )
     await db.delete(tu)
     await db.commit()
+
+
+# ── Round 18 endpoints: reminder test send + holidays list ─────────────
+
+class TestReminderIn(BaseModel):
+    template_key: Literal["before_due", "due_today", "overdue", "owner_overdue_alert"]
+    # Optional override of the stored template — lets the user preview an
+    # in-flight edit without saving first.
+    template_override: str | None = None
+
+
+@router.post("/settings/reminders/test")
+async def test_reminder_send(
+    body: TestReminderIn,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Send the chosen reminder template to the *current user's* Telegram with
+    fake but realistic placeholder values. Lets owners preview a template edit
+    before it goes live to real customers.
+    """
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+
+    from app.models import User
+    from app.services.notifications import notify_user, render
+    from app.services.scheduler import default_reminder_templates
+
+    user = (await db.execute(select(User).where(User.id == membership.user_id))).scalar_one()
+    if not user.telegram_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "user_has_no_telegram_id")
+
+    s = await _get_or_create_settings(db, tenant)
+    templates = (s.reminder_templates or {})
+    tpl = (
+        body.template_override
+        or templates.get(body.template_key)
+        or default_reminder_templates().get(body.template_key, "")
+    )
+    if not tpl:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "template_unset")
+
+    ctx_vars = {
+        "customer_name": user.first_name or "Test mijoz",
+        "amount":        "850,000",
+        "due_date":      "2026-06-03",
+        "contract_number": "MDD-2026-000123",
+        "remaining":     "2,550,000",
+        "days_overdue":  "2",
+        # Legacy placeholder names some tenant templates may still use.
+        "days_left":     "3",
+        "contract":      "MDD-2026-000123",
+        "phone":         "+998901234567",
+    }
+    text = render(tpl, **ctx_vars)
+    ok = await notify_user(
+        db,
+        user_id=user.id,
+        tenant_id=tenant.id,
+        kind="reminder.test",
+        title=f"📋 Test: {body.template_key}",
+        body=text,
+        persist=False,
+    )
+    return {"sent": ok, "rendered": text}
+
+
+@router.get("/settings/holidays")
+async def list_tenant_holidays(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    year: int | None = None,
+) -> list[dict]:
+    """Read-only holiday list — used by the Settings → Reminders UI so the
+    owner sees which days the cron will skip."""
+    tenant, _ = ctx
+    _ = tenant  # not used (holidays are platform-wide), kept for guard parity
+    from app.models import Holiday
+
+    q = select(Holiday).order_by(Holiday.holiday_date.asc())
+    if year is not None:
+        from datetime import date as _date
+        q = q.where(
+            Holiday.holiday_date >= _date(year, 1, 1),
+            Holiday.holiday_date < _date(year + 1, 1, 1),
+        )
+    rows = (await db.execute(q)).scalars().all()
+    return [
+        {
+            "date": h.holiday_date.isoformat(),
+            "name_uz": h.name_uz,
+            "name_ru": h.name_ru,
+            "kind": h.kind,
+        }
+        for h in rows
+    ]
+
