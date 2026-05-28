@@ -1,70 +1,27 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { Logo } from '@/components/layout/Logo';
 import { api, setSessionToken } from '@/lib/api';
 
-interface TgAuthUser {
-  id: number;
-  first_name?: string;
-  last_name?: string;
-  username?: string;
-  photo_url?: string;
-  auth_date: number;
-  hash: string;
-}
-
 /**
- * Read the auth payload Telegram appends after `data-auth-url`.
+ * OIDC callback handler.
  *
- * Telegram sends the data three ways across clients / widget versions:
- *   1. Query string  :  ?id=&first_name=&...&hash=
- *   2. Hash fragment :  #tgAuthResult=BASE64_JSON
- *   3. Hash fragment :  #id=&first_name=&...&hash=
+ * Telegram redirects the user back to `https://muddato.pages.dev/auth/callback`
+ * with `?code=AUTH_CODE&state=OPAQUE_STATE` (or `?error=…&error_description=…`
+ * on cancellation). We POST `{code, state}` to the backend which exchanges
+ * the code for an `id_token` at `oauth.telegram.org/token`, verifies it, and
+ * mints our session JWT.
+ *
+ * For backwards-compat with the legacy iframe widget that posts a signed
+ * `tgAuthResult` JSON in the hash fragment, we still detect that case and
+ * forward to `/auth/telegram/oauth` — but new logins always go through OIDC.
  */
-function readAuthResult(): TgAuthUser | null {
-  // 1) Query string
-  const qs = new URLSearchParams(location.search);
-  if (qs.get('id') && qs.get('hash')) return paramsToUser(qs);
-
-  // 2) Hash: tgAuthResult=BASE64
-  const hash = location.hash.replace(/^#/, '');
-  if (hash) {
-    for (const part of hash.split('&')) {
-      const [k, v] = part.split('=');
-      if (k === 'tgAuthResult' && v) {
-        try {
-          const padded = v.replace(/-/g, '+').replace(/_/g, '/');
-          const json = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
-          return JSON.parse(decodeURIComponent(escape(json))) as TgAuthUser;
-        } catch (e) {
-          console.error('failed to decode tgAuthResult', e);
-        }
-      }
-    }
-    // 3) Hash with discrete keys
-    const hashParams = new URLSearchParams(hash);
-    if (hashParams.get('id') && hashParams.get('hash')) return paramsToUser(hashParams);
-  }
-  return null;
-}
-
-function paramsToUser(p: URLSearchParams): TgAuthUser {
-  const obj: Record<string, string> = {};
-  p.forEach((v, k) => { obj[k] = v; });
-  return {
-    id: Number(obj.id),
-    first_name: obj.first_name,
-    last_name: obj.last_name,
-    username: obj.username,
-    photo_url: obj.photo_url,
-    auth_date: Number(obj.auth_date),
-    hash: obj.hash!,
-  };
-}
-
 export default function TelegramCallbackPage() {
   const nav = useNavigate();
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   const [status, setStatus] = useState<'pending' | 'ok' | 'error'>('pending');
   const [detail, setDetail] = useState<string | null>(null);
@@ -72,58 +29,90 @@ export default function TelegramCallbackPage() {
 
   useEffect(() => {
     (async () => {
-      const auth = readAuthResult();
-      if (!auth || !auth.id || !auth.hash) {
+      // Telegram OAuth cancellation
+      const errParam = params.get('error');
+      if (errParam) {
         setStatus('error');
-        setDetail("Telegram'dan javob kelmadi. Iltimos, qaytadan urinib ko'ring.");
-        setDebug(`search=${location.search.slice(0, 200)} hash=${location.hash.slice(0, 200)}`);
+        setDetail(params.get('error_description') ?? errParam);
         return;
       }
-      try {
-        const { data } = await api.post<{ token: string }>('/auth/telegram/oauth', auth);
-        setSessionToken(data.token);
-        setStatus('ok');
-        const next = params.get('next') ?? '/app';
-        // Strip the OAuth hash before navigating away — otherwise React Router
-        // keeps the fragment which can confuse downstream routes.
-        history.replaceState(null, '', location.pathname);
-        nav(next, { replace: true });
-      } catch (err) {
-        const e = err as { response?: { status?: number; data?: { detail?: string } }; message?: string };
-        const msg = e.response?.data?.detail ?? e.message ?? 'unknown';
-        console.error('telegram/oauth failed', e);
-        setStatus('error');
-        setDetail(msg);
-        setDebug(`http=${e.response?.status ?? '-'} body=${JSON.stringify(e.response?.data ?? null)}`);
+
+      const code  = params.get('code');
+      const state = params.get('state');
+      const next  = sessionStorage.getItem('muddato.oidcNext') ?? '/app';
+
+      // ── Modern OIDC path: ?code=…&state=… ────────────────────────────
+      if (code && state) {
+        try {
+          const { data } = await api.post<{ token: string }>(
+            '/auth/telegram/callback',
+            { code, state },
+          );
+          setSessionToken(data.token);
+          sessionStorage.removeItem('muddato.oidcNext');
+          setStatus('ok');
+          history.replaceState(null, '', location.pathname);
+          nav(next, { replace: true });
+        } catch (err) {
+          const e = err as {
+            response?: { status?: number; data?: { detail?: string } };
+            message?: string;
+          };
+          console.error('telegram/callback failed', e);
+          setStatus('error');
+          setDetail(e.response?.data?.detail ?? e.message ?? 'unknown');
+          setDebug(`http=${e.response?.status ?? '-'} body=${JSON.stringify(e.response?.data ?? null)}`);
+        }
+        return;
       }
+
+      // ── Legacy iframe widget fallback: hash fragment tgAuthResult ─────
+      const hash = location.hash.replace(/^#/, '');
+      const legacy = readLegacyHashPayload(hash);
+      if (legacy) {
+        try {
+          const { data } = await api.post<{ token: string }>('/auth/telegram/oauth', legacy);
+          setSessionToken(data.token);
+          setStatus('ok');
+          history.replaceState(null, '', location.pathname);
+          nav(next, { replace: true });
+        } catch (err) {
+          const e = err as { response?: { status?: number; data?: { detail?: string } }; message?: string };
+          console.error('legacy oauth failed', e);
+          setStatus('error');
+          setDetail(e.response?.data?.detail ?? e.message ?? 'unknown');
+        }
+        return;
+      }
+
+      // Nothing usable in the URL.
+      setStatus('error');
+      setDetail(t('auth.errCallbackNoData'));
+      setDebug(`search=${location.search.slice(0, 200)} hash=${location.hash.slice(0, 200)}`);
     })();
-  }, [nav, params]);
+  }, [nav, params, t]);
+
+  if (status === 'pending') {
+    return <LoadingSplash label={t('auth.completing')} />;
+  }
 
   return (
     <main className="grid min-h-screen place-items-center bg-cream px-6">
       <div className="card w-full max-w-md p-8 text-center">
         <Logo className="mx-auto mb-6" />
 
-        {status === 'pending' && (
-          <>
-            <Loader2 size={28} className="mx-auto animate-spin text-accent" />
-            <h1 className="mt-4 text-xl font-semibold">Kirilmoqda…</h1>
-            <p className="mt-2 text-sm text-ink-soft">Telegram'dan ma'lumotlar tekshirilmoqda.</p>
-          </>
-        )}
-
         {status === 'ok' && (
           <>
             <CheckCircle2 size={32} className="mx-auto text-success" />
-            <h1 className="mt-4 text-xl font-semibold">Xush kelibsiz!</h1>
-            <p className="mt-2 text-sm text-ink-soft">Panelingizga yo'naltirilmoqda…</p>
+            <h1 className="mt-4 text-xl font-semibold">{t('auth.welcomeTitle')}</h1>
+            <p className="mt-2 text-sm text-ink-soft">{t('auth.redirecting')}</p>
           </>
         )}
 
         {status === 'error' && (
           <>
             <AlertCircle size={32} className="mx-auto text-danger" />
-            <h1 className="mt-4 text-xl font-semibold">Kirib bo'lmadi</h1>
+            <h1 className="mt-4 text-xl font-semibold">{t('auth.errSign')}</h1>
             <p className="mt-2 text-sm text-ink-soft">{detail}</p>
             {debug && (
               <pre className="mt-3 max-h-32 overflow-auto rounded-lg bg-cream p-2 text-left text-[11px] font-mono text-muted">
@@ -134,11 +123,50 @@ export default function TelegramCallbackPage() {
               onClick={() => nav('/auth/login', { replace: true })}
               className="mt-6 inline-flex h-10 items-center justify-center rounded-xl bg-ink px-5 text-sm font-medium text-white hover:brightness-110"
             >
-              Qaytadan urinish
+              {t('auth.retry')}
             </button>
           </>
         )}
       </div>
     </main>
   );
+}
+
+interface LegacyTgUser {
+  id: number;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
+  auth_date: number;
+  hash: string;
+}
+
+function readLegacyHashPayload(hash: string): LegacyTgUser | null {
+  if (!hash) return null;
+  for (const part of hash.split('&')) {
+    const [k, v] = part.split('=');
+    if (k === 'tgAuthResult' && v) {
+      try {
+        const padded = v.replace(/-/g, '+').replace(/_/g, '/');
+        const json = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
+        return JSON.parse(decodeURIComponent(escape(json))) as LegacyTgUser;
+      } catch {
+        return null;
+      }
+    }
+  }
+  const params = new URLSearchParams(hash);
+  if (params.get('id') && params.get('hash')) {
+    return {
+      id: Number(params.get('id')),
+      first_name: params.get('first_name') ?? undefined,
+      last_name: params.get('last_name') ?? undefined,
+      username: params.get('username') ?? undefined,
+      photo_url: params.get('photo_url') ?? undefined,
+      auth_date: Number(params.get('auth_date')),
+      hash: params.get('hash')!,
+    };
+  }
+  return null;
 }

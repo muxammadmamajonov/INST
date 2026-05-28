@@ -1,7 +1,7 @@
-"""Tenant-scoped endpoints.
+"""Tenant-scoped endpoints — full CRUD per resource.
 
-Every list / create call is scoped to the *active* tenant. The tenant is
-resolved from the ``X-Tenant-Id`` header; if the header is absent we fall
+Every list / create / update / delete call is scoped to the *active* tenant.
+The tenant is resolved from the ``X-Tenant-Id`` header; if absent we fall
 back to the first tenant the user is a member of.
 """
 from __future__ import annotations
@@ -19,7 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    Customer, Installment, InstallmentItem, Payment, Product, Tenant, TenantUser, User,
+    CatalogModel, Customer, Installment, InstallmentItem, Payment, Product,
+    Tenant, TenantUser, User,
 )
 from app.models.enums import (
     CustomerStatus, InstallmentStatus, PaymentMethod, PaymentStatus, TenantRole,
@@ -52,6 +53,11 @@ async def resolve_tenant(
 def _require_owner_or_manager(membership: TenantUser) -> None:
     if membership.role not in (TenantRole.owner, TenantRole.manager):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "owner_or_manager_only")
+
+
+def _require_owner(membership: TenantUser) -> None:
+    if membership.role != TenantRole.owner:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "owner_only")
 
 
 # ── overview ───────────────────────────────────────────────────────────────
@@ -88,12 +94,23 @@ async def tenant_overview(
     )).all()
     by_status = {row[0].value: row[1] for row in status_counts_raw}
 
+    cust_count = (await db.execute(
+        select(func.count(Customer.id)).where(Customer.tenant_id == tenant.id)
+    )).scalar_one()
+    prod_count = (await db.execute(
+        select(func.count(Product.id)).where(
+            Product.tenant_id == tenant.id, Product.is_active.is_(True),
+        )
+    )).scalar_one()
+
     return {
         "tenant": {"id": str(tenant.id), "name": tenant.name, "status": tenant.status.value},
         "debt_total_uzs": int(debt_total or 0),
         "overdue_uzs": int(overdue or 0),
         "due_today_uzs": int(due_today or 0),
         "pending_receipts": pending_receipts,
+        "customers_count": cust_count,
+        "active_products_count": prod_count,
         "installments_by_status": by_status,
     }
 
@@ -101,43 +118,98 @@ async def tenant_overview(
 # ── customers ──────────────────────────────────────────────────────────────
 
 class CustomerIn(BaseModel):
-    full_name: str = Field(min_length=2, max_length=120)
-    phone: str = Field(min_length=4, max_length=32)
+    full_name:       str = Field(min_length=2, max_length=120)
+    phone:           str = Field(min_length=4, max_length=32)
     secondary_phone: str | None = Field(default=None, max_length=32)
-    passport_id: str | None = Field(default=None, max_length=32)
-    address: str | None = Field(default=None, max_length=500)
-    notes: str | None = Field(default=None, max_length=1000)
+    # Modern split fields — legacy `passport_id` still accepted for back-compat.
+    passport_series: str | None = Field(default=None, max_length=8)
+    passport_number: str | None = Field(default=None, max_length=16)
+    passport_id:     str | None = Field(default=None, max_length=32)
+    jshshir:         str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^\d{14}$")
+    birthdate:       date | None = None
+    address:         str | None = Field(default=None, max_length=500)
+    notes:           str | None = Field(default=None, max_length=1000)
+    telegram_id:     int | None = None
+
+
+class CustomerPatch(BaseModel):
+    full_name:       str | None = Field(default=None, min_length=2, max_length=120)
+    phone:           str | None = Field(default=None, min_length=4, max_length=32)
+    secondary_phone: str | None = None
+    passport_series: str | None = None
+    passport_number: str | None = None
+    passport_id:     str | None = None
+    jshshir:         str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^\d{14}$")
+    birthdate:       date | None = None
+    address:         str | None = None
+    notes:           str | None = None
+    status:          CustomerStatus | None = None
+    telegram_id:     int | None = None
 
 
 def _customer_dict(c: Customer) -> dict:
     return {
-        "id": str(c.id),
-        "full_name": c.full_name,
-        "phone": c.phone,
+        "id":              str(c.id),
+        "full_name":       c.full_name,
+        "phone":           c.phone,
         "secondary_phone": c.secondary_phone,
-        "passport_id": c.passport_id,
-        "address": c.address,
-        "status": c.status.value,
-        "telegram_id": c.telegram_id,
-        "created_at": c.created_at.isoformat(),
+        "passport_series": c.passport_series,
+        "passport_number": c.passport_number,
+        "passport_id":     c.passport_id,
+        "jshshir":         c.jshshir,
+        "birthdate":       c.birthdate.isoformat() if c.birthdate else None,
+        "address":         c.address,
+        "status":          c.status.value,
+        "telegram_id":     c.telegram_id,
+        "notes":           c.notes,
+        "created_at":      c.created_at.isoformat(),
     }
+
+
+def _derive_passport_id(series: str | None, number: str | None, fallback: str | None) -> str | None:
+    if series and number:
+        return f"{series.upper().strip()}{number.strip()}"
+    return fallback
 
 
 @router.get("/customers")
 async def list_customers(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    q: str | None = None,
     limit: int = 50, offset: int = 0,
 ) -> dict:
     tenant, _ = ctx
+    base = select(Customer).where(Customer.tenant_id == tenant.id)
+    if q:
+        like = f"%{q.lower()}%"
+        base = base.where(
+            func.lower(Customer.full_name).like(like)
+            | Customer.phone.like(like)
+            | Customer.jshshir.like(like)
+        )
     rows = (await db.execute(
-        select(Customer).where(Customer.tenant_id == tenant.id)
-        .order_by(Customer.created_at.desc()).offset(offset).limit(min(limit, 200))
+        base.order_by(Customer.created_at.desc()).offset(offset).limit(min(limit, 200))
     )).scalars().all()
     total = (await db.execute(
         select(func.count(Customer.id)).where(Customer.tenant_id == tenant.id)
     )).scalar_one()
     return {"items": [_customer_dict(c) for c in rows], "total": total, "limit": limit, "offset": offset}
+
+
+@router.get("/customers/{cid}")
+async def get_customer(
+    cid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, _ = ctx
+    c = (await db.execute(
+        select(Customer).where(Customer.id == cid, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    return _customer_dict(c)
 
 
 @router.post("/customers", status_code=status.HTTP_201_CREATED)
@@ -147,38 +219,116 @@ async def create_customer(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     tenant, _ = ctx
-    customer = Customer(
-        tenant_id=tenant.id, status=CustomerStatus.active,
-        **body.model_dump(exclude_unset=True),
+    data = body.model_dump(exclude_unset=True)
+    data["passport_id"] = _derive_passport_id(
+        body.passport_series, body.passport_number, body.passport_id,
     )
+    customer = Customer(tenant_id=tenant.id, status=CustomerStatus.active, **data)
     db.add(customer)
     await db.commit()
     await db.refresh(customer)
     return _customer_dict(customer)
 
 
+@router.patch("/customers/{cid}")
+async def update_customer(
+    cid: UUID,
+    body: CustomerPatch,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, _ = ctx
+    c = (await db.execute(
+        select(Customer).where(Customer.id == cid, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    data = body.model_dump(exclude_unset=True)
+    for k, v in data.items():
+        setattr(c, k, v)
+    # Re-derive combined passport_id if series/number provided.
+    if "passport_series" in data or "passport_number" in data:
+        c.passport_id = _derive_passport_id(c.passport_series, c.passport_number, c.passport_id)
+    await db.commit()
+    await db.refresh(c)
+    return _customer_dict(c)
+
+
+@router.delete("/customers/{cid}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_customer(
+    cid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    c = (await db.execute(
+        select(Customer).where(Customer.id == cid, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    # Soft via status change: if there are active installments, refuse.
+    open_ins = (await db.execute(
+        select(func.count(Installment.id)).where(
+            Installment.customer_id == c.id,
+            Installment.status.in_([InstallmentStatus.active, InstallmentStatus.overdue]),
+        )
+    )).scalar_one()
+    if open_ins:
+        raise HTTPException(status.HTTP_409_CONFLICT, "customer_has_open_installments")
+    await db.delete(c)
+    await db.commit()
+
+
 # ── products ───────────────────────────────────────────────────────────────
 
 class ProductIn(BaseModel):
-    name_uz: str = Field(min_length=1, max_length=120)
-    name_ru: str | None = Field(default=None, max_length=120)
-    sku: str | None = Field(default=None, max_length=64)
-    category: str | None = Field(default=None, max_length=64)
-    brand: str | None = Field(default=None, max_length=64)
-    base_price: Decimal
-    cost_price: Decimal | None = None
-    stock: int | None = None
+    name_uz:        str = Field(min_length=1, max_length=120)
+    name_ru:        str | None = Field(default=None, max_length=120)
+    sku:            str | None = Field(default=None, max_length=64)
+    category:       str | None = Field(default=None, max_length=64)
+    brand:          str | None = Field(default=None, max_length=64)
+    catalog_model_id: UUID | None = None
+    base_price:     Decimal
+    cost_price:     Decimal | None = None
+    stock:          int | None = None
+    description_uz: str | None = Field(default=None, max_length=1500)
+    description_ru: str | None = Field(default=None, max_length=1500)
+    attributes:     dict | None = None
+    is_active:      bool = True
+
+
+class ProductPatch(BaseModel):
+    name_uz:        str | None = None
+    name_ru:        str | None = None
+    sku:            str | None = None
+    category:       str | None = None
+    brand:          str | None = None
+    catalog_model_id: UUID | None = None
+    base_price:     Decimal | None = None
+    cost_price:     Decimal | None = None
+    stock:          int | None = None
+    description_uz: str | None = None
+    description_ru: str | None = None
+    attributes:     dict | None = None
+    is_active:      bool | None = None
 
 
 def _product_dict(p: Product) -> dict:
     return {
-        "id": str(p.id), "sku": p.sku,
-        "name_uz": p.name_uz, "name_ru": p.name_ru,
-        "category": p.category, "brand": p.brand,
-        "base_price": int(p.base_price or 0),
-        "cost_price": int(p.cost_price or 0) if p.cost_price else None,
-        "stock": p.stock, "is_active": p.is_active,
-        "created_at": p.created_at.isoformat(),
+        "id":              str(p.id),
+        "sku":             p.sku,
+        "name_uz":         p.name_uz,
+        "name_ru":         p.name_ru,
+        "category":        p.category,
+        "brand":           p.brand,
+        "catalog_model_id": str(p.catalog_model_id) if p.catalog_model_id else None,
+        "base_price":      int(p.base_price or 0),
+        "cost_price":      int(p.cost_price or 0) if p.cost_price else None,
+        "stock":           p.stock,
+        "attributes":      p.attributes or {},
+        "is_active":       p.is_active,
+        "created_at":      p.created_at.isoformat(),
     }
 
 
@@ -186,17 +336,40 @@ def _product_dict(p: Product) -> dict:
 async def list_products(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    q: str | None = None,
     limit: int = 50, offset: int = 0,
 ) -> dict:
     tenant, _ = ctx
+    base = select(Product).where(Product.tenant_id == tenant.id)
+    if q:
+        like = f"%{q.lower()}%"
+        base = base.where(
+            func.lower(Product.name_uz).like(like)
+            | func.lower(Product.name_ru).like(like)
+            | func.lower(Product.sku).like(like)
+        )
     rows = (await db.execute(
-        select(Product).where(Product.tenant_id == tenant.id)
-        .order_by(Product.created_at.desc()).offset(offset).limit(min(limit, 200))
+        base.order_by(Product.created_at.desc()).offset(offset).limit(min(limit, 200))
     )).scalars().all()
     total = (await db.execute(
         select(func.count(Product.id)).where(Product.tenant_id == tenant.id)
     )).scalar_one()
     return {"items": [_product_dict(p) for p in rows], "total": total}
+
+
+@router.get("/products/{pid}")
+async def get_product(
+    pid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, _ = ctx
+    p = (await db.execute(
+        select(Product).where(Product.id == pid, Product.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "product_not_found")
+    return _product_dict(p)
 
 
 @router.post("/products", status_code=status.HTTP_201_CREATED)
@@ -207,50 +380,128 @@ async def create_product(
 ) -> dict:
     tenant, membership = ctx
     _require_owner_or_manager(membership)
-    product = Product(tenant_id=tenant.id, **body.model_dump(exclude_unset=True))
+    # If a catalog_model_id is provided, hydrate brand/category from it for free.
+    data = body.model_dump(exclude_unset=True)
+    if body.catalog_model_id:
+        await _hydrate_from_catalog(db, body.catalog_model_id, data)
+    product = Product(tenant_id=tenant.id, **data)
     db.add(product)
     await db.commit()
     await db.refresh(product)
     return _product_dict(product)
 
 
+async def _hydrate_from_catalog(db: AsyncSession, model_id: UUID, data: dict) -> None:
+    """Fill in category/brand/name from the catalog entry when picked."""
+    m = (await db.execute(
+        select(CatalogModel).where(CatalogModel.id == model_id)
+    )).scalar_one_or_none()
+    if not m:
+        return
+    brand = await m.awaitable_attrs.brand
+    category = await brand.awaitable_attrs.category
+    data.setdefault("brand", brand.name)
+    data.setdefault("category", category.slug)
+    data.setdefault("name_uz", m.name)
+    data.setdefault("name_ru", m.name)
+
+
+@router.patch("/products/{pid}")
+async def update_product(
+    pid: UUID,
+    body: ProductPatch,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    p = (await db.execute(
+        select(Product).where(Product.id == pid, Product.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "product_not_found")
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(p, k, v)
+    await db.commit()
+    await db.refresh(p)
+    return _product_dict(p)
+
+
+@router.delete("/products/{pid}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_product(
+    pid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    p = (await db.execute(
+        select(Product).where(Product.id == pid, Product.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "product_not_found")
+    await db.delete(p)
+    await db.commit()
+
+
 # ── installments ───────────────────────────────────────────────────────────
 
 class InstallmentItemIn(BaseModel):
-    product_id: UUID | None = None
+    product_id:            UUID | None = None
+    catalog_model_id:      UUID | None = None
     product_name_snapshot: str = Field(min_length=1, max_length=160)
-    serial_number: str | None = None
-    qty: int = 1
-    unit_price: Decimal
+    variant_label:         str | None = Field(default=None, max_length=120)
+    serial_number:         str | None = None
+    qty:                   int = 1
+    unit_price:            Decimal
 
 
 class InstallmentIn(BaseModel):
-    customer_id: UUID
-    months: int = Field(ge=1, le=60)
-    down_payment: Decimal = Decimal("0")
+    customer_id:   UUID
+    months:        int = Field(ge=1, le=60)
+    down_payment:  Decimal = Decimal("0")
     interest_rate: Decimal | None = None
-    start_date: date | None = None
-    items: list[InstallmentItemIn] = Field(min_length=1)
-    notes: str | None = None
+    start_date:    date | None = None
+    items:         list[InstallmentItemIn] = Field(min_length=1)
+    notes:         str | None = None
+
+
+class InstallmentPatch(BaseModel):
+    status:        InstallmentStatus | None = None
+    next_due_date: date | None = None
+    notes:         str | None = None
 
 
 def _installment_dict(ins: Installment) -> dict:
     return {
-        "id": str(ins.id),
-        "reference": ins.reference,
-        "customer_id": str(ins.customer_id),
-        "status": ins.status.value,
-        "total_amount": int(ins.total_amount or 0),
-        "down_payment": int(ins.down_payment or 0),
-        "principal": int(ins.principal or 0),
-        "months": ins.months,
-        "monthly_amount": int(ins.monthly_amount or 0),
-        "paid_count": ins.paid_count,
-        "paid_amount": int(ins.paid_amount or 0),
-        "start_date": ins.start_date.isoformat() if ins.start_date else None,
-        "next_due_date": ins.next_due_date.isoformat() if ins.next_due_date else None,
-        "created_at": ins.created_at.isoformat(),
+        "id":              str(ins.id),
+        "reference":       ins.reference,
+        "contract_number": ins.contract_number,
+        "customer_id":     str(ins.customer_id),
+        "status":          ins.status.value,
+        "total_amount":    int(ins.total_amount or 0),
+        "down_payment":    int(ins.down_payment or 0),
+        "principal":       int(ins.principal or 0),
+        "months":          ins.months,
+        "monthly_amount":  int(ins.monthly_amount or 0),
+        "paid_count":      ins.paid_count,
+        "paid_amount":     int(ins.paid_amount or 0),
+        "start_date":      ins.start_date.isoformat() if ins.start_date else None,
+        "next_due_date":   ins.next_due_date.isoformat() if ins.next_due_date else None,
+        "created_at":      ins.created_at.isoformat(),
     }
+
+
+async def _next_contract_number(db: AsyncSession, tenant: Tenant) -> str:
+    """Generate ``MDD-{year}-{6digits}`` — globally unique on (year, sequence)."""
+    year = datetime.now(timezone.utc).year
+    count = (await db.execute(
+        select(func.count(Installment.id)).where(
+            Installment.tenant_id == tenant.id,
+            func.extract("year", Installment.created_at) == year,
+        )
+    )).scalar_one()
+    return f"MDD-{year}-{count + 1:06d}"
 
 
 @router.get("/installments")
@@ -272,6 +523,47 @@ async def list_installments(
         select(func.count(Installment.id)).where(Installment.tenant_id == tenant.id)
     )).scalar_one()
     return {"items": [_installment_dict(i) for i in rows], "total": total}
+
+
+@router.get("/installments/{iid}")
+async def get_installment(
+    iid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, _ = ctx
+    ins = (await db.execute(
+        select(Installment).where(Installment.id == iid, Installment.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if ins is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    items = await ins.awaitable_attrs.items
+    payments = await ins.awaitable_attrs.payments
+    return {
+        **_installment_dict(ins),
+        "items": [
+            {
+                "id": str(i.id),
+                "product_id": str(i.product_id) if i.product_id else None,
+                "catalog_model_id": str(i.catalog_model_id) if i.catalog_model_id else None,
+                "product_name_snapshot": i.product_name_snapshot,
+                "variant_label": i.variant_label,
+                "serial_number": i.serial_number,
+                "qty": i.qty,
+                "unit_price": int(i.unit_price or 0),
+                "line_total": int(i.line_total or 0),
+            } for i in items
+        ],
+        "payments": [
+            {
+                "id": str(p.id),
+                "amount": int(p.amount or 0),
+                "method": p.method.value,
+                "status": p.status.value,
+                "paid_at": p.paid_at.isoformat() if p.paid_at else None,
+            } for p in payments
+        ],
+    }
 
 
 @router.post("/installments", status_code=status.HTTP_201_CREATED)
@@ -304,6 +596,7 @@ async def create_installment(
         start_date=start,
         next_due_date=date(start.year + ((start.month) // 12), ((start.month) % 12) + 1, min(start.day, 28)),
         paid_count=0, paid_amount=Decimal("0"), notes=body.notes,
+        contract_number=await _next_contract_number(db, tenant),
     )
     db.add(ins)
     await db.flush()
@@ -312,7 +605,9 @@ async def create_installment(
         db.add(InstallmentItem(
             installment_id=ins.id,
             product_id=it.product_id,
+            catalog_model_id=it.catalog_model_id,
             product_name_snapshot=it.product_name_snapshot,
+            variant_label=it.variant_label,
             serial_number=it.serial_number,
             qty=it.qty, unit_price=it.unit_price,
             line_total=it.unit_price * it.qty,
@@ -322,27 +617,68 @@ async def create_installment(
     return _installment_dict(ins)
 
 
+@router.patch("/installments/{iid}")
+async def update_installment(
+    iid: UUID,
+    body: InstallmentPatch,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    ins = (await db.execute(
+        select(Installment).where(Installment.id == iid, Installment.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if ins is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(ins, k, v)
+    await db.commit()
+    await db.refresh(ins)
+    return _installment_dict(ins)
+
+
+@router.delete("/installments/{iid}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_installment(
+    iid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    tenant, membership = ctx
+    _require_owner(membership)  # destructive — owners only
+    ins = (await db.execute(
+        select(Installment).where(Installment.id == iid, Installment.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if ins is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    # Active installments can't be deleted — only cancelled.
+    if ins.status in (InstallmentStatus.active, InstallmentStatus.overdue):
+        raise HTTPException(status.HTTP_409_CONFLICT, "active_installment_cannot_be_deleted")
+    await db.delete(ins)
+    await db.commit()
+
+
 # ── payments ───────────────────────────────────────────────────────────────
 
 class PaymentIn(BaseModel):
-    installment_id: UUID
-    amount: Decimal
-    method: PaymentMethod
+    installment_id:    UUID
+    amount:            Decimal
+    method:            PaymentMethod
     receipt_image_url: str | None = None
-    notes: str | None = None
+    notes:             str | None = None
 
 
 def _payment_dict(p: Payment) -> dict:
     return {
-        "id": str(p.id),
-        "installment_id": str(p.installment_id),
-        "customer_id": str(p.customer_id),
-        "amount": int(p.amount or 0),
-        "method": p.method.value,
-        "status": p.status.value,
+        "id":                str(p.id),
+        "installment_id":    str(p.installment_id),
+        "customer_id":       str(p.customer_id),
+        "amount":            int(p.amount or 0),
+        "method":            p.method.value,
+        "status":            p.status.value,
         "receipt_image_url": p.receipt_image_url,
-        "paid_at": p.paid_at.isoformat() if p.paid_at else None,
-        "created_at": p.created_at.isoformat(),
+        "paid_at":           p.paid_at.isoformat() if p.paid_at else None,
+        "created_at":        p.created_at.isoformat(),
     }
 
 
@@ -399,7 +735,8 @@ async def approve_payment(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    tenant, _ = ctx
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
     payment = (await db.execute(
         select(Payment).where(Payment.id == payment_id, Payment.tenant_id == tenant.id)
     )).scalar_one_or_none()
@@ -420,6 +757,30 @@ async def approve_payment(
         ins.status = InstallmentStatus.completed
         ins.closed_at = datetime.now(timezone.utc)
 
+    await db.commit()
+    await db.refresh(payment)
+    return _payment_dict(payment)
+
+
+@router.post("/payments/{payment_id}/reject")
+async def reject_payment(
+    payment_id: UUID,
+    user: Annotated[User, Depends(current_user)],
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    payment = (await db.execute(
+        select(Payment).where(Payment.id == payment_id, Payment.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if payment is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "payment_not_found")
+    if payment.status != PaymentStatus.pending:
+        raise HTTPException(status.HTTP_409_CONFLICT, "not_pending")
+    payment.status = PaymentStatus.rejected
+    payment.approved_by_user_id = user.id   # records the actor regardless of outcome
+    payment.approved_at = datetime.now(timezone.utc)
     await db.commit()
     await db.refresh(payment)
     return _payment_dict(payment)

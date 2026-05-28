@@ -4,7 +4,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, BigInteger, ForeignKey, String, UniqueConstraint
+from datetime import date
+
+from sqlalchemy import JSON, BigInteger, Date, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -28,7 +30,14 @@ class Customer(Base, TimestampMixin):
     phone: Mapped[str] = mapped_column(String(32), nullable=False)
     secondary_phone: Mapped[phone_t]
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
-    passport_id: Mapped[str | None] = mapped_column(String(32))   # AA1234567
+    # Legacy combined field, kept for backwards-compat (auto-derived from series+number)
+    passport_id: Mapped[str | None] = mapped_column(String(32))
+    passport_series: Mapped[str | None] = mapped_column(String(8))    # e.g. "AA"
+    passport_number: Mapped[str | None] = mapped_column(String(16))   # e.g. "1234567"
+    # JSHSHIR (Jismoniy Shaxslarning Shaxsiy Identifikasiya Raqami) — Uzbek
+    # 14-digit individual taxpayer / national identifier.
+    jshshir: Mapped[str | None] = mapped_column(String(14), index=True)
+    birthdate: Mapped[date | None] = mapped_column(Date)
     passport_photo_urls: Mapped[list[str]] = mapped_column(JSON, default=list)
     address: Mapped[str | None] = mapped_column(String(500))
     notes: Mapped[str | None] = mapped_column(String(1000))

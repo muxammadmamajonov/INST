@@ -87,24 +87,99 @@ export interface CustomerRow {
   full_name: string;
   phone: string;
   secondary_phone: string | null;
+  passport_series: string | null;
+  passport_number: string | null;
   passport_id: string | null;
+  jshshir: string | null;
+  birthdate: string | null;
   address: string | null;
   status: 'active' | 'blocked';
   telegram_id: number | null;
+  notes: string | null;
   created_at: string;
 }
 
-export function useTenantCustomers() {
+export function useTenantCustomers(params?: { q?: string }) {
   return useQuery({
-    queryKey: ['tenant', 'customers'],
-    queryFn: async () => (await api.get<{ items: CustomerRow[]; total: number }>('/tenant/customers')).data,
+    queryKey: ['tenant', 'customers', params],
+    queryFn: async () => (await api.get<{ items: CustomerRow[]; total: number }>('/tenant/customers', { params })).data,
     staleTime: 15_000,
+  });
+}
+
+export interface ProductRow {
+  id: string;
+  sku: string | null;
+  name_uz: string;
+  name_ru: string | null;
+  category: string | null;
+  brand: string | null;
+  catalog_model_id: string | null;
+  base_price: number;
+  cost_price: number | null;
+  stock: number | null;
+  attributes: Record<string, unknown>;
+  is_active: boolean;
+  created_at: string;
+}
+
+export function useTenantProducts(params?: { q?: string }) {
+  return useQuery({
+    queryKey: ['tenant', 'products', params],
+    queryFn: async () => (await api.get<{ items: ProductRow[]; total: number }>('/tenant/products', { params })).data,
+    staleTime: 15_000,
+  });
+}
+
+// ── catalog (public reads) ──────────────────────────────────────────────────
+
+export interface CatalogCategoryRow {
+  id: string; slug: string; name_uz: string; name_ru: string;
+  icon_key: string | null; sort_order: number; is_active: boolean;
+  brand_count: number;
+}
+export interface CatalogBrandRow {
+  id: string; category_id: string; slug: string; name: string;
+  logo_url: string | null; sort_order: number; is_active: boolean;
+  model_count: number;
+}
+export interface CatalogModelRow {
+  id: string; brand_id: string; slug: string; name: string;
+  release_year: number | null; image_url: string | null;
+  attributes_template: Record<string, string[]>;
+  suggested_price: number | null; sort_order: number; is_active: boolean;
+}
+
+export function useCatalogCategories() {
+  return useQuery({
+    queryKey: ['catalog', 'categories'],
+    queryFn: async () => (await api.get<CatalogCategoryRow[]>('/catalog/categories')).data,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useCatalogBrands(categorySlug: string | null | undefined) {
+  return useQuery({
+    queryKey: ['catalog', 'brands', categorySlug],
+    enabled: !!categorySlug,
+    queryFn: async () => (await api.get<CatalogBrandRow[]>(`/catalog/categories/${categorySlug}/brands`)).data,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useCatalogModels(brandId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['catalog', 'models', brandId],
+    enabled: !!brandId,
+    queryFn: async () => (await api.get<CatalogModelRow[]>(`/catalog/brands/${brandId}/models`)).data,
+    staleTime: 5 * 60_000,
   });
 }
 
 export interface InstallmentRow {
   id: string;
   reference: string | null;
+  contract_number: string | null;
   customer_id: string;
   status: 'draft' | 'active' | 'overdue' | 'completed' | 'cancelled';
   total_amount: number;

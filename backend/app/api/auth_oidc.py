@@ -1,0 +1,198 @@
+"""Telegram OIDC (OpenID Connect) login flow.
+
+This is the **modern** auth path. The legacy iframe widget at
+``oauth.telegram.org/auth?bot_id=…&embed=1`` shows a "deprecated" notice when
+the bot's domain isn't registered with @BotFather — and even when it is, the
+embed UX is awkward and Telegram is actively migrating users to OIDC.
+
+OIDC requires the operator to register **Allowed URLs** in @BotFather:
+  - Origin:       https://muddato.pages.dev
+  - Redirect URI: https://muddato.pages.dev/auth/callback
+
+Then Web Login → BotFather hands over a ``client_id`` + ``client_secret``
+which we use here.
+
+Flow:
+
+  1. Browser: POST /auth/telegram/start          → { authorize_url, state }
+                ↓ frontend `window.location.href = authorize_url`
+  2. Telegram oauth.telegram.org/auth?…         → user authorizes
+  3. Telegram → redirect_uri?code=…&state=…
+  4. Browser: POST /auth/telegram/callback {code, state}
+                → backend exchanges code at oauth.telegram.org/token
+                → decodes id_token (HS256 with client_secret)
+                → upserts User, mints our JWT
+                → returns { token }
+  5. Browser: stores JWT, navigates to /app
+
+Spec references:
+  - https://core.telegram.org/widgets/login
+  - https://core.telegram.org/bots/telegram-login
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import secrets
+from typing import Annotated
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, status
+from jose import jwt as jose_jwt, JWTError
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import _upsert_user
+from app.config import settings
+from app.core.redis import get_redis
+from app.core.security import issue_token
+from app.db import get_db
+from app.schemas.auth import LoginResponse
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+AUTHORIZE_URL = "https://oauth.telegram.org/auth"
+TOKEN_URL     = "https://oauth.telegram.org/token"
+SCOPES        = "openid"
+STATE_TTL_SECONDS = 600  # 10 min — plenty for the user to authorize
+
+
+def _b64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _pkce_pair() -> tuple[str, str]:
+    """Generate a PKCE verifier + S256 challenge."""
+    verifier = _b64url(secrets.token_bytes(32))
+    challenge = _b64url(hashlib.sha256(verifier.encode()).digest())
+    return verifier, challenge
+
+
+# ── Endpoints ────────────────────────────────────────────────────────────────
+
+class StartResponse(BaseModel):
+    authorize_url: str
+    state: str
+
+
+@router.post("/telegram/start", response_model=StartResponse, summary="OIDC: begin login")
+async def telegram_start() -> StartResponse:
+    """Mint a one-shot OIDC state + PKCE pair, stash verifier in Redis, return
+    the Telegram authorize URL for the frontend to redirect to."""
+    if not settings.telegram_login_client_id:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "client_id_unset")
+
+    state = _b64url(secrets.token_bytes(24))
+    nonce = _b64url(secrets.token_bytes(16))
+    verifier, challenge = _pkce_pair()
+    redirect_uri = f"{settings.frontend_url.rstrip('/')}/auth/callback"
+
+    # Park the verifier server-side keyed by state. Telegram echoes back state
+    # so we can recover the verifier without trusting the client.
+    rds = get_redis()
+    await rds.setex(
+        f"oidc:state:{state}",
+        STATE_TTL_SECONDS,
+        f"{verifier}|{redirect_uri}|{nonce}",
+    )
+
+    params = {
+        "client_id":             settings.telegram_login_client_id,
+        "redirect_uri":          redirect_uri,
+        "response_type":         "code",
+        "scope":                 SCOPES,
+        "state":                 state,
+        "nonce":                 nonce,
+        "code_challenge":        challenge,
+        "code_challenge_method": "S256",
+    }
+    return StartResponse(
+        authorize_url=f"{AUTHORIZE_URL}?{urlencode(params)}",
+        state=state,
+    )
+
+
+class CallbackRequest(BaseModel):
+    code:  str
+    state: str
+
+
+@router.post("/telegram/callback", response_model=LoginResponse, summary="OIDC: finish login")
+async def telegram_callback(
+    payload: CallbackRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> LoginResponse:
+    """Exchange ``code`` for an id_token at Telegram's token endpoint, verify
+    the JWT signature with our client_secret, and mint our own session JWT."""
+    if not (settings.telegram_login_client_id and settings.telegram_login_client_secret):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "oidc_credentials_unset")
+
+    rds = get_redis()
+    stashed = await rds.get(f"oidc:state:{payload.state}")
+    if not stashed:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "state_expired_or_unknown")
+    await rds.delete(f"oidc:state:{payload.state}")  # one-shot
+
+    verifier, redirect_uri, expected_nonce = stashed.split("|", 2)
+
+    # Token exchange — Basic auth = base64(client_id:client_secret), per RFC 6749.
+    basic = base64.b64encode(
+        f"{settings.telegram_login_client_id}:{settings.telegram_login_client_secret}".encode()
+    ).decode()
+    form = {
+        "grant_type":    "authorization_code",
+        "code":          payload.code,
+        "redirect_uri":  redirect_uri,
+        "code_verifier": verifier,
+    }
+    async with httpx.AsyncClient(timeout=15.0) as http:
+        r = await http.post(
+            TOKEN_URL,
+            data=form,
+            headers={
+                "Authorization": f"Basic {basic}",
+                "Accept":        "application/json",
+            },
+        )
+    if r.status_code >= 400:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            f"token_exchange_failed: {r.status_code} {r.text[:300]}",
+        )
+    tokens = r.json()
+    id_token = tokens.get("id_token")
+    if not id_token:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "id_token_missing")
+
+    # Verify + decode the id_token. Telegram signs id_tokens HS256 with the
+    # client_secret as the HMAC key.
+    try:
+        claims = jose_jwt.decode(
+            id_token,
+            settings.telegram_login_client_secret,
+            algorithms=["HS256"],
+            audience=settings.telegram_login_client_id,
+            options={"verify_aud": True, "verify_iss": False},
+        )
+    except JWTError as e:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"id_token_invalid: {e}") from e
+
+    if claims.get("nonce") and claims["nonce"] != expected_nonce:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "nonce_mismatch")
+
+    try:
+        tg_id = int(claims["sub"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sub_missing") from None
+
+    user = await _upsert_user(
+        db,
+        telegram_id=tg_id,
+        username=claims.get("preferred_username"),
+        first_name=claims.get("given_name") or claims.get("name"),
+        last_name=claims.get("family_name"),
+        photo_url=claims.get("picture"),
+        language_code=claims.get("locale"),
+    )
+    return LoginResponse(token=issue_token(user_id=str(user.id)))

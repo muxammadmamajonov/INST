@@ -28,8 +28,13 @@ class Product(Base, TimestampMixin):
     name_ru: Mapped[str | None] = mapped_column(String(120))
     description_uz: Mapped[str | None] = mapped_column(String(1500))
     description_ru: Mapped[str | None] = mapped_column(String(1500))
+    # Free-text category/brand (legacy — pre-catalog products kept working).
     category: Mapped[str | None] = mapped_column(String(64), index=True)
     brand: Mapped[str | None] = mapped_column(String(64))
+    # Reference into the global catalog so analytics can roll up across tenants.
+    catalog_model_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("catalog_models.id", ondelete="SET NULL"), index=True,
+    )
     base_price: Mapped[money]
     cost_price: Mapped[Decimal | None]
     stock: Mapped[int | None] = mapped_column(Integer)

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Suspense, lazy } from 'react';
 
 import { AppShell } from '@/components/layout/AppShell';
+import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { useMe } from '@/hooks/useMe';
 import { getSessionToken, setSessionToken } from '@/lib/api';
 import { isInsideTelegramClient } from '@/lib/telegram';
@@ -46,21 +47,26 @@ const TenantProductsPage    = lazy(() => import('./tenant/ProductsPage'));
 const StaffTodayPage        = lazy(() => import('./staff/TodayPage'));
 const ClientHomePage        = lazy(() => import('./client/HomePage'));
 
+/** Inline loader for inner Suspense boundaries (e.g. lazy page swap inside
+ *  an AppShell). The first-paint splash uses <LoadingSplash /> instead. */
 const PageLoading = ({ label }: { label?: string } = {}) => (
   <div className="grid min-h-[40vh] place-items-center text-sm text-muted">
     <span className="inline-flex items-center gap-2">
       <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
-      {label ?? 'Yuklanmoqda…'}
+      {label ?? '…'}
     </span>
   </div>
 );
 
-const Placeholder = ({ title }: { title: string }) => (
-  <div className="card p-10 text-center">
-    <h2 className="text-xl font-semibold">{title}</h2>
-    <p className="mt-2 text-sm text-muted">Sahifa keyingi sprintda quriladi.</p>
-  </div>
-);
+const Placeholder = ({ title }: { title: string }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="card p-10 text-center">
+      <h2 className="text-xl font-semibold">{title}</h2>
+      <p className="mt-2 text-sm text-muted">{t('common.comingSoon')}</p>
+    </div>
+  );
+};
 
 // ── Auth guard (no global bootstrap — never blocks the router) ─────────────
 
@@ -78,7 +84,9 @@ function RequireAuth() {
     />;
   }
 
-  if (meQuery.isLoading) return <PageLoading />;
+  // Branded fullscreen splash instead of bouncing through /auth/login while
+  // /auth/me is in-flight on the first dashboard hit.
+  if (meQuery.isLoading) return <LoadingSplash />;
 
   // /me failed → the bearer is bad. Wipe it explicitly here (don't rely on
   // the axios interceptor racing with React's render) and send the user to
@@ -239,7 +247,10 @@ export function AppRouter() {
         <Route path="/:locale/cookielar"             element={<Navigate to="../cookies" replace />} />
 
         {/* Auth */}
-        <Route path="/auth/login"              element={<LoginPage />} />
+        <Route path="/auth/login"             element={<LoginPage />} />
+        {/* Modern OIDC redirect target — registered in @BotFather → Web Login. */}
+        <Route path="/auth/callback"          element={<TelegramCallbackPage />} />
+        {/* Backwards-compat alias for the legacy widget redirect path. */}
         <Route path="/auth/telegram-callback" element={<TelegramCallbackPage />} />
 
         {/* Authenticated app */}
@@ -259,11 +270,12 @@ export function AppRouter() {
 }
 
 function NotFound() {
+  const { t } = useTranslation();
   return (
     <main className="grid min-h-screen place-items-center">
       <div className="text-center">
         <div className="kicker">404</div>
-        <h1 className="mt-2 text-3xl font-semibold">Sahifa topilmadi</h1>
+        <h1 className="mt-2 text-3xl font-semibold">{t('common.notFound')}</h1>
       </div>
     </main>
   );

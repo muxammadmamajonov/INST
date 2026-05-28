@@ -2,6 +2,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 
+// ── platform ───────────────────────────────────────────────────────────────
+
 export function useCreateTenant() {
   const qc = useQueryClient();
   return useMutation({
@@ -53,5 +55,212 @@ export function usePutSetting() {
     mutationFn: ({ key, value, description }: { key: string; value: unknown; description?: string }) =>
       api.put(`/platform/settings/${key}`, { value, description }).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'settings'] }),
+  });
+}
+
+// ── tenant: customers ──────────────────────────────────────────────────────
+
+export interface CustomerWrite {
+  full_name: string;
+  phone: string;
+  secondary_phone?: string | null;
+  passport_series?: string | null;
+  passport_number?: string | null;
+  jshshir?: string | null;
+  birthdate?: string | null;
+  address?: string | null;
+  notes?: string | null;
+  telegram_id?: number | null;
+}
+
+export function useCreateCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CustomerWrite) => api.post('/tenant/customers', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
+  });
+}
+
+export function useUpdateCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Partial<CustomerWrite> & { status?: string } }) =>
+      api.patch(`/tenant/customers/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
+  });
+}
+
+export function useDeleteCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/tenant/customers/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
+  });
+}
+
+// ── tenant: products ───────────────────────────────────────────────────────
+
+export interface ProductWrite {
+  name_uz: string;
+  name_ru?: string | null;
+  sku?: string | null;
+  category?: string | null;
+  brand?: string | null;
+  catalog_model_id?: string | null;
+  base_price: number;
+  cost_price?: number | null;
+  stock?: number | null;
+  description_uz?: string | null;
+  description_ru?: string | null;
+  attributes?: Record<string, unknown> | null;
+  is_active?: boolean;
+}
+
+export function useCreateProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ProductWrite) => api.post('/tenant/products', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'products'] }),
+  });
+}
+
+export function useUpdateProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Partial<ProductWrite> }) =>
+      api.patch(`/tenant/products/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'products'] }),
+  });
+}
+
+export function useDeleteProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/tenant/products/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'products'] }),
+  });
+}
+
+// ── tenant: installments + payments ────────────────────────────────────────
+
+export interface InstallmentItemWrite {
+  product_id?: string | null;
+  catalog_model_id?: string | null;
+  product_name_snapshot: string;
+  variant_label?: string | null;
+  serial_number?: string | null;
+  qty?: number;
+  unit_price: number;
+}
+
+export interface InstallmentWrite {
+  customer_id: string;
+  months: number;
+  down_payment?: number;
+  interest_rate?: number | null;
+  start_date?: string | null;
+  items: InstallmentItemWrite[];
+  notes?: string | null;
+}
+
+export function useCreateInstallment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: InstallmentWrite) => api.post('/tenant/installments', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'installments'] }),
+  });
+}
+
+export function useUpdateInstallment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { status?: string; notes?: string | null; next_due_date?: string | null } }) =>
+      api.patch(`/tenant/installments/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'installments'] }),
+  });
+}
+
+export function useDeleteInstallment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/tenant/installments/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'installments'] }),
+  });
+}
+
+export function useApprovePayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/tenant/payments/${id}/approve`).then((r) => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tenant', 'payments'] });
+      qc.invalidateQueries({ queryKey: ['tenant', 'installments'] });
+      qc.invalidateQueries({ queryKey: ['tenant', 'overview'] });
+    },
+  });
+}
+
+export function useRejectPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/tenant/payments/${id}/reject`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'payments'] }),
+  });
+}
+
+// ── platform: catalog management ───────────────────────────────────────────
+
+export function useCreateCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { slug: string; name_uz: string; name_ru: string; icon_key?: string | null; sort_order?: number; is_active?: boolean }) =>
+      api.post('/catalog/categories', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useCreateBrand() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { category_id: string; slug: string; name: string; logo_url?: string | null; sort_order?: number; is_active?: boolean }) =>
+      api.post('/catalog/brands', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useCreateCatalogModel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      brand_id: string; slug: string; name: string;
+      release_year?: number | null; image_url?: string | null;
+      attributes_template?: Record<string, string[]>; suggested_price?: number | null;
+      sort_order?: number; is_active?: boolean;
+    }) => api.post('/catalog/models', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useDeleteCatalogCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/catalog/categories/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useDeleteCatalogBrand() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/catalog/brands/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useDeleteCatalogModel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/catalog/models/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });
 }

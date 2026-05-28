@@ -1,29 +1,105 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, ShoppingBag } from 'lucide-react';
+import { Pencil, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
-import { EmptyCard } from './CustomersPage';
+import { Badge } from '@/components/ui/Badge';
+import { useTenantProducts, type ProductRow } from '@/lib/queries';
+import { useDeleteProduct } from '@/lib/mutations';
+import { money } from '@/lib/format';
+import { ProductModal } from './_modals/ProductModal';
 
 export default function TenantProductsPage() {
   const { t } = useTranslation();
+  const query = useTenantProducts();
+  const rows = query.data?.items ?? [];
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<ProductRow | null>(null);
+  const del = useDeleteProduct();
+
+  const openCreate = () => { setEditing(null); setOpen(true); };
+  const openEdit = (p: ProductRow) => { setEditing(p); setOpen(true); };
+
+  const onDelete = async (p: ProductRow) => {
+    if (!confirm(t('products.deleteConfirm', { name: p.name_uz }))) return;
+    try { await del.mutateAsync(p.id); }
+    catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+    }
+  };
+
   return (
     <>
       <PageHeader
         kicker={`BUSINESS · ${t('nav.products').toUpperCase()}`}
         title={t('nav.products')}
-        subtitle="Sotiladigan mahsulotlar katalogi · narx, omborda qoldiq, IMEI."
+        subtitle={t('products.subtitle', { count: query.data?.total ?? 0 })}
         actions={
           <DesktopActionBar>
-            <Button variant="primary" size="md"><Plus size={16} /> Yangi mahsulot</Button>
+            <Button variant="primary" size="md" onClick={openCreate}>
+              <Plus size={16} /> {t('products.create')}
+            </Button>
           </DesktopActionBar>
         }
       />
-      <EmptyCard
-        icon={<ShoppingBag size={20} className="text-muted" />}
-        title="Katalog bo'sh"
-        body="Birinchi mahsulotni qo'shing — uni mijozga sotishingiz mumkin bo'ladi."
-      />
+
+      {!query.isLoading && rows.length === 0 ? (
+        <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
+          <ShoppingBag size={22} className="text-muted" />
+          <h3 className="text-lg font-semibold">{t('products.emptyTitle')}</h3>
+          <p className="max-w-md text-sm text-muted">{t('products.emptyBody')}</p>
+          <Button variant="primary" size="md" onClick={openCreate} className="mt-2">
+            <Plus size={14} /> {t('products.create')}
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {rows.map((p) => (
+            <article key={p.id} className="card flex flex-col p-5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] uppercase tracking-wider text-muted">
+                    {[p.brand, p.category].filter(Boolean).join(' · ') || '—'}
+                  </div>
+                  <h3 className="mt-1 truncate text-[15px] font-semibold">{p.name_uz}</h3>
+                  {p.name_ru && <div className="truncate text-[12px] text-muted">{p.name_ru}</div>}
+                </div>
+                {p.is_active
+                  ? <Badge tone="success">{t('status.active')}</Badge>
+                  : <Badge tone="neutral">Off</Badge>}
+              </div>
+
+              <div className="mt-3 flex items-baseline gap-1">
+                <span className="text-[22px] font-semibold tabular-nums">{money(p.base_price)}</span>
+                <span className="text-[12px] text-muted">{t('billing.currency')}</span>
+              </div>
+
+              <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-muted">
+                {p.sku && <span className="rounded-pill border border-line px-2 py-0.5">SKU: {p.sku}</span>}
+                {typeof p.stock === 'number' && <span className="rounded-pill border border-line px-2 py-0.5">{t('products.stockShort')}: {p.stock}</span>}
+                {p.catalog_model_id && <span className="rounded-pill border border-line px-2 py-0.5 text-accent">{t('products.fromCatalogShort')}</span>}
+              </div>
+
+              <div className="mt-auto flex gap-2 pt-4">
+                <Button variant="outline" size="sm" onClick={() => openEdit(p)} className="flex-1">
+                  <Pencil size={14} /> {t('common.edit')}
+                </Button>
+                <button onClick={() => onDelete(p)} disabled={del.isPending}
+                        className="grid h-9 w-9 place-items-center rounded-xl border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <ProductModal open={open} onClose={() => setOpen(false)} existing={editing} />
     </>
   );
 }
+
+// Re-export needed by InstallmentsPage which imports it from this module.
+export { EmptyCard } from './CustomersPage';

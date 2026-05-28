@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from .audit import AuditLog
 from .broadcast import Broadcast, BroadcastRecipient
+from .catalog import CatalogBrand, CatalogCategory, CatalogModel
 from .customer import Customer
 from .installment import Installment, InstallmentItem
 from .notification import Notification
@@ -20,6 +21,7 @@ from .user import TenantUser, User
 __all__ = (
     "AuditLog",
     "Broadcast", "BroadcastRecipient",
+    "CatalogBrand", "CatalogCategory", "CatalogModel",
     "Customer",
     "Installment", "InstallmentItem",
     "Notification",

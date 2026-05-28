@@ -35,6 +35,9 @@ class Installment(Base, TimestampMixin):
     sold_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
     reference: Mapped[str | None] = mapped_column(String(32), index=True)  # human-friendly code
+    # Unique contract number (auto-generated like "MDD-2025-000123"). Used on
+    # printed contracts and SMS notifications.
+    contract_number: Mapped[str | None] = mapped_column(String(40), index=True)
 
     status: Mapped[InstallmentStatus] = mapped_column(
         pg_enum(InstallmentStatus, "installment_status"),
@@ -79,6 +82,14 @@ class InstallmentItem(Base, TimestampMixin):
         ForeignKey("products.id", ondelete="SET NULL"),
     )
     product_name_snapshot: Mapped[str] = mapped_column(String(160), nullable=False)
+    # Reference to the global catalog model the tenant picked (nullable so a
+    # tenant can still record a sale of an off-catalog item).
+    catalog_model_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("catalog_models.id", ondelete="SET NULL"),
+    )
+    # Human-readable variant label (e.g. "256GB Black"). Denormalised from
+    # the picker so reports survive future template edits.
+    variant_label: Mapped[str | None] = mapped_column(String(120))
     serial_number: Mapped[str | None] = mapped_column(String(64))
     qty: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)

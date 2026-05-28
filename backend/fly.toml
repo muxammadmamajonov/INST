@@ -6,6 +6,12 @@ kill_timeout = "10s"
 [build]
   dockerfile = "Dockerfile"
 
+# Run pending DB migrations BEFORE new app machines start — Fly waits for this
+# to exit 0 before swapping traffic. Uses DATABASE_URL_SYNC (psycopg) since
+# Alembic doesn't speak asyncpg.
+[deploy]
+  release_command = "alembic upgrade head"
+
 [env]
   ENVIRONMENT = "production"
   LOG_LEVEL = "info"

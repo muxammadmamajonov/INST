@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
 import {
@@ -8,59 +8,35 @@ import {
   getTelegramWebApp,
 } from '@/lib/telegram';
 import { loginViaWebAppInitData } from '@/hooks/useMe';
-import { api, setSessionToken } from '@/lib/api';
-
-const CALLBACK_NAME = 'onTelegramAuth';
-
-interface TgAuthData {
-  id: number;
-  first_name?: string;
-  last_name?: string;
-  username?: string;
-  photo_url?: string;
-  auth_date: number;
-  hash: string;
-}
-
-declare global {
-  interface Window { [k: string]: unknown }
-}
+import { api } from '@/lib/api';
 
 /**
- * Classic Telegram Login Widget at telegram.org/js/telegram-widget.js?22.
+ * Login page — two flows:
  *
- * This is the *canonical*, well-documented widget. It needs `/setdomain`
- * configured in @BotFather (which the user has done) and verifies the
- * returned payload with HMAC of the bot token — same path our backend
- * already supports.
+ * 1. **Inside Telegram Mini-App** (initData present):
+ *    auto-login via `/auth/telegram/webapp`, never shows a button.
  *
- * The earlier OAuth widget at oauth.telegram.org/js/telegram-login.js?5
- * showed a "deprecated" error on click — that script's endpoint has been
- * sunset in favour of this one.
+ * 2. **Browser** (no initData):
+ *    Renders a brand-styled "Telegram bilan kirish" button. Click hits
+ *    `POST /auth/telegram/start` to mint an OIDC state, then
+ *    `window.location.href = authorize_url` to Telegram. Telegram redirects
+ *    back to `/auth/callback?code=&state=` which `TelegramCallbackPage`
+ *    finishes.
+ *
+ * The legacy `telegram-widget.js` script with `data-telegram-login` is gone —
+ * its embed redirected through `oauth.telegram.org/auth?embed=1` which shows
+ * a "deprecated" warning unless the bot also has a domain registered via
+ * @BotFather's separate /setdomain command. OIDC has its own credentials
+ * (client_id + client_secret) registered via @BotFather → Web Login and is
+ * the path Telegram is actively maintaining.
  */
 export default function LoginPage() {
   const { t } = useTranslation();
-  const nav = useNavigate();
   const [params] = useSearchParams();
   const next = params.get('next') ?? '/app';
-  const widgetSlot = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const insideTg = isInsideTelegramClient();
-
-  // Shared: send the signed Telegram payload to the backend and redirect.
-  const processAuth = async (auth: TgAuthData) => {
-    try {
-      setBusy(true); setError(null);
-      const { data } = await api.post<{ token: string }>('/auth/telegram/oauth', auth);
-      setSessionToken(data.token);
-      location.replace(next);
-    } catch (err) {
-      const e = err as { response?: { data?: { detail?: string } }; message?: string };
-      setError(e.response?.data?.detail ?? e.message ?? t('auth.errSign'));
-      setBusy(false);
-    }
-  };
 
   // ── Mini-App auto-login (when launched inside Telegram) ─────────────────
   useEffect(() => {
@@ -87,39 +63,24 @@ export default function LoginPage() {
       else { setError(t('auth.errInitData')); setBusy(false); }
     })();
     return () => { cancelled = true; };
-  }, [insideTg, nav, next, t]);
+  }, [insideTg, next, t]);
 
-  // ── Browser: render the classic Telegram Login Widget ───────────────────
-  useEffect(() => {
-    if (insideTg) return;
-    const slot = widgetSlot.current;
-    if (!slot) return;
-
-    // The widget script LOOKS for its own <script> tag in the DOM and
-    // injects a button into the SAME PARENT. So we drop the script into
-    // the empty slot and let it render its own button. (We deliberately
-    // don't pre-render a button — Telegram's widget produces a styled
-    // iframe button with its own brand icon. Two buttons would mean two
-    // icons.)
-    slot.innerHTML = '';
-    window[CALLBACK_NAME] = (user: TgAuthData) => { processAuth(user); };
-
-    const script = document.createElement('script');
-    script.src = 'https://telegram.org/js/telegram-widget.js?22';
-    script.async = true;
-    script.setAttribute('data-telegram-login', BOT_USERNAME);
-    script.setAttribute('data-size', 'large');
-    script.setAttribute('data-radius', '12');
-    script.setAttribute('data-onauth', `${CALLBACK_NAME}(user)`);
-    script.setAttribute('data-request-access', 'write');
-    slot.appendChild(script);
-
-    return () => {
-      delete window[CALLBACK_NAME];
-      slot.innerHTML = '';
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [insideTg]);
+  // ── Browser OIDC login click ────────────────────────────────────────────
+  const onTelegramClick = async () => {
+    try {
+      setBusy(true); setError(null);
+      // Stash where the user wanted to go BEFORE leaving the page.
+      sessionStorage.setItem('muddato.oidcNext', next);
+      const { data } = await api.post<{ authorize_url: string; state: string }>(
+        '/auth/telegram/start',
+      );
+      window.location.href = data.authorize_url;
+    } catch (err) {
+      const e = err as { response?: { data?: { detail?: string } }; message?: string };
+      setError(e.response?.data?.detail ?? e.message ?? t('auth.errSign'));
+      setBusy(false);
+    }
+  };
 
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
@@ -145,10 +106,30 @@ export default function LoginPage() {
           </p>
 
           {!insideTg && (
-            <div ref={widgetSlot} className="mt-8 min-h-[48px] flex items-center justify-center" />
+            <button
+              type="button"
+              onClick={onTelegramClick}
+              disabled={busy}
+              className="mt-8 inline-flex w-full items-center justify-center gap-3 rounded-xl bg-[#27A6E5] px-6 py-3 text-[15px] font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {busy ? (
+                <><Loader2 size={18} className="animate-spin" /> {t('auth.checking')}</>
+              ) : (
+                <>
+                  {/* Official-style Telegram glyph (inline so no extra request) */}
+                  <svg width={18} height={18} viewBox="0 0 24 24" fill="none" aria-hidden>
+                    <path
+                      d="M21.7 3.3c.4-.2.9.2.8.7L19 19.4c-.2.7-.8.9-1.4.6l-5-3.7-2.4 2.3c-.3.3-.6.4-1 .4l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.3L7.9 11.7l-4.9-1.5c-.7-.2-.7-.7.2-1.1L21.7 3.3z"
+                      fill="currentColor"
+                    />
+                  </svg>
+                  {t('auth.loginButton')}
+                </>
+              )}
+            </button>
           )}
 
-          {busy && (
+          {busy && insideTg && (
             <div className="mt-8 inline-flex items-center gap-2 text-sm text-ink-soft">
               <Loader2 size={16} className="animate-spin" /> {t('auth.checking')}
             </div>
@@ -180,6 +161,16 @@ export default function LoginPage() {
               target="_blank" rel="noreferrer"
               className="text-accent hover:underline"
             >@{SUPPORT_USERNAME}</a>
+          </p>
+
+          {/* Optional secondary entry: open the bot directly (Mini-App). */}
+          <p className="mt-3 text-[12px] text-muted">
+            {t('auth.orOpenBot')}{' '}
+            <a
+              href={botDeepLink('login')}
+              target="_blank" rel="noreferrer"
+              className="text-accent hover:underline"
+            >@{BOT_USERNAME}</a>
           </p>
 
           <Link to="/uz" className="mt-6 block text-sm text-ink-soft hover:text-ink">
