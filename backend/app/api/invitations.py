@@ -91,13 +91,21 @@ class InvitationOut(BaseModel):
 
 def _serialize(inv: Invitation, tenant_slug: str, bot_username: str) -> InvitationOut:
     base = settings.frontend_url.rstrip("/")
+    # tenant_slug is left in the comment for future analytics / branding;
+    # the URL itself is slug-less because the token uniquely identifies the
+    # tenant via the Invitation row. Less to break, simpler links.
+    _ = tenant_slug
     return InvitationOut(
         id=str(inv.id),
         token=inv.token,
         kind=inv.kind,
         role=inv.role,
-        web_url=f"{base}/m/{tenant_slug}/i/{inv.token}",
-        telegram_url=f"https://t.me/{bot_username}?start=inv_{inv.token}",
+        # Web fallback — opens the JoinPage directly.
+        web_url=f"{base}/i/{inv.token}",
+        # `startapp` (NOT `start`) opens the Mini-App immediately without
+        # the user having to interact with the bot first. Telegram passes
+        # the value through to `Telegram.WebApp.initDataUnsafe.start_param`.
+        telegram_url=f"https://t.me/{bot_username}?startapp=inv_{inv.token}",
         expires_at=inv.expires_at.isoformat(),
         used_at=inv.used_at.isoformat() if inv.used_at else None,
         created_at=inv.created_at.isoformat() if inv.created_at else None,

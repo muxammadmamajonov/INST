@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  AlertCircle, Building2, CheckCircle2, Headphones, Loader2, Mail, MapPin,
-  Megaphone, Phone, Send,
+  AlertCircle, Building2, CheckCircle2, Headphones, Loader2, MapPin,
+  Megaphone, Send,
 } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
@@ -131,7 +131,6 @@ function ContactForm({ lng }: { lng: 'uz' | 'ru' }) {
           ? (<><Loader2 size={18} className="animate-spin" /> {t.sending}</>)
           : (<><Send size={18} /> {t.submit}</>)}
       </Button>
-      <p className="text-[12px] text-muted">{t.disclaimer}</p>
     </form>
   );
 }
@@ -172,20 +171,6 @@ function ContactDetails({ lng }: { lng: 'uz' | 'ru' }) {
                 <div className="text-[12px] text-muted">{t.supportDesc}</div>
               </span>
             </a>
-          </li>
-          <li className="flex items-center gap-3 rounded-xl border border-line bg-cream px-3 py-3">
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-ink/5 text-ink-soft"><Phone size={16} /></span>
-            <span className="flex-1">
-              <div className="font-medium">+998 78 100 00 00</div>
-              <div className="text-[12px] text-muted">{t.phoneDesc}</div>
-            </span>
-          </li>
-          <li className="flex items-center gap-3 rounded-xl border border-line bg-cream px-3 py-3">
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-ink/5 text-ink-soft"><Mail size={16} /></span>
-            <span className="flex-1">
-              <div className="font-medium">hello@muddato.uz</div>
-              <div className="text-[12px] text-muted">{t.emailDesc}</div>
-            </span>
           </li>
         </ul>
       </div>
@@ -235,7 +220,6 @@ const COPY = {
     submit: 'Yuborish',
     sending: 'Yuborilmoqda…',
     sendAgain: 'Yana yuborish',
-    disclaimer: "Yuborilgan ma'lumotlar @muddato kanalining maxsus xonasiga boradi.",
     thanksTitle: "Rahmat! Xabaringizni oldik.",
     thanksBody: "Tez orada @MuddatoSupport orqali bog'lanamiz.",
     errContact: "+998 bilan to'g'ri raqam yoki to'liq e-pochta kiriting.",
@@ -243,8 +227,6 @@ const COPY = {
     directLinks: "To'g'ridan-to'g'ri Telegram'da",
     channelDesc: 'Rasmiy yangiliklar kanali',
     supportDesc: "Texnik yordam · ish kunlari 9:00–21:00",
-    phoneDesc: 'Sotuvga (Toshkent vaqti bilan 9–21)',
-    emailDesc: 'Umumiy savollar uchun',
     officeTitle: 'Ofis',
     openInYandex: "Yandex Maps'da ochish",
   },
@@ -262,7 +244,6 @@ const COPY = {
     submit: 'Отправить',
     sending: 'Отправляем…',
     sendAgain: 'Отправить ещё',
-    disclaimer: 'Сообщения попадают в служебный канал @muddato.',
     thanksTitle: 'Спасибо! Сообщение получили.',
     thanksBody: 'Скоро свяжемся через @MuddatoSupport.',
     errContact: 'Введите корректный +998 номер или полный e-mail.',
@@ -270,8 +251,6 @@ const COPY = {
     directLinks: 'Напрямую в Telegram',
     channelDesc: 'Официальный канал новостей',
     supportDesc: 'Техподдержка, будни 9:00–21:00',
-    phoneDesc: 'Отдел продаж (Tashkent, 9–21)',
-    emailDesc: 'Общие вопросы',
     officeTitle: 'Офис',
     openInYandex: 'Открыть на Яндекс Картах',
   },

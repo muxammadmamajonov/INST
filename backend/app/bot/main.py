@@ -74,8 +74,10 @@ async def cmd_start(message: Message, command: CommandObject | None = None) -> N
     name = message.from_user.first_name if message.from_user else "do'st"
     user = await _ensure_user(message)
 
-    # Demo redemption: deep-link arrived as /start demo_<slug>.
+    # Deep-link routing: /start arg → demo / invitation / unknown.
     start_arg = command.args if command else None
+
+    # 1) Demo trial provisioning: /start demo_<slug>
     if user and start_arg and start_arg.startswith("demo_"):
         slug = start_arg.removeprefix("demo_")
         intent = await consume_intent(slug)
@@ -93,6 +95,21 @@ async def cmd_start(message: Message, command: CommandObject | None = None) -> N
             f"7 kunlik demo ishga tushdi. Tariflar va xodimlarni keyin sozlaysiz.\n\n"
             "Quyidagi tugmani bossangiz panelga kirasiz.",
             reply_markup=_open_webapp_keyboard("Panelni ochish"),
+        )
+        return
+
+    # 2) Invitation: /start inv_<token> → open the JoinPage Mini-App.
+    #    This is the fallback for clients that don't honour `startapp=`
+    #    (older Telegram versions). Modern clients open the Mini-App
+    #    directly without ever firing this handler.
+    if user and start_arg and start_arg.startswith("inv_"):
+        token = start_arg.removeprefix("inv_")
+        url = f"{settings.frontend_url.rstrip('/')}/i/{token}"
+        await message.answer(
+            "Sizga taklif yuborilgan. Pastdagi tugmani bosing 👇",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="📝 Forma to'ldirish", web_app=WebAppInfo(url=url)),
+            ]]),
         )
         return
 

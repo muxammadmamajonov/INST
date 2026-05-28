@@ -56,6 +56,27 @@
     "welcome": "Muddato",
     "scaffoldNote": "Asos qurildi. Sahifalar va layout keyingi qadamda ulanadi."
   },
+  "welcome": {
+    "greeting": "Salom, {{name}} 👋",
+    "tagline": "Muddato — Telegram orqali bo'lib to'lashlarni boshqarish.",
+    "choose": "Sizni nima qiziqtiradi?",
+    "footer": "Yordam kerakmi?",
+    "customer": {
+      "title": "🛍️ Mahsulot bo'lib to'lash bilan olmoqchiman",
+      "body": "Sizni qaysidir do'kon kutyaptimi? Ulardan invite havolasini so'rang — havolani bossangiz forma avtomat ochiladi.",
+      "cta": "Yordam so'rash"
+    },
+    "business": {
+      "title": "💼 Biznesim bor — Muddato'ni sinab ko'raman",
+      "body": "7 kunlik bepul demo. To'lov kerakmas. Bir necha qadamda o'z do'koningiz tayyor.",
+      "cta": "Demo so'rash"
+    },
+    "staff": {
+      "title": "👥 Biror biznesga xodim sifatida ulanmoqchiman",
+      "body": "Biznes egasi sizga ID yoki havola yuborgan bo'lishi kerak. Bo'lmasa — qo'llab-quvvatlashga yozing.",
+      "cta": "Yordam"
+    }
+  },
   "client": {
     "greeting": "Salom, {{name}}",
     "nextPayment": "KEYINGI TO'LOV",

@@ -47,6 +47,7 @@ const TenantProductsPage    = lazy(() => import('./tenant/ProductsPage'));
 const TenantSettingsPage    = lazy(() => import('./tenant/SettingsPage'));
 const TenantStaffPage       = lazy(() => import('./tenant/StaffPage'));
 const JoinPage              = lazy(() => import('./m/JoinPage'));
+const ClientWelcomePage     = lazy(() => import('./client/WelcomePage'));
 const StaffTodayPage        = lazy(() => import('./staff/TodayPage'));
 const ClientHomePage        = lazy(() => import('./client/HomePage'));
 
@@ -205,7 +206,10 @@ function ClientShell() {
       <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route index element={<Navigate to="home" replace />} />
-          <Route path="home"     element={<ClientHomePage />} />
+          {/* "home" route = Welcome Hub when the user has no installments yet;
+              ClientHomePage takes over once installments exist. */}
+          <Route path="home"     element={<ClientWelcomePage />} />
+          <Route path="my"       element={<ClientHomePage />} />
           <Route path="products" element={<Placeholder title={t('nav.products')} />} />
           <Route path="plans"    element={<Placeholder title={t('nav.installments')} />} />
           <Route path="profile"  element={<ProfilePage />} />
@@ -250,6 +254,8 @@ export function AppRouter() {
         <Route path="/:locale/cookielar"             element={<Navigate to="../cookies" replace />} />
 
         {/* Public Mini-App: invitation join (customer + staff) */}
+        {/* Short slug-less URL is the canonical form; we lookup tenant via token */}
+        <Route path="/i/:token"               element={<JoinPage />} />
         <Route path="/m/:slug/i/:token"       element={<JoinPage />} />
 
         {/* Auth */}
