@@ -76,7 +76,7 @@ export function Sidebar({ items, contextCard }: Props) {
 
       {me && (
         <Link
-          to={`/${locale ?? 'uz'}/me/profile`}
+          to={items.find((it) => it.key === 'profile')?.to ?? `/${locale ?? 'uz'}/me/profile`}
           className="m-3 flex items-center gap-3 rounded-card border border-line bg-cream px-3 py-2.5 transition hover:border-ink/15"
         >
           <Avatar name={me.firstName ?? me.telegramUsername ?? '?'} photoUrl={me.photoUrl} size="sm" />

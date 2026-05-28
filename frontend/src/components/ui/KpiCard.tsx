@@ -28,22 +28,24 @@ export function KpiCard({
   const display = typeof value === 'number' && formatNumber ? money(value) : value;
 
   return (
-    <div className={cn('card p-5 flex flex-col gap-3 min-h-[150px]', className)}>
-      <div className="flex items-center gap-2 text-[13px] text-ink-soft">
-        <span className={cn('h-1.5 w-1.5 rounded-full', dotTone)} />
-        <span className="font-medium">{label}</span>
+    <div className={cn('card p-4 sm:p-5 flex flex-col gap-2 sm:gap-3 min-h-[120px] sm:min-h-[150px] overflow-hidden', className)}>
+      <div className="flex items-center gap-2 text-[12px] sm:text-[13px] text-ink-soft min-w-0">
+        <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', dotTone)} />
+        <span className="truncate font-medium">{label}</span>
       </div>
 
-      <div className="flex items-end gap-2 leading-none">
-        <span className="text-[40px] font-semibold tabular-nums tracking-tight">{display}</span>
-        {unit && <span className="mb-1 text-xs uppercase tracking-wider text-muted">{unit}</span>}
+      <div className="flex items-baseline gap-1.5 sm:gap-2 leading-none min-w-0">
+        <span className="text-[26px] sm:text-[32px] lg:text-[40px] font-semibold tabular-nums tracking-tight truncate">
+          {display}
+        </span>
+        {unit && <span className="text-[10px] sm:text-xs uppercase tracking-wider text-muted shrink-0">{unit}</span>}
       </div>
 
       {(hint || delta) && (
-        <div className="mt-auto flex items-center justify-between text-[12px]">
-          {hint && <span className="text-muted">{hint}</span>}
+        <div className="mt-auto flex items-center justify-between gap-2 text-[11px] sm:text-[12px] min-w-0">
+          {hint && <span className="text-muted truncate">{hint}</span>}
           {delta && (
-            <span className={cn('font-medium', delta.positive ? 'text-success' : 'text-danger')}>
+            <span className={cn('font-medium shrink-0', delta.positive ? 'text-success' : 'text-danger')}>
               {delta.value}
             </span>
           )}

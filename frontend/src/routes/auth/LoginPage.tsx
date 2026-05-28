@@ -8,13 +8,32 @@ import {
   getTelegramWebApp,
 } from '@/lib/telegram';
 import { loginViaWebAppInitData } from '@/hooks/useMe';
-import { getSessionToken } from '@/lib/api';
+import { api, getSessionToken, setSessionToken } from '@/lib/api';
+
+const CALLBACK_NAME = 'onTelegramAuth';
+
+interface TgAuthData {
+  id: number;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
+  auth_date: number;
+  hash: string;
+  phone_number?: string;
+}
+
+declare global {
+  interface Window { [k: string]: unknown }
+}
 
 /**
- * Path 1: **Inside the Mini-App** — auto-login with `initData` and bounce.
- * Path 2: **Browser** — render the official `oauth.telegram.org` widget. The
- *   widget redirects to `/auth/telegram-callback` (via `data-auth-url`) with
- *   the signed query string; the callback page completes the JWT exchange.
+ * Two paths:
+ *   1) Inside Telegram Mini-App → auto-login with initData → redirect.
+ *   2) Browser → mount official OAuth widget with `data-onauth` so the
+ *      success callback runs in-page (no popup/redirect race). On callback
+ *      we POST the signed payload, store the JWT, then full-reload to /app
+ *      so the persona pivot picks up the fresh session cleanly.
  */
 export default function LoginPage() {
   const { t } = useTranslation();
@@ -30,16 +49,27 @@ export default function LoginPage() {
   useEffect(() => {
     if (!insideTg) return;
     let cancelled = false;
-    // Try to expand and theme the Mini-App immediately.
+
+    // Make the Mini-App fill the screen and prevent the "pull-to-minimize"
+    // gesture that's been collapsing the panel for you.
     const wa = getTelegramWebApp() ?? window.Telegram?.WebApp;
+    type WaExt = {
+      ready?: () => void;
+      expand?: () => void;
+      requestFullscreen?: () => void;
+      setHeaderColor?: (c: string) => void;
+      setBackgroundColor?: (c: string) => void;
+      disableVerticalSwipes?: () => void;
+      enableClosingConfirmation?: () => void;
+    };
+    const tg = wa as unknown as WaExt | undefined;
     try {
-      wa?.ready?.();
-      wa?.expand?.();
-      // Newer SDKs support requestFullscreen — try optimistically.
-      (wa as unknown as { requestFullscreen?: () => void })?.requestFullscreen?.();
-      // Match native chrome to our cream / ink palette.
-      (wa as unknown as { setHeaderColor?: (c: string) => void })?.setHeaderColor?.('#f7f4ef');
-      (wa as unknown as { setBackgroundColor?: (c: string) => void })?.setBackgroundColor?.('#f7f4ef');
+      tg?.ready?.();
+      tg?.expand?.();
+      tg?.requestFullscreen?.();
+      tg?.setHeaderColor?.('#f7f4ef');
+      tg?.setBackgroundColor?.('#f7f4ef');
+      tg?.disableVerticalSwipes?.();
     } catch { /* ignore SDK quirks */ }
 
     setBusy(true);
@@ -48,7 +78,9 @@ export default function LoginPage() {
       if (cancelled) return;
       setBusy(false);
       if (result.status === 'logged-in') {
-        nav(next, { replace: true });
+        // Single hard reload to /app — guarantees a fresh React tree with the
+        // new token wired through TanStack Query (no half-loaded state).
+        location.replace(next);
       } else if (result.status === 'failed') {
         setError(result.message);
       } else {
@@ -58,36 +90,51 @@ export default function LoginPage() {
     return () => { cancelled = true; };
   }, [insideTg, nav, next]);
 
-  // ── Path 2: Browser OAuth widget ─────────────────────────────────────────
+  // ── Path 2: Browser OAuth widget (in-page callback) ──────────────────────
   useEffect(() => {
     if (insideTg) return;
     const slot = widgetSlot.current;
     if (!slot) return;
 
-    // The widget script reads its config from <script> attributes and renders
-    // the official styled button in our slot. On success it does a full-page
-    // redirect to `data-auth-url`, which is our callback page.
+    // Define the global callback the widget invokes on success.
+    window[CALLBACK_NAME] = async (user: TgAuthData) => {
+      try {
+        setBusy(true); setError(null);
+        const { data } = await api.post<{ token: string }>('/auth/telegram/oauth', user);
+        setSessionToken(data.token);
+        // Hard reload to /app — same reasoning as the Mini-App path: clean
+        // tree, fresh /me query, no race against an old useMe in flight.
+        location.replace(next);
+      } catch (err) {
+        const e = err as { response?: { data?: { detail?: string } }; message?: string };
+        setError(e.response?.data?.detail ?? e.message ?? "Kirib bo'lmadi");
+        setBusy(false);
+      }
+    };
+
     slot.innerHTML = '';
+    const btnWrap = document.createElement('div');
+    btnWrap.className = 'flex justify-center w-full';
+    slot.appendChild(btnWrap);
+
     const script = document.createElement('script');
     script.src = 'https://oauth.telegram.org/js/telegram-login.js?5';
     script.async = true;
     script.setAttribute('data-client-id', TG_CLIENT_ID);
-    script.setAttribute('data-auth-url',
-      `${location.origin}/auth/telegram-callback?next=${encodeURIComponent(next)}`);
+    script.setAttribute('data-onauth', `${CALLBACK_NAME}(data)`);
     script.setAttribute('data-request-access', 'write phone');
-    slot.appendChild(script);
-    slot.insertAdjacentHTML(
-      'beforeend',
-      `<button class="tg-auth-button" data-style="shine">Sign In with Telegram</button>`,
-    );
+    btnWrap.appendChild(script);
 
-    return () => { slot.innerHTML = ''; };
+    return () => {
+      delete window[CALLBACK_NAME];
+      slot.innerHTML = '';
+    };
   }, [insideTg, next]);
 
   // If we already have a token (returning user), jump to the app.
   useEffect(() => {
-    if (getSessionToken()) nav(next, { replace: true });
-  }, [nav, next]);
+    if (getSessionToken()) location.replace(next);
+  }, [next]);
 
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
@@ -106,29 +153,29 @@ export default function LoginPage() {
       </section>
 
       <section className="flex flex-col items-center justify-center bg-cream px-6 py-10">
-        <div className="w-full max-w-[420px]">
+        <div className="w-full max-w-[420px] text-center">
           <Link to="/uz" className="lg:hidden mb-10 inline-block"><Logo /></Link>
           <div className="kicker mb-2">{t('common.appKicker')}</div>
           <h1 className="text-[34px] font-semibold tracking-tight">{t('auth.loginTitle')}</h1>
-          <p className="mt-3 text-ink-soft">
+          <p className="mt-3 text-ink-soft text-left">
             {insideTg
               ? "Telegram orqali kirilmoqda…"
               : "Quyidagi tugmani bosing — Telegram'ning rasmiy kirish oynasi ochiladi."}
           </p>
 
-          {/* Widget mount slot (browser path) */}
+          {/* Widget mount slot — flex justify-center so the official button is centred. */}
           {!insideTg && (
-            <div ref={widgetSlot} className="mt-8 min-h-[48px] flex items-center" />
+            <div ref={widgetSlot} className="mt-8 min-h-[48px] flex items-center justify-center" />
           )}
 
-          {insideTg && busy && (
+          {(insideTg || busy) && busy && (
             <div className="mt-8 inline-flex items-center gap-2 text-sm text-ink-soft">
               <Loader2 size={16} className="animate-spin" /> Tekshirilmoqda…
             </div>
           )}
 
           {error && (
-            <div className="mt-6 flex items-start gap-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
+            <div className="mt-6 flex items-start gap-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger text-left">
               <AlertCircle size={16} className="mt-0.5 shrink-0" />
               <div>
                 <div className="font-medium">Kirib bo'lmadi</div>
@@ -148,7 +195,7 @@ export default function LoginPage() {
             <span className="h-px flex-1 bg-line" /> yoki <span className="h-px flex-1 bg-line" />
           </div>
 
-          <p className="text-center text-[13px] text-ink-soft">
+          <p className="text-[13px] text-ink-soft">
             Yordam kerakmi?{' '}
             <a
               href={`https://t.me/${SUPPORT_USERNAME}`}
@@ -157,7 +204,7 @@ export default function LoginPage() {
             >@{SUPPORT_USERNAME}</a>
           </p>
 
-          <Link to="/uz" className="mt-6 block text-center text-sm text-ink-soft hover:text-ink">
+          <Link to="/uz" className="mt-6 block text-sm text-ink-soft hover:text-ink">
             ← Asosiy sahifaga qaytish
           </Link>
         </div>

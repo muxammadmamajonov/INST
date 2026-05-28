@@ -16,6 +16,7 @@ import type { Locale } from '@/i18n';
 // the Telegram Mini-App in-browser webview.
 import LoginPage from './auth/LoginPage';
 import TelegramCallbackPage from './auth/TelegramCallbackPage';
+import ProfilePage from './shared/ProfilePage';
 
 // Marketing — fine to lazy-load (visitors are on Wi-Fi, not Telegram webview).
 const LandingPage          = lazy(() => import('./marketing/LandingPage'));
@@ -129,7 +130,7 @@ function PlatformShell() {
           <Route path="admins"    element={<Placeholder title={t('nav.admins')} />} />
           <Route path="audit"     element={<Placeholder title={t('nav.audit')} />} />
           <Route path="settings"  element={<Placeholder title={t('nav.settings')} />} />
-          <Route path="profile"   element={<Placeholder title={t('nav.profile')} />} />
+          <Route path="profile"   element={<ProfilePage />} />
         </Routes>
       </Suspense>
     </AppShell>
@@ -230,15 +231,23 @@ export function AppRouter() {
         <Route path="/uz" element={<LandingPage />} />
         <Route path="/ru" element={<LandingPage />} />
 
-        {/* Per-locale marketing extras */}
-        <Route path="/:locale/demo"                  element={<DemoPage />} />
-        <Route path="/:locale/bog-lanish"            element={<ContactPage />} />
-        <Route path="/:locale/vakansiyalar"          element={<CareersPage />} />
-        <Route path="/:locale/yo-l-xaritasi"         element={<RoadmapPage />} />
-        <Route path="/:locale/foydalanish-shartlari" element={<TermsPage />} />
-        <Route path="/:locale/maxfiylik"             element={<PrivacyPage />} />
-        <Route path="/:locale/pul-qaytarish"         element={<RefundPage />} />
-        <Route path="/:locale/cookielar"             element={<CookiesPage />} />
+        {/* Per-locale marketing extras (English slugs) */}
+        <Route path="/:locale/demo"     element={<DemoPage />} />
+        <Route path="/:locale/contact"  element={<ContactPage />} />
+        <Route path="/:locale/careers"  element={<CareersPage />} />
+        <Route path="/:locale/roadmap"  element={<RoadmapPage />} />
+        <Route path="/:locale/terms"    element={<TermsPage />} />
+        <Route path="/:locale/privacy"  element={<PrivacyPage />} />
+        <Route path="/:locale/refund"   element={<RefundPage />} />
+        <Route path="/:locale/cookies"  element={<CookiesPage />} />
+        {/* Backwards-compat for the old Uzbek slugs */}
+        <Route path="/:locale/bog-lanish"            element={<Navigate to="../contact" replace />} />
+        <Route path="/:locale/vakansiyalar"          element={<Navigate to="../careers" replace />} />
+        <Route path="/:locale/yo-l-xaritasi"         element={<Navigate to="../roadmap" replace />} />
+        <Route path="/:locale/foydalanish-shartlari" element={<Navigate to="../terms"   replace />} />
+        <Route path="/:locale/maxfiylik"             element={<Navigate to="../privacy" replace />} />
+        <Route path="/:locale/pul-qaytarish"         element={<Navigate to="../refund"  replace />} />
+        <Route path="/:locale/cookielar"             element={<Navigate to="../cookies" replace />} />
 
         {/* Auth */}
         <Route path="/auth/login"              element={<LoginPage />} />

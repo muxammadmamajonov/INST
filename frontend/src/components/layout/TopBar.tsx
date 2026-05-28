@@ -8,7 +8,13 @@ import { setSessionToken } from '@/lib/api';
 /** Mobile topbar — desktop sidebar already shows the logo & search. */
 export function TopBar() {
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-cream/95 px-4 backdrop-blur md:hidden">
+    <header
+      className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-cream/95 px-4 backdrop-blur md:hidden"
+      style={{
+        paddingTop: 'max(0.25rem, env(safe-area-inset-top))',
+        minHeight: 'calc(3.5rem + env(safe-area-inset-top))',
+      }}
+    >
       <Logo size={24} />
       <div className="ml-auto flex items-center gap-1.5">
         <LocaleToggle />

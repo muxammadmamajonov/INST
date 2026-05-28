@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
@@ -14,7 +14,7 @@ const NAV = [
   { key: 'audience', href: '/uz#audience' },
   { key: 'pricing',  href: '/uz#pricing'  },
   { key: 'faq',      href: '/uz#faq'      },
-  { key: 'contact',  href: '/uz/bog-lanish' },
+  { key: 'contact',  href: '/uz/contact' },
 ] as const;
 
 const NAV_LABEL: Record<'uz' | 'ru', Record<string, string>> = {
@@ -62,9 +62,23 @@ export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
 }
 
 function MobileDrawer({ lng, onClose }: { lng: 'uz' | 'ru'; onClose: () => void }) {
+  // Lock body scroll while the drawer is open.
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-50 lg:hidden">
-      <div className="absolute inset-0 bg-ink/40" onClick={onClose} />
+    <div className="fixed inset-0 z-[60] lg:hidden">
+      {/* Backdrop: solid 75% ink with backdrop-blur so the landing content
+          behind it stops competing for attention. */}
+      <button
+        type="button"
+        aria-label="Close menu"
+        onClick={onClose}
+        className="absolute inset-0 bg-ink/75 backdrop-blur-sm"
+      />
       <div className="absolute right-0 top-0 h-full w-[84%] max-w-[360px] bg-surface shadow-pop animate-in slide-in-from-right">
         <div className="flex h-16 items-center justify-between border-b border-line px-5">
           <Logo />
@@ -109,25 +123,25 @@ const FOOTER_GROUPS: Record<'uz' | 'ru', Array<{ title: string; items: Array<{ l
         { label: 'Imkoniyatlar', href: '/uz#features' },
         { label: 'Tariflar',     href: '/uz#pricing' },
         { label: 'Yangiliklar',  href: `https://t.me/${CHANNEL_USERNAME}`, external: true },
-        { label: "Yo'l xaritasi", href: '/uz/yo-l-xaritasi' },
+        { label: 'Roadmap',      href: '/uz/roadmap' },
       ],
     },
     {
       title: 'KOMPANIYA',
       items: [
         { label: 'Biz haqimizda', href: '/uz' },
-        { label: "Bog'lanish",    href: '/uz/bog-lanish' },
+        { label: "Bog'lanish",    href: '/uz/contact' },
         { label: 'Hamkorlar',     href: `https://t.me/${SUPPORT_USERNAME}`, external: true },
-        { label: 'Vakansiyalar',  href: '/uz/vakansiyalar' },
+        { label: 'Vakansiyalar',  href: '/uz/careers' },
       ],
     },
     {
       title: 'YURIDIK',
       items: [
-        { label: 'Foydalanish shartlari', href: '/uz/foydalanish-shartlari' },
-        { label: 'Maxfiylik',             href: '/uz/maxfiylik' },
-        { label: 'Pul qaytarish',         href: '/uz/pul-qaytarish' },
-        { label: 'Cookielar',             href: '/uz/cookielar' },
+        { label: 'Foydalanish shartlari', href: '/uz/terms' },
+        { label: 'Maxfiylik',             href: '/uz/privacy' },
+        { label: 'Pul qaytarish',         href: '/uz/refund' },
+        { label: 'Cookies',               href: '/uz/cookies' },
       ],
     },
   ],
@@ -138,25 +152,25 @@ const FOOTER_GROUPS: Record<'uz' | 'ru', Array<{ title: string; items: Array<{ l
         { label: 'Возможности', href: '/ru#features' },
         { label: 'Тарифы',     href: '/ru#pricing' },
         { label: 'Новости',    href: `https://t.me/${CHANNEL_USERNAME}`, external: true },
-        { label: 'Roadmap',    href: '/ru/yo-l-xaritasi' },
+        { label: 'Roadmap',    href: '/ru/roadmap' },
       ],
     },
     {
       title: 'КОМПАНИЯ',
       items: [
         { label: 'О нас',       href: '/ru' },
-        { label: 'Контакты',    href: '/ru/bog-lanish' },
+        { label: 'Контакты',    href: '/ru/contact' },
         { label: 'Партнёры',    href: `https://t.me/${SUPPORT_USERNAME}`, external: true },
-        { label: 'Вакансии',    href: '/ru/vakansiyalar' },
+        { label: 'Вакансии',    href: '/ru/careers' },
       ],
     },
     {
       title: 'ЮРИДИКА',
       items: [
-        { label: 'Условия использования', href: '/ru/foydalanish-shartlari' },
-        { label: 'Конфиденциальность',    href: '/ru/maxfiylik' },
-        { label: 'Возврат средств',       href: '/ru/pul-qaytarish' },
-        { label: 'Cookies',               href: '/ru/cookielar' },
+        { label: 'Условия использования', href: '/ru/terms' },
+        { label: 'Конфиденциальность',    href: '/ru/privacy' },
+        { label: 'Возврат средств',       href: '/ru/refund' },
+        { label: 'Cookies',               href: '/ru/cookies' },
       ],
     },
   ],
