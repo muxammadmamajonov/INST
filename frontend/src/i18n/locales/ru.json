@@ -24,7 +24,17 @@
     "openInTelegram": "Открыть в Telegram",
     "openInTelegramHint": "Кнопка откроет @MuddatoBot. В меню бота нажмите «Открыть Muddato» — вход за секунду.",
     "or": "или",
-    "backHome": "Назад на главную"
+    "backHome": "Назад на главную",
+    "brandHeadline": "Управляйте рассрочкой через Telegram.",
+    "brandSub": "Клиент, товар, график платежей — в одном месте. Напоминания автоматически, отчёты готовы.",
+    "signingInTelegram": "Вход через Telegram…",
+    "clickHint": "Нажмите кнопку — откроется официальная страница входа Telegram.",
+    "checking": "Проверка…",
+    "completing": "Завершаем…",
+    "errSign": "Не удалось войти",
+    "errInitData": "От Telegram не пришли данные. Откройте бота заново.",
+    "openInBot": "Открыть через @MuddatoBot",
+    "helpPrompt": "Нужна помощь?"
   },
   "home": {
     "welcome": "Muddato",

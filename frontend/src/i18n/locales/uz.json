@@ -24,7 +24,17 @@
     "openInTelegram": "Telegram'da ochish",
     "openInTelegramHint": "Tugma sizni @MuddatoBot'ga olib boradi. Bot menyusidan \"Muddato'ni ochish\" tugmasini bossangiz — bir sekundda kirasiz.",
     "or": "yoki",
-    "backHome": "Asosiy sahifaga qaytish"
+    "backHome": "Asosiy sahifaga qaytish",
+    "brandHeadline": "Bo'lib to'lashlarni Telegram orqali boshqaring.",
+    "brandSub": "Mijoz, mahsulot va to'lov jadvali — bir joyda. Eslatmalar avtomatik, hisobotlar tayyor.",
+    "signingInTelegram": "Telegram orqali kirilmoqda…",
+    "clickHint": "Quyidagi tugmani bosing — Telegram'ning rasmiy kirish oynasi ochiladi.",
+    "checking": "Tekshirilmoqda…",
+    "completing": "Tugatilmoqda…",
+    "errSign": "Kirib bo'lmadi",
+    "errInitData": "Telegram'dan ma'lumot kelmadi. Botni qaytadan oching.",
+    "openInBot": "@MuddatoBot orqali ochish",
+    "helpPrompt": "Yordam kerakmi?"
   },
   "home": {
     "welcome": "Muddato",

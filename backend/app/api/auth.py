@@ -79,12 +79,17 @@ class OAuthCallbackRequest(BaseModel):
     """`tgAuthResult` payload decoded by the frontend callback page."""
     id: int
     auth_date: int
-    hash: str = Field(min_length=32, max_length=128)
+    hash: str = Field(min_length=32, max_length=2048)   # JWTs are long
     first_name: str | None = None
     last_name: str | None = None
     username: str | None = None
     photo_url: str | None = None
     language_code: str | None = None
+    phone_number: str | None = None
+
+
+def _looks_like_jwt(s: str) -> bool:
+    return s.count(".") == 2 and len(s) > 60
 
 
 @router.post("/telegram/oauth", response_model=LoginResponse)
@@ -92,13 +97,47 @@ async def telegram_oauth(
     payload: OAuthCallbackRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> LoginResponse:
-    """OAuth 2.0 flow — verifies the data returned by oauth.telegram.org."""
+    """OAuth 2.0 / Login Widget flow.
+
+    Accepts three shapes:
+      • Legacy Login Widget — {id, first_name, ..., hash}; verify HMAC of bot_token
+      • OAuth widget JSON   — same shape; HMAC of client_secret as fallback
+      • OIDC id_token       — `hash` holds the JWT; verify HS256 with client_secret
+    """
     data = payload.model_dump(exclude_none=True)
-    if not verify_oauth_result(
-        data,
-        bot_token=settings.telegram_bot_token,
-        client_secret=settings.telegram_login_client_secret,
-    ):
+    raw_hash = payload.hash
+
+    verified = False
+    if _looks_like_jwt(raw_hash):
+        from jose import jwt as jose_jwt, JWTError
+        client_secret = settings.telegram_login_client_secret
+        if not client_secret:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "client_secret_unset")
+        try:
+            # Telegram OIDC tokens are signed HS256 with the client_secret as the key.
+            claims = jose_jwt.decode(
+                raw_hash, client_secret, algorithms=["HS256"],
+                audience=settings.telegram_login_client_id,
+                options={"verify_aud": True, "verify_iss": False},
+            )
+        except JWTError as e:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"telegram_oidc_invalid: {e}") from e
+        # Trust the claims — overwrite local fields with the canonical values.
+        payload.id = int(claims.get("sub", payload.id))
+        payload.first_name = claims.get("given_name") or claims.get("name") or payload.first_name
+        payload.last_name  = claims.get("family_name") or payload.last_name
+        payload.username   = claims.get("preferred_username") or payload.username
+        payload.photo_url  = claims.get("picture") or payload.photo_url
+        payload.phone_number = claims.get("phone_number") or payload.phone_number
+        verified = True
+    else:
+        verified = verify_oauth_result(
+            data,
+            bot_token=settings.telegram_bot_token,
+            client_secret=settings.telegram_login_client_secret,
+        )
+
+    if not verified:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "telegram_oauth_hmac_failed")
 
     user = await _upsert_user(
