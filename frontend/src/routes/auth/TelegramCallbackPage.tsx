@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -26,8 +26,16 @@ export default function TelegramCallbackPage() {
   const [status, setStatus] = useState<'pending' | 'ok' | 'error'>('pending');
   const [detail, setDetail] = useState<string | null>(null);
   const [debug, setDebug] = useState<string | null>(null);
+  // One-shot — the OIDC `state` is consumed server-side on the FIRST POST
+  // (Redis deletes the key after lookup). If React re-fires this effect for
+  // any reason (StrictMode in dev, dependency identity flip, transient
+  // remount), the second POST would always 400 with state_expired_or_unknown
+  // and surface as a misleading error. Guard against that explicitly.
+  const ranRef = useRef(false);
 
   useEffect(() => {
+    if (ranRef.current) return;
+    ranRef.current = true;
     (async () => {
       // Telegram OAuth cancellation
       const errParam = params.get('error');

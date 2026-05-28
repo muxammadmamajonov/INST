@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Loader2 } from 'lucide-react';
@@ -67,7 +67,15 @@ export default function LoginPage() {
   }, [insideTg, next, t]);
 
   // ── Browser OIDC login click ────────────────────────────────────────────
+  // One-shot ref — defends against React firing the click twice (StrictMode
+  // double-invoke, fast-double-tap on touch devices, accessibility tools
+  // synthesising events). The user reported seeing the Telegram consent
+  // prompt twice per click; this guard makes a second `/auth/telegram/start`
+  // a no-op, so only one PKCE state is minted per intent.
+  const startingRef = useRef(false);
   const onTelegramClick = async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
     try {
       setBusy(true); setError(null);
       // Stash where the user wanted to go BEFORE leaving the page.
@@ -80,6 +88,7 @@ export default function LoginPage() {
       const e = err as { response?: { data?: { detail?: string } }; message?: string };
       setError(e.response?.data?.detail ?? e.message ?? t('auth.errSign'));
       setBusy(false);
+      startingRef.current = false; // allow retry after a real failure
     }
   };
 
