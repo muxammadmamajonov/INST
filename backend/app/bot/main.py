@@ -4,16 +4,23 @@ from __future__ import annotations
 import logging
 from typing import Final
 
+from datetime import datetime, timezone
+
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (
     BotCommand, BotCommandScopeDefault, InlineKeyboardButton, InlineKeyboardMarkup,
     KeyboardButton, Message, ReplyKeyboardMarkup, WebAppInfo,
 )
 
+from app.api.demo import consume_intent
 from app.config import settings
+from app.db import SessionLocal
+from app.models import User
+from app.services.onboarding import provision_tenant_from_intent
+from sqlalchemy import select
 
 logger = logging.getLogger("muddato.bot")
 
@@ -37,9 +44,58 @@ def _login_inline(label: str = "Hisobga kirish") -> InlineKeyboardMarkup:
     ]])
 
 
+async def _ensure_user(message: Message) -> User | None:
+    """Idempotently upsert a User row for the message's sender."""
+    if message.from_user is None:
+        return None
+    async with SessionLocal() as db:
+        user = (await db.execute(select(User).where(User.telegram_id == message.from_user.id))).scalar_one_or_none()
+        if user is None:
+            user = User(
+                telegram_id=message.from_user.id,
+                telegram_username=message.from_user.username,
+                first_name=message.from_user.first_name,
+                last_name=message.from_user.last_name,
+                locale="ru" if (message.from_user.language_code or "").startswith("ru") else "uz",
+            )
+            db.add(user)
+        else:
+            user.telegram_username = message.from_user.username
+            user.first_name = message.from_user.first_name
+            user.last_name = message.from_user.last_name
+        user.last_seen_at = datetime.now(timezone.utc)
+        await db.commit()
+        await db.refresh(user)
+        return user
+
+
 @router.message(CommandStart())
-async def cmd_start(message: Message) -> None:
+async def cmd_start(message: Message, command: CommandObject | None = None) -> None:
     name = message.from_user.first_name if message.from_user else "do'st"
+    user = await _ensure_user(message)
+
+    # Demo redemption: deep-link arrived as /start demo_<slug>.
+    start_arg = command.args if command else None
+    if user and start_arg and start_arg.startswith("demo_"):
+        slug = start_arg.removeprefix("demo_")
+        intent = await consume_intent(slug)
+        if intent is None:
+            await message.answer(
+                "Bu demo havola muddati o'tib ketgan yoki avval ishlatilgan.\n"
+                "Yangi havola olish uchun: muddato.pages.dev"
+            )
+            return
+        async with SessionLocal() as db:
+            db_user = (await db.execute(select(User).where(User.telegram_id == user.telegram_id))).scalar_one()
+            tenant = await provision_tenant_from_intent(db, user=db_user, intent=intent)
+        await message.answer(
+            f"<b>{tenant.name}</b> tayyor! 🎉\n\n"
+            f"7 kunlik demo ishga tushdi. Tariflar va xodimlarni keyin sozlaysiz.\n\n"
+            "Quyidagi tugmani bossangiz panelga kirasiz.",
+            reply_markup=_open_webapp_keyboard("Panelni ochish"),
+        )
+        return
+
     text = (
         f"Assalomu alaykum, <b>{name}</b>!\n\n"
         "Men <b>Muddato</b> — bo'lib to'lashlarni boshqarish CRM'ining yordamchi botiman.\n\n"

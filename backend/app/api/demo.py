@@ -1,0 +1,97 @@
+"""Demo-intent flow.
+
+Landing visitors fill in a short form and get a deep-link to @MuddatoBot.
+We stash the form data in Redis with a 24 h TTL; the bot's ``/start`` handler
+redeems it and provisions a Tenant + 7-day trial subscription.
+"""
+from __future__ import annotations
+
+import json
+import secrets
+import string
+import time
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
+
+from app.config import settings
+from app.core.redis import get_redis
+
+router = APIRouter(prefix="/demo", tags=["demo"])
+
+# Redis key namespace for pending demo intents.
+_INTENT_PREFIX = "muddato:demo_intent:"
+INTENT_TTL_SECONDS = 24 * 60 * 60   # 24 h
+TRIAL_DAYS = 7
+
+
+def _make_slug(length: int = 8) -> str:
+    alphabet = string.ascii_lowercase + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(length))
+
+
+class DemoIntentRequest(BaseModel):
+    business_name: str = Field(min_length=2, max_length=120)
+    owner_name: str = Field(min_length=2, max_length=80)
+    phone: str = Field(min_length=4, max_length=32)
+    plan_code: str = Field(default="lite", pattern="^(lite|pro|scale)$")
+    locale: str = Field(default="uz", pattern="^(uz|ru)$")
+    referrer: str | None = Field(default=None, max_length=120)
+
+
+class DemoIntentResponse(BaseModel):
+    slug: str
+    telegram_url: str
+    expires_in_seconds: int = INTENT_TTL_SECONDS
+    trial_days: int = TRIAL_DAYS
+
+
+@router.post("/intent", response_model=DemoIntentResponse)
+async def create_intent(body: DemoIntentRequest, request: Request) -> DemoIntentResponse:
+    redis = get_redis()
+    slug = _make_slug()
+
+    payload = {
+        **body.model_dump(),
+        "created_at": int(time.time()),
+        "trial_days": TRIAL_DAYS,
+        "ip": request.client.host if request.client else None,
+        "user_agent": request.headers.get("user-agent"),
+    }
+    await redis.set(
+        _INTENT_PREFIX + slug,
+        json.dumps(payload, ensure_ascii=False),
+        ex=INTENT_TTL_SECONDS,
+    )
+
+    bot_username = settings.telegram_bot_username.lstrip("@")
+    return DemoIntentResponse(
+        slug=slug,
+        telegram_url=f"https://t.me/{bot_username}?start=demo_{slug}",
+    )
+
+
+@router.get("/intent/{slug}")
+async def peek_intent(slug: str) -> dict:
+    """Inspect an intent (used by the bot handler to redeem)."""
+    raw = await get_redis().get(_INTENT_PREFIX + slug)
+    if not raw:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "intent_not_found")
+    return json.loads(raw)
+
+
+async def consume_intent(slug: str) -> dict | None:
+    """Pop the intent atomically — returns None if it doesn't exist or already consumed."""
+    redis = get_redis()
+    key = _INTENT_PREFIX + slug
+    # GETDEL is atomic on Redis 6.2+.
+    raw = await redis.getdel(key)
+    return json.loads(raw) if raw else None
+
+
+__all__ = ("router", "consume_intent", "INTENT_TTL_SECONDS", "TRIAL_DAYS")
+
+
+# ---- placeholder import to satisfy linters that flag empty Depends use ------
+_ = Annotated

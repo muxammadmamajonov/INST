@@ -34,14 +34,14 @@ class Base(AsyncAttrs, DeclarativeBase):
 def _make_engine() -> AsyncEngine:
     url = settings.database_url
     # Supabase transaction pooler (port 6543) runs PgBouncer in transaction mode,
-    # which forbids prepared statements. Disable asyncpg's statement cache and
-    # use random prepared-statement names to coexist safely.
+    # which forbids prepared statements. Disable asyncpg's caches and give every
+    # ad-hoc statement a UUID-suffixed name so PgBouncer never sees a collision.
     connect_args: dict[str, object] = {}
     if "+asyncpg" in url and ("6543" in url or "pooler.supabase.com" in url):
         connect_args = {
             "statement_cache_size": 0,
             "prepared_statement_cache_size": 0,
-            "prepared_statement_name_func": lambda: f"__asyncpg_{id(object())}__",
+            "prepared_statement_name_func": lambda: f"__asyncpg_{uuid4().hex}__",
         }
     return create_async_engine(
         url,

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowRight, Bell, Calculator, ChevronDown, CreditCard, MessageSquare, Play,
+  ArrowRight, Bell, Calculator, Check, ChevronDown, CreditCard, MessageSquare, Play,
   ShieldCheck, Smartphone, Wallet,
 } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
@@ -12,13 +12,14 @@ import { Button } from '@/components/ui/Button';
 import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { KpiCard } from '@/components/ui/KpiCard';
-import { BOT_USERNAME, openInTelegramUrl } from '@/lib/telegram';
+import { BOT_USERNAME } from '@/lib/telegram';
 import { cn } from '@/lib/cn';
 
+// Order must mirror scroll order: product → audience (stats) → pricing → faq → contact
 const NAV = [
   { href: '#product',   key: 'product'  },
-  { href: '#pricing',   key: 'pricing'  },
   { href: '#audience',  key: 'audience' },
+  { href: '#pricing',   key: 'pricing'  },
   { href: '#faq',       key: 'faq'      },
   { href: '#contact',   key: 'contact'  },
 ] as const;
@@ -50,25 +51,28 @@ export default function LandingPage() {
 function SiteHeader({ lng }: { lng: 'uz' | 'ru' }) {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-cream/90 backdrop-blur">
-      <Container className="flex h-16 items-center gap-6">
-        <Link to={`/${lng}`}><Logo /></Link>
-        <nav className="hidden md:flex items-center gap-7 text-sm text-ink-soft">
+      <Container className="flex h-16 items-center gap-3 sm:gap-6">
+        <Link to={`/${lng}`} className="shrink-0"><Logo /></Link>
+        <nav className="hidden lg:flex items-center gap-6 text-sm text-ink-soft">
           {NAV.map((n) => (
             <a key={n.key} href={n.href} className="hover:text-ink transition">
               {tCopy(lng, `nav.${n.key}`)}
             </a>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           <LocaleToggle />
-          <Link to="/auth/login" className="hidden sm:inline-flex h-10 items-center px-3 text-sm text-ink-soft hover:text-ink">
+          <Link to="/auth/login" className="hidden md:inline-flex h-10 items-center px-3 text-sm text-ink-soft hover:text-ink">
             {tCopy(lng, 'cta.signIn')}
           </Link>
-          <a href={openInTelegramUrl('demo')} target="_blank" rel="noreferrer">
-            <Button variant="dark" size="md">
-              {tCopy(lng, 'cta.startDemo')} <ArrowRight size={16} />
+          {/* Compact label on phones, full label on ≥ sm */}
+          <Link to={`/${lng}/demo`}>
+            <Button variant="dark" size="md" className="px-3 sm:px-4">
+              <span className="hidden sm:inline">{tCopy(lng, 'cta.startDemo')}</span>
+              <span className="sm:hidden">Demo</span>
+              <ArrowRight size={16} />
             </Button>
-          </a>
+          </Link>
         </div>
       </Container>
     </header>
@@ -85,7 +89,7 @@ function Hero({ lng }: { lng: 'uz' | 'ru' }) {
             <span className="h-1.5 w-1.5 rounded-full bg-success" />
             {tCopy(lng, 'hero.tag')}
           </span>
-          <h1 className="mt-6 text-[44px] sm:text-[56px] lg:text-[68px] font-semibold leading-[1.02] tracking-tight">
+          <h1 className="mt-6 text-[36px] sm:text-[52px] lg:text-[68px] font-semibold leading-[1.05] sm:leading-[1.02] tracking-tight break-words">
             {tCopy(lng, 'hero.title.l1')}{' '}
             <span className="text-accent">{tCopy(lng, 'hero.title.accent')}</span>{' '}
             {tCopy(lng, 'hero.title.l2')}
@@ -94,11 +98,11 @@ function Hero({ lng }: { lng: 'uz' | 'ru' }) {
             {tCopy(lng, 'hero.sub')}
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <a href={openInTelegramUrl('demo')} target="_blank" rel="noreferrer">
+            <Link to={`/${lng}/demo`}>
               <Button variant="dark" size="lg">
                 {tCopy(lng, 'cta.startDemo')} <ArrowRight size={18} />
               </Button>
-            </a>
+            </Link>
             <button className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-ink-soft hover:text-ink">
               <Play size={16} className="text-accent" /> {tCopy(lng, 'cta.watchVideo')}
             </button>
@@ -130,19 +134,15 @@ function HeroIllustration() {
     { x: 'avg', y: 8 }, { x: 'sen', y: 9 }, { x: 'okt', y: 11 }, { x: 'noy', y: 13 },
   ];
   return (
-    <div className="relative isolate">
-      <div className="card relative overflow-hidden p-5 lg:translate-y-3 lg:-rotate-1">
-        <div className="grid grid-cols-2 gap-4">
+    <div className="relative isolate pb-20 sm:pb-20 lg:pb-0">
+      <div className="card relative overflow-hidden p-4 sm:p-5 lg:translate-y-3 lg:-rotate-1">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <KpiCard label="MRR" value={'12 480'} unit="K UZS" delta={{ value: '+9.4%', positive: true }} tone="success" />
           <KpiCard label="Approved" value={'48 720'} unit="K UZS" delta={{ value: '+17.9%', positive: true }} tone="success" />
         </div>
-        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="card p-4">
-            <Spark data={series} />
-          </div>
-          <div className="card p-4">
-            <Donut slices={slices} total={210} totalLabel="total" />
-          </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:mt-4 sm:gap-4 md:grid-cols-2">
+          <div className="card p-4"><Spark data={series} /></div>
+          <div className="card p-4"><Donut slices={slices} total={210} totalLabel="total" /></div>
         </div>
       </div>
       <PhonePreview />
@@ -152,13 +152,13 @@ function HeroIllustration() {
 
 function PhonePreview() {
   return (
-    <div className="pointer-events-none absolute -bottom-8 -right-6 hidden w-[260px] sm:block lg:-bottom-4 lg:-right-2">
-      <div className="rounded-[36px] border-[10px] border-ink bg-cream p-3 shadow-pop">
-        <div className="rounded-2xl bg-accent p-4 text-accent-ink">
-          <div className="kicker text-white/70">KEYINGI TO'LOV</div>
-          <div className="mt-2 text-3xl font-semibold tabular-nums leading-none">520 000</div>
-          <div className="mt-1 text-[11px] text-white/80">3 kun qoldi</div>
-          <div className="mt-3 rounded-pill bg-white px-3 py-2 text-center text-[12px] font-semibold text-accent">
+    <div className="pointer-events-none absolute -bottom-4 right-2 w-[180px] sm:-bottom-8 sm:-right-6 sm:w-[260px] lg:-bottom-4 lg:-right-2">
+      <div className="rounded-[24px] border-[7px] border-ink bg-cream p-2 shadow-pop sm:rounded-[36px] sm:border-[10px] sm:p-3">
+        <div className="rounded-xl bg-accent p-3 text-accent-ink sm:rounded-2xl sm:p-4">
+          <div className="text-[10px] font-medium uppercase tracking-kicker text-white/70 sm:text-[11px]">KEYINGI TO'LOV</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums leading-none sm:mt-2 sm:text-3xl">520 000</div>
+          <div className="mt-1 text-[10px] text-white/80 sm:text-[11px]">3 kun qoldi</div>
+          <div className="mt-3 rounded-pill bg-white px-3 py-1.5 text-center text-[11px] font-semibold text-accent sm:py-2 sm:text-[12px]">
             Chek yuborish
           </div>
         </div>
@@ -351,32 +351,42 @@ function Pricing({ lng }: { lng: 'uz' | 'ru' }) {
             <article
               key={code}
               className={cn(
-                'card p-7 flex flex-col',
-                highlight && 'bg-ink text-white border-ink',
+                'flex flex-col rounded-card border p-7 shadow-card',
+                highlight
+                  ? 'border-ink bg-ink text-white'
+                  : 'border-line bg-surface text-ink',
               )}
             >
-              <div className={cn('kicker', highlight ? 'text-white/60' : 'text-accent')}>
+              <div
+                className={cn(
+                  'text-[11px] font-medium uppercase tracking-kicker',
+                  highlight ? 'text-white/70' : 'text-accent',
+                )}
+              >
                 {tCopy(lng, `pricing.${code}.kicker`)}
               </div>
               <div className="mt-4 flex items-baseline gap-2">
                 <span className="text-[40px] font-semibold tracking-tight">{price}</span>
-                <span className={cn('text-sm', highlight ? 'text-white/60' : 'text-muted')}>
+                <span className={cn('text-sm', highlight ? 'text-white/70' : 'text-muted')}>
                   {tCopy(lng, code === 'scale' ? 'pricing.contactLabel' : 'pricing.perMonth')}
                 </span>
               </div>
-              <p className={cn('mt-3 text-sm', highlight ? 'text-white/70' : 'text-ink-soft')}>
+              <p className={cn('mt-3 text-sm', highlight ? 'text-white/85' : 'text-ink-soft')}>
                 {tCopy(lng, `pricing.${code}.tagline`)}
               </p>
-              <ul className={cn('mt-6 space-y-2 text-sm', highlight ? 'text-white/85' : 'text-ink-soft')}>
+              <ul className={cn('mt-6 space-y-3 text-sm', highlight ? 'text-white' : 'text-ink-soft')}>
                 {[1, 2, 3, 4].map((i) => (
-                  <li key={i} className="flex gap-2">
-                    <span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', highlight ? 'bg-accent' : 'bg-ink/50')} />
+                  <li key={i} className="flex items-start gap-2.5">
+                    <Check
+                      size={14}
+                      className={cn('mt-0.5 shrink-0', highlight ? 'text-accent' : 'text-success')}
+                    />
                     <span>{tCopy(lng, `pricing.${code}.feat${i}`)}</span>
                   </li>
                 ))}
               </ul>
               <div className="mt-auto pt-7">
-                <a href={openInTelegramUrl('demo')} target="_blank" rel="noreferrer">
+                <Link to={`/${lng}/demo?plan=${code}`} className="block">
                   <Button
                     variant={highlight ? 'primary' : 'dark'}
                     block
@@ -384,7 +394,7 @@ function Pricing({ lng }: { lng: 'uz' | 'ru' }) {
                   >
                     {tCopy(lng, code === 'scale' ? 'pricing.contactCta' : 'pricing.demoCta')}
                   </Button>
-                </a>
+                </Link>
               </div>
             </article>
           ))}
@@ -478,11 +488,11 @@ function FinalCta({ lng }: { lng: 'uz' | 'ru' }) {
         </h2>
         <p className="mx-auto mt-4 max-w-xl text-white/70">{tCopy(lng, 'finalCta.sub')}</p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <a href={openInTelegramUrl('demo')} target="_blank" rel="noreferrer">
+          <Link to={`/${lng}/demo`}>
             <Button variant="primary" size="lg">
               {tCopy(lng, 'cta.startDemo')} <ArrowRight size={18} />
             </Button>
-          </a>
+          </Link>
           <Link to="/auth/login">
             <Button variant="outline" size="lg" className="border-white/20 bg-transparent text-white hover:bg-white/5">
               <Smartphone size={16} /> {tCopy(lng, 'cta.signIn')}

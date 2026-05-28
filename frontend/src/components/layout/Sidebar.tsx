@@ -1,4 +1,4 @@
-import { Link, NavLink, useParams } from 'react-router-dom';
+import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { ChevronRight, Lock, type LucideIcon } from 'lucide-react';
 import { Logo } from './Logo';
 import { Avatar } from '@/components/ui/Avatar';
@@ -24,12 +24,22 @@ interface Props {
 export function Sidebar({ items, contextCard }: Props) {
   const { t } = useTranslation();
   const { locale } = useParams();
+  const { pathname } = useLocation();
   const me = useSession((s) => s.me);
+
+  // The logo inside a dashboard shell points to the persona's home (first nav
+  // item). On the active page it's a no-op so it never bumps to the landing.
+  const homeHref = items[0]?.to ?? `/${locale ?? 'uz'}`;
+  const onHome = pathname === homeHref;
 
   return (
     <aside className="hidden md:flex h-full w-[280px] shrink-0 flex-col border-r border-line bg-surface">
       <div className="px-6 pt-6 pb-4">
-        <Link to={`/${locale ?? 'uz'}`}><Logo /></Link>
+        {onHome ? (
+          <Logo />
+        ) : (
+          <Link to={homeHref} aria-label="Home"><Logo /></Link>
+        )}
       </div>
 
       {contextCard && <div className="px-3 pb-3">{contextCard}</div>}

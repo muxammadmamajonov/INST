@@ -1,0 +1,84 @@
+"""Tenant onboarding — turns a redeemed demo intent into a real Tenant."""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Plan, Tenant, TenantSettings, TenantSubscription, TenantUser, User
+from app.models.enums import (
+    PlanCode, SubscriptionStatus, TenantRole, TenantStatus,
+)
+
+
+def _slugify(value: str, *, fallback: str = "biznes") -> str:
+    s = value.lower().strip()
+    s = re.sub(r"[^a-z0-9]+", "-", s)
+    s = re.sub(r"-+", "-", s).strip("-")
+    return s or fallback
+
+
+async def _unique_slug(db: AsyncSession, base: str) -> str:
+    candidate = base
+    tries = 0
+    while True:
+        exists = (await db.execute(select(Tenant.id).where(Tenant.slug == candidate))).first()
+        if not exists:
+            return candidate
+        tries += 1
+        candidate = f"{base}-{tries}"
+
+
+async def provision_tenant_from_intent(
+    db: AsyncSession, *, user: User, intent: dict[str, Any], trial_days: int = 7,
+) -> Tenant:
+    """Create Tenant + owner membership + trial subscription for the given user."""
+    plan_code_raw = intent.get("plan_code", "lite")
+    try:
+        plan_code = PlanCode(plan_code_raw)
+    except ValueError:
+        plan_code = PlanCode.trial
+
+    base_slug = _slugify(intent.get("business_name", ""))
+    slug = await _unique_slug(db, base_slug)
+
+    tenant = Tenant(
+        slug=slug,
+        name=intent.get("business_name") or "Demo biznes",
+        status=TenantStatus.demo,
+        plan_code=plan_code,
+        contact_phone=intent.get("phone"),
+        locale=intent.get("locale", "uz"),
+    )
+    db.add(tenant)
+    await db.flush()  # need tenant.id
+
+    db.add(TenantUser(
+        tenant_id=tenant.id,
+        user_id=user.id,
+        role=TenantRole.owner,
+        is_active=True,
+    ))
+    db.add(TenantSettings(tenant_id=tenant.id))
+
+    plan = (await db.execute(select(Plan).where(Plan.code == plan_code))).scalar_one_or_none()
+    if plan is None:
+        plan = (await db.execute(select(Plan).where(Plan.code == PlanCode.lite))).scalar_one_or_none()
+    if plan is not None:
+        now = datetime.now(timezone.utc)
+        db.add(TenantSubscription(
+            tenant_id=tenant.id,
+            plan_id=plan.id,
+            status=SubscriptionStatus.trial,
+            starts_at=now,
+            ends_at=now + timedelta(days=trial_days),
+            amount=plan.price_monthly,
+            notes=f"Demo trial · {trial_days} days",
+        ))
+
+    await db.commit()
+    await db.refresh(tenant)
+    return tenant

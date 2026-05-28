@@ -30,37 +30,54 @@ export interface TelegramWebApp {
 declare global {
   interface Window {
     Telegram?: { WebApp?: TelegramWebApp };
+    TelegramWebviewProxy?: unknown;
   }
 }
 
-/** Best-effort detection — returns the WebApp handle only if we're really inside Telegram. */
+/** True if the page is hosted inside the Telegram client (independent of SDK). */
+export function isInsideTelegramClient(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.TelegramWebviewProxy) return true;
+  const ua = navigator.userAgent ?? '';
+  if (/Telegram/i.test(ua)) return true;
+  // The Mini App launcher always appends `tgWebAppData` to the URL hash.
+  return /[#&]tgWebAppData=/.test(location.hash || '') || /[?&]tgWebAppData=/.test(location.search || '');
+}
+
+/** Best-effort detection — returns the WebApp handle once it's been initialised. */
 export function getTelegramWebApp(): TelegramWebApp | null {
   const wa = typeof window === 'undefined' ? undefined : window.Telegram?.WebApp;
   if (!wa) return null;
-  // Telegram always sets `initData` (signed) — heuristic check.
   if (!wa.initData || wa.initData.length < 8) return null;
   return wa;
 }
 
-/** True iff the page is open inside the Telegram client (not just a browser). */
-export function isInsideTelegram(): boolean {
+/** True iff we have a usable signed initData payload. */
+export function hasUsableInitData(): boolean {
   return getTelegramWebApp() !== null;
 }
 
-/** Inject the official Telegram WebApp SDK script if it isn't already present. */
-export function ensureTelegramSdk(): Promise<void> {
-  if (typeof document === 'undefined') return Promise.resolve();
-  if (window.Telegram?.WebApp) return Promise.resolve();
-  if (document.querySelector('script[data-tg-sdk]')) return Promise.resolve();
-  return new Promise((resolve) => {
-    const s = document.createElement('script');
-    s.src = 'https://telegram.org/js/telegram-web-app.js';
-    s.async = true;
-    s.dataset.tgSdk = '1';
-    s.onload = () => resolve();
-    s.onerror = () => resolve();
-    document.head.appendChild(s);
-  });
+/** Backwards-compatible alias for the public surface. */
+export const isInsideTelegram = isInsideTelegramClient;
+
+/**
+ * Wait until ``window.Telegram.WebApp.initData`` is populated by the SDK.
+ * The SDK script is included in index.html so this typically resolves
+ * immediately — but on slower devices we poll for a short window.
+ */
+export async function waitForInitData(maxMs = 2500): Promise<TelegramWebApp | null> {
+  const deadline = Date.now() + maxMs;
+  // Telegram exposes ``WebApp.initData`` synchronously once its script runs.
+  while (Date.now() < deadline) {
+    const wa = getTelegramWebApp();
+    if (wa) return wa;
+    if (!isInsideTelegramClient() && Date.now() > deadline - maxMs + 200) {
+      // No Telegram context at all — short-circuit so browser visitors don't pay.
+      return null;
+    }
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  return null;
 }
 
 export const BOT_USERNAME = import.meta.env.VITE_TELEGRAM_BOT_USERNAME ?? 'MuddatoBot';
