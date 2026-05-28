@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
+import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import {
   BOT_USERNAME, isInsideTelegramClient, botDeepLink, SUPPORT_USERNAME,
   getTelegramWebApp,
@@ -82,6 +83,30 @@ export default function LoginPage() {
     }
   };
 
+  // Inside the Telegram Mini-App we NEVER render the login UI — the user came
+  // in already authenticated via initData. Show the branded splash for the
+  // whole bootstrap, including any retry-or-error display.
+  if (insideTg) {
+    if (error) {
+      // initData failed — show a compact error on top of the splash
+      return (
+        <main className="grid min-h-screen place-items-center bg-cream px-6">
+          <div className="card w-full max-w-sm p-6 text-center">
+            <Logo className="mx-auto mb-4" />
+            <AlertCircle size={28} className="mx-auto text-danger" />
+            <h1 className="mt-3 text-base font-semibold">{t('auth.errSign')}</h1>
+            <p className="mt-1 text-[13px] text-ink-soft">{error}</p>
+            <a
+              href={botDeepLink('login')}
+              className="mt-4 inline-block text-[13px] text-accent hover:underline"
+            >{t('auth.openInBot')}</a>
+          </div>
+        </main>
+      );
+    }
+    return <LoadingSplash label={t('auth.signingInTelegram')} />;
+  }
+
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <section className="relative hidden bg-ink text-white lg:flex lg:flex-col lg:justify-between lg:p-12">
@@ -105,35 +130,26 @@ export default function LoginPage() {
             {insideTg ? t('auth.signingInTelegram') : t('auth.clickHint')}
           </p>
 
-          {!insideTg && (
-            <button
-              type="button"
-              onClick={onTelegramClick}
-              disabled={busy}
-              className="mt-8 inline-flex w-full items-center justify-center gap-3 rounded-xl bg-[#27A6E5] px-6 py-3 text-[15px] font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {busy ? (
-                <><Loader2 size={18} className="animate-spin" /> {t('auth.checking')}</>
-              ) : (
-                <>
-                  {/* Official-style Telegram glyph (inline so no extra request) */}
-                  <svg width={18} height={18} viewBox="0 0 24 24" fill="none" aria-hidden>
-                    <path
-                      d="M21.7 3.3c.4-.2.9.2.8.7L19 19.4c-.2.7-.8.9-1.4.6l-5-3.7-2.4 2.3c-.3.3-.6.4-1 .4l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.3L7.9 11.7l-4.9-1.5c-.7-.2-.7-.7.2-1.1L21.7 3.3z"
-                      fill="currentColor"
-                    />
-                  </svg>
-                  {t('auth.loginButton')}
-                </>
-              )}
-            </button>
-          )}
-
-          {busy && insideTg && (
-            <div className="mt-8 inline-flex items-center gap-2 text-sm text-ink-soft">
-              <Loader2 size={16} className="animate-spin" /> {t('auth.checking')}
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={onTelegramClick}
+            disabled={busy}
+            className="mt-8 inline-flex w-full items-center justify-center gap-3 rounded-xl bg-[#27A6E5] px-6 py-3 text-[15px] font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {busy ? (
+              <><Loader2 size={18} className="animate-spin" /> {t('auth.checking')}</>
+            ) : (
+              <>
+                <svg width={18} height={18} viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <path
+                    d="M21.7 3.3c.4-.2.9.2.8.7L19 19.4c-.2.7-.8.9-1.4.6l-5-3.7-2.4 2.3c-.3.3-.6.4-1 .4l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.3L7.9 11.7l-4.9-1.5c-.7-.2-.7-.7.2-1.1L21.7 3.3z"
+                    fill="currentColor"
+                  />
+                </svg>
+                {t('auth.loginButton')}
+              </>
+            )}
+          </button>
 
           {error && (
             <div className="mt-6 flex items-start gap-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger text-left">

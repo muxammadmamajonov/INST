@@ -35,12 +35,12 @@ export default function PlatformTenantsPage() {
       <PageHeader
         kicker={`PLATFORM · ${t('nav.tenants').toUpperCase()}`}
         title={t('nav.tenants')}
-        subtitle={`${total} ${t('common.all').toLowerCase()} · Muddato'da ro'yxatga olingan biznes`}
+        subtitle={t('platformTenants.subtitle', { count: total })}
         actions={
           <DesktopActionBar>
             <Button variant="outline" size="md"><Download size={16} /> {t('common.export')}</Button>
             <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
-              <Plus size={16} /> Yangi tenant
+              <Plus size={16} /> {t('platformTenants.newTenant')}
             </Button>
           </DesktopActionBar>
         }
@@ -61,33 +61,35 @@ export default function PlatformTenantsPage() {
           </button>
         ))}
         <button className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-pill border border-line bg-surface px-3 text-sm text-ink-soft hover:text-ink">
-          <Filter size={14} /> Filter
+          <Filter size={14} /> {t('platformTenants.filter')}
         </button>
       </div>
 
       <div className="card overflow-hidden p-0">
         <div className="hidden grid-cols-[1.4fr_120px_100px_140px_140px_140px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
-          <span>Biznes</span><span>Status</span><span>Plan</span><span>Til</span><span>Telefon</span><span>Created</span>
+          <span>{t('platformTenants.colBusiness')}</span>
+          <span>{t('platformTenants.colStatus')}</span>
+          <span>{t('platformTenants.colPlan')}</span>
+          <span>{t('platformTenants.colLocale')}</span>
+          <span>{t('platformTenants.colPhone')}</span>
+          <span>{t('platformTenants.colCreated')}</span>
         </div>
 
         {query.isLoading && (
-          <div className="px-6 py-12 text-center text-sm text-muted">Yuklanmoqda…</div>
+          <div className="px-6 py-12 text-center text-sm text-muted">{t('common.loading')}</div>
         )}
 
         {query.isError && (
           <div className="px-6 py-12 text-center text-sm text-danger">
-            Ma'lumot olinmadi · {(query.error as Error)?.message}
+            {t('common.errorLoading')} · {(query.error as Error)?.message}
           </div>
         )}
 
         {!query.isLoading && rows.length === 0 && (
           <div className="px-6 py-16 text-center">
-            <div className="kicker">HALI BO'SH</div>
-            <h3 className="mt-2 text-lg font-semibold">Birinchi tenantni qo'shing</h3>
-            <p className="mt-2 text-sm text-muted max-w-md mx-auto">
-              Demo botni ishga tushirgan biznes egalari shu yerda paydo bo'ladi.
-              Yoki "Yangi tenant" tugmasi orqali qo'lda qo'shing.
-            </p>
+            <div className="kicker">{t('platformTenants.emptyKicker')}</div>
+            <h3 className="mt-2 text-lg font-semibold">{t('platformTenants.emptyTitle')}</h3>
+            <p className="mt-2 text-sm text-muted max-w-md mx-auto">{t('platformTenants.emptyBody')}</p>
           </div>
         )}
 

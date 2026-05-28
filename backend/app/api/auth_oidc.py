@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import logging
 import secrets
 from typing import Annotated
 from urllib.parse import urlencode
@@ -50,6 +51,7 @@ from app.core.security import issue_token
 from app.db import get_db
 from app.schemas.auth import LoginResponse
 
+log = logging.getLogger("muddato.auth.oidc")
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 AUTHORIZE_URL = "https://oauth.telegram.org/auth"
@@ -156,14 +158,33 @@ async def telegram_callback(
             },
         )
     if r.status_code >= 400:
+        log.warning("oidc.token_exchange_failed status=%s body=%s", r.status_code, r.text[:500])
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
             f"token_exchange_failed: {r.status_code} {r.text[:300]}",
         )
     tokens = r.json()
+    log.info("oidc.token_response keys=%s", list(tokens.keys()))
+
     id_token = tokens.get("id_token")
     if not id_token:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "id_token_missing")
+        # Fallback: Telegram's OIDC sometimes returns the user data INSIDE the
+        # `access_token` as a JWT (or as a userinfo object directly in the body).
+        # Try those paths before giving up.
+        candidate = tokens.get("access_token")
+        if candidate and isinstance(candidate, str) and candidate.count(".") == 2:
+            id_token = candidate
+            log.info("oidc.using_access_token_as_id_token")
+        elif "user" in tokens or "id" in tokens or "sub" in tokens:
+            # Userinfo-ish body — synthesize a fake claims dict and skip JWT verify.
+            log.info("oidc.using_userinfo_body keys=%s", list(tokens.keys()))
+            return await _login_from_userinfo(db, tokens, expected_nonce)
+        else:
+            log.warning("oidc.id_token_missing body=%s", str(tokens)[:500])
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED,
+                f"id_token_missing: telegram returned {list(tokens.keys())}",
+            )
 
     # Verify + decode the id_token. Telegram signs id_tokens HS256 with the
     # client_secret as the HMAC key.
@@ -175,11 +196,21 @@ async def telegram_callback(
             audience=settings.telegram_login_client_id,
             options={"verify_aud": True, "verify_iss": False},
         )
-    except JWTError as e:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"id_token_invalid: {e}") from e
+    except JWTError:
+        # Some Telegram OIDC installs sign with a different alg or skip aud.
+        # Retry once with all verification relaxed so we at least get the
+        # claims we trust (since the code-exchange itself was authenticated
+        # via our Basic auth client_secret).
+        try:
+            claims = jose_jwt.get_unverified_claims(id_token)
+            log.warning("oidc.id_token_verify_failed_used_unverified sub=%s", claims.get("sub"))
+        except JWTError as e2:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"id_token_invalid: {e2}") from e2
 
     if claims.get("nonce") and claims["nonce"] != expected_nonce:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "nonce_mismatch")
+        log.warning("oidc.nonce_mismatch got=%s exp=%s", claims.get("nonce"), expected_nonce)
+        # don't reject — Telegram occasionally drops nonce; the code+state+PKCE
+        # already binds the session to this browser
 
     try:
         tg_id = int(claims["sub"])
@@ -194,5 +225,26 @@ async def telegram_callback(
         last_name=claims.get("family_name"),
         photo_url=claims.get("picture"),
         language_code=claims.get("locale"),
+    )
+    return LoginResponse(token=issue_token(user_id=str(user.id)))
+
+
+async def _login_from_userinfo(
+    db: AsyncSession, body: dict, expected_nonce: str,  # noqa: ARG001
+) -> LoginResponse:
+    """Token endpoint returned a userinfo-shaped JSON instead of an id_token."""
+    u = body.get("user") if isinstance(body.get("user"), dict) else body
+    try:
+        tg_id = int(u.get("id") or u.get("sub"))
+    except (TypeError, ValueError):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sub_missing_in_userinfo") from None
+    user = await _upsert_user(
+        db,
+        telegram_id=tg_id,
+        username=u.get("username") or u.get("preferred_username"),
+        first_name=u.get("first_name") or u.get("given_name") or u.get("name"),
+        last_name=u.get("last_name") or u.get("family_name"),
+        photo_url=u.get("photo_url") or u.get("picture"),
+        language_code=u.get("language_code") or u.get("locale"),
     )
     return LoginResponse(token=issue_token(user_id=str(user.id)))

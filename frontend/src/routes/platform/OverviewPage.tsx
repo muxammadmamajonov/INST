@@ -6,32 +6,40 @@ import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
+import { usePlatformOverview } from '@/lib/queries';
 
-/** Platforma admin · Overview — 1:1 with the v4 design. */
+/** Platforma admin · Overview. All visible strings go through t(). */
 export default function PlatformOverviewPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const overview = usePlatformOverview();
+  const o = overview.data;
 
-  // These hooks will switch to TanStack Query against /api/platform/overview
-  // once the corresponding backend endpoint lands. Until then the layout
-  // renders empty/zero states so the chrome is visible end-to-end.
-  const revenueSeries = [
-    { x: 'may', y: 0 }, { x: 'iyn', y: 0 }, { x: 'iyl', y: 0 },
-    { x: 'avg', y: 0 }, { x: 'sen', y: 0 }, { x: 'okt', y: 0 }, { x: 'noy', y: 0 },
-  ];
+  // Recharts series — month abbreviations come from i18n so the chart
+  // ticks switch language with the rest of the page.
+  const monthKey = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const now = new Date();
+  const revenueSeries = Array.from({ length: 7 }).map((_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (6 - i), 1);
+    return { x: t(`months.${monthKey[d.getMonth()]}`), y: 0 };
+  });
 
   const statusSlices = [
-    { key: 'active',    label: t('status.active'),    value: 0, color: '#2f8a5b' },
-    { key: 'demo',      label: t('status.demo'),      value: 0, color: '#e07347' },
-    { key: 'suspended', label: t('status.suspended'), value: 0, color: '#c98b2e' },
-    { key: 'blocked',   label: t('status.blocked'),   value: 0, color: '#1c1f29' },
+    { key: 'active',    label: t('status.active'),    value: o?.tenants_by_status?.active    ?? 0, color: '#2f8a5b' },
+    { key: 'demo',      label: t('status.demo'),      value: o?.tenants_by_status?.demo      ?? 0, color: '#e07347' },
+    { key: 'suspended', label: t('status.suspended'), value: o?.tenants_by_status?.suspended ?? 0, color: '#c98b2e' },
+    { key: 'blocked',   label: t('status.blocked'),   value: o?.tenants_by_status?.blocked   ?? 0, color: '#1c1f29' },
   ];
+  const totalTenants = o?.tenants_total ?? 0;
 
   return (
     <>
       <PageHeader
-        kicker="PLATFORM · OVERVIEW"
+        kicker={`PLATFORM · ${t('nav.overview').toUpperCase()}`}
         title={t('nav.overview')}
-        subtitle="0 tenants · 0 active installments · all systems normal"
+        subtitle={t('platformOverview.subtitle', {
+          tenants: totalTenants,
+          installments: o?.active_installments ?? 0,
+        })}
         actions={
           <DesktopActionBar>
             <Button variant="outline" size="md"><Download size={16} /> {t('common.export')}</Button>
@@ -41,20 +49,45 @@ export default function PlatformOverviewPage() {
 
       {/* KPI row */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="MRR estimate"        value={0} unit="UZS" hint="Across 0 paying tenants" delta={{ value: '+0%', positive: true }} tone="success" />
-        <KpiCard label="Approved this month" value={0} unit="UZS" hint="vs 0 last month"          delta={{ value: '+0%', positive: true }} tone="success" />
-        <KpiCard label="Pending receipts"    value={0}             hint="0 tenants awaiting review" tone="warn" />
-        <KpiCard label="Active installments" value={0}             hint="+0 since last week"        tone="accent" />
+        <KpiCard
+          label={t('platformOverview.mrrEstimate')}
+          value={o?.mrr_estimate_uzs ?? 0}
+          unit={t('billing.currency')}
+          hint={t('platformOverview.mrrHint', { count: o?.tenants_by_status?.active ?? 0 })}
+          tone="success"
+        />
+        <KpiCard
+          label={t('platformOverview.approvedMonth')}
+          value={0}
+          unit={t('billing.currency')}
+          hint={t('platformOverview.approvedHint')}
+          tone="success"
+        />
+        <KpiCard
+          label={t('platformOverview.pendingReceipts')}
+          value={o?.pending_receipts ?? 0}
+          hint={t('platformOverview.pendingHint', { count: 0 })}
+          tone="warn"
+        />
+        <KpiCard
+          label={t('platformOverview.activeInstallments')}
+          value={o?.active_installments ?? 0}
+          hint={t('platformOverview.activeHint')}
+          tone="accent"
+        />
       </section>
 
       {/* Charts row */}
       <section className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div className="card p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-base font-semibold">Recurring revenue · 6M</h3>
+            <h3 className="text-base font-semibold">{t('platformOverview.revenueChart')}</h3>
             <div className="flex items-center rounded-pill border border-line bg-cream p-1 text-xs">
-              {['3M', '6M', '12M'].map((tab, i) => (
-                <button key={tab} className={`h-6 rounded-pill px-2.5 ${i === 1 ? 'bg-ink text-white' : 'text-ink-soft'}`}>{tab}</button>
+              {(['3M', '6M', '12M'] as const).map((tab, i) => (
+                <button key={tab}
+                  className={`h-6 rounded-pill px-2.5 ${i === 1 ? 'bg-ink text-white' : 'text-ink-soft'}`}>
+                  {tab}
+                </button>
               ))}
             </div>
           </div>
@@ -63,41 +96,47 @@ export default function PlatformOverviewPage() {
 
         <div className="card p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-base font-semibold">Tenants by status</h3>
-            <span className="text-xs text-muted">0 {t('common.all').toLowerCase()}</span>
+            <h3 className="text-base font-semibold">{t('platformOverview.tenantsByStatus')}</h3>
+            <span className="text-xs text-muted">{totalTenants} {t('common.all').toLowerCase()}</span>
           </div>
-          <Donut slices={statusSlices} totalLabel="total" total={0} />
+          <Donut slices={statusSlices} totalLabel={t('platformOverview.totalLabel')} total={totalTenants} />
         </div>
       </section>
 
-      {/* Awaiting approval callout + ad reach */}
+      {/* Awaiting approval + ad reach */}
       <section className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div className="rounded-card bg-ink text-white p-6 flex items-center justify-between">
+        <div className="rounded-card bg-ink text-white p-6 flex items-center justify-between gap-4">
           <div>
-            <div className="kicker text-white/55 mb-2">AWAITING YOUR APPROVAL</div>
+            <div className="kicker text-white/55 mb-2">{t('platformOverview.awaitingApproval')}</div>
             <div className="text-3xl font-semibold tracking-tight">
-              0 receipts <span className="text-white/55 text-base font-normal">across 0 tenants</span>
+              {t('platformOverview.receiptsCount', { count: o?.pending_receipts ?? 0 })}
             </div>
+            <p className="mt-1 text-white/55 text-[13px]">
+              {t('platformOverview.acrossTenants', { count: 0 })}
+            </p>
           </div>
-          <Button variant="primary" size="lg" className="rounded-pill">
-            Review <ArrowUpRight size={16} />
+          <Button variant="primary" size="lg" className="rounded-pill shrink-0">
+            {t('platformOverview.review')} <ArrowUpRight size={16} />
           </Button>
         </div>
 
         <div className="card p-5">
-          <h3 className="text-base font-semibold mb-4">Ad reach</h3>
+          <h3 className="text-base font-semibold mb-4">{t('platformOverview.adReach')}</h3>
           <div className="grid grid-cols-2 gap-6">
             <div>
-              <div className="text-[12px] text-muted">Ad-supported tenants</div>
+              <div className="text-[12px] text-muted">{t('platformOverview.adSupportedTenants')}</div>
               <div className="text-3xl font-semibold tabular-nums">0</div>
             </div>
             <div>
-              <div className="text-[12px] text-muted">End clients reached</div>
+              <div className="text-[12px] text-muted">{t('platformOverview.endClientsReached')}</div>
               <div className="text-3xl font-semibold tabular-nums">0</div>
             </div>
           </div>
         </div>
       </section>
+
+      {/* Suppress unused i18n var warning when not in use */}
+      <span hidden>{i18n.language}</span>
     </>
   );
 }
