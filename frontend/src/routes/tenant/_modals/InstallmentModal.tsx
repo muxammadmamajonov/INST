@@ -1,0 +1,353 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Layers, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
+import {
+  useTenantCustomers, useTenantProducts,
+} from '@/lib/queries';
+import { useCreateInstallment, type InstallmentItemWrite } from '@/lib/mutations';
+import { money } from '@/lib/format';
+import { ProductPickerModal, type PickedProduct } from './ProductPickerModal';
+
+interface Props { open: boolean; onClose: () => void }
+
+interface DraftItem {
+  key:                 string;          // local row id for React
+  product_id?:         string | null;
+  catalog_model_id?:   string | null;
+  product_name:        string;
+  variant_label?:      string;
+  serial_number?:      string;
+  qty:                 number;
+  unit_price:          number;
+}
+
+const newRow = (): DraftItem => ({
+  key: crypto.randomUUID(),
+  product_name: '',
+  qty: 1,
+  unit_price: 0,
+});
+
+/**
+ * Create-installment wizard.
+ *
+ * Anatomy:
+ *   1. Customer picker        — typeahead over existing tenant customers
+ *   2. Items list             — repeatable rows; each row picks from
+ *      tenant products OR from the global catalog OR free-text
+ *   3. Terms                  — months + down payment + (optional) interest
+ *   4. Live calc footer       — total, principal, monthly
+ *
+ * On submit we POST the InstallmentWrite shape the backend expects; the
+ * server generates the MDD-YYYY-NNNNNN contract number and the per-month
+ * monthly_amount.
+ */
+export function InstallmentModal({ open, onClose }: Props) {
+  const { t } = useTranslation();
+  const customers = useTenantCustomers();
+  const products  = useTenantProducts();
+  const create    = useCreateInstallment();
+
+  const [customerId,  setCustomerId]  = useState('');
+  const [months,      setMonths]      = useState(6);
+  const [down,        setDown]        = useState(0);
+  const [interest,    setInterest]    = useState<string>('');     // empty → unset
+  const [startDate,   setStartDate]   = useState<string>('');     // empty → today
+  const [items,       setItems]       = useState<DraftItem[]>([newRow()]);
+  const [notes,       setNotes]       = useState('');
+  const [pickerFor,   setPickerFor]   = useState<string | null>(null); // key of row
+  const [err,         setErr]         = useState<string | null>(null);
+  const [customerQ,   setCustomerQ]   = useState('');
+
+  useEffect(() => {
+    if (open) return;
+    // reset on close
+    setCustomerId(''); setMonths(6); setDown(0); setInterest(''); setStartDate('');
+    setItems([newRow()]); setNotes(''); setErr(null); setPickerFor(null); setCustomerQ('');
+  }, [open]);
+
+  const visibleCustomers = useMemo(() => {
+    const all = customers.data?.items ?? [];
+    if (!customerQ) return all.slice(0, 50);
+    const q = customerQ.toLowerCase();
+    return all.filter((c) =>
+      c.full_name.toLowerCase().includes(q) || c.phone.includes(q),
+    ).slice(0, 50);
+  }, [customers.data, customerQ]);
+
+  const total     = items.reduce((s, it) => s + it.qty * it.unit_price, 0);
+  const principal = Math.max(0, total - down);
+  const monthly   = months > 0 ? Math.round(principal / months) : 0;
+
+  const patchItem = (key: string, patch: Partial<DraftItem>) =>
+    setItems((arr) => arr.map((it) => it.key === key ? { ...it, ...patch } : it));
+
+  const addRow    = () => setItems((arr) => [...arr, newRow()]);
+  const removeRow = (key: string) => setItems((arr) => arr.length > 1 ? arr.filter((it) => it.key !== key) : arr);
+
+  const onPickFromCatalog = (p: PickedProduct) => {
+    if (!pickerFor) return;
+    patchItem(pickerFor, {
+      catalog_model_id: p.catalog_model_id,
+      product_id: null,
+      product_name: `${p.brand_name} ${p.model_name}`.trim(),
+      variant_label: p.variant_label,
+      unit_price: p.suggested_price || 0,
+    });
+  };
+
+  const onPickFromMyProducts = (key: string, productId: string) => {
+    const p = products.data?.items.find((x) => x.id === productId);
+    if (!p) return;
+    patchItem(key, {
+      product_id: p.id,
+      catalog_model_id: p.catalog_model_id,
+      product_name: p.name_uz,
+      unit_price: p.base_price,
+    });
+  };
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    if (!customerId) { setErr(t('installments.errCustomerRequired')); return; }
+    const validItems = items.filter((it) => it.product_name.trim() && it.unit_price > 0 && it.qty > 0);
+    if (validItems.length === 0) { setErr(t('installments.errItemRequired')); return; }
+    if (principal <= 0) { setErr(t('installments.errPrincipalTooLow')); return; }
+
+    const payload = {
+      customer_id:  customerId,
+      months,
+      down_payment: down,
+      interest_rate: interest === '' ? null : Number(interest) / 100,
+      start_date:   startDate || null,
+      notes:        notes || null,
+      items: validItems.map<InstallmentItemWrite>((it) => ({
+        product_id:            it.product_id ?? null,
+        catalog_model_id:      it.catalog_model_id ?? null,
+        product_name_snapshot: it.product_name.trim(),
+        variant_label:         it.variant_label ?? null,
+        serial_number:         it.serial_number ?? null,
+        qty:                   it.qty,
+        unit_price:            it.unit_price,
+      })),
+    };
+
+    try {
+      await create.mutateAsync(payload);
+      onClose();
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } }; message?: string };
+      setErr(e.response?.data?.detail ?? e.message ?? 'failed');
+    }
+  };
+
+  return (
+    <>
+      <Modal
+        open={open}
+        onClose={onClose}
+        title={t('installments.create')}
+        subtitle={t('installments.modalSub')}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" size="md" onClick={onClose} disabled={create.isPending}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="primary" size="md" onClick={onSubmit} disabled={create.isPending}>
+              {create.isPending && <Loader2 size={14} className="animate-spin" />}
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={onSubmit} className="space-y-6">
+          {/* CUSTOMER */}
+          <section>
+            <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
+              1. {t('installments.customer')}
+            </div>
+            <input
+              value={customerQ}
+              onChange={(e) => setCustomerQ(e.target.value)}
+              placeholder={t('installments.customerSearchPh')}
+              className={inputCls + ' mb-2'}
+            />
+            <div className="max-h-[180px] overflow-y-auto rounded-xl border border-line">
+              {customers.isLoading && (
+                <div className="px-3 py-6 text-center text-sm text-muted">{t('common.loading')}</div>
+              )}
+              {!customers.isLoading && visibleCustomers.length === 0 && (
+                <div className="px-3 py-6 text-center text-sm text-muted">{t('installments.noCustomers')}</div>
+              )}
+              <ul className="divide-y divide-line">
+                {visibleCustomers.map((c) => (
+                  <li key={c.id}>
+                    <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-cream">
+                      <input
+                        type="radio"
+                        name="customer"
+                        checked={customerId === c.id}
+                        onChange={() => setCustomerId(c.id)}
+                      />
+                      <span className="flex-1 truncate">
+                        <span className="font-medium">{c.full_name}</span>
+                        <span className="ml-2 text-[12px] text-ink-soft">{c.phone}</span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+
+          {/* ITEMS */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <div className="text-[11px] uppercase tracking-wider text-muted">
+                2. {t('installments.items')}
+              </div>
+              <Button variant="outline" size="sm" onClick={addRow} type="button">
+                <Plus size={14} /> {t('installments.addItem')}
+              </Button>
+            </div>
+            <div className="space-y-3">
+              {items.map((it, idx) => (
+                <div key={it.key} className="rounded-xl border border-line bg-cream p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[12px] text-muted">#{idx + 1}</span>
+                    {items.length > 1 && (
+                      <button type="button" onClick={() => removeRow(it.key)}
+                              className="grid h-7 w-7 place-items-center rounded-lg text-danger hover:bg-[color:var(--c-danger-soft)]">
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid gap-2 md:grid-cols-[1fr_120px]">
+                    <div>
+                      <div className="mb-1 flex flex-wrap gap-1.5">
+                        <button type="button"
+                                onClick={() => setPickerFor(it.key)}
+                                className="inline-flex items-center gap-1 rounded-pill border border-line bg-white px-3 py-1 text-[12px] hover:border-ink/30">
+                          <Layers size={12} /> {t('installments.pickFromCatalog')}
+                        </button>
+                        {(products.data?.items.length ?? 0) > 0 && (
+                          <select
+                            className="rounded-pill border border-line bg-white px-3 py-1 text-[12px]"
+                            value={it.product_id ?? ''}
+                            onChange={(e) => e.target.value && onPickFromMyProducts(it.key, e.target.value)}
+                          >
+                            <option value="">{t('installments.pickFromMyProducts')}</option>
+                            {products.data?.items.map((p) => (
+                              <option key={p.id} value={p.id}>{p.name_uz}</option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                      <input
+                        className={inputCls}
+                        placeholder={t('installments.itemNamePh')}
+                        value={it.product_name}
+                        onChange={(e) => patchItem(it.key, { product_name: e.target.value })}
+                      />
+                      {it.variant_label && (
+                        <div className="mt-1 text-[11px] text-muted">{it.variant_label}</div>
+                      )}
+                    </div>
+                    <Field label={t('installments.qty')}>
+                      <input type="number" min={1} className={inputCls}
+                             value={it.qty}
+                             onChange={(e) => patchItem(it.key, { qty: Math.max(1, Number(e.target.value || 0)) })} />
+                    </Field>
+                  </div>
+
+                  <div className="mt-2 grid gap-2 md:grid-cols-2">
+                    <Field label={t('installments.unitPrice')} hint="UZS">
+                      <input type="number" min={0} className={inputCls}
+                             value={it.unit_price || ''}
+                             onChange={(e) => patchItem(it.key, { unit_price: Number(e.target.value || 0) })} />
+                    </Field>
+                    <Field label={t('installments.serial')} hint="IMEI / contract #">
+                      <input className={inputCls}
+                             value={it.serial_number ?? ''}
+                             onChange={(e) => patchItem(it.key, { serial_number: e.target.value })} />
+                    </Field>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* TERMS */}
+          <section>
+            <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
+              3. {t('installments.terms')}
+            </div>
+            <div className="grid gap-3 md:grid-cols-4">
+              <Field label={t('installments.months')} required>
+                <input type="number" min={1} max={60} className={inputCls}
+                       value={months}
+                       onChange={(e) => setMonths(Math.max(1, Math.min(60, Number(e.target.value || 6))))} />
+              </Field>
+              <Field label={t('installments.downPayment')} hint="UZS">
+                <input type="number" min={0} className={inputCls}
+                       value={down || ''}
+                       onChange={(e) => setDown(Number(e.target.value || 0))} />
+              </Field>
+              <Field label={t('installments.interestPct')} hint="%">
+                <input type="number" min={0} step={0.1} className={inputCls}
+                       value={interest}
+                       onChange={(e) => setInterest(e.target.value)} />
+              </Field>
+              <Field label={t('installments.startDate')}>
+                <input type="date" className={inputCls}
+                       value={startDate}
+                       onChange={(e) => setStartDate(e.target.value)} />
+              </Field>
+            </div>
+          </section>
+
+          {/* NOTES */}
+          <Field label={t('installments.notes')}>
+            <textarea className={inputCls + ' min-h-[70px] resize-y py-2'}
+                      value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </Field>
+
+          {/* LIVE CALC */}
+          <section className="grid grid-cols-3 gap-3 rounded-xl bg-ink p-4 text-white">
+            <Stat label={t('installments.total')}     value={total} />
+            <Stat label={t('installments.principal')} value={principal} />
+            <Stat label={t('installments.monthly')}   value={monthly} highlight />
+          </section>
+
+          {err && (
+            <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
+              {err}
+            </div>
+          )}
+        </form>
+      </Modal>
+
+      <ProductPickerModal
+        open={!!pickerFor}
+        onClose={() => setPickerFor(null)}
+        onPick={onPickFromCatalog}
+      />
+    </>
+  );
+}
+
+function Stat({ label, value, highlight }: { label: string; value: number; highlight?: boolean }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wider text-white/55">{label}</div>
+      <div className={`mt-1 tabular-nums ${highlight ? 'text-[22px] font-semibold text-accent' : 'text-[16px] font-medium'}`}>
+        {money(value)} <span className="text-[11px] font-normal opacity-70">UZS</span>
+      </div>
+    </div>
+  );
+}
