@@ -86,6 +86,13 @@ class TenantSettings(Base, TimestampMixin):
     # Optional custom domain (Pro+ plans only).
     custom_domain:        Mapped[str | None] = mapped_column(String(160))
 
+    # ── contract PDF customisation (Round 19, Pro+ plan) ────────────
+    # Raw HTML uploaded by the tenant. Rendered via Jinja2 with the same
+    # context as the bundled default. Validated at save via
+    # `app.services.pdf.validate_custom_template` so a hostile template
+    # can't escape into config / request / dunders.
+    contract_template_html: Mapped[str | None] = mapped_column(String(200_000))
+
     extra: Mapped[dict] = mapped_column(JSON, default=dict)
 
     __table_args__ = (

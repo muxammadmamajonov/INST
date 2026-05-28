@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CreditCard, Plus, Trash2 } from 'lucide-react';
+import { CreditCard, FileText, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
 import { useTenantInstallments, type InstallmentRow } from '@/lib/queries';
 import { useDeleteInstallment } from '@/lib/mutations';
+import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
 import { EmptyCard } from './CustomersPage';
 import { InstallmentModal } from './_modals/InstallmentModal';
@@ -70,7 +71,14 @@ export default function TenantInstallmentsPage() {
               <span className="text-sm text-ink-soft">{i.paid_count}/{i.months} · {money(i.monthly_amount)} {t('billing.currency')}/{t('installments.monthShort')}</span>
               <span className="tabular-nums text-sm">{money(i.paid_amount)} {t('billing.currency')}</span>
               <span className="text-sm text-muted md:text-right">{shortDate(i.next_due_date)}</span>
-              <div className="hidden md:flex md:justify-end">
+              <div className="hidden md:flex md:items-center md:justify-end md:gap-1">
+                <button
+                  onClick={() => openContractPdf(i.id)}
+                  title="Shartnoma PDF"
+                  className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:bg-cream"
+                >
+                  <FileText size={14} />
+                </button>
                 <button onClick={() => onDelete(i)} title={t('common.delete')}
                         disabled={del.isPending || i.status === 'active' || i.status === 'overdue'}
                         className="grid h-8 w-8 place-items-center rounded-lg border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-30 disabled:cursor-not-allowed">
@@ -85,4 +93,25 @@ export default function TenantInstallmentsPage() {
       <InstallmentModal open={open} onClose={() => setOpen(false)} />
     </>
   );
+}
+
+/** Fetches the contract PDF with the Bearer header (a plain <a href> would
+ *  drop the JWT), wraps the result in a blob URL, and opens it in a new
+ *  tab. The URL stays valid until the tab is closed; we revoke it from
+ *  the parent only on full unmount (browser will GC otherwise).
+ */
+async function openContractPdf(installmentId: string): Promise<void> {
+  try {
+    const r = await api.get(`/tenant/installments/${installmentId}/contract.pdf`, {
+      responseType: 'blob',
+    });
+    const url = URL.createObjectURL(r.data as Blob);
+    window.open(url, '_blank', 'noopener');
+    // Revoke after a short delay — by then the browser has loaded the PDF
+    // into its viewer and no longer needs the blob URL.
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  } catch (err) {
+    const e = err as { response?: { data?: { detail?: string } }; message?: string };
+    alert(e.response?.data?.detail ?? e.message ?? 'PDF render failed');
+  }
 }

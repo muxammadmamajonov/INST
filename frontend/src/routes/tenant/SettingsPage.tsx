@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, CreditCard,
-  ExternalLink, Loader2, Plus, Send, Trash2, UserPlus,
+  ExternalLink, FileText, Loader2, Plus, Send, Trash2, UserPlus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -16,7 +16,7 @@ import {
   usePatchTenantSettings, useActivateTenantBot, useDeactivateTenantBot,
 } from '@/lib/mutations';
 
-type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm';
+type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm' | 'contract';
 
 /**
  * Tenant Settings — 4 sub-pages rendered via in-page tabs (not URL sub-routes,
@@ -39,6 +39,7 @@ export default function TenantSettingsPage() {
     { key: 'calc',         label: t('tenantSettings.tabCalc'),         icon: Calculator },
     { key: 'payments',     label: t('tenantSettings.tabPayments'),     icon: CreditCard },
     { key: 'reminders',    label: t('tenantSettings.tabReminders'),    icon: Bell },
+    { key: 'contract',     label: t('tenantSettings.tabContract', 'Shartnoma'), icon: FileText },
   ];
 
   return (
@@ -78,7 +79,135 @@ export default function TenantSettingsPage() {
       {q.data && tab === 'calc'         && <CalcTab data={q.data} />}
       {q.data && tab === 'payments'     && <PaymentsTab data={q.data} />}
       {q.data && tab === 'reminders'    && <RemindersTab data={q.data} />}
+      {q.data && tab === 'contract'     && <ContractTab data={q.data} />}
     </>
+  );
+}
+
+// ── ContractTab — Pro+ contract HTML editor + preview ─────────────────
+
+function ContractTab({ data }: { data: TenantSettingsBundle }) {
+  // The plan code isn't reliably surfaced on TenantSettingsBundle, so we
+  // gate access by relying on the server's 402 response instead of
+  // pre-blocking the UI based on a (possibly stale) client-side flag.
+  void data;
+
+  const [html, setHtml] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Preview PDF: keep a stable blob URL for the iframe; refresh on demand.
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+
+  const save = async () => {
+    setSaving(true); setMsg(null);
+    try {
+      const r = await api.put<{ ok: boolean; length: number }>(
+        '/tenant/settings/contract-template',
+        { html },
+      );
+      setMsg({ ok: true, text: `Saqlandi (${r.data.length} ta belgi)` });
+    } catch (err) {
+      const e = err as { response?: { status?: number; data?: { detail?: string } }; message?: string };
+      const detail = e.response?.data?.detail ?? e.message ?? 'failed';
+      if (e.response?.status === 402) {
+        setMsg({ ok: false, text: 'Bu funksiya faqat Pro+ tarifda mavjud' });
+      } else {
+        setMsg({ ok: false, text: `Xato: ${detail}` });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reset = async () => {
+    setSaving(true); setMsg(null);
+    try {
+      await api.delete('/tenant/settings/contract-template');
+      setHtml('');
+      setMsg({ ok: true, text: 'Default shablonga qaytarildi' });
+    } catch (err) {
+      const e = err as { message?: string };
+      setMsg({ ok: false, text: e.message ?? 'failed' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const previewPdf = async () => {
+    setPreviewing(true);
+    try {
+      const r = await api.get('/tenant/settings/contract-template/preview.pdf', {
+        responseType: 'blob',
+      });
+      const url = URL.createObjectURL(r.data as Blob);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(url);
+    } catch (err) {
+      const e = err as { response?: { data?: { detail?: string } }; message?: string };
+      setMsg({ ok: false, text: e.response?.data?.detail ?? e.message ?? 'failed' });
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  return (
+    <SectionLayout
+      title="Shartnoma shabloni"
+      hint="Pro+ tarif: o'z HTML shablonni yuklang. Bo'sh qoldirilsa default UZ shabloni ishlatiladi."
+    >
+      <div className="grid gap-4">
+        <div className="rounded-xl border border-warn/30 bg-[color:var(--c-warn-soft,#fff7e6)] px-3 py-2 text-[12px]">
+          <b>Placeholder'lar:</b>{' '}
+          <code className="font-mono">{'{{ tenant.name }}'}</code>,{' '}
+          <code className="font-mono">{'{{ customer.full_name }}'}</code>,{' '}
+          <code className="font-mono">{'{{ installment.contract_number }}'}</code>,{' '}
+          <code className="font-mono">{'{{ totals.monthly }}'}</code>,{' '}
+          <code className="font-mono">{'{% for it in items %}'}</code>,{' '}
+          <code className="font-mono">{'{% for row in schedule %}'}</code>…
+          <br />
+          Taqiqlangan: <code>config</code>, <code>request</code>,{' '}
+          <code>include</code>, <code>extends</code>, <code>__*__</code>.
+        </div>
+
+        <Field label="Shablon HTML">
+          <textarea
+            className={inputCls + ' min-h-[320px] resize-y py-2 font-mono text-[11px]'}
+            value={html}
+            onChange={(e) => setHtml(e.target.value)}
+            placeholder="<!doctype html><html><body><h1>{{ tenant.name }}</h1>…</body></html>"
+          />
+        </Field>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" size="md" onClick={save} disabled={saving || !html.trim()}>
+            {saving && <Loader2 size={14} className="animate-spin" />}
+            Saqlash
+          </Button>
+          <Button variant="outline" size="md" onClick={previewPdf} disabled={previewing}>
+            {previewing ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
+            PDF preview
+          </Button>
+          <Button variant="ghost" size="md" onClick={reset} disabled={saving}>
+            Defaultga qaytarish
+          </Button>
+          {msg && (
+            <span className={cn('text-[12px]', msg.ok ? 'text-success' : 'text-danger')}>
+              {msg.text}
+            </span>
+          )}
+        </div>
+
+        {previewUrl && (
+          <iframe
+            src={previewUrl}
+            className="mt-2 h-[640px] w-full rounded-xl border border-line"
+            title="Shartnoma preview"
+          />
+        )}
+      </div>
+    </SectionLayout>
   );
 }
 

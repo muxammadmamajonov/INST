@@ -8,6 +8,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential curl ca-certificates \
+        # WeasyPrint (PDF generation, Round 19) build deps:
+        # pango + cairo render glyphs; libffi + shared objects for cffi.
+        libpango-1.0-0 libpangoft2-1.0-0 libcairo2 libffi-dev \
+        # Fonts — DejaVu has comprehensive Cyrillic + Latin (Uzbek lotin/kirill),
+        # Noto for fallback glyphs. Keeps the PDF render deterministic across
+        # builds (no "font not found" defaults).
+        fonts-dejavu fonts-noto-core fonts-noto-cjk-extra \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv (fast Python package manager).
@@ -28,6 +35,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libpq5 ca-certificates curl \
+        # WeasyPrint runtime libs — mirrored from builder so the compiled
+        # cffi extensions in the venv can dlopen pango/cairo.
+        libpango-1.0-0 libpangoft2-1.0-0 libcairo2 \
+        fonts-dejavu fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

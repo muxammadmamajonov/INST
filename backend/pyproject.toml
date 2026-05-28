@@ -37,6 +37,13 @@ dependencies = [
     # tzdata is pre-installed on Python 3.12 stdlib but APScheduler's pytz fallback
     # path expects pytz on some Alpine images.
     "pytz>=2024.1",
+    # PDF generation (Round 19 — contracts + receipts). WeasyPrint requires
+    # pango/cairo system libs (see Dockerfile). Jinja2 already pulled in
+    # transitively by FastAPI for the template engine; we instantiate our
+    # own Environment to keep contract templates isolated from any future
+    # html-response use.
+    "weasyprint>=63",
+    "jinja2>=3.1",
 ]
 
 [dependency-groups]
