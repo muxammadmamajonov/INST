@@ -21,10 +21,12 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (r) => r,
   (err: AxiosError) => {
-    if (err.response?.status === 401) {
-      // Drop the bad token, but leave navigation to the router so we don't
-      // race with React's render. A blunt location.assign here used to spawn
-      // the "Yuklanmoqda…" loop in Telegram's webview.
+    // Only the canonical /auth/me 401 truly means "token is invalid". Random
+    // 401s from data endpoints (e.g. a role check race, a stale connection,
+    // a CORS preflight quirk) should NOT silently log the user out. They get
+    // surfaced as in-page errors instead.
+    const url = err.config?.url ?? '';
+    if (err.response?.status === 401 && url.includes('/auth/me')) {
       localStorage.removeItem('muddato.session');
     }
     return Promise.reject(err);

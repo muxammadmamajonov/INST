@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -167,6 +167,35 @@ async def telegram_webapp_login(
         photo_url=u.photo_url, language_code=u.language_code,
     )
     return LoginResponse(token=issue_token(user_id=str(user.id)))
+
+
+@router.get("/debug", tags=["auth"])
+async def auth_debug(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Inspect what the bearer token decodes to — for diagnosing 401 storms."""
+    from app.core.security import decode_token
+    auth = request.headers.get("authorization", "")
+    if not auth.lower().startswith("bearer "):
+        return {"ok": False, "error": "no_bearer", "header": auth[:40]}
+    token = auth.split(" ", 1)[1]
+    try:
+        payload = decode_token(token)
+    except HTTPException as e:
+        return {"ok": False, "error": "decode_failed", "detail": e.detail, "token_prefix": token[:20]}
+    user_id = payload.get("sub")
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    return {
+        "ok": True,
+        "token_claims": payload,
+        "user_id_from_token": user_id,
+        "user_found": user is not None,
+        "user_is_active": user.is_active if user else None,
+        "telegram_id": user.telegram_id if user else None,
+        "platform_role": user.platform_role.value if user and user.platform_role else None,
+        "tenants_count": len(list(await user.awaitable_attrs.memberships)) if user else 0,
+    }
 
 
 @router.get("/me", response_model=MeResponse)

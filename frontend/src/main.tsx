@@ -9,10 +9,15 @@ import './styles/globals.css';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      // No automatic retries — every failure should surface to the user once,
+      // not cascade through 2-3 attempts that each fire the interceptor.
+      retry: false,
       refetchOnWindowFocus: false,
-      staleTime: 30_000,
+      refetchOnReconnect: false,
+      refetchOnMount: false,
+      staleTime: 60_000,
     },
+    mutations: { retry: false },
   },
 });
 
