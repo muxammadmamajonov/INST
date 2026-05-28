@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -8,9 +9,11 @@ import { Badge } from '@/components/ui/Badge';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { usePlatformAdmins, type AdminRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
+import { InviteAdminModal } from './_modals/InviteAdminModal';
 
 export default function PlatformAdminsPage() {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   const q = usePlatformAdmins();
   const rows = q.data ?? [];
 
@@ -29,18 +32,12 @@ export default function PlatformAdminsPage() {
         </span>
       ),
     },
-    {
-      key: 'role', label: 'Rol', width: '160px',
-      render: (a) => <Badge tone="accent">{a.platform_role.replace('_', ' ').toUpperCase()}</Badge>,
-    },
-    {
-      key: 'state', label: 'Holat', width: '120px',
-      render: (a) => a.is_active ? <Badge tone="success">Faol</Badge> : <Badge tone="neutral">Off</Badge>,
-    },
-    {
-      key: 'seen', label: 'Oxirgi faoliyat', width: '160px', align: 'right',
-      render: (a) => <span className="tabular-nums text-muted">{shortDate(a.last_seen_at)}</span>,
-    },
+    { key: 'role',  label: 'Rol',    width: '160px',
+      render: (a) => <Badge tone="accent">{a.platform_role.replace('_', ' ').toUpperCase()}</Badge> },
+    { key: 'state', label: 'Holat',  width: '120px',
+      render: (a) => a.is_active ? <Badge tone="success">Faol</Badge> : <Badge tone="neutral">Off</Badge> },
+    { key: 'seen',  label: 'Oxirgi faoliyat', width: '160px', align: 'right',
+      render: (a) => <span className="tabular-nums text-muted">{shortDate(a.last_seen_at)}</span> },
   ];
 
   return (
@@ -51,7 +48,9 @@ export default function PlatformAdminsPage() {
         subtitle={`${rows.length} ta platforma admini`}
         actions={
           <DesktopActionBar>
-            <Button variant="primary" size="md"><Plus size={16} /> Admin qo'shish</Button>
+            <Button variant="primary" size="md" onClick={() => setOpen(true)}>
+              <Plus size={16} /> Admin qo'shish
+            </Button>
           </DesktopActionBar>
         }
       />
@@ -62,8 +61,9 @@ export default function PlatformAdminsPage() {
         isError={q.isError}
         rowKey={(r) => r.id}
         emptyTitle="Hali admin yo'q"
-        emptyBody="Faqat sen turibsan. Yangi admin qo'shish uchun ularning Telegram ID'sini bilishingiz kerak."
+        emptyBody="Yangi admin qo'shish uchun ularning Telegram ID'sini bilishingiz kerak."
       />
+      <InviteAdminModal open={open} onClose={() => setOpen(false)} />
     </>
   );
 }

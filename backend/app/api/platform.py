@@ -15,7 +15,7 @@ from app.models import (
     Installment, Payment, Plan, Tenant, TenantSubscription, TenantUser, User,
 )
 from app.models.enums import (
-    InstallmentStatus, PaymentStatus, PlatformRole, TenantStatus,
+    InstallmentStatus, PaymentStatus, PlanCode, PlatformRole, TenantStatus,
 )
 
 router = APIRouter(prefix="/platform", tags=["platform"])
@@ -71,6 +71,167 @@ async def overview(
         "mrr_estimate_uzs": int(mrr_estimate or 0),
     }
 
+
+# ── tenant create + status change ──────────────────────────────────────────
+
+class TenantIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    slug: str | None = Field(default=None, max_length=64)
+    plan_code: str = Field(default="lite", pattern="^(trial|lite|pro|custom)$")
+    locale: str = Field(default="uz", pattern="^(uz|ru)$")
+    contact_phone: str | None = Field(default=None, max_length=32)
+    billing_email: str | None = Field(default=None, max_length=254)
+
+
+@router.post("/tenants", status_code=status.HTTP_201_CREATED)
+async def create_tenant(
+    body: TenantIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    import re
+    base = body.slug or re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-") or "biznes"
+    candidate = base
+    n = 0
+    while (await db.execute(select(Tenant.id).where(Tenant.slug == candidate))).first():
+        n += 1
+        candidate = f"{base}-{n}"
+    tenant = Tenant(
+        name=body.name, slug=candidate,
+        plan_code=PlanCode(body.plan_code),
+        status=TenantStatus.demo,
+        locale=body.locale,
+        contact_phone=body.contact_phone,
+        billing_email=body.billing_email,
+    )
+    db.add(tenant)
+    await db.commit()
+    await db.refresh(tenant)
+    return {"id": str(tenant.id), "slug": tenant.slug, "name": tenant.name, "status": tenant.status.value}
+
+
+class TenantStatusIn(BaseModel):
+    status: str = Field(pattern="^(active|demo|suspended|blocked)$")
+
+
+@router.patch("/tenants/{tenant_id}/status")
+async def set_tenant_status(
+    tenant_id: str,
+    body: TenantStatusIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    tenant = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one_or_none()
+    if tenant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+    tenant.status = TenantStatus(body.status)
+    await db.commit()
+    return {"id": str(tenant.id), "status": tenant.status.value}
+
+
+# ── admin invite ───────────────────────────────────────────────────────────
+
+class AdminInviteIn(BaseModel):
+    telegram_id: int
+    role: str = Field(pattern="^(super_admin|support)$")
+    first_name: str | None = None
+
+
+@router.post("/admins", status_code=status.HTTP_201_CREATED)
+async def invite_admin(
+    body: AdminInviteIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    target = (await db.execute(select(User).where(User.telegram_id == body.telegram_id))).scalar_one_or_none()
+    if target is None:
+        target = User(
+            telegram_id=body.telegram_id,
+            first_name=body.first_name or "Admin",
+            platform_role=PlatformRole(body.role),
+            is_active=True, locale="uz",
+        )
+        db.add(target)
+        action = "created"
+    else:
+        target.platform_role = PlatformRole(body.role)
+        target.is_active = True
+        action = "promoted"
+    await db.commit()
+    await db.refresh(target)
+    return {"id": str(target.id), "telegram_id": target.telegram_id,
+            "role": target.platform_role.value, "action": action}
+
+
+# ── plan edit ──────────────────────────────────────────────────────────────
+
+from decimal import Decimal as _Decimal  # noqa: E402
+
+class PlanPatchIn(BaseModel):
+    price_monthly: _Decimal | None = None
+    max_active_installments: int | None = None
+    is_active: bool | None = None
+    name_uz: str | None = None
+    name_ru: str | None = None
+    description_uz: str | None = None
+    description_ru: str | None = None
+
+
+@router.patch("/plans/{code}")
+async def update_plan(
+    code: str,
+    body: PlanPatchIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    try:
+        plan_code_enum = PlanCode(code)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_code") from None
+    plan = (await db.execute(select(Plan).where(Plan.code == plan_code_enum))).scalar_one_or_none()
+    if plan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "plan_not_found")
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(plan, k, v)
+    await db.commit()
+    return {"code": plan.code.value, "price_monthly": int(plan.price_monthly or 0)}
+
+
+# ── platform setting upsert ────────────────────────────────────────────────
+
+class SettingIn(BaseModel):
+    value: dict | str | int | bool | None
+    description: str | None = None
+
+
+@router.put("/settings/{key}")
+async def put_setting(
+    key: str,
+    body: SettingIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    # `PlatformSetting` is imported lazily below; declare it here too.
+    from app.models import PlatformSetting as _PS
+    s = (await db.execute(select(_PS).where(_PS.key == key))).scalar_one_or_none()
+    value_dict = body.value if isinstance(body.value, dict) else {"v": body.value}
+    if s is None:
+        s = _PS(key=key, value=value_dict, description=body.description)
+        db.add(s)
+    else:
+        s.value = value_dict
+        if body.description is not None:
+            s.description = body.description
+    await db.commit()
+    return {"key": s.key, "value": s.value}
+
+
+# ── tenant list (unchanged below) ──────────────────────────────────────────
 
 @router.get("/tenants")
 async def list_tenants(

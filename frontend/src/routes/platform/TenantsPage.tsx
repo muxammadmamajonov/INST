@@ -9,6 +9,8 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { usePlatformTenants, type TenantRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { CreateTenantModal } from './_modals/CreateTenantModal';
+import { TenantDetailDrawer } from './_modals/TenantDetailDrawer';
 
 const STATUS_TABS = ['all', 'active', 'demo', 'suspended', 'blocked'] as const;
 type StatusTab = (typeof STATUS_TABS)[number];
@@ -16,6 +18,8 @@ type StatusTab = (typeof STATUS_TABS)[number];
 export default function PlatformTenantsPage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<StatusTab>('all');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [drawerRow, setDrawerRow] = useState<TenantRow | null>(null);
   const query = usePlatformTenants({ status: tab === 'all' ? undefined : tab, limit: 100 });
   const rows = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
@@ -35,7 +39,9 @@ export default function PlatformTenantsPage() {
         actions={
           <DesktopActionBar>
             <Button variant="outline" size="md"><Download size={16} /> {t('common.export')}</Button>
-            <Button variant="primary" size="md"><Plus size={16} /> Yangi tenant</Button>
+            <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
+              <Plus size={16} /> Yangi tenant
+            </Button>
           </DesktopActionBar>
         }
       />
@@ -61,7 +67,7 @@ export default function PlatformTenantsPage() {
 
       <div className="card overflow-hidden p-0">
         <div className="hidden grid-cols-[1.4fr_120px_100px_140px_140px_140px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
-          <span>Biznes</span><span>Status</span><span>Plan</span><span>Installments</span><span>Til / tel</span><span>Created</span>
+          <span>Biznes</span><span>Status</span><span>Plan</span><span>Til</span><span>Telefon</span><span>Created</span>
         </div>
 
         {query.isLoading && (
@@ -75,44 +81,43 @@ export default function PlatformTenantsPage() {
         )}
 
         {!query.isLoading && rows.length === 0 && (
-          <EmptyState />
+          <div className="px-6 py-16 text-center">
+            <div className="kicker">HALI BO'SH</div>
+            <h3 className="mt-2 text-lg font-semibold">Birinchi tenantni qo'shing</h3>
+            <p className="mt-2 text-sm text-muted max-w-md mx-auto">
+              Demo botni ishga tushirgan biznes egalari shu yerda paydo bo'ladi.
+              Yoki "Yangi tenant" tugmasi orqali qo'lda qo'shing.
+            </p>
+          </div>
         )}
 
         <ul>
-          {rows.map((r) => <Row key={r.id} row={r} />)}
+          {rows.map((r) => (
+            <li key={r.id}>
+              <button
+                onClick={() => setDrawerRow(r)}
+                className="w-full text-left grid grid-cols-[1fr_auto] gap-4 border-b border-line px-5 py-4 last:border-0 hover:bg-cream md:grid-cols-[1.4fr_120px_100px_140px_140px_140px] md:items-center"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar name={r.name} size="sm" />
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">{r.name}</div>
+                    <div className="truncate text-[12px] text-muted">{r.slug}</div>
+                  </div>
+                </div>
+                <div className="text-right md:text-left"><StatusBadge status={r.status} /></div>
+                <div className="hidden text-sm text-ink-soft md:block">{r.plan_code.toUpperCase()}</div>
+                <div className="hidden text-sm text-ink-soft md:block">{r.locale.toUpperCase()}</div>
+                <div className="hidden text-sm text-ink-soft md:block">{r.contact_phone ?? '—'}</div>
+                <div className="hidden text-sm tabular-nums text-muted md:block">{shortDate(r.created_at)}</div>
+              </button>
+            </li>
+          ))}
         </ul>
       </div>
+
+      <CreateTenantModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <TenantDetailDrawer tenant={drawerRow} onClose={() => setDrawerRow(null)} />
     </>
-  );
-}
-
-function Row({ row }: { row: TenantRow }) {
-  return (
-    <li className="grid grid-cols-[1fr_auto] gap-4 border-b border-line px-5 py-4 last:border-0 md:grid-cols-[1.4fr_120px_100px_140px_140px_140px] md:items-center">
-      <div className="flex items-center gap-3 min-w-0">
-        <Avatar name={row.name} size="sm" />
-        <div className="min-w-0">
-          <div className="truncate font-medium">{row.name}</div>
-          <div className="truncate text-[12px] text-muted">{row.slug}</div>
-        </div>
-      </div>
-      <div className="text-right md:text-left"><StatusBadge status={row.status} /></div>
-      <div className="hidden text-sm text-ink-soft md:block">{row.plan_code.toUpperCase()}</div>
-      <div className="hidden text-sm tabular-nums text-ink-soft md:block">—</div>
-      <div className="hidden text-sm text-ink-soft md:block">{row.locale.toUpperCase()} · {row.contact_phone ?? '—'}</div>
-      <div className="hidden text-sm tabular-nums text-muted md:block">{shortDate(row.created_at)}</div>
-    </li>
-  );
-}
-
-function EmptyState() {
-  return (
-    <div className="px-6 py-16 text-center">
-      <div className="kicker">HALI BO'SH</div>
-      <h3 className="mt-2 text-lg font-semibold">Birinchi tenant kelishini kutmoqda</h3>
-      <p className="mt-2 text-sm text-muted max-w-md mx-auto">
-        Demo botni ishga tushirgan biznes egalari shu yerda paydo bo'ladi.
-      </p>
-    </div>
   );
 }

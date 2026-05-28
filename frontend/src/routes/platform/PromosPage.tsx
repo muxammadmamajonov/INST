@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -6,9 +7,11 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
 import { usePlatformPromos, type PromoRow } from '@/lib/queries';
+import { CreatePromoModal } from './_modals/CreatePromoModal';
 
 export default function PlatformPromosPage() {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   const q = usePlatformPromos();
   const rows = q.data ?? [];
 
@@ -35,7 +38,9 @@ export default function PlatformPromosPage() {
         subtitle={`${rows.length} ta promokod`}
         actions={
           <DesktopActionBar>
-            <Button variant="primary" size="md"><Plus size={16} /> Yangi promo</Button>
+            <Button variant="primary" size="md" onClick={() => setOpen(true)}>
+              <Plus size={16} /> Yangi promo
+            </Button>
           </DesktopActionBar>
         }
       />
@@ -48,6 +53,7 @@ export default function PlatformPromosPage() {
         emptyTitle="Hali promo yo'q"
         emptyBody="Marketing kampaniyalari uchun chegirma kodlari qo'shing."
       />
+      <CreatePromoModal open={open} onClose={() => setOpen(false)} />
     </>
   );
 }
