@@ -154,7 +154,7 @@ const COPY = {
         'how.step3.title': "Sotuvni boshlang",
         'how.step3.body': "Birinchi savdo — bir necha tugmada. Telegram'da chek, panel'da hisobot. Eslatmalar avtomatik ishlaydi.",
         'features.kicker': 'IMKONIYATLAR',
-        'features.title': 'Bir CRM, butun rassrochka biznesi.',
+        'features.title': "Bir CRM, butun bo'lib to'lash biznesi.",
         'features.sub': "1C, Excel, qog'oz daftarlar — hammasi bitta panelda. Mijoz Telegram'dan chiqmaydi, siz panel'dan chiqmaysiz.",
         'features.calc.title': "Bo'lib to'lash kalkulyatori",
         'features.calc.body': "Boshlang'ich, oylik, ustama — bir necha variant chiqaring va mijozga yuboring.",

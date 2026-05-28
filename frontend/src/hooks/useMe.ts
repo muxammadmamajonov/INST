@@ -34,36 +34,44 @@ export function useMe() {
 export type BootstrapOutcome =
   | { kind: 'no-telegram' }
   | { kind: 'logged-in'; via: 'session' | 'webapp' }
-  | { kind: 'init-data-missing' }
-  | { kind: 'error'; status?: number; message?: string };
+  | { kind: 'init-data-missing'; debug: string }
+  | { kind: 'error'; status?: number; message?: string; debug?: string };
 
 /**
- * Run once on app mount: if inside Telegram, hand initData to the backend → store JWT.
- * Returns a structured outcome so the UI can show a clear error instead of looping.
+ * Try to auto-login using the Mini-App initData if we're inside Telegram.
+ * Wrapped in a single try/catch so a thrown exception can never leave
+ * the AppRouter stuck on the loading splash.
  */
 export async function bootstrapTelegramAutoLogin(): Promise<BootstrapOutcome> {
-  if (!isInsideTelegramClient()) return { kind: 'no-telegram' };
-  if (getSessionToken()) return { kind: 'logged-in', via: 'session' };
-
-  const wa = (await waitForInitData()) ?? getTelegramWebApp();
-  if (!wa) return { kind: 'init-data-missing' };
-
   try {
-    wa.ready();
-    wa.expand?.();
-  } catch {
-    /* SDK quirks — ignore */
-  }
+    if (!isInsideTelegramClient()) return { kind: 'no-telegram' };
+    if (getSessionToken()) return { kind: 'logged-in', via: 'session' };
 
-  try {
+    const wa = (await waitForInitData()) ?? getTelegramWebApp();
+    if (!wa) {
+      return {
+        kind: 'init-data-missing',
+        debug: `Telegram.WebApp.initData empty after 2.5s · ua=${navigator.userAgent.slice(0, 80)}`,
+      };
+    }
+    try { wa.ready(); wa.expand?.(); } catch { /* SDK quirks */ }
+
     const { data } = await api.post<{ token: string }>('/auth/telegram/webapp', {
       init_data: wa.initData,
     });
     setSessionToken(data.token);
     return { kind: 'logged-in', via: 'webapp' };
   } catch (err) {
-    const e = err as { response?: { status?: number; data?: { detail?: string } }; message?: string };
-    console.error('telegram webapp auto-login failed', e);
-    return { kind: 'error', status: e.response?.status, message: e.response?.data?.detail ?? e.message };
+    const e = err as {
+      response?: { status?: number; data?: { detail?: string } };
+      message?: string;
+    };
+    console.error('bootstrapTelegramAutoLogin failed', e);
+    return {
+      kind: 'error',
+      status: e.response?.status,
+      message: e.response?.data?.detail ?? e.message ?? 'unknown',
+      debug: JSON.stringify(e.response?.data ?? null),
+    };
   }
 }

@@ -62,3 +62,86 @@ export function usePlatformPlans() {
     staleTime: 60_000,
   });
 }
+
+// ── tenant ──────────────────────────────────────────────────────────────────
+
+export interface TenantOverview {
+  tenant: { id: string; name: string; status: string };
+  debt_total_uzs: number;
+  overdue_uzs: number;
+  due_today_uzs: number;
+  pending_receipts: number;
+  installments_by_status: Record<string, number>;
+}
+
+export function useTenantOverview() {
+  return useQuery({
+    queryKey: ['tenant', 'overview'],
+    queryFn: async () => (await api.get<TenantOverview>('/tenant/overview')).data,
+    staleTime: 30_000,
+  });
+}
+
+export interface CustomerRow {
+  id: string;
+  full_name: string;
+  phone: string;
+  secondary_phone: string | null;
+  passport_id: string | null;
+  address: string | null;
+  status: 'active' | 'blocked';
+  telegram_id: number | null;
+  created_at: string;
+}
+
+export function useTenantCustomers() {
+  return useQuery({
+    queryKey: ['tenant', 'customers'],
+    queryFn: async () => (await api.get<{ items: CustomerRow[]; total: number }>('/tenant/customers')).data,
+    staleTime: 15_000,
+  });
+}
+
+export interface InstallmentRow {
+  id: string;
+  reference: string | null;
+  customer_id: string;
+  status: 'draft' | 'active' | 'overdue' | 'completed' | 'cancelled';
+  total_amount: number;
+  down_payment: number;
+  principal: number;
+  months: number;
+  monthly_amount: number;
+  paid_count: number;
+  paid_amount: number;
+  start_date: string | null;
+  next_due_date: string | null;
+}
+
+export function useTenantInstallments() {
+  return useQuery({
+    queryKey: ['tenant', 'installments'],
+    queryFn: async () => (await api.get<{ items: InstallmentRow[]; total: number }>('/tenant/installments')).data,
+    staleTime: 15_000,
+  });
+}
+
+export interface PaymentRow {
+  id: string;
+  installment_id: string;
+  customer_id: string;
+  amount: number;
+  method: 'cash' | 'card' | 'click' | 'payme' | 'transfer';
+  status: 'pending' | 'approved' | 'rejected' | 'refunded';
+  receipt_image_url: string | null;
+  paid_at: string | null;
+  created_at: string;
+}
+
+export function useTenantPayments() {
+  return useQuery({
+    queryKey: ['tenant', 'payments'],
+    queryFn: async () => (await api.get<{ items: PaymentRow[]; total: number }>('/tenant/payments')).data,
+    staleTime: 15_000,
+  });
+}

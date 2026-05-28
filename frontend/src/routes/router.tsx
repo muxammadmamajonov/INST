@@ -15,6 +15,7 @@ import type { Locale } from '@/i18n';
 const LandingPage           = lazy(() => import('./marketing/LandingPage'));
 const DemoPage              = lazy(() => import('./marketing/DemoPage'));
 const LoginPage             = lazy(() => import('./auth/LoginPage'));
+const TelegramCallbackPage  = lazy(() => import('./auth/TelegramCallbackPage'));
 
 // Persona dashboards
 const PlatformOverviewPage  = lazy(() => import('./platform/OverviewPage'));
@@ -99,6 +100,10 @@ function TelegramBootstrapError({ outcome }: { outcome: BootstrapOutcome }) {
       : outcome.kind === 'error'
         ? (outcome.message ?? 'Kirishda xatolik')
         : 'Noma\'lum holat';
+  const debug =
+    (outcome.kind === 'init-data-missing' || outcome.kind === 'error')
+      ? outcome.debug
+      : undefined;
 
   return (
     <main className="grid min-h-screen place-items-center bg-cream px-6">
@@ -106,14 +111,27 @@ function TelegramBootstrapError({ outcome }: { outcome: BootstrapOutcome }) {
         <div className="kicker text-danger">XATOLIK</div>
         <h1 className="mt-2 text-2xl font-semibold">Telegram orqali kirib bo'lmadi</h1>
         <p className="mt-3 text-sm text-ink-soft">{msg}</p>
-        <a
-          href={openInTelegramUrl('login')}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-ink px-5 text-sm font-medium text-white hover:brightness-110"
-        >
-          @{BOT_USERNAME}'ni ochish
-        </a>
+        {debug && (
+          <pre className="mt-4 max-h-40 overflow-auto rounded-lg bg-cream p-3 text-left text-[11px] font-mono text-muted">
+            {debug}
+          </pre>
+        )}
+        <div className="mt-6 flex flex-col items-center gap-2">
+          <a
+            href={openInTelegramUrl('login')}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-ink px-5 text-sm font-medium text-white hover:brightness-110"
+          >
+            @{BOT_USERNAME}'ni qaytadan ochish
+          </a>
+          <button
+            onClick={() => location.reload()}
+            className="text-[12px] text-muted hover:text-ink"
+          >
+            Sahifani yangilash
+          </button>
+        </div>
       </div>
     </main>
   );
@@ -256,6 +274,7 @@ export function AppRouter() {
 
         {/* Auth */}
         <Route path="/auth/login" element={<LoginPage />} />
+        <Route path="/auth/telegram-callback" element={<TelegramCallbackPage />} />
 
         {/* Authenticated app */}
         <Route element={<RequireAuth tgBootstrap={tgBootstrap} />}>

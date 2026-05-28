@@ -27,3 +27,31 @@ export function usePlatformPlans() {
         staleTime: 60_000,
     });
 }
+export function useTenantOverview() {
+    return useQuery({
+        queryKey: ['tenant', 'overview'],
+        queryFn: async () => (await api.get('/tenant/overview')).data,
+        staleTime: 30_000,
+    });
+}
+export function useTenantCustomers() {
+    return useQuery({
+        queryKey: ['tenant', 'customers'],
+        queryFn: async () => (await api.get('/tenant/customers')).data,
+        staleTime: 15_000,
+    });
+}
+export function useTenantInstallments() {
+    return useQuery({
+        queryKey: ['tenant', 'installments'],
+        queryFn: async () => (await api.get('/tenant/installments')).data,
+        staleTime: 15_000,
+    });
+}
+export function useTenantPayments() {
+    return useQuery({
+        queryKey: ['tenant', 'payments'],
+        queryFn: async () => (await api.get('/tenant/payments')).data,
+        staleTime: 15_000,
+    });
+}

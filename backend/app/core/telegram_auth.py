@@ -84,6 +84,42 @@ class WebAppInitData(BaseModel):
     raw: dict[str, Any] = Field(default_factory=dict)
 
 
+def verify_oauth_result(data: dict[str, Any], *, bot_token: str, client_secret: str | None = None,
+                        max_age_seconds: int = 86_400) -> bool:
+    """Verify the ``tgAuthResult`` JSON returned by oauth.telegram.org.
+
+    The redirect callback yields a base64-encoded JSON like::
+
+        {"id": 12345, "first_name": "X", ..., "auth_date": 1721, "hash": "abc..."}
+
+    The hash is HMAC_SHA256 over the sorted ``key=value\\n…`` payload using
+    ``SHA256(bot_token)`` as the secret. If a `client_secret` is provided we
+    also accept HMAC using it directly (newer Telegram OAuth installs).
+    """
+    if "hash" not in data or "auth_date" not in data:
+        return False
+    payload = {k: v for k, v in data.items() if k != "hash" and v is not None}
+    try:
+        auth_date = int(payload.get("auth_date", 0))
+    except (TypeError, ValueError):
+        return False
+    if auth_date <= 0 or time.time() - auth_date > max_age_seconds:
+        return False
+    received = str(data["hash"]).lower()
+    check_str = "\n".join(f"{k}={v}" for k, v in sorted(payload.items()))
+
+    # Primary: Login Widget HMAC scheme (SHA256(bot_token) as key)
+    expected_bot = hmac.new(_secret_key(bot_token), check_str.encode(), hashlib.sha256).hexdigest()
+    if hmac.compare_digest(expected_bot, received):
+        return True
+    # Fallback: HMAC with client_secret directly (some OAuth installs use this).
+    if client_secret:
+        expected_cs = hmac.new(client_secret.encode(), check_str.encode(), hashlib.sha256).hexdigest()
+        if hmac.compare_digest(expected_cs, received):
+            return True
+    return False
+
+
 def verify_init_data(init_data: str, *, bot_token: str, max_age_seconds: int = 86_400) -> WebAppInitData | None:
     """Validate the raw ``initData`` query string and return a typed wrapper."""
     if not init_data:

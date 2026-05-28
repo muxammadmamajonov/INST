@@ -10,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.security import current_user, issue_token
-from app.core.telegram_auth import TelegramLoginPayload, verify_init_data, verify_login
-from pydantic import BaseModel
+from app.core.telegram_auth import (
+    TelegramLoginPayload, verify_init_data, verify_login, verify_oauth_result,
+)
+from pydantic import BaseModel, Field
 from app.db import get_db
 from app.models import TenantUser, User
 from app.schemas.auth import LoginResponse, MeResponse, MeTenant
@@ -71,6 +73,41 @@ async def telegram_login(
 
 class WebAppLoginRequest(BaseModel):
     init_data: str
+
+
+class OAuthCallbackRequest(BaseModel):
+    """`tgAuthResult` payload decoded by the frontend callback page."""
+    id: int
+    auth_date: int
+    hash: str = Field(min_length=32, max_length=128)
+    first_name: str | None = None
+    last_name: str | None = None
+    username: str | None = None
+    photo_url: str | None = None
+    language_code: str | None = None
+
+
+@router.post("/telegram/oauth", response_model=LoginResponse)
+async def telegram_oauth(
+    payload: OAuthCallbackRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> LoginResponse:
+    """OAuth 2.0 flow — verifies the data returned by oauth.telegram.org."""
+    data = payload.model_dump(exclude_none=True)
+    if not verify_oauth_result(
+        data,
+        bot_token=settings.telegram_bot_token,
+        client_secret=settings.telegram_login_client_secret,
+    ):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "telegram_oauth_hmac_failed")
+
+    user = await _upsert_user(
+        db,
+        telegram_id=payload.id, username=payload.username,
+        first_name=payload.first_name, last_name=payload.last_name,
+        photo_url=payload.photo_url, language_code=payload.language_code,
+    )
+    return LoginResponse(token=issue_token(user_id=str(user.id)))
 
 
 @router.post("/telegram/webapp", response_model=LoginResponse)

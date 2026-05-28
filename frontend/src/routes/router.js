@@ -13,6 +13,7 @@ import { sidebarFor, bottomNavFor } from './_navConfig';
 const LandingPage = lazy(() => import('./marketing/LandingPage'));
 const DemoPage = lazy(() => import('./marketing/DemoPage'));
 const LoginPage = lazy(() => import('./auth/LoginPage'));
+const TelegramCallbackPage = lazy(() => import('./auth/TelegramCallbackPage'));
 // Persona dashboards
 const PlatformOverviewPage = lazy(() => import('./platform/OverviewPage'));
 const PlatformTenantsPage = lazy(() => import('./platform/TenantsPage'));
@@ -77,7 +78,10 @@ function TelegramBootstrapError({ outcome }) {
         : outcome.kind === 'error'
             ? (outcome.message ?? 'Kirishda xatolik')
             : 'Noma\'lum holat';
-    return (_jsx("main", { className: "grid min-h-screen place-items-center bg-cream px-6", children: _jsxs("div", { className: "card max-w-md p-8 text-center", children: [_jsx("div", { className: "kicker text-danger", children: "XATOLIK" }), _jsx("h1", { className: "mt-2 text-2xl font-semibold", children: "Telegram orqali kirib bo'lmadi" }), _jsx("p", { className: "mt-3 text-sm text-ink-soft", children: msg }), _jsxs("a", { href: openInTelegramUrl('login'), target: "_blank", rel: "noreferrer", className: "mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-ink px-5 text-sm font-medium text-white hover:brightness-110", children: ["@", BOT_USERNAME, "'ni ochish"] })] }) }));
+    const debug = (outcome.kind === 'init-data-missing' || outcome.kind === 'error')
+        ? outcome.debug
+        : undefined;
+    return (_jsx("main", { className: "grid min-h-screen place-items-center bg-cream px-6", children: _jsxs("div", { className: "card max-w-md p-8 text-center", children: [_jsx("div", { className: "kicker text-danger", children: "XATOLIK" }), _jsx("h1", { className: "mt-2 text-2xl font-semibold", children: "Telegram orqali kirib bo'lmadi" }), _jsx("p", { className: "mt-3 text-sm text-ink-soft", children: msg }), debug && (_jsx("pre", { className: "mt-4 max-h-40 overflow-auto rounded-lg bg-cream p-3 text-left text-[11px] font-mono text-muted", children: debug })), _jsxs("div", { className: "mt-6 flex flex-col items-center gap-2", children: [_jsxs("a", { href: openInTelegramUrl('login'), target: "_blank", rel: "noreferrer", className: "inline-flex h-11 w-full items-center justify-center rounded-xl bg-ink px-5 text-sm font-medium text-white hover:brightness-110", children: ["@", BOT_USERNAME, "'ni qaytadan ochish"] }), _jsx("button", { onClick: () => location.reload(), className: "text-[12px] text-muted hover:text-ink", children: "Sahifani yangilash" })] })] }) }));
 }
 // ── Persona shells ──────────────────────────────────────────────────────────
 function PlatformShell() {
@@ -117,7 +121,7 @@ export function AppRouter() {
     const insideTg = isInsideTelegramClient();
     return (_jsx(Suspense, { fallback: _jsx(PageLoading, {}), children: _jsxs(Routes, { children: [_jsx(Route, { path: "/", element: insideTg && tgBootstrap.kind === 'logged-in'
                         ? _jsx(Navigate, { to: "/app", replace: true })
-                        : _jsx(Navigate, { to: "/uz", replace: true }) }), _jsx(Route, { path: "/uz", element: _jsx(LandingPage, {}) }), _jsx(Route, { path: "/ru", element: _jsx(LandingPage, {}) }), _jsx(Route, { path: "/:locale/demo", element: _jsx(DemoPage, {}) }), _jsx(Route, { path: "/auth/login", element: _jsx(LoginPage, {}) }), _jsxs(Route, { element: _jsx(RequireAuth, { tgBootstrap: tgBootstrap }), children: [_jsx(Route, { path: "/app", element: _jsx(PageLoading, {}) }), _jsx(Route, { path: "/:locale/app", element: _jsx(PageLoading, {}) }), _jsx(Route, { path: "/:locale/platform/*", element: _jsx(PlatformShell, {}) }), _jsx(Route, { path: "/:locale/tenant/*", element: _jsx(TenantShell, {}) }), _jsx(Route, { path: "/:locale/staff/*", element: _jsx(StaffShell, {}) }), _jsx(Route, { path: "/:locale/me/*", element: _jsx(ClientShell, {}) })] }), _jsx(Route, { path: "*", element: _jsx(NotFound, {}) })] }) }));
+                        : _jsx(Navigate, { to: "/uz", replace: true }) }), _jsx(Route, { path: "/uz", element: _jsx(LandingPage, {}) }), _jsx(Route, { path: "/ru", element: _jsx(LandingPage, {}) }), _jsx(Route, { path: "/:locale/demo", element: _jsx(DemoPage, {}) }), _jsx(Route, { path: "/auth/login", element: _jsx(LoginPage, {}) }), _jsx(Route, { path: "/auth/telegram-callback", element: _jsx(TelegramCallbackPage, {}) }), _jsxs(Route, { element: _jsx(RequireAuth, { tgBootstrap: tgBootstrap }), children: [_jsx(Route, { path: "/app", element: _jsx(PageLoading, {}) }), _jsx(Route, { path: "/:locale/app", element: _jsx(PageLoading, {}) }), _jsx(Route, { path: "/:locale/platform/*", element: _jsx(PlatformShell, {}) }), _jsx(Route, { path: "/:locale/tenant/*", element: _jsx(TenantShell, {}) }), _jsx(Route, { path: "/:locale/staff/*", element: _jsx(StaffShell, {}) }), _jsx(Route, { path: "/:locale/me/*", element: _jsx(ClientShell, {}) })] }), _jsx(Route, { path: "*", element: _jsx(NotFound, {}) })] }) }));
 }
 function NotFound() {
     return (_jsx("main", { className: "grid min-h-screen place-items-center", children: _jsxs("div", { className: "text-center", children: [_jsx("div", { className: "kicker", children: "404" }), _jsx("h1", { className: "mt-2 text-3xl font-semibold", children: "Sahifa topilmadi" })] }) }));

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import auth, bot, demo, platform
+from . import auth, bot, demo, platform, tenant
 from .webhooks import click, payme
 
 api_router = APIRouter()
@@ -11,6 +11,7 @@ api_router.include_router(auth.router)
 api_router.include_router(bot.router)
 api_router.include_router(demo.router)
 api_router.include_router(platform.router)
+api_router.include_router(tenant.router)
 api_router.include_router(click.router, prefix="/webhooks")
 api_router.include_router(payme.router, prefix="/webhooks")
 
