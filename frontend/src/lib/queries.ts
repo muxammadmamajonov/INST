@@ -267,6 +267,7 @@ export interface TenantSettingsBundle {
     default_max_months: number;
     default_late_fee_pct_per_day: number;
     default_min_down_pct: number;
+    early_payoff_discount_pct: number;
   };
   payments: {
     payment_methods: { cash?: boolean; card?: boolean; click?: boolean; payme?: boolean; transfer?: boolean };

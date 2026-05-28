@@ -601,6 +601,16 @@ function CalcTab({ data }: { data: TenantSettingsBundle }) {
                  value={f.default_late_fee_pct_per_day}
                  onChange={(e) => setF({ ...f, default_late_fee_pct_per_day: Number(e.target.value || 0) })} />
         </Field>
+
+        <Field
+          label={t('tenantSettings.fldEarlyPayoffPct', 'Erta yopish chegirmasi (%)')}
+          hint={t('tenantSettings.fldEarlyPayoffPctHint',
+                  'Mijoz qoldiqni hozir to\'lashga rozi bo\'lsa, qarz qoldig\'idan necha %, chegirma berasiz. 0 = chegirma yo\'q.')}
+        >
+          <input type="number" min={0} max={50} step="0.5" className={inputCls}
+                 value={f.early_payoff_discount_pct ?? 0}
+                 onChange={(e) => setF({ ...f, early_payoff_discount_pct: Number(e.target.value || 0) })} />
+        </Field>
       </div>
 
       <div className="mt-5 rounded-xl bg-cream p-4 text-[12px] text-muted">

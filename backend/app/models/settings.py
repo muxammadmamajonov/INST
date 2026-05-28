@@ -57,6 +57,9 @@ class TenantSettings(Base, TimestampMixin):
     default_max_months:           Mapped[int] = mapped_column(Integer, default=12, nullable=False)
     default_late_fee_pct_per_day: Mapped[Decimal] = mapped_column(Numeric(6, 4), default=Decimal("0"), nullable=False)
     default_min_down_pct:         Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal("0"), nullable=False)
+    # Round 21.4 — discount on the remaining principal when customer
+    # closes the installment early. 0 = no discount; 5 = 5% off remaining.
+    early_payoff_discount_pct:    Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"), nullable=False)
 
     # ── payments ───────────────────────────────────────────────────
     payment_methods: Mapped[dict] = mapped_column(

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, Clock, CreditCard, FileText,
-  Loader2, ShoppingBag,
+  Loader2, ShoppingBag, TrendingDown,
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
@@ -146,12 +146,20 @@ export default function ClientInstallmentDetailPage() {
       {/* Actions */}
       <div className="mt-6 grid gap-2">
         {inst.status !== 'completed' && (
-          <button
-            onClick={() => nav(`/${locale}/me/installments/${inst.id}/pay`)}
-            className="inline-flex items-center justify-center gap-2 rounded-pill bg-accent px-4 py-3 text-sm font-semibold text-white"
-          >
-            <CreditCard size={16} /> {t('client.payNow', 'Hozir to\'lash')}
-          </button>
+          <>
+            <button
+              onClick={() => nav(`/${locale}/me/installments/${inst.id}/pay`)}
+              className="inline-flex items-center justify-center gap-2 rounded-pill bg-accent px-4 py-3 text-sm font-semibold text-white"
+            >
+              <CreditCard size={16} /> {t('client.payNow', 'Hozir to\'lash')}
+            </button>
+            <button
+              onClick={() => nav(`/${locale}/me/installments/${inst.id}/payoff`)}
+              className="inline-flex items-center justify-center gap-2 rounded-pill border border-success/40 bg-success/10 px-4 py-3 text-sm font-semibold text-success"
+            >
+              <TrendingDown size={16} /> {t('client.payoffShort', 'Hammasini yopish')}
+            </button>
+          </>
         )}
         <button
           onClick={() => openCustomerContractPdf(inst.id)}

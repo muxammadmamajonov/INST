@@ -623,3 +623,94 @@ async def _store_receipt(content: bytes, content_type: str, installment_id: UUID
     # TODO Round 27: real Supabase Storage SDK call. For now, data URL.
     _ = installment_id  # would be used as the upload path prefix
     return f"data:{content_type};base64,{base64.b64encode(content).decode()}"
+
+
+# ╭─────────────────────────────────────────────────────────────────────╮
+# │ Round 21.4 — early payoff quote + execute                            │
+# ╰─────────────────────────────────────────────────────────────────────╯
+
+
+@router.get("/installments/{installment_id}/payoff-quote")
+async def payoff_quote(
+    installment_id: UUID,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Compute how much the customer would pay to close this installment
+    today, including any early-payoff discount the tenant has configured.
+
+    Quote elements:
+      remaining_principal      — what's owed
+      discount_pct             — tenant's `early_payoff_discount_pct`
+      discount_amount          — flat amount knocked off
+      payoff_amount            — what customer actually pays
+      savings_vs_schedule      — sum of remaining scheduled monthly
+                                 amounts minus payoff_amount; helps the
+                                 UI render "Siz X so'm tejaysiz"
+    """
+    customers = await _my_customer_rows(db, user)
+    customer_ids = {c.id for c in customers}
+    inst = (await db.execute(
+        select(Installment).where(Installment.id == installment_id)
+    )).scalar_one_or_none()
+    if inst is None or inst.customer_id not in customer_ids:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    if inst.status in (InstallmentStatus.completed, InstallmentStatus.cancelled):
+        raise HTTPException(status.HTTP_409_CONFLICT, "installment_closed")
+
+    ts = (await db.execute(
+        select(TenantSettings).where(TenantSettings.tenant_id == inst.tenant_id)
+    )).scalar_one_or_none()
+    discount_pct = (
+        ts.early_payoff_discount_pct if ts and getattr(ts, "early_payoff_discount_pct", None) is not None
+        else Decimal("0")
+    )
+
+    remaining_principal = (inst.principal or Decimal("0")) - (inst.paid_amount or Decimal("0"))
+    discount_amount = (remaining_principal * discount_pct / Decimal(100)).quantize(Decimal("0.01"))
+    payoff_amount = (remaining_principal - discount_amount).quantize(Decimal("0.01"))
+
+    months_left = max(0, (inst.months or 0) - (inst.paid_count or 0))
+    scheduled_total = ((inst.monthly_amount or Decimal("0")) * Decimal(months_left)).quantize(Decimal("0.01"))
+    savings = (scheduled_total - payoff_amount).quantize(Decimal("0.01"))
+
+    return {
+        "installment_id":     str(inst.id),
+        "remaining_principal": _money(remaining_principal),
+        "discount_pct":        str(discount_pct),
+        "discount_amount":     _money(discount_amount),
+        "payoff_amount":       _money(payoff_amount),
+        "scheduled_total":     _money(scheduled_total),
+        "savings_vs_schedule": _money(savings if savings > 0 else Decimal("0")),
+        "months_left":         months_left,
+    }
+
+
+class PayoffExecuteIn(BaseModel):
+    method: str = Field(pattern=r"^(click|payme|cash)$")
+
+
+@router.post("/installments/{installment_id}/payoff", response_model=InitiatePaymentOut)
+async def execute_payoff(
+    installment_id: UUID,
+    body: PayoffExecuteIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> InitiatePaymentOut:
+    """Initiate a payment for the *exact* payoff_amount; on approval the
+    installment closes (Click + Payme webhooks already detect
+    paid_amount >= principal and flip status=completed).
+
+    Implementation: just calls `initiate_payment` internally with the
+    quoted amount so all the credential checks + deep-link building
+    happen in one place.
+    """
+    quote = await payoff_quote(installment_id, user, db)
+    return await initiate_payment(
+        InitiatePaymentIn(
+            installment_id=installment_id,
+            amount=Decimal(quote["payoff_amount"]),
+            method=body.method,
+        ),
+        user, db,
+    )
