@@ -65,13 +65,28 @@ function RequireAuth() {
   const meQuery = useMe();
   const location = useLocation();
 
+  // If we're inside the Telegram Mini-App without a token, jumping to
+  // /auth/login lets that page bootstrap with initData (no loop). If
+  // we're in a browser, same destination but the page will show the
+  // OAuth widget.
   if (!token) {
-    return <Navigate to={`/auth/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+    return <Navigate
+      to={`/auth/login?next=${encodeURIComponent(location.pathname)}`}
+      replace
+    />;
   }
+
   if (meQuery.isLoading) return <PageLoading />;
+
+  // /me failed (almost always 401 because the token is stale or signed
+  // by an older deploy). The response interceptor has already removed
+  // the token from localStorage; redirect to /auth/login *without*
+  // a `next=` so we don't bounce back here while another /me request
+  // is still in flight.
   if (meQuery.isError) {
-    return <Navigate to={`/auth/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+    return <Navigate to="/auth/login" replace />;
   }
+
   if (meQuery.data) {
     if (location.pathname === '/app' || location.pathname === `/${locale}/app`) {
       const me = meQuery.data;

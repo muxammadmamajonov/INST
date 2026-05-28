@@ -21,8 +21,14 @@ export function useMe() {
     enabled: hasToken,
     retry: false,
     staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: false,
   });
 
+  // On error the response interceptor has already cleared localStorage; mirror
+  // it in the store so the next render of RequireAuth bails out cleanly
+  // instead of looping into yet another /me request.
   useEffect(() => {
     if (query.data) setMe(query.data);
     if (query.error) setMe(null);
@@ -54,23 +60,31 @@ export async function loginViaWebAppInitData(): Promise<WebAppBootstrap> {
 
 /**
  * Try to auto-login using the Mini-App initData if we're inside Telegram.
- * Wrapped in a single try/catch so a thrown exception can never leave
- * the AppRouter stuck on the loading splash.
+ *
+ * Detection is driven by **presence of usable initData**, not the noisier
+ * "are we inside Telegram?" check. That way a stale JWT in localStorage from
+ * an older deploy is *replaced* with a fresh one signed by the current
+ * SECRET_KEY — instead of being trusted forever and bouncing the user through
+ * the 401-redirect loop.
  */
 export async function bootstrapTelegramAutoLogin(): Promise<BootstrapOutcome> {
   try {
-    if (!isInsideTelegramClient()) return { kind: 'no-telegram' };
-    if (getSessionToken()) return { kind: 'logged-in', via: 'session' };
+    // First read what the SDK has already populated.
+    let wa = getTelegramWebApp();
+    // If we're plausibly inside Telegram but initData hasn't landed yet, wait.
+    if (!wa && isInsideTelegramClient()) wa = await waitForInitData();
 
-    const wa = (await waitForInitData()) ?? getTelegramWebApp();
     if (!wa) {
-      return {
-        kind: 'init-data-missing',
-        debug: `Telegram.WebApp.initData empty after 2.5s · ua=${navigator.userAgent.slice(0, 80)}`,
-      };
+      // Browser visitor — leave the existing token alone (may be valid).
+      if (getSessionToken()) return { kind: 'logged-in', via: 'session' };
+      return { kind: 'no-telegram' };
     }
+
     try { wa.ready(); wa.expand?.(); } catch { /* SDK quirks */ }
 
+    // Always exchange fresh initData for a fresh JWT, even if a stale token
+    // is in localStorage. This guarantees the token matches the current
+    // backend SECRET_KEY after a redeploy.
     const { data } = await api.post<{ token: string }>('/auth/telegram/webapp', {
       init_data: wa.initData,
     });
@@ -82,6 +96,8 @@ export async function bootstrapTelegramAutoLogin(): Promise<BootstrapOutcome> {
       message?: string;
     };
     console.error('bootstrapTelegramAutoLogin failed', e);
+    // Drop a stale token so the user lands on a fresh /auth/login.
+    if (e.response?.status === 401) setSessionToken(null);
     return {
       kind: 'error',
       status: e.response?.status,

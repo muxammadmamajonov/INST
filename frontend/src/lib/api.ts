@@ -22,10 +22,10 @@ api.interceptors.response.use(
   (r) => r,
   (err: AxiosError) => {
     if (err.response?.status === 401) {
+      // Drop the bad token, but leave navigation to the router so we don't
+      // race with React's render. A blunt location.assign here used to spawn
+      // the "Yuklanmoqda…" loop in Telegram's webview.
       localStorage.removeItem('muddato.session');
-      if (!location.pathname.startsWith('/auth')) {
-        location.assign('/auth/login');
-      }
     }
     return Promise.reject(err);
   },

@@ -34,14 +34,29 @@ declare global {
   }
 }
 
-/** True if the page is hosted inside the Telegram client (independent of SDK). */
+/** True if the page is hosted inside the Telegram client.
+ *
+ * Multiple signals because no single one fires across every Telegram client:
+ *  • `TelegramWebviewProxy`       — iOS wrapper
+ *  • `TelegramWebviewProxyProto`  — Android wrapper
+ *  • `Telegram.WebApp.platform`   — SDK fills this once it parses launch
+ *                                    parameters; anything except "unknown"
+ *                                    is a real Telegram client
+ *  • URL fragment / query         — present on the very first request,
+ *                                    stripped by React Router's first nav,
+ *                                    so the fallbacks above must catch us
+ *                                    after that point.
+ */
 export function isInsideTelegramClient(): boolean {
   if (typeof window === 'undefined') return false;
-  if (window.TelegramWebviewProxy) return true;
+  const w = window as unknown as Record<string, unknown>;
+  if (w.TelegramWebviewProxy) return true;
+  if (w.TelegramWebviewProxyProto) return true;
+  const plat = window.Telegram?.WebApp?.platform;
+  if (plat && plat !== 'unknown') return true;
   const ua = navigator.userAgent ?? '';
   if (/Telegram/i.test(ua)) return true;
-  // The Mini App launcher always appends `tgWebAppData` to the URL hash.
-  return /[#&]tgWebAppData=/.test(location.hash || '') || /[?&]tgWebAppData=/.test(location.search || '');
+  return /[#&?]tgWebAppData=/.test(location.hash + location.search);
 }
 
 /** Best-effort detection — returns the WebApp handle once it's been initialised. */
