@@ -89,6 +89,12 @@ class TenantSettings(Base, TimestampMixin):
     # Optional custom domain (Pro+ plans only).
     custom_domain:        Mapped[str | None] = mapped_column(String(160))
 
+    # ── cross-tenant risk network (Round 23) ───────────────────────
+    # Opt-in. When True the tenant both contributes auto/manual signals
+    # AND can read aggregated external signals on a customer's JSHSHIR.
+    # Default False — privacy-by-default; the network is reciprocal.
+    risk_network_opt_in: Mapped[bool] = mapped_column(default=False, nullable=False)
+
     # ── contract PDF customisation (Round 19, Pro+ plan) ────────────
     # Raw HTML uploaded by the tenant. Rendered via Jinja2 with the same
     # context as the bundled default. Validated at save via

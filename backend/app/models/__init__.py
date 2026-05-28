@@ -17,6 +17,7 @@ from .notification import Notification
 from .payment import Payment, TenantPaymentProvider
 from .product import Product
 from .promotion import AdCampaign, PromoCode, Referral
+from .risk import CustomerRiskSignal
 from .settings import PlatformSetting, TenantSettings
 from .tenant import Plan, Tenant, TenantSubscription
 from .user import TenantUser, User
@@ -34,6 +35,7 @@ __all__ = (
     "Payment", "TenantPaymentProvider",
     "Product",
     "AdCampaign", "PromoCode", "Referral",
+    "CustomerRiskSignal",
     "PlatformSetting", "TenantSettings",
     "Plan", "Tenant", "TenantSubscription",
     "TenantUser", "User",

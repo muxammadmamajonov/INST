@@ -92,6 +92,33 @@ class BroadcastTarget(str, enum.Enum):
     custom = "custom"
 
 
+class RiskSeverity(str, enum.Enum):
+    """Severity of a cross-tenant risk signal, ascending."""
+    late_30 = "late_30"
+    late_60 = "late_60"
+    late_90 = "late_90"
+    charged_off = "charged_off"
+    fraud_reported = "fraud_reported"
+
+
+class RiskSignalStatus(str, enum.Enum):
+    """Lifecycle of a risk signal.
+
+    ``pending_appeal`` — auto-generated; held back for a 14-day appeal
+    window before it becomes visible cross-tenant.
+    ``published`` — visible to other opt-in tenants (count + severity only).
+    ``withdrawn`` — source resolved (e.g. installment paid off) or revoked.
+    """
+    pending_appeal = "pending_appeal"
+    published = "published"
+    withdrawn = "withdrawn"
+
+
+class RiskSignalSource(str, enum.Enum):
+    auto = "auto"      # system-generated from overdue installments
+    manual = "manual"  # tenant flagged the customer explicitly
+
+
 # ---- SA Enum helpers --------------------------------------------------------
 
 def pg_enum(py_enum: type[enum.Enum], name: str) -> Enum:
@@ -108,5 +135,6 @@ def pg_enum(py_enum: type[enum.Enum], name: str) -> Enum:
 __all__ = (
     "TenantStatus", "PlanCode", "SubscriptionStatus", "PlatformRole", "TenantRole",
     "CustomerStatus", "InstallmentStatus", "PaymentStatus", "PaymentMethod",
-    "PaymentProvider", "BroadcastStatus", "BroadcastTarget", "pg_enum",
+    "PaymentProvider", "BroadcastStatus", "BroadcastTarget",
+    "RiskSeverity", "RiskSignalStatus", "RiskSignalSource", "pg_enum",
 )

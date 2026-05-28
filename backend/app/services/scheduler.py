@@ -51,9 +51,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import SessionLocal
 from app.models import (
-    Customer, Holiday, Installment, Payment, TenantSettings,
+    Customer, CustomerRiskSignal, Holiday, Installment, Payment, TenantSettings,
 )
-from app.models.enums import InstallmentStatus, PaymentMethod, PaymentStatus
+from app.models.enums import (
+    InstallmentStatus, PaymentMethod, PaymentStatus,
+    RiskSignalSource, RiskSignalStatus,
+)
 
 log = logging.getLogger("muddato.scheduler")
 
@@ -103,6 +106,12 @@ async def setup_scheduler() -> AsyncIOScheduler:
         apply_late_fees_job,
         CronTrigger(hour=3, minute=15, timezone=TASHKENT_TZ),
         id="apply_late_fees",
+        replace_existing=True,
+    )
+    sched.add_job(
+        publish_risk_signals_job,
+        CronTrigger(hour=3, minute=30, timezone=TASHKENT_TZ),
+        id="publish_risk_signals",
         replace_existing=True,
     )
     sched.add_job(
@@ -173,6 +182,101 @@ async def mark_overdue_installments_job() -> dict[str, Any]:
         await db.commit()
         log.info("cron.mark_overdue flipped=%d total_active=%d", flipped, len(rows))
         return {"flipped": flipped, "checked": len(rows)}
+
+
+async def publish_risk_signals_job() -> dict[str, Any]:
+    """Cron 03:30 — manage the cross-tenant risk network (Round 23).
+
+    Three idempotent passes:
+      1. **Promote** any ``pending_appeal`` auto signal whose 14-day appeal
+         window has closed → ``published``.
+      2. **Withdraw** auto signals whose source installment is no longer
+         overdue (paid off / cancelled) — the network shouldn't punish a
+         customer who has since cured the debt.
+      3. **Create** a ``pending_appeal`` signal for every installment that is
+         60+ days overdue, but only for tenants that opted into the network.
+
+    Only opted-in tenants contribute; the matching is by salted JSHSHIR hash.
+    """
+    from app.services import risk as risk_svc
+
+    today = date.today()
+    async with SessionLocal() as db:
+        # 1) promote expired appeal windows
+        promoted = 0
+        pending = (await db.execute(
+            select(CustomerRiskSignal).where(
+                CustomerRiskSignal.status == RiskSignalStatus.pending_appeal,
+                CustomerRiskSignal.appeal_deadline.is_not(None),
+                CustomerRiskSignal.appeal_deadline <= today,
+            )
+        )).scalars().all()
+        for sig in pending:
+            sig.status = RiskSignalStatus.published
+            promoted += 1
+
+        # 2) withdraw auto signals whose installment cured
+        withdrawn = 0
+        active_auto = (await db.execute(
+            select(CustomerRiskSignal, Installment)
+            .join(Installment, Installment.id == CustomerRiskSignal.source_installment_id)
+            .where(
+                CustomerRiskSignal.source == RiskSignalSource.auto,
+                CustomerRiskSignal.status != RiskSignalStatus.withdrawn,
+            )
+        )).all()
+        for sig, inst in active_auto:
+            if inst.status != InstallmentStatus.overdue:
+                sig.status = RiskSignalStatus.withdrawn
+                withdrawn += 1
+
+        # 3) create new signals for 60+ day overdue (opted-in tenants only)
+        opted_in_ids = set((await db.execute(
+            select(TenantSettings.tenant_id).where(
+                TenantSettings.risk_network_opt_in.is_(True)
+            )
+        )).scalars().all())
+
+        created = 0
+        if opted_in_ids:
+            overdue = (await db.execute(
+                select(Installment, Customer)
+                .join(Customer, Customer.id == Installment.customer_id)
+                .where(
+                    Installment.status == InstallmentStatus.overdue,
+                    Installment.tenant_id.in_(opted_in_ids),
+                    Installment.next_due_date.is_not(None),
+                )
+            )).all()
+            for inst, cust in overdue:
+                days = (today - inst.next_due_date).days
+                severity = risk_svc.severity_for_days_overdue(days)
+                if severity is None or days < risk_svc.AUTO_PUBLISH_OVERDUE_DAYS:
+                    continue
+                remaining = (inst.principal or Decimal("0")) - (inst.paid_amount or Decimal("0"))
+                sig = await risk_svc.upsert_signal(
+                    db,
+                    tenant_id=inst.tenant_id,
+                    customer=cust,
+                    severity=severity,
+                    source=RiskSignalSource.auto,
+                    status=RiskSignalStatus.pending_appeal,
+                    installment_id=inst.id,
+                    appeal_deadline=today + timedelta(days=risk_svc.APPEAL_WINDOW_DAYS),
+                    evidence={"days_overdue": days, "remaining": str(remaining)},
+                )
+                if sig is not None:
+                    created += 1
+
+        await db.commit()
+        log.info(
+            "cron.publish_risk promoted=%d withdrawn=%d created=%d opted_in=%d",
+            promoted, withdrawn, created, len(opted_in_ids),
+        )
+        return {
+            "promoted": promoted, "withdrawn": withdrawn,
+            "created": created, "opted_in_tenants": len(opted_in_ids),
+        }
 
 
 async def apply_late_fees_job() -> dict[str, Any]:

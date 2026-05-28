@@ -532,5 +532,45 @@ async def list_settings(
     }
 
 
+@router.get("/risk/stats")
+async def risk_network_stats(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Platform-wide health of the cross-tenant risk network (Round 23)."""
+    _require_platform(user)
+    from app.models import CustomerRiskSignal, TenantSettings
+    from app.models.enums import RiskSignalStatus
+
+    total_signals = (await db.execute(
+        select(func.count(CustomerRiskSignal.id))
+    )).scalar_one()
+    by_status_rows = (await db.execute(
+        select(CustomerRiskSignal.status, func.count(CustomerRiskSignal.id))
+        .group_by(CustomerRiskSignal.status)
+    )).all()
+    by_severity_rows = (await db.execute(
+        select(CustomerRiskSignal.severity, func.count(CustomerRiskSignal.id))
+        .where(CustomerRiskSignal.status == RiskSignalStatus.published)
+        .group_by(CustomerRiskSignal.severity)
+    )).all()
+    opt_in_count = (await db.execute(
+        select(func.count(TenantSettings.id)).where(
+            TenantSettings.risk_network_opt_in.is_(True)
+        )
+    )).scalar_one()
+    distinct_hashes = (await db.execute(
+        select(func.count(func.distinct(CustomerRiskSignal.jshshir_hash)))
+        .where(CustomerRiskSignal.status == RiskSignalStatus.published)
+    )).scalar_one()
+    return {
+        "total_signals": int(total_signals),
+        "by_status": {st.value: cnt for st, cnt in by_status_rows},
+        "published_by_severity": {sev.value: cnt for sev, cnt in by_severity_rows},
+        "opt_in_tenant_count": int(opt_in_count),
+        "flagged_customers": int(distinct_hashes),
+    }
+
+
 # Silence unused imports — kept available for future endpoints.
 _ = (TenantSubscription, TenantUser)

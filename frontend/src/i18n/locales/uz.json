@@ -291,6 +291,30 @@
     "adSupportedTenants": "Reklama bilan ishlovchi tenantlar",
     "endClientsReached": "Yetib borgan mijozlar"
   },
+  "risk": {
+    "clean": "Tarix toza",
+    "mediumInternal": "O'rta xavf",
+    "mediumExternal": "{{count}} ta belgi: o'rta xavf",
+    "high": "Yuqori xavf",
+    "highShops": "Yuqori xavf — {{count}} ta do'konda muammo",
+    "installmentWarnTitle": "Diqqat: bu mijozda xavf belgisi bor",
+    "installmentWarnHint": "Bu faqat ogohlantirish — qaror sizniki. Davom etishingiz mumkin."
+  },
+  "platformRisk": {
+    "title": "Risk tarmog'i",
+    "optInTenants": "{{count}} ta do'kon qatnashmoqda",
+    "totalSignals": "Jami signallar",
+    "flaggedCustomers": "Belgilangan mijozlar",
+    "published": "E'lon qilingan",
+    "pendingAppeal": "Apellyatsiya kutilmoqda",
+    "severity": {
+      "late_30": "30+ kun kechikish",
+      "late_60": "60+ kun kechikish",
+      "late_90": "90+ kun kechikish",
+      "fraud_reported": "Firibgarlik",
+      "charged_off": "Hisobdan chiqarilgan"
+    }
+  },
   "platformTenants": {
     "subtitle": "{{count}} ta · Muddato'da ro'yxatga olingan biznes",
     "newTenant": "Yangi tenant",

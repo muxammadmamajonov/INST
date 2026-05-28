@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, CreditCard,
-  ExternalLink, FileText, Loader2, Plus, Send, Trash2, UserPlus,
+  ExternalLink, FileText, Loader2, Plus, Send, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -16,7 +16,7 @@ import {
   usePatchTenantSettings, useActivateTenantBot, useDeactivateTenantBot,
 } from '@/lib/mutations';
 
-type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm' | 'contract';
+type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm' | 'contract' | 'risk';
 
 /**
  * Tenant Settings — 4 sub-pages rendered via in-page tabs (not URL sub-routes,
@@ -40,6 +40,7 @@ export default function TenantSettingsPage() {
     { key: 'payments',     label: t('tenantSettings.tabPayments'),     icon: CreditCard },
     { key: 'reminders',    label: t('tenantSettings.tabReminders'),    icon: Bell },
     { key: 'contract',     label: t('tenantSettings.tabContract', 'Shartnoma'), icon: FileText },
+    { key: 'risk',         label: t('tenantSettings.tabRisk', 'Risk tarmog\'i'), icon: ShieldCheck },
   ];
 
   return (
@@ -80,7 +81,72 @@ export default function TenantSettingsPage() {
       {q.data && tab === 'payments'     && <PaymentsTab data={q.data} />}
       {q.data && tab === 'reminders'    && <RemindersTab data={q.data} />}
       {q.data && tab === 'contract'     && <ContractTab data={q.data} />}
+      {q.data && tab === 'risk'         && <RiskTab data={q.data} />}
     </>
+  );
+}
+
+// ── RiskTab — cross-tenant risk network opt-in (Round 23) ─────────────
+
+function RiskTab({ data }: { data: TenantSettingsBundle }) {
+  const { t } = useTranslation();
+  const patch = usePatchTenantSettings();
+  const [optIn, setOptIn] = useState<boolean>(data.risk?.risk_network_opt_in ?? false);
+  const [ok, setOk] = useState(false);
+
+  const save = async () => {
+    setOk(false);
+    await patch.mutateAsync({ risk: { risk_network_opt_in: optIn } });
+    setOk(true); setTimeout(() => setOk(false), 2500);
+  };
+
+  return (
+    <SectionLayout
+      title={t('tenantSettings.riskTitle', 'Risk tarmog\'i')}
+      hint={t('tenantSettings.riskHint', 'Boshqa do\'konlar bilan birgalikda firibgar va kechikuvchi mijozlardan himoyalaning.')}
+    >
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface p-4">
+        <input type="checkbox" className="mt-0.5" checked={optIn}
+               onChange={(e) => setOptIn(e.target.checked)} />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium">
+            {t('tenantSettings.riskOptInLabel', 'Risk tarmog\'iga qo\'shilish')}
+          </div>
+          <div className="text-[12px] text-muted">
+            {t('tenantSettings.riskOptInHint', 'Yoqilganda: 60+ kun kechikkan mijozlaringiz (14 kunlik apellatsiyadan keyin) tarmoqqa qo\'shiladi va siz boshqa do\'konlardagi belgilarni ko\'rasiz. O\'chirilganda hech narsa baham ko\'rilmaydi.')}
+          </div>
+        </div>
+      </label>
+
+      <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <div className="rounded-xl bg-cream p-4">
+          <div className="text-[11px] uppercase tracking-wider text-muted">
+            {t('risk.privacy1Title', 'Maxfiylik')}
+          </div>
+          <div className="mt-1 text-[12px] text-ink-soft">
+            {t('risk.privacy1', 'JSHSHIR hech qachon ochiq ko\'rinishda chiqmaydi — faqat shifrlangan hash.')}
+          </div>
+        </div>
+        <div className="rounded-xl bg-cream p-4">
+          <div className="text-[11px] uppercase tracking-wider text-muted">
+            {t('risk.privacy2Title', 'Anonimlik')}
+          </div>
+          <div className="mt-1 text-[12px] text-ink-soft">
+            {t('risk.privacy2', 'Siz faqat belgilar soni va darajasini ko\'rasiz — qaysi do\'kon ekanini emas.')}
+          </div>
+        </div>
+        <div className="rounded-xl bg-cream p-4">
+          <div className="text-[11px] uppercase tracking-wider text-muted">
+            {t('risk.privacy3Title', 'Adolat')}
+          </div>
+          <div className="mt-1 text-[12px] text-ink-soft">
+            {t('risk.privacy3', 'Qarzni to\'lagan mijozning belgisi avtomatik olib tashlanadi.')}
+          </div>
+        </div>
+      </div>
+
+      <SaveBar onSave={save} pending={patch.isPending} ok={ok} />
+    </SectionLayout>
   );
 }
 

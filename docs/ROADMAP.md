@@ -249,29 +249,31 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 23 — Cross-tenant Risk Layer (opt-in network) 🟢
+### Round 23 — Cross-tenant Risk Layer (opt-in network) ✅
 **Why:** Muddato'ning eng kuchli moat'i. Network effect — qancha tenant ko'p, shuncha qiymatli.
 
 **Backend:**
-- [ ] `customer_risk_signals` jadval:
+- [x] `customer_risk_signals` jadval:
   - `id, jshshir_hash (sha256 + per-deployment salt), severity, source_tenant_id, created_at, expires_at, evidence_json`
   - severity enum: `late_30, late_60, late_90, charged_off, fraud_reported`
-- [ ] `tenant_settings.risk_network_opt_in: bool` (default `false`)
-- [ ] `app/services/risk.py`:
+- [x] `tenant_settings.risk_network_opt_in: bool` (default `false`)
+- [x] `app/services/risk.py`:
   - `score(customer) -> {tier: low|medium|high, signals: [...]}`
   - Internal (oldingi to'lovlar): on-time rate, late count, days_late_avg
   - External (cross-tenant): faqat opt-in tenant'lar uchun
-- [ ] Auto-publish: 60+ days overdue → 14 kun apellatsiya muddati → otherwise auto-signal yoziladi
-- [ ] Manual report endpoint: tenant "Bu mijoz firibgar" deb belgilashi mumkin (peer review yo'q hozircha, ammo audit log'da)
+- [x] Auto-publish: 60+ days overdue → 14 kun apellatsiya muddati → otherwise auto-signal yoziladi (`publish_risk_signals` cron, 03:30; debt cured → auto-withdraw)
+- [x] Manual report endpoint: tenant "Bu mijoz firibgar" deb belgilashi mumkin (peer review yo'q hozircha, ammo audit log'da)
 
 **Frontend:**
-- [ ] Tenant Settings → "Risk Network" yangi tab (toggle + tushuntirish + statistika)
-- [ ] Customer create/edit'da JSHSHIR validation'dan keyin risk badge:
+- [x] Tenant Settings → "Risk Network" yangi tab (toggle + tushuntirish + statistika)
+- [x] Customer create/edit'da JSHSHIR validation'dan keyin risk badge:
   - Yashil: "Tarix toza"
   - Sariq: "1-2 belgi: o'rta xavf"
   - Qizil: "Yuqori xavf — N ta boshqa do'konda muammo"
-- [ ] Installment create modal'da risk-high mijoz uchun warning step (block emas — owner qaroriga)
-- [ ] Platform admin'da network statistics (total signals, opt-in tenant count, etc.)
+- [x] Installment create modal'da risk-high mijoz uchun warning step (block emas — owner qaroriga)
+- [x] Platform admin'da network statistics (total signals, opt-in tenant count, etc.)
+
+**Notes:** Privacy guarantees honored — JSHSHIR never crosses tenant boundary (salted sha256 only), consuming tenants see only count+severity, external signals readable only by reciprocal opt-in tenants. 14-day appeal window before auto-publish. Tests: `tests/test_round23.py` (6 DB-free) + full suite 37 passed.
 
 **Privacy guarantees:**
 - JSHSHIR plaintext hech qachon cross-tenant'da chiqmaydi (faqat hash)

@@ -266,6 +266,30 @@
     "adSupportedTenants": "Тенанты с рекламой",
     "endClientsReached": "Конечные клиенты"
   },
+  "risk": {
+    "clean": "История чистая",
+    "mediumInternal": "Средний риск",
+    "mediumExternal": "{{count}} сигн.: средний риск",
+    "high": "Высокий риск",
+    "highShops": "Высокий риск — проблемы в {{count}} магазинах",
+    "installmentWarnTitle": "Внимание: у клиента есть признаки риска",
+    "installmentWarnHint": "Это только предупреждение — решение за вами. Можно продолжить."
+  },
+  "platformRisk": {
+    "title": "Сеть рисков",
+    "optInTenants": "Участвует магазинов: {{count}}",
+    "totalSignals": "Всего сигналов",
+    "flaggedCustomers": "Отмеченные клиенты",
+    "published": "Опубликовано",
+    "pendingAppeal": "Ожидает апелляции",
+    "severity": {
+      "late_30": "Просрочка 30+ дней",
+      "late_60": "Просрочка 60+ дней",
+      "late_90": "Просрочка 90+ дней",
+      "fraud_reported": "Мошенничество",
+      "charged_off": "Списано"
+    }
+  },
   "platformTenants": {
     "subtitle": "{{count}} · бизнесы, зарегистрированные в Muddato",
     "newTenant": "Новый тенант",

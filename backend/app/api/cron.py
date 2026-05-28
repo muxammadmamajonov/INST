@@ -22,7 +22,7 @@ from app.models.enums import PlatformRole
 from app.services.scheduler import (
     apply_late_fees_job, daily_owner_briefing_job,
     default_reminder_templates, get_scheduler,
-    mark_overdue_installments_job, send_reminders_job,
+    mark_overdue_installments_job, publish_risk_signals_job, send_reminders_job,
 )
 
 router = APIRouter(prefix="/admin/cron", tags=["admin"])
@@ -67,6 +67,7 @@ async def run_job_now(
     runners = {
         "mark_overdue_installments": mark_overdue_installments_job,
         "apply_late_fees": apply_late_fees_job,
+        "publish_risk_signals": publish_risk_signals_job,
         "send_reminders": send_reminders_job,
         "daily_owner_briefing": daily_owner_briefing_job,
     }

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -523,6 +523,79 @@ async def imei_check(
         "in_tenant": in_tenant > 0,
         "in_tenant_count": int(in_tenant),
         "cross_tenant_count": int(cross),
+    }
+
+
+# ── cross-tenant risk network (Round 23) ────────────────────────────────────
+
+class RiskReportIn(BaseModel):
+    customer_id: UUID
+    # Defaults to a fraud report — the only severity a tenant can raise by
+    # hand. Auto signals (late_*) come from the daily job.
+    severity: Literal["fraud_reported", "charged_off"] = "fraud_reported"
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.get("/risk/score")
+async def risk_score(
+    customer_id: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Risk profile for one of this tenant's customers — internal history +
+    (if opted in) aggregated external signals. No source tenant is leaked."""
+    from app.services import risk as risk_svc
+    tenant, _ = ctx
+    customer = (await db.execute(
+        select(Customer).where(Customer.id == customer_id, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if customer is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    return await risk_svc.score(db, tenant_id=tenant.id, customer=customer)
+
+
+@router.post("/risk/report", status_code=status.HTTP_201_CREATED)
+async def risk_report(
+    body: RiskReportIn,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Manually flag a customer (e.g. confirmed fraud). Published immediately
+    (no peer review yet — every report is audit-logged). Owner/manager only,
+    and only meaningful for opted-in tenants with a JSHSHIR on file."""
+    from app.services import audit, risk as risk_svc
+    from app.models.enums import RiskSeverity, RiskSignalSource, RiskSignalStatus
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+
+    customer = (await db.execute(
+        select(Customer).where(Customer.id == body.customer_id, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if customer is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    if risk_svc.hash_jshshir(customer.jshshir) is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "customer_has_no_jshshir")
+
+    sig = await risk_svc.upsert_signal(
+        db,
+        tenant_id=tenant.id,
+        customer=customer,
+        severity=RiskSeverity(body.severity),
+        source=RiskSignalSource.manual,
+        status=RiskSignalStatus.published,
+        evidence={"note": body.note} if body.note else {},
+    )
+    await audit.record(
+        db, action="risk.manual_report", tenant_id=tenant.id,
+        actor_user_id=membership.user_id, entity_type="customer_risk_signal",
+        entity_id=str(sig.id) if sig else str(body.customer_id),
+        after={"severity": body.severity, "customer_id": str(body.customer_id)},
+    )
+    await db.commit()
+    return {
+        "ok": True,
+        "created": sig is not None,
+        "signal_id": str(sig.id) if sig else None,
     }
 
 

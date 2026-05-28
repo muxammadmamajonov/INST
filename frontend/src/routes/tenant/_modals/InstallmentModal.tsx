@@ -5,8 +5,9 @@ import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import {
   useTenantCustomers, useTenantProducts, useTenantGuarantors,
-  checkImei, type ImeiCheckResult,
+  checkImei, useRiskScore, type ImeiCheckResult,
 } from '@/lib/queries';
+import { RiskBadgeView } from '@/components/RiskBadge';
 import {
   useCreateInstallment, useCreateGuarantor,
   type InstallmentItemWrite, type GuarantorWrite,
@@ -67,6 +68,9 @@ export function InstallmentModal({ open, onClose }: Props) {
   const [pickerFor,   setPickerFor]   = useState<string | null>(null); // key of row
   const [err,         setErr]         = useState<string | null>(null);
   const [customerQ,   setCustomerQ]   = useState('');
+
+  // Non-blocking risk warning for the selected customer.
+  const risk = useRiskScore(customerId || undefined);
 
   // Guarantors (kafil)
   const [guarantorIds, setGuarantorIds] = useState<string[]>([]);
@@ -267,6 +271,21 @@ export function InstallmentModal({ open, onClose }: Props) {
                 ))}
               </ul>
             </div>
+
+            {customerId && risk.data && risk.data.tier !== 'low' && (
+              <div className="mt-3 flex items-start gap-3 rounded-xl border border-warn/30 bg-[color:var(--c-warn-soft)] px-4 py-3">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warn" />
+                <div className="space-y-2">
+                  <div className="text-sm font-medium text-ink">
+                    {t('risk.installmentWarnTitle', 'Diqqat: bu mijozda xavf belgisi bor')}
+                  </div>
+                  <RiskBadgeView score={risk.data} />
+                  <div className="text-[12px] text-ink-soft">
+                    {t('risk.installmentWarnHint', 'Bu faqat ogohlantirish — qaror sizniki. Davom etishingiz mumkin.')}
+                  </div>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* ITEMS */}

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { RiskBadge } from '@/components/RiskBadge';
 import {
   useCreateCustomer, useUpdateCustomer, type CustomerWrite,
 } from '@/lib/mutations';
@@ -135,6 +136,11 @@ export function CustomerModal({ open, onClose, existing }: Props) {
           <input className={inputCls} maxLength={14} value={form.jshshir ?? ''}
                  placeholder="12345678901234" inputMode="numeric"
                  onChange={(e) => setF('jshshir', e.target.value.replace(/\D/g, '').slice(0, 14))} />
+          {existing && (form.jshshir ?? '').length === 14 && (
+            <div className="mt-2">
+              <RiskBadge customerId={existing.id} />
+            </div>
+          )}
         </Field>
         <Field label={t('customers.birthdate')}>
           <input type="date" className={inputCls} value={form.birthdate ?? ''}

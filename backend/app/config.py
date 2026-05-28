@@ -53,6 +53,11 @@ class Settings(BaseSettings):
 
     sentry_dsn: str | None = Field(default=None)
 
+    # cross-tenant risk network (Round 23) — salt for hashing JSHSHIR before
+    # it crosses the tenant boundary. MUST be set & kept stable in prod;
+    # rotating it orphans every existing signal hash.
+    risk_hash_salt: str = Field(default="muddato-risk-dev-salt")
+
     @field_validator("allowed_origins")
     @classmethod
     def _normalise_origins(cls, v: str) -> str:

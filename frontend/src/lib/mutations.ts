@@ -282,6 +282,25 @@ export function usePatchTenantSettings() {
   });
 }
 
+export interface RiskReportWrite {
+  customer_id: string;
+  severity?: 'fraud_reported' | 'charged_off';
+  note?: string;
+}
+
+/** Manually flag a customer in the cross-tenant risk network (Round 23). */
+export function useReportRisk() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RiskReportWrite) =>
+      api.post<{ ok: boolean; created: boolean; signal_id: string | null }>(
+        '/tenant/risk/report', body,
+      ).then((r) => r.data),
+    onSuccess: (_d, vars) =>
+      qc.invalidateQueries({ queryKey: ['tenant', 'risk', 'score', vars.customer_id] }),
+  });
+}
+
 export function useInviteStaff() {
   const qc = useQueryClient();
   return useMutation({

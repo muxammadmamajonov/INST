@@ -73,6 +73,10 @@ class PaymentsIn(BaseModel):
     card_payment_instructions: str | None = None
 
 
+class RiskNetworkIn(BaseModel):
+    risk_network_opt_in: bool | None = None
+
+
 class TenantSettingsPatch(BaseModel):
     """Union patch — pass any combination of the sub-sections."""
     profile:       BusinessProfileIn | None = None
@@ -80,6 +84,7 @@ class TenantSettingsPatch(BaseModel):
     calc:          CalcDefaultsIn | None = None
     payments:      PaymentsIn | None = None
     customer_form: CustomerFormIn | None = None
+    risk:          RiskNetworkIn | None = None
 
 
 # ── helpers ─────────────────────────────────────────────────────────────
@@ -165,6 +170,9 @@ def _serialize(s: TenantSettings) -> dict:
             "fields":       s.customer_form_fields or [],
             "auto_approve": s.auto_approve_customers,
         },
+        "risk": {
+            "risk_network_opt_in": bool(getattr(s, "risk_network_opt_in", False)),
+        },
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
     }
 
@@ -211,6 +219,7 @@ async def patch_settings(
     _apply(body.reminders)
     _apply(body.calc)
     _apply(body.payments)
+    _apply(body.risk)
     if body.customer_form:
         if body.customer_form.fields is not None:
             # Cap the number of custom fields by the tenant's plan. Trial

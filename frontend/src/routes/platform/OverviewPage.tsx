@@ -6,13 +6,15 @@ import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
-import { usePlatformOverview } from '@/lib/queries';
+import { usePlatformOverview, usePlatformRiskStats } from '@/lib/queries';
 
 /** Platforma admin · Overview. All visible strings go through t(). */
 export default function PlatformOverviewPage() {
   const { t, i18n } = useTranslation();
   const overview = usePlatformOverview();
   const o = overview.data;
+  const riskStats = usePlatformRiskStats();
+  const rs = riskStats.data;
 
   // Recharts series — month abbreviations come from i18n so the chart
   // ticks switch language with the rest of the page.
@@ -133,6 +135,43 @@ export default function PlatformOverviewPage() {
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Risk network */}
+      <section className="mt-6 card p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-base font-semibold">{t('platformRisk.title', 'Risk tarmog\'i')}</h3>
+          <span className="text-xs text-muted">
+            {t('platformRisk.optInTenants', { count: rs?.opt_in_tenant_count ?? 0, defaultValue: '{{count}} ta do\'kon qatnashmoqda' })}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div>
+            <div className="text-[12px] text-muted">{t('platformRisk.totalSignals', 'Jami signallar')}</div>
+            <div className="text-3xl font-semibold tabular-nums">{rs?.total_signals ?? 0}</div>
+          </div>
+          <div>
+            <div className="text-[12px] text-muted">{t('platformRisk.flaggedCustomers', 'Belgilangan mijozlar')}</div>
+            <div className="text-3xl font-semibold tabular-nums">{rs?.flagged_customers ?? 0}</div>
+          </div>
+          <div>
+            <div className="text-[12px] text-muted">{t('platformRisk.published', 'E\'lon qilingan')}</div>
+            <div className="text-3xl font-semibold tabular-nums">{rs?.by_status?.published ?? 0}</div>
+          </div>
+          <div>
+            <div className="text-[12px] text-muted">{t('platformRisk.pendingAppeal', 'Apellyatsiya kutilmoqda')}</div>
+            <div className="text-3xl font-semibold tabular-nums">{rs?.by_status?.pending_appeal ?? 0}</div>
+          </div>
+        </div>
+        {rs && Object.keys(rs.published_by_severity).length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {Object.entries(rs.published_by_severity).map(([sev, n]) => (
+              <span key={sev} className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-cream px-3 py-1 text-[12px]">
+                {t(`platformRisk.severity.${sev}`, sev)}: <span className="font-semibold tabular-nums">{n}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Suppress unused i18n var warning when not in use */}

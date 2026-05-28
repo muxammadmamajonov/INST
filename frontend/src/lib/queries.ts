@@ -154,6 +154,60 @@ export async function checkImei(serial: string): Promise<ImeiCheckResult> {
   return (await api.get<ImeiCheckResult>('/tenant/imei-check', { params: { serial } })).data;
 }
 
+// ── cross-tenant risk (Round 23) ──────────────────────────────────────────
+
+export type RiskTier = 'low' | 'medium' | 'high';
+
+export interface RiskScore {
+  tier: RiskTier;
+  has_jshshir: boolean;
+  network_opted_in: boolean;
+  internal: {
+    installments_total: number;
+    completed: number;
+    active_overdue: number;
+    approved_payments: number;
+    late_fee_count: number;
+    on_time_rate: number | null;
+  };
+  external: {
+    signal_count: number;
+    by_severity: Record<string, number>;
+    worst_severity: string | null;
+    distinct_shops: number;
+  };
+}
+
+/** Risk profile for one of this tenant's customers. */
+export async function fetchRiskScore(customerId: string): Promise<RiskScore> {
+  return (await api.get<RiskScore>('/tenant/risk/score', { params: { customer_id: customerId } })).data;
+}
+
+export function useRiskScore(customerId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['tenant', 'risk', 'score', customerId],
+    queryFn: () => fetchRiskScore(customerId as string),
+    enabled: !!customerId,
+    staleTime: 30_000,
+  });
+}
+
+export interface PlatformRiskStats {
+  total_signals: number;
+  by_status: Record<string, number>;
+  published_by_severity: Record<string, number>;
+  opt_in_tenant_count: number;
+  flagged_customers: number;
+}
+
+export function usePlatformRiskStats() {
+  return useQuery({
+    queryKey: ['platform', 'risk', 'stats'],
+    queryFn: async () => (await api.get<PlatformRiskStats>('/platform/risk/stats')).data,
+    staleTime: 60_000,
+  });
+}
+
 export interface ProductRow {
   id: string;
   sku: string | null;
@@ -325,6 +379,9 @@ export interface TenantSettingsBundle {
   customer_form?: {
     fields: CustomFieldDef[];
     auto_approve: boolean;
+  };
+  risk?: {
+    risk_network_opt_in: boolean;
   };
 }
 
