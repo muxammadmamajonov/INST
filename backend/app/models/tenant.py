@@ -1,122 +1,103 @@
-"""Tenant-scoped: admins, settings, cards, clients, invites."""
+"""Tenant + Plan + Subscription — the SaaS billing root."""
 from __future__ import annotations
 
-import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
+from uuid import UUID
 
-from sqlalchemy import (
-    BigInteger,
-    Boolean,
-    DateTime,
-    Enum,
-    ForeignKey,
-    Integer,
-    String,
-    Text,
-    UniqueConstraint,
-    func,
-)
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.enums import ClientStatus, Currency, InviteStatus, TenantRole
-from app.db.base import Base, TimestampMixin, UUIDPkMixin, tenant_fk
-from app.db.types import JSONB, Money
+from app.db import Base
+
+from .base import TimestampMixin, money, slug_t, text_short, uuid_pk
+from .enums import PlanCode, SubscriptionStatus, TenantStatus, pg_enum
+
+if TYPE_CHECKING:
+    from .user import TenantUser
+    from .customer import Customer
+    from .product import Product
+    from .installment import Installment
 
 
-def _enum(e):
-    return Enum(e, native_enum=False, length=40, validate_strings=True)
+class Plan(Base, TimestampMixin):
+    __tablename__ = "plans"
 
-
-class TenantAdmin(Base, UUIDPkMixin, TimestampMixin):
-    __tablename__ = "tenant_admins"
-    __table_args__ = (
-        UniqueConstraint("tenant_id", "telegram_id", name="uq_tenant_admin_tg"),
+    id: Mapped[uuid_pk]
+    code: Mapped[PlanCode] = mapped_column(
+        pg_enum(PlanCode, "plan_code"), unique=True, nullable=False,
     )
-
-    tenant_id: Mapped[uuid.UUID] = tenant_fk()
-    telegram_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
-    email: Mapped[str | None] = mapped_column(String(255), index=True)
-    password_hash: Mapped[str | None] = mapped_column(String(255))
-    full_name: Mapped[str | None] = mapped_column(String(255))
-    phone: Mapped[str | None] = mapped_column(String(40))
-    role: Mapped[TenantRole] = mapped_column(_enum(TenantRole), default=TenantRole.OWNER)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-
-
-class TenantSettings(Base, UUIDPkMixin, TimestampMixin):
-    """One row per tenant. Business-configurable; edited from the tenant panel."""
-
-    __tablename__ = "tenant_settings"
-    __table_args__ = (UniqueConstraint("tenant_id", name="uq_tenant_settings"),)
-
-    tenant_id: Mapped[uuid.UUID] = tenant_fk()
-    business_name: Mapped[str | None] = mapped_column(String(255))
-    welcome_text: Mapped[str | None] = mapped_column(Text)
-    support_contact: Mapped[str | None] = mapped_column(String(120))
-    language: Mapped[str] = mapped_column(String(5), default="uz")
-
-    allowed_currencies: Mapped[list] = mapped_column(JSONB, default=lambda: ["UZS"])
-    default_currency: Mapped[Currency] = mapped_column(_enum(Currency), default=Currency.UZS)
-    default_annual_percent: Mapped[Decimal] = mapped_column(Money, default=0)
-
-    # e.g. [5, 1, 0] -> 5 days before, 1 day before, on due date
-    reminder_days_before: Mapped[list] = mapped_column(JSONB, default=lambda: [5, 1, 0])
-    overdue_repeat_days: Mapped[int] = mapped_column(Integer, default=3)
-    reminder_templates: Mapped[dict] = mapped_column(JSONB, default=dict)
-
-    # Quest 5 — daily owner summary push toggle (default on).
-    daily_summary_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
-
-    extra: Mapped[dict] = mapped_column(JSONB, default=dict)
-
-
-class TenantPaymentCard(Base, UUIDPkMixin, TimestampMixin):
-    __tablename__ = "tenant_payment_cards"
-
-    tenant_id: Mapped[uuid.UUID] = tenant_fk()
-    title: Mapped[str | None] = mapped_column(String(120))
-    card_number_encrypted: Mapped[str] = mapped_column(Text)
-    card_last4: Mapped[str | None] = mapped_column(String(4))
-    card_holder: Mapped[str | None] = mapped_column(String(120))
-    card_type: Mapped[str | None] = mapped_column(String(20))  # uzcard/humo/visa/...
-    bank: Mapped[str | None] = mapped_column(String(120))
-    currency: Mapped[Currency] = mapped_column(_enum(Currency), default=Currency.UZS)
-    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    name_uz: Mapped[str] = mapped_column(String(80), nullable=False)
+    name_ru: Mapped[str] = mapped_column(String(80), nullable=False)
+    description_uz: Mapped[str | None] = mapped_column(String(500))
+    description_ru: Mapped[str | None] = mapped_column(String(500))
+    price_monthly: Mapped[Decimal] = mapped_column(nullable=False)
+    max_active_installments: Mapped[int | None] = mapped_column(Integer)
+    features: Mapped[dict] = mapped_column(JSON, default=dict)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class Client(Base, UUIDPkMixin, TimestampMixin):
-    __tablename__ = "clients"
+class Tenant(Base, TimestampMixin):
+    __tablename__ = "tenants"
+
+    id: Mapped[uuid_pk]
+    slug: Mapped[slug_t] = mapped_column(unique=True, nullable=False)
+    name: Mapped[text_short] = mapped_column(nullable=False)
+    status: Mapped[TenantStatus] = mapped_column(
+        pg_enum(TenantStatus, "tenant_status"),
+        default=TenantStatus.demo,
+        nullable=False,
+        index=True,
+    )
+    plan_code: Mapped[PlanCode] = mapped_column(
+        pg_enum(PlanCode, "plan_code"), default=PlanCode.trial, nullable=False,
+    )
+    billing_email: Mapped[str | None] = mapped_column(String(254))
+    contact_phone: Mapped[str | None] = mapped_column(String(32))
+    locale: Mapped[str] = mapped_column(String(8), default="uz", nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Tashkent", nullable=False)
+    logo_url: Mapped[str | None] = mapped_column(String(500))
+    bot_username: Mapped[str | None] = mapped_column(String(64))
+    onboarding_state: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    # relationships ----------------------------------------------------------
+    memberships: Mapped[list["TenantUser"]] = relationship(
+        back_populates="tenant", cascade="all, delete-orphan",
+    )
+    customers: Mapped[list["Customer"]] = relationship(back_populates="tenant")
+    products: Mapped[list["Product"]] = relationship(back_populates="tenant")
+    installments: Mapped[list["Installment"]] = relationship(back_populates="tenant")
+    subscriptions: Mapped[list["TenantSubscription"]] = relationship(
+        back_populates="tenant", cascade="all, delete-orphan",
+    )
+
+
+class TenantSubscription(Base, TimestampMixin):
+    __tablename__ = "tenant_subscriptions"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    plan_id: Mapped[UUID] = mapped_column(
+        ForeignKey("plans.id", ondelete="RESTRICT"), nullable=False,
+    )
+    status: Mapped[SubscriptionStatus] = mapped_column(
+        pg_enum(SubscriptionStatus, "subscription_status"),
+        default=SubscriptionStatus.trial,
+        nullable=False,
+        index=True,
+    )
+    starts_at: Mapped[datetime] = mapped_column(nullable=False)
+    ends_at: Mapped[datetime | None]
+    amount: Mapped[money]
+    notes: Mapped[str | None] = mapped_column(String(500))
+
+    tenant: Mapped["Tenant"] = relationship(back_populates="subscriptions")
+    plan: Mapped["Plan"] = relationship()
+
     __table_args__ = (
-        UniqueConstraint("tenant_id", "telegram_id", name="uq_client_tenant_tg"),
+        UniqueConstraint("tenant_id", "starts_at", name="uq_tenant_sub_start"),
     )
-
-    tenant_id: Mapped[uuid.UUID] = tenant_fk()
-    full_name: Mapped[str] = mapped_column(String(255))
-    first_name: Mapped[str | None] = mapped_column(String(120))
-    last_name: Mapped[str | None] = mapped_column(String(120))
-    phone: Mapped[str | None] = mapped_column(String(40), index=True)
-    telegram_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
-    telegram_username: Mapped[str | None] = mapped_column(String(64))
-    status: Mapped[ClientStatus] = mapped_column(
-        _enum(ClientStatus), default=ClientStatus.ACTIVE, index=True
-    )
-    notes: Mapped[str | None] = mapped_column(Text)
-
-
-class ClientInvite(Base, UUIDPkMixin, TimestampMixin):
-    __tablename__ = "client_invites"
-
-    tenant_id: Mapped[uuid.UUID] = tenant_fk()
-    client_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("clients.id", ondelete="CASCADE"), index=True
-    )
-    installment_id: Mapped[uuid.UUID | None] = mapped_column(String(36))
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    status: Mapped[InviteStatus] = mapped_column(
-        _enum(InviteStatus), default=InviteStatus.PENDING, index=True
-    )
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

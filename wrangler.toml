@@ -1,13 +1,5 @@
-# Cloudflare Pages deployment via Wrangler CLI.
-#
-#   wrangler login
-#   wrangler pages deploy frontend/dist --project-name=muddato
-#
-# Or, in CI / GitHub Actions:
-#   - run: cd frontend && npm ci && npm run build
-#   - run: npx wrangler pages deploy frontend/dist --project-name=muddato
-#
-# The frontend builds via Vite (tsc -b && vite build) — same as before.
+# Cloudflare Pages config for the frontend.
+# Use `wrangler pages deploy frontend/dist --project-name muddato`.
 name = "muddato"
-compatibility_date = "2026-05-27"
+compatibility_date = "2026-05-01"
 pages_build_output_dir = "frontend/dist"

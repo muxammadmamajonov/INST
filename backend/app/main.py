@@ -1,0 +1,54 @@
+"""FastAPI entrypoint."""
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import ORJSONResponse
+
+from app.config import settings
+
+logger = logging.getLogger("muddato")
+logging.basicConfig(
+    level=settings.log_level.upper(),
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    logger.info("muddato.start env=%s frontend=%s", settings.environment, settings.frontend_url)
+    yield
+    logger.info("muddato.stop")
+
+
+app = FastAPI(
+    title="Muddato API",
+    version="0.1.0",
+    default_response_class=ORJSONResponse,
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allowed_origins_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health", tags=["meta"])
+async def health() -> dict[str, str]:
+    return {"status": "ok", "env": settings.environment}
+
+
+@app.get("/", tags=["meta"])
+async def root() -> dict[str, str]:
+    return {"name": settings.project_name, "frontend": settings.frontend_url}
+
+
+from app.api.router import api_router  # noqa: E402
+app.include_router(api_router, prefix="/api")

@@ -1,0 +1,74 @@
+"""Users (Telegram-linked) + tenant memberships."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING
+from uuid import UUID
+
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+from .base import TimestampMixin, phone_t, uuid_pk
+from .enums import PlatformRole, TenantRole, pg_enum
+
+if TYPE_CHECKING:
+    from .tenant import Tenant
+
+
+class User(Base, TimestampMixin):
+    """
+    A human (or bot) that can sign into the dashboard or open the WebApp.
+    Always linked to a Telegram account — that's the only auth source.
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[uuid_pk]
+    telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False, index=True)
+    telegram_username: Mapped[str | None] = mapped_column(String(64), index=True)
+    first_name: Mapped[str | None] = mapped_column(String(64))
+    last_name: Mapped[str | None] = mapped_column(String(64))
+    photo_url: Mapped[str | None] = mapped_column(String(500))
+    phone: Mapped[phone_t]
+    locale: Mapped[str] = mapped_column(String(8), default="uz", nullable=False)
+
+    # Global (platform-wide) role. NULL = regular tenant user.
+    platform_role: Mapped[PlatformRole | None] = mapped_column(
+        pg_enum(PlatformRole, "platform_role"), nullable=True, index=True,
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    memberships: Mapped[list["TenantUser"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="TenantUser.user_id",
+    )
+
+
+class TenantUser(Base, TimestampMixin):
+    """A user's role within a specific tenant. A user can belong to many tenants."""
+
+    __tablename__ = "tenant_users"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    role: Mapped[TenantRole] = mapped_column(
+        pg_enum(TenantRole, "tenant_role"), nullable=False, default=TenantRole.sales,
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    invited_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    tenant: Mapped["Tenant"] = relationship(back_populates="memberships")
+    user: Mapped["User"] = relationship(back_populates="memberships", foreign_keys=[user_id])
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_tenant_user"),
+    )

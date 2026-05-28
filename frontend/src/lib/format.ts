@@ -1,40 +1,65 @@
-export function compact(value: number | string | null | undefined): string {
-  if (value === null || value === undefined) return "0";
-  const n = typeof value === "string" ? parseFloat(value) : value;
-  if (!isFinite(n)) return "0";
-  const abs = Math.abs(n);
-  if (abs >= 1_000_000_000) return (n / 1_000_000_000).toFixed(1).replace(/\.0$/, "") + "B";
-  if (abs >= 1_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M";
-  if (abs >= 1_000) return (n / 1_000).toFixed(1).replace(/\.0$/, "") + "K";
-  return String(Math.round(n));
+/** Number / money / date formatters tuned for the Muddato UI. */
+import i18n from '@/i18n';
+
+const groupSpace = (n: number): string =>
+  Math.trunc(n).toLocaleString('ru-RU').replace(/ /g, ' ');
+
+/** "1 240 000" — what the design uses everywhere for UZS sums. */
+export function money(n: number | string | null | undefined): string {
+  if (n === null || n === undefined) return '—';
+  const v = typeof n === 'string' ? Number(n) : n;
+  if (!Number.isFinite(v)) return '—';
+  return groupSpace(v);
 }
 
-export function money(value: number | string | null | undefined, currency = "UZS"): string {
-  if (value === null || value === undefined) return "—";
-  const n = typeof value === "string" ? parseFloat(value) : value;
-  return `${moneyNum(n)} ${currency}`;
+/** "1 240 000 UZS" / "1 240 000 сум" */
+export function moneyWithCurrency(n: number | string | null | undefined): string {
+  const cur = i18n.t('billing.currency');
+  return `${money(n)} ${cur}`;
 }
 
-/**
- * Number-only money formatting — "12 480 000" with thin-space groups,
- * no currency suffix. Used by <Stat currency="UZS"> so we don't end up
- * with "0 UZS UZS" duplicate suffixes.
- */
-export function moneyNum(value: number | string | null | undefined): string {
-  if (value === null || value === undefined) return "0";
-  const n = typeof value === "string" ? parseFloat(value) : value;
-  if (!isFinite(n)) return "0";
-  // ru-RU uses non-breaking space as thousands separator — matches the v4
-  // design ("12 480 000") and reads cleanly in both UZ and RU.
-  return new Intl.NumberFormat("ru-RU").format(Math.round(n));
+export function shortMoney(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace('.0', '')}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`;
+  return String(n);
 }
 
-export function date(value?: string | null): string {
-  if (!value) return "—";
-  return new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+export function pct(value: number, fractionDigits = 1): string {
+  return `${value.toFixed(fractionDigits)}%`;
 }
 
-export function datetime(value?: string | null): string {
-  if (!value) return "—";
-  return new Date(value).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+/** "15-noyabr" or "15 ноября" depending on locale. */
+const MONTHS_UZ = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+const MONTHS_UZ_SHORT = ['yan','fev','mar','apr','may','iyn','iyl','avg','sen','okt','noy','dek'];
+
+export function shortDate(d: Date | string | null | undefined): string {
+  if (!d) return '—';
+  const date = typeof d === 'string' ? new Date(d) : d;
+  if (Number.isNaN(date.getTime())) return '—';
+  const locale = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
+  if (locale === 'uz') return `${date.getDate()}-${MONTHS_UZ_SHORT[date.getMonth()]}`;
+  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+}
+
+export function longDate(d: Date | string | null | undefined): string {
+  if (!d) return '—';
+  const date = typeof d === 'string' ? new Date(d) : d;
+  const locale = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
+  if (locale === 'uz') return `${date.getDate()}-${MONTHS_UZ[date.getMonth()]}`;
+  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+}
+
+export function relativeFromNow(d: Date | string): string {
+  const date = typeof d === 'string' ? new Date(d) : d;
+  const diff = Math.round((Date.now() - date.getTime()) / 1000);
+  if (diff < 60) return i18n.t('time.justNow', 'hozir');
+  if (diff < 3600) return `${Math.floor(diff / 60)} min`;
+  if (diff < 86_400) return `${Math.floor(diff / 3600)} soat`;
+  return shortDate(date);
+}
+
+export function initials(name: string | null | undefined, max = 2): string {
+  if (!name) return '?';
+  const parts = name.trim().split(/\s+/).slice(0, max);
+  return parts.map((p) => p[0]?.toUpperCase() ?? '').join('');
 }

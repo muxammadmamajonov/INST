@@ -1,0 +1,75 @@
+"""Application settings — loaded from .env at the repo root or process env."""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ENV_FILE = REPO_ROOT / ".env"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(ENV_FILE),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # runtime
+    environment: str = Field(default="development")
+    project_name: str = Field(default="Muddato")
+    secret_key: str = Field(default="change-me")
+    log_level: str = Field(default="info")
+
+    # urls
+    frontend_url: str = Field(default="http://localhost:5173")
+    backend_url: str = Field(default="http://localhost:8000")
+    allowed_origins: str = Field(default="http://localhost:5173")
+
+    # database
+    database_url: str = Field(...)        # asyncpg (runtime)
+    database_url_sync: str = Field(...)   # psycopg (Alembic / one-offs)
+    supabase_project_ref: str | None = Field(default=None)
+
+    # redis
+    redis_url: str = Field(...)
+
+    # telegram
+    telegram_bot_token: str = Field(...)
+    telegram_bot_username: str = Field(default="MuddatoBot")
+    telegram_login_client_id: str | None = Field(default=None)
+    telegram_login_client_secret: str | None = Field(default=None)
+
+    # payments (per-tenant in DB; these are only platform-level fallbacks)
+    click_merchant_id: str | None = Field(default=None)
+    click_service_id: str | None = Field(default=None)
+    click_secret_key: str | None = Field(default=None)
+    payme_merchant_id: str | None = Field(default=None)
+    payme_secret_key: str | None = Field(default=None)
+
+    sentry_dsn: str | None = Field(default=None)
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _normalise_origins(cls, v: str) -> str:
+        return v.strip()
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.lower() == "production"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]
+
+
+settings = get_settings()

@@ -1,71 +1,36 @@
-# Fly.io multi-process app — one app, two process groups, free-tier sized.
-#
-# Processes:
-#   app    → FastAPI (publicly exposed via Fly proxy on 443).
-#            Registers Telegram webhooks from its lifespan startup so we
-#            don't need a separate bot process (saves a 512MB machine).
-#   worker → ARQ background job runner (Redis-backed cron + queues)
-#
-# Backing services are external:
-#   - Supabase Postgres (DATABASE_URL / DATABASE_URL_SYNC)
-#   - Upstash Redis    (REDIS_URL)
-#
-# Secrets are set with `fly secrets set KEY=val` — never committed.
-# Deploy from repo root: `fly deploy --config backend/fly.toml`
-# Or from this directory: `fly deploy`
-app = "installment-saas"
-primary_region = "syd"  # close to Supabase ap-southeast-2
+app = "muddato-api"
+primary_region = "nrt"   # Tokyo — closest to Tashkent users among Fly POPs
+kill_signal = "SIGTERM"
+kill_timeout = "10s"
 
 [build]
   dockerfile = "Dockerfile"
 
-[deploy]
-  # Run migrations once per deploy from a fresh release_command machine.
-  # Production-safe: alembic versions are idempotent.
-  release_command = "alembic upgrade head"
-
 [env]
-  APP_ENV = "production"
-  LOG_LEVEL = "INFO"
-  BOT_RUN_MODE = "webhook"
-  FILE_STORAGE_DRIVER = "local"
-  JWT_ACCESS_TTL_MINUTES = "60"
-  JWT_REFRESH_TTL_DAYS = "30"
+  ENVIRONMENT = "production"
+  LOG_LEVEL = "info"
 
-# ─── Process groups ─────────────────────────────────────────────────────────
-[processes]
-  app    = "uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*"
-  worker = "arq app.worker.main.WorkerSettings"
-
-# ─── HTTP service (only the `app` process serves traffic) ──────────────────
 [http_service]
   internal_port = 8000
   force_https = true
-  auto_stop_machines = "off"   # never sleep — Telegram webhooks need always-on
+  auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 1
   processes = ["app"]
 
-  [http_service.concurrency]
-    type = "connections"
-    hard_limit = 200
-    soft_limit = 150
+[http_service.concurrency]
+  type = "requests"
+  hard_limit = 200
+  soft_limit = 100
 
-  # Match the docker-compose healthcheck — alembic blocks until ready.
-  [[http_service.checks]]
-    interval = "15s"
-    timeout = "5s"
-    grace_period = "30s"
-    method = "GET"
-    path = "/health"
-
-# ─── Machine sizing — free tier is 3x shared-cpu-1x @ 256MB ────────────────
-[[vm]]
-  size = "shared-cpu-1x"
-  memory = "512mb"             # api also handles webhook setup + bot dispatch — 256MB was tight
-  processes = ["app"]
+[[http_service.checks]]
+  interval = "20s"
+  timeout = "5s"
+  grace_period = "15s"
+  method = "GET"
+  path = "/health"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "256mb"
-  processes = ["worker"]
+  memory = "512mb"
+  cpus = 1

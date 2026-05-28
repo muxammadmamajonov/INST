@@ -1,44 +1,33 @@
 from __future__ import annotations
 
-import uuid
+from uuid import UUID
 
-from pydantic import BaseModel
-
-
-class TelegramAuthIn(BaseModel):
-    init_data: str
-    bot_scope: str = "constructor"          # 'constructor' | 'tenant'
-    tenant_id: uuid.UUID | None = None       # required for tenant-bot Mini Apps
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class LoginIn(BaseModel):
-    email: str
-    password: str
+class LoginResponse(BaseModel):
+    token: str
+    expires_in_seconds: int = Field(default=14 * 86_400)
 
 
-class RefreshIn(BaseModel):
-    refresh_token: str
-
-
-class Membership(BaseModel):
-    tenant_id: uuid.UUID
-    business_name: str
+class MeTenant(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    slug: str
+    name: str
     role: str
     status: str
+    plan_code: str = Field(alias="plan_code", serialization_alias="planCode")
 
 
-class PrincipalOut(BaseModel):
-    type: str                                # platform | tenant_admin | client
-    role: str | None = None
-    telegram_id: int | None = None
-    user_id: str | None = None
-    tenant_id: uuid.UUID | None = None
-    name: str | None = None
-
-
-class TokenOut(BaseModel):
-    access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
-    principal: PrincipalOut
-    memberships: list[Membership] = []
+class MeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+    id: UUID
+    telegram_id: int = Field(serialization_alias="telegramId")
+    telegram_username: str | None = Field(default=None, serialization_alias="telegramUsername")
+    first_name: str | None = Field(default=None, serialization_alias="firstName")
+    last_name: str | None = Field(default=None, serialization_alias="lastName")
+    photo_url: str | None = Field(default=None, serialization_alias="photoUrl")
+    locale: str
+    platform_role: str | None = Field(default=None, serialization_alias="platformRole")
+    tenants: list[MeTenant] = Field(default_factory=list)

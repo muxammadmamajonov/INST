@@ -1,0 +1,88 @@
+"""Installment plans + their per-month schedule items."""
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING
+from uuid import UUID
+
+from sqlalchemy import Date, ForeignKey, Integer, Numeric, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+from .base import TimestampMixin, money, uuid_pk
+from .enums import InstallmentStatus, pg_enum
+
+if TYPE_CHECKING:
+    from .customer import Customer
+    from .payment import Payment
+    from .product import Product
+    from .tenant import Tenant
+    from .user import User
+
+
+class Installment(Base, TimestampMixin):
+    __tablename__ = "installments"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    customer_id: Mapped[UUID] = mapped_column(
+        ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False, index=True,
+    )
+    sold_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    reference: Mapped[str | None] = mapped_column(String(32), index=True)  # human-friendly code
+
+    status: Mapped[InstallmentStatus] = mapped_column(
+        pg_enum(InstallmentStatus, "installment_status"),
+        default=InstallmentStatus.draft, nullable=False, index=True,
+    )
+
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    down_payment: Mapped[money]
+    principal: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    interest_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 4))   # 0.0250 = 2.5 %
+
+    months: Mapped[int] = mapped_column(Integer, nullable=False)
+    monthly_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    paid_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    paid_amount: Mapped[money]
+
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    next_due_date: Mapped[date | None] = mapped_column(Date, index=True)
+    closed_at: Mapped[datetime | None]
+
+    notes: Mapped[str | None] = mapped_column(String(1500))
+
+    tenant: Mapped["Tenant"] = relationship(back_populates="installments")
+    customer: Mapped["Customer"] = relationship(back_populates="installments")
+    sold_by: Mapped["User | None"] = relationship()
+    items: Mapped[list["InstallmentItem"]] = relationship(
+        back_populates="installment", cascade="all, delete-orphan",
+    )
+    payments: Mapped[list["Payment"]] = relationship(
+        back_populates="installment", cascade="all, delete-orphan",
+    )
+
+
+class InstallmentItem(Base, TimestampMixin):
+    __tablename__ = "installment_items"
+
+    id: Mapped[uuid_pk]
+    installment_id: Mapped[UUID] = mapped_column(
+        ForeignKey("installments.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    product_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("products.id", ondelete="SET NULL"),
+    )
+    product_name_snapshot: Mapped[str] = mapped_column(String(160), nullable=False)
+    serial_number: Mapped[str | None] = mapped_column(String(64))
+    qty: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    line_total: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+
+    installment: Mapped["Installment"] = relationship(back_populates="items")
+    product: Mapped["Product | None"] = relationship()

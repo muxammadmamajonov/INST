@@ -1,0 +1,68 @@
+{
+  "common": {
+    "appKicker": "MUDDATO · BO'LIB TO'LASH CRM",
+    "search": "Qidirish…",
+    "export": "Eksport",
+    "newSale": "+ Yangi sotuv",
+    "newInstallment": "+ Yangi bo'lib to'lash",
+    "report": "Hisobot",
+    "logout": "Chiqish",
+    "save": "Saqlash",
+    "cancel": "Bekor qilish",
+    "approve": "Tasdiqlash",
+    "reject": "Rad etish",
+    "loading": "Yuklanmoqda…",
+    "all": "Barchasi",
+    "today": "Bugun",
+    "yesterday": "Kecha",
+    "lockedToOwner": "Faqat egada"
+  },
+  "auth": {
+    "loginTitle": "Telegram orqali kirish",
+    "loginDescription": "Tugmani bosing, bot ichida \"Muddato'ni ochish\" tugmasini bossangiz — avtomatik kirasiz.",
+    "loginButton": "Telegram bilan kirish",
+    "openInTelegram": "Telegram'da ochish",
+    "openInTelegramHint": "Tugma sizni @MuddatoBot'ga olib boradi. Bot menyusidan \"Muddato'ni ochish\" tugmasini bossangiz — bir sekundda kirasiz.",
+    "or": "yoki",
+    "backHome": "Asosiy sahifaga qaytish"
+  },
+  "home": {
+    "welcome": "Muddato",
+    "scaffoldNote": "Asos qurildi. Sahifalar va layout keyingi qadamda ulanadi."
+  },
+  "nav": {
+    "overview": "Bosh sahifa",
+    "tenants": "Tenantlar",
+    "customers": "Mijozlar",
+    "products": "Mahsulotlar",
+    "installments": "Bo'lib to'lashlar",
+    "payments": "To'lovlar",
+    "catalog": "Katalog",
+    "plans": "Tariflar",
+    "ads": "Reklama kampaniyalari",
+    "promos": "Promo kodlar",
+    "referrals": "Referrallar",
+    "broadcasts": "Xabarnomalar",
+    "staff": "Xodimlar",
+    "admins": "Adminlar",
+    "audit": "Audit jurnali",
+    "settings": "Sozlamalar",
+    "businessSettings": "Biznes sozlamasi",
+    "profile": "Profil"
+  },
+  "status": {
+    "active": "Faol",
+    "demo": "Demo",
+    "suspended": "To'xtatilgan",
+    "blocked": "Bloklangan",
+    "pending": "Kutilmoqda",
+    "approved": "Tasdiqlangan",
+    "rejected": "Rad etilgan",
+    "completed": "Yakunlangan",
+    "overdue": "Muddati o'tgan"
+  },
+  "billing": {
+    "currency": "UZS",
+    "monthly": "/oy"
+  }
+}

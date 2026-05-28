@@ -1,0 +1,129 @@
+"""Telegram-based authentication."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.core.security import current_user, issue_token
+from app.core.telegram_auth import TelegramLoginPayload, verify_init_data, verify_login
+from pydantic import BaseModel
+from app.db import get_db
+from app.models import TenantUser, User
+from app.schemas.auth import LoginResponse, MeResponse, MeTenant
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+async def _upsert_user(
+    db: AsyncSession,
+    *,
+    telegram_id: int,
+    username: str | None,
+    first_name: str | None,
+    last_name: str | None,
+    photo_url: str | None,
+    language_code: str | None = None,
+) -> User:
+    user = (await db.execute(select(User).where(User.telegram_id == telegram_id))).scalar_one_or_none()
+    if user is None:
+        user = User(
+            telegram_id=telegram_id,
+            telegram_username=username,
+            first_name=first_name,
+            last_name=last_name,
+            photo_url=photo_url,
+            locale=("ru" if (language_code or "").startswith("ru") else "uz"),
+        )
+        db.add(user)
+    else:
+        if username:    user.telegram_username = username
+        if first_name:  user.first_name = first_name
+        if last_name:   user.last_name = last_name
+        if photo_url:   user.photo_url = photo_url
+    user.last_seen_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+
+@router.post("/telegram", response_model=LoginResponse)
+async def telegram_login(
+    payload: TelegramLoginPayload,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> LoginResponse:
+    """Login Widget (browser) — verifies the legacy HMAC scheme."""
+    if not verify_login(payload, bot_token=settings.telegram_bot_token):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "telegram_hmac_failed")
+
+    user = await _upsert_user(
+        db,
+        telegram_id=payload.id, username=payload.username,
+        first_name=payload.first_name, last_name=payload.last_name,
+        photo_url=payload.photo_url,
+    )
+    return LoginResponse(token=issue_token(user_id=str(user.id)))
+
+
+class WebAppLoginRequest(BaseModel):
+    init_data: str
+
+
+@router.post("/telegram/webapp", response_model=LoginResponse)
+async def telegram_webapp_login(
+    body: WebAppLoginRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> LoginResponse:
+    """Mini-App initData — verifies the WebApp HMAC scheme."""
+    parsed = verify_init_data(body.init_data, bot_token=settings.telegram_bot_token)
+    if parsed is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "telegram_initdata_invalid")
+
+    u = parsed.user
+    user = await _upsert_user(
+        db,
+        telegram_id=u.id, username=u.username,
+        first_name=u.first_name, last_name=u.last_name,
+        photo_url=u.photo_url, language_code=u.language_code,
+    )
+    return LoginResponse(token=issue_token(user_id=str(user.id)))
+
+
+@router.get("/me", response_model=MeResponse)
+async def me(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> MeResponse:
+    rows = (
+        await db.execute(
+            select(TenantUser).where(TenantUser.user_id == user.id, TenantUser.is_active.is_(True))
+        )
+    ).scalars().all()
+
+    tenants: list[MeTenant] = []
+    for membership in rows:
+        tenant = await membership.awaitable_attrs.tenant
+        if tenant is None:
+            continue
+        tenants.append(
+            MeTenant(
+                id=tenant.id, slug=tenant.slug, name=tenant.name,
+                role=membership.role.value, status=tenant.status.value, plan_code=tenant.plan_code.value,
+            )
+        )
+
+    return MeResponse(
+        id=user.id,
+        telegram_id=user.telegram_id,
+        telegram_username=user.telegram_username,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        photo_url=user.photo_url,
+        locale=user.locale,
+        platform_role=user.platform_role.value if user.platform_role else None,
+        tenants=tenants,
+    )

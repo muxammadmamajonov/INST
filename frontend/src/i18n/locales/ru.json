@@ -1,0 +1,68 @@
+{
+  "common": {
+    "appKicker": "MUDDATO · CRM РАССРОЧКИ",
+    "search": "Поиск…",
+    "export": "Экспорт",
+    "newSale": "+ Новая продажа",
+    "newInstallment": "+ Новая рассрочка",
+    "report": "Отчёт",
+    "logout": "Выйти",
+    "save": "Сохранить",
+    "cancel": "Отмена",
+    "approve": "Подтвердить",
+    "reject": "Отклонить",
+    "loading": "Загрузка…",
+    "all": "Все",
+    "today": "Сегодня",
+    "yesterday": "Вчера",
+    "lockedToOwner": "Только владельцу"
+  },
+  "auth": {
+    "loginTitle": "Вход через Telegram",
+    "loginDescription": "Нажмите кнопку — внутри бота тапните «Открыть Muddato», и вы войдёте автоматически.",
+    "loginButton": "Войти через Telegram",
+    "openInTelegram": "Открыть в Telegram",
+    "openInTelegramHint": "Кнопка откроет @MuddatoBot. В меню бота нажмите «Открыть Muddato» — вход за секунду.",
+    "or": "или",
+    "backHome": "Назад на главную"
+  },
+  "home": {
+    "welcome": "Muddato",
+    "scaffoldNote": "Каркас готов. Страницы и макет будут подключены на следующем шаге."
+  },
+  "nav": {
+    "overview": "Главная",
+    "tenants": "Тенанты",
+    "customers": "Клиенты",
+    "products": "Товары",
+    "installments": "Рассрочки",
+    "payments": "Платежи",
+    "catalog": "Каталог",
+    "plans": "Тарифы",
+    "ads": "Рекламные кампании",
+    "promos": "Промокоды",
+    "referrals": "Рефералы",
+    "broadcasts": "Рассылки",
+    "staff": "Сотрудники",
+    "admins": "Админы",
+    "audit": "Журнал аудита",
+    "settings": "Настройки",
+    "businessSettings": "Настройки бизнеса",
+    "profile": "Профиль"
+  },
+  "status": {
+    "active": "Активен",
+    "demo": "Демо",
+    "suspended": "Приостановлен",
+    "blocked": "Заблокирован",
+    "pending": "В ожидании",
+    "approved": "Подтверждён",
+    "rejected": "Отклонён",
+    "completed": "Завершён",
+    "overdue": "Просрочен"
+  },
+  "billing": {
+    "currency": "сум",
+    "monthly": "/мес"
+  }
+}

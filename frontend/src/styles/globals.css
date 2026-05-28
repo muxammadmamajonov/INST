@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+ * Design tokens — sampled directly from the Muddato mockup.
+ * oklch chosen wherever the source bundle used it, so colours stay 1:1.
+ * ------------------------------------------------------------------------- */
+:root {
+  --c-cream:        oklch(0.985 0.005 80);        /* page background — warm cream */
+  --c-surface:      #ffffff;                       /* cards, sidebar, modals */
+  --c-ink:          oklch(0.18 0.02 265);          /* primary text */
+  --c-ink-soft:     oklch(0.32 0.02 265);          /* secondary text */
+  --c-muted:        oklch(0.55 0.015 265);         /* tertiary / hints */
+  --c-line:         rgba(20, 22, 28, 0.06);        /* hairlines */
+
+  --c-accent:       #e07347;                       /* primary brand orange */
+  --c-accent-soft:  rgba(224, 115, 71, 0.12);      /* tinted bg for accent badges */
+  --c-accent-ink:   #ffffff;                       /* text on accent surfaces */
+
+  --c-success:      #2f8a5b;
+  --c-success-soft: rgba(47, 138, 91, 0.14);
+  --c-warn:         #c98b2e;
+  --c-warn-soft:    rgba(201, 139, 46, 0.16);
+  --c-danger:       #c0473d;
+  --c-danger-soft:  rgba(192, 71, 61, 0.14);
+}
+
+/* Cross-browser baseline */
+html, body, #root { height: 100%; }
+body { font-family: 'Inter Tight', system-ui, -apple-system, BlinkMacSystemFont, sans-serif; }
+
+/* Numerals — keep tabular figures inside data-heavy cells. */
+.num, table, [data-tabular] { font-variant-numeric: tabular-nums; }
+
+/* Smooth scroll for hash links. */
+html { scroll-behavior: smooth; }
+
+/* Custom utilities */
+@layer utilities {
+  .kicker { @apply text-[11px] uppercase tracking-kicker text-muted font-medium; }
+  .card   { @apply rounded-card bg-surface shadow-card border border-line; }
+  .pill   { @apply inline-flex items-center rounded-pill px-2.5 py-0.5 text-[11px] font-medium tracking-wide; }
+}
