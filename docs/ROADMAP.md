@@ -2,9 +2,21 @@
 
 > **Source of truth.** Yangi chat boshlanganda shu faylni o'qib, keyingi `Round`'dan davom etiladi. Round'lar **ketma-ket** bajariladi (parallel emas), chunki har biri keyingisi uchun poydevor.
 
-**Last updated:** 2026-05-28
-**Current state:** Round 17.4 yakunlangan (oldingi round'lardagi yarim ishlarni yopdi)
-**Next up:** Round 18
+**Last updated:** 2026-05-29
+**Current state:** Round 21.4 yakunlangan. Round 18-21.4 prod'da (Cloudflare Pages + Fly).
+**Next up:** Round 22 (Telefon-shop UX kit)
+
+### ✅ Rounds done since last update
+- **Round 17.5** — same-origin /api proxy (Cloudflare Pages Function), one-shot guards for login/callback → fixed Network Error + double-OAuth
+- **Round 18** — APScheduler + 4 cron jobs (mark_overdue/late_fees/reminders/daily_briefing), UZ holidays 2026-2027 seed, Reminders tab test-send + holidays list
+- **Round 19** — WeasyPrint PDF (contract + receipt), Pro+ custom HTML template editor with sandbox validation, /tenant/installments/{id}/contract.pdf + /tenant/payments/{id}/receipt.pdf
+- **Round 20** — Click HMAC verify + 2-stage prepare/complete, Payme JSON-RPC 6 methods (Check/Create/Perform/Cancel/CheckTx/GetStatement), full idempotency, sandbox-ready
+- **Round 21.1** — /me/summary + /me/installments + detail, ClientHomePage + ClientInstallmentDetailPage with smart headline (overdue/due_today/upcoming), schedule timeline
+- **Round 21.2** — /me/payments/initiate + /me/payments/{id}/status polling, ClientPayPage method selector (Click/Payme/Cash deep-links)
+- **Round 21.3** — /me/payments/upload-receipt multipart (6 MB cap), ClientReceiptUploadPage with mobile camera capture, owner Telegram notification
+- **Round 21.4** — /me/installments/{id}/payoff-quote + /payoff, ClientPayoffPage with savings hero, early_payoff_discount_pct setting
+
+Tests: 26 backend smoke tests (scheduler + pdf + payment webhooks) all passing.
 
 ### Round 17.4 — Closing the gaps ✅
 Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar yakunlandi:
