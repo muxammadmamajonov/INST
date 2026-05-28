@@ -1,9 +1,10 @@
 """Per-tenant settings + platform-wide settings."""
 from __future__ import annotations
 
+from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -12,7 +13,11 @@ from .base import TimestampMixin, uuid_pk
 
 
 class TenantSettings(Base, TimestampMixin):
-    """One row per tenant — wide settings document."""
+    """One row per tenant — wide settings document.
+
+    Subdivided into logical groups (business profile, reminders, calc,
+    payments) that the frontend renders as separate sub-pages.
+    """
 
     __tablename__ = "tenant_settings"
 
@@ -21,15 +26,50 @@ class TenantSettings(Base, TimestampMixin):
         ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
     )
 
+    # ── business profile ────────────────────────────────────────────
+    business_name:    Mapped[str | None] = mapped_column(String(160))
+    logo_url:         Mapped[str | None] = mapped_column(String(500))
+    address:          Mapped[str | None] = mapped_column(String(500))
+    contact_phone:    Mapped[str | None] = mapped_column(String(32))
+    contact_email:    Mapped[str | None] = mapped_column(String(160))
+    contact_telegram: Mapped[str | None] = mapped_column(String(64))
     business_hours: Mapped[dict] = mapped_column(
         JSON, default=lambda: {"start": "09:00", "end": "21:00"},
     )
-    currency: Mapped[str] = mapped_column(String(8), default="UZS", nullable=False)
+    currency:       Mapped[str] = mapped_column(String(8), default="UZS", nullable=False)
     default_locale: Mapped[str] = mapped_column(String(8), default="uz", nullable=False)
-    card_payment_instructions: Mapped[str | None] = mapped_column(String(2000))
     receipt_footer: Mapped[str | None] = mapped_column(String(500))
-    notification_prefs: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    # ── reminders ──────────────────────────────────────────────────
+    # "owner" | "channel" | "both"
+    reminder_target: Mapped[str] = mapped_column(String(16), default="owner", nullable=False)
+    reminder_channel_id: Mapped[str | None] = mapped_column(String(32))
+    reminder_overdue_every_days: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     reminder_offsets_days: Mapped[list[int]] = mapped_column(JSON, default=lambda: [3, 1, 0])
+    # Templates: {before_due, due_today, overdue, owner_overdue_alert}
+    reminder_templates: Mapped[dict] = mapped_column(JSON, default=dict)
+    notification_prefs: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    # ── default installment calc ───────────────────────────────────
+    # "none" | "annuity" | "differentiated" | "markup"
+    default_calc_formula:         Mapped[str] = mapped_column(String(24), default="none", nullable=False)
+    default_markup_pct:           Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal("0"), nullable=False)
+    default_max_months:           Mapped[int] = mapped_column(Integer, default=12, nullable=False)
+    default_late_fee_pct_per_day: Mapped[Decimal] = mapped_column(Numeric(6, 4), default=Decimal("0"), nullable=False)
+    default_min_down_pct:         Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal("0"), nullable=False)
+
+    # ── payments ───────────────────────────────────────────────────
+    payment_methods: Mapped[dict] = mapped_column(
+        JSON,
+        default=lambda: {"cash": True, "card": True, "click": False, "payme": False, "transfer": True},
+    )
+    click_merchant_id: Mapped[str | None] = mapped_column(String(64))
+    click_service_id:  Mapped[str | None] = mapped_column(String(64))
+    click_secret_key:  Mapped[str | None] = mapped_column(String(255))
+    payme_merchant_id: Mapped[str | None] = mapped_column(String(64))
+    payme_secret_key:  Mapped[str | None] = mapped_column(String(255))
+    card_payment_instructions: Mapped[str | None] = mapped_column(String(2000))
+
     extra: Mapped[dict] = mapped_column(JSON, default=dict)
 
     __table_args__ = (

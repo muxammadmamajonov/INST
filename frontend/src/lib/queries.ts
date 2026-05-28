@@ -221,6 +221,75 @@ export function useTenantPayments() {
   });
 }
 
+// ── tenant settings + staff ───────────────────────────────────────────
+
+export interface TenantSettingsBundle {
+  profile: {
+    business_name: string | null;
+    logo_url: string | null;
+    address: string | null;
+    contact_phone: string | null;
+    contact_email: string | null;
+    contact_telegram: string | null;
+    business_hours: { start?: string; end?: string };
+    currency: string;
+    default_locale: string;
+    receipt_footer: string | null;
+  };
+  reminders: {
+    reminder_target: 'owner' | 'channel' | 'both';
+    reminder_channel_id: string | null;
+    reminder_overdue_every_days: number;
+    reminder_offsets_days: number[];
+    reminder_templates: Record<string, string>;
+    notification_prefs: Record<string, unknown>;
+  };
+  calc: {
+    default_calc_formula: 'none' | 'annuity' | 'differentiated' | 'markup';
+    default_markup_pct: number;
+    default_max_months: number;
+    default_late_fee_pct_per_day: number;
+    default_min_down_pct: number;
+  };
+  payments: {
+    payment_methods: { cash?: boolean; card?: boolean; click?: boolean; payme?: boolean; transfer?: boolean };
+    click_merchant_id: string | null;
+    click_service_id: string | null;
+    click_secret_key: string | null;
+    payme_merchant_id: string | null;
+    payme_secret_key: string | null;
+    card_payment_instructions: string | null;
+  };
+}
+
+export function useTenantSettings() {
+  return useQuery({
+    queryKey: ['tenant', 'settings'],
+    queryFn: async () => (await api.get<TenantSettingsBundle>('/tenant/settings')).data,
+    staleTime: 30_000,
+  });
+}
+
+export interface StaffRow {
+  id: string;
+  telegram_id: number;
+  telegram_username: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  role: 'owner' | 'manager' | 'sales';
+  is_active: boolean;
+  last_seen_at: string | null;
+  invitation_status: string;
+}
+
+export function useTenantStaff() {
+  return useQuery({
+    queryKey: ['tenant', 'staff'],
+    queryFn: async () => (await api.get<StaffRow[]>('/tenant/staff')).data,
+    staleTime: 30_000,
+  });
+}
+
 // ── platform: admins / audit / promos / ads / referrals / settings ─────────
 
 export interface AdminRow {

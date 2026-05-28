@@ -208,6 +208,45 @@ export function useRejectPayment() {
   });
 }
 
+// ── tenant: settings + staff ───────────────────────────────────────────────
+
+import type { TenantSettingsBundle } from './queries';
+
+export function usePatchTenantSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<TenantSettingsBundle>) =>
+      api.patch<TenantSettingsBundle>('/tenant/settings', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'settings'] }),
+  });
+}
+
+export function useInviteStaff() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { telegram_id: number; role: 'manager' | 'sales'; first_name?: string }) =>
+      api.post('/tenant/staff', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'staff'] }),
+  });
+}
+
+export function useUpdateStaff() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { role?: string; is_active?: boolean } }) =>
+      api.patch(`/tenant/staff/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'staff'] }),
+  });
+}
+
+export function useRevokeStaff() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/tenant/staff/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'staff'] }),
+  });
+}
+
 // ── platform: catalog management ───────────────────────────────────────────
 
 export function useCreateCategory() {

@@ -48,6 +48,10 @@ class Installment(Base, TimestampMixin):
     down_payment: Mapped[money]
     principal: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     interest_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 4))   # 0.0250 = 2.5 %
+    # Per-installment calc overrides (default comes from TenantSettings).
+    calc_formula: Mapped[str] = mapped_column(String(24), default="none", nullable=False)
+    markup_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    late_fee_pct_per_day: Mapped[Decimal | None] = mapped_column(Numeric(6, 4))
 
     months: Mapped[int] = mapped_column(Integer, nullable=False)
     monthly_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)

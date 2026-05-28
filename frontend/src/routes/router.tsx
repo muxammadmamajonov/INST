@@ -44,6 +44,8 @@ const TenantOverviewPage    = lazy(() => import('./tenant/OverviewPage'));
 const TenantCustomersPage   = lazy(() => import('./tenant/CustomersPage'));
 const TenantInstallmentsPage= lazy(() => import('./tenant/InstallmentsPage'));
 const TenantProductsPage    = lazy(() => import('./tenant/ProductsPage'));
+const TenantSettingsPage    = lazy(() => import('./tenant/SettingsPage'));
+const TenantStaffPage       = lazy(() => import('./tenant/StaffPage'));
 const StaffTodayPage        = lazy(() => import('./staff/TodayPage'));
 const ClientHomePage        = lazy(() => import('./client/HomePage'));
 
@@ -161,8 +163,8 @@ function TenantShell() {
           <Route path="installments" element={<TenantInstallmentsPage />} />
           <Route path="payments"     element={<Placeholder title={t('nav.payments')} />} />
           <Route path="broadcasts"   element={<Placeholder title={t('nav.broadcasts')} />} />
-          <Route path="staff"        element={<Placeholder title={t('nav.staff')} />} />
-          <Route path="settings"     element={<Placeholder title={t('nav.businessSettings')} />} />
+          <Route path="staff"        element={<TenantStaffPage />} />
+          <Route path="settings"     element={<TenantSettingsPage />} />
           <Route path="profile"      element={<ProfilePage />} />
         </Routes>
       </Suspense>
