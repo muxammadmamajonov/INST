@@ -1,0 +1,10 @@
+# Force fresh HTML so SPA chunk URLs match the deployed bundle.
+# Assets carry hashed filenames and stay cached forever.
+/
+  Cache-Control: no-cache, must-revalidate
+/index.html
+  Cache-Control: no-cache, must-revalidate
+/auth/*
+  Cache-Control: no-cache, must-revalidate
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

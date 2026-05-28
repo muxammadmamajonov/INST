@@ -11,7 +11,13 @@ import { isInsideTelegramClient } from '@/lib/telegram';
 import { sidebarFor, bottomNavFor } from './_navConfig';
 import type { Locale } from '@/i18n';
 
-// Marketing + auth
+// Eager — these are the critical paths the user lands on first; Suspense
+// fallbacks on these would re-introduce the "Yuklanmoqda…" loop seen in
+// the Telegram Mini-App in-browser webview.
+import LoginPage from './auth/LoginPage';
+import TelegramCallbackPage from './auth/TelegramCallbackPage';
+
+// Marketing — fine to lazy-load (visitors are on Wi-Fi, not Telegram webview).
 const LandingPage          = lazy(() => import('./marketing/LandingPage'));
 const DemoPage             = lazy(() => import('./marketing/DemoPage'));
 const ContactPage          = lazy(() => import('./marketing/ContactPage'));
@@ -21,8 +27,6 @@ const TermsPage            = lazy(() => import('./marketing/legal/TermsPage'));
 const PrivacyPage          = lazy(() => import('./marketing/legal/PrivacyPage'));
 const RefundPage           = lazy(() => import('./marketing/legal/RefundPage'));
 const CookiesPage          = lazy(() => import('./marketing/legal/CookiesPage'));
-const LoginPage            = lazy(() => import('./auth/LoginPage'));
-const TelegramCallbackPage = lazy(() => import('./auth/TelegramCallbackPage'));
 
 // Persona dashboards
 const PlatformOverviewPage  = lazy(() => import('./platform/OverviewPage'));

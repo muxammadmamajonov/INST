@@ -5,32 +5,16 @@ import { AlertCircle, Loader2 } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
 import {
   TG_CLIENT_ID, isInsideTelegramClient, botDeepLink, SUPPORT_USERNAME,
+  getTelegramWebApp,
 } from '@/lib/telegram';
 import { loginViaWebAppInitData } from '@/hooks/useMe';
-import { api, getSessionToken, setSessionToken } from '@/lib/api';
-
-const CALLBACK_NAME = 'onTelegramAuth';
-
-interface TgAuthData {
-  id: number;
-  first_name?: string;
-  last_name?: string;
-  username?: string;
-  photo_url?: string;
-  auth_date: number;
-  hash: string;
-  phone_number?: string;
-}
-
-declare global {
-  interface Window { [k: string]: unknown }
-}
+import { getSessionToken } from '@/lib/api';
 
 /**
- * Two paths:
- * 1) **Inside Telegram Mini-App** → auto-login with initData, redirect.
- * 2) **Browser** → mount the official oauth.telegram.org widget; on
- *    `data-onauth` callback POST the data to /api/auth/telegram/oauth.
+ * Path 1: **Inside the Mini-App** — auto-login with `initData` and bounce.
+ * Path 2: **Browser** — render the official `oauth.telegram.org` widget. The
+ *   widget redirects to `/auth/telegram-callback` (via `data-auth-url`) with
+ *   the signed query string; the callback page completes the JWT exchange.
  */
 export default function LoginPage() {
   const { t } = useTranslation();
@@ -46,6 +30,18 @@ export default function LoginPage() {
   useEffect(() => {
     if (!insideTg) return;
     let cancelled = false;
+    // Try to expand and theme the Mini-App immediately.
+    const wa = getTelegramWebApp() ?? window.Telegram?.WebApp;
+    try {
+      wa?.ready?.();
+      wa?.expand?.();
+      // Newer SDKs support requestFullscreen — try optimistically.
+      (wa as unknown as { requestFullscreen?: () => void })?.requestFullscreen?.();
+      // Match native chrome to our cream / ink palette.
+      (wa as unknown as { setHeaderColor?: (c: string) => void })?.setHeaderColor?.('#f7f4ef');
+      (wa as unknown as { setBackgroundColor?: (c: string) => void })?.setBackgroundColor?.('#f7f4ef');
+    } catch { /* ignore SDK quirks */ }
+
     setBusy(true);
     (async () => {
       const result = await loginViaWebAppInitData();
@@ -68,38 +64,27 @@ export default function LoginPage() {
     const slot = widgetSlot.current;
     if (!slot) return;
 
-    // Define the global callback the widget invokes on success.
-    window[CALLBACK_NAME] = async (user: TgAuthData) => {
-      try {
-        setBusy(true); setError(null);
-        const { data } = await api.post<{ token: string }>('/auth/telegram/oauth', user);
-        setSessionToken(data.token);
-        nav(next, { replace: true });
-      } catch (err) {
-        const e = err as { response?: { data?: { detail?: string } }; message?: string };
-        setError(e.response?.data?.detail ?? e.message ?? "Kirib bo'lmadi");
-      } finally {
-        setBusy(false);
-      }
-    };
-
-    // Inject the official Telegram OAuth widget script.
+    // The widget script reads its config from <script> attributes and renders
+    // the official styled button in our slot. On success it does a full-page
+    // redirect to `data-auth-url`, which is our callback page.
+    slot.innerHTML = '';
     const script = document.createElement('script');
     script.src = 'https://oauth.telegram.org/js/telegram-login.js?5';
     script.async = true;
     script.setAttribute('data-client-id', TG_CLIENT_ID);
-    script.setAttribute('data-onauth', `${CALLBACK_NAME}(data)`);
+    script.setAttribute('data-auth-url',
+      `${location.origin}/auth/telegram-callback?next=${encodeURIComponent(next)}`);
     script.setAttribute('data-request-access', 'write phone');
-    slot.innerHTML = `<button class="tg-auth-button" data-style="shine">Sign In with Telegram</button>`;
     slot.appendChild(script);
+    slot.insertAdjacentHTML(
+      'beforeend',
+      `<button class="tg-auth-button" data-style="shine">Sign In with Telegram</button>`,
+    );
 
-    return () => {
-      delete window[CALLBACK_NAME];
-      slot.innerHTML = '';
-    };
-  }, [insideTg, nav, next]);
+    return () => { slot.innerHTML = ''; };
+  }, [insideTg, next]);
 
-  // If we already have a token, jump straight to the app.
+  // If we already have a token (returning user), jump to the app.
   useEffect(() => {
     if (getSessionToken()) nav(next, { replace: true });
   }, [nav, next]);
@@ -131,7 +116,7 @@ export default function LoginPage() {
               : "Quyidagi tugmani bosing — Telegram'ning rasmiy kirish oynasi ochiladi."}
           </p>
 
-          {/* Telegram widget mount slot */}
+          {/* Widget mount slot (browser path) */}
           {!insideTg && (
             <div ref={widgetSlot} className="mt-8 min-h-[48px] flex items-center" />
           )}
@@ -150,8 +135,7 @@ export default function LoginPage() {
                 <div className="mt-0.5 opacity-90">{error}</div>
                 <a
                   href={botDeepLink('login')}
-                  target="_blank"
-                  rel="noreferrer"
+                  target="_blank" rel="noreferrer"
                   className="mt-2 inline-block underline"
                 >
                   @MuddatoBot orqali ochish
@@ -168,8 +152,7 @@ export default function LoginPage() {
             Yordam kerakmi?{' '}
             <a
               href={`https://t.me/${SUPPORT_USERNAME}`}
-              target="_blank"
-              rel="noreferrer"
+              target="_blank" rel="noreferrer"
               className="text-accent hover:underline"
             >@{SUPPORT_USERNAME}</a>
           </p>

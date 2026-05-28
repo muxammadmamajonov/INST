@@ -166,7 +166,8 @@ export function PublicFooter({ lng }: { lng: 'uz' | 'ru' }) {
   return (
     <footer className="bg-cream pt-16 pb-10">
       <Container>
-        <div className="grid grid-cols-2 gap-10 md:grid-cols-4">
+        {/* logo (2 cols on tablet, 2 cols on desktop) + 3 link groups (1 each) */}
+        <div className="grid grid-cols-2 gap-10 md:grid-cols-5">
           <div className="col-span-2">
             <Logo />
             <p className="mt-4 max-w-xs text-sm text-ink-soft">

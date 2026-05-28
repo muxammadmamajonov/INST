@@ -14,42 +14,53 @@ interface TgAuthUser {
   hash: string;
 }
 
-/** Parse the URL fragment that oauth.telegram.org appends after a successful
- *  authorisation. Telegram delivers it as either
- *  ``#tgAuthResult=BASE64_JSON`` or as regular query params.
+/**
+ * Read the auth payload Telegram appends after `data-auth-url`.
+ *
+ * Telegram sends the data three ways across clients / widget versions:
+ *   1. Query string  :  ?id=&first_name=&...&hash=
+ *   2. Hash fragment :  #tgAuthResult=BASE64_JSON
+ *   3. Hash fragment :  #id=&first_name=&...&hash=
  */
 function readAuthResult(): TgAuthUser | null {
-  // 1) Hash fragment: tgAuthResult=BASE64
+  // 1) Query string
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('id') && qs.get('hash')) return paramsToUser(qs);
+
+  // 2) Hash: tgAuthResult=BASE64
   const hash = location.hash.replace(/^#/, '');
-  for (const part of hash.split('&')) {
-    const [k, v] = part.split('=');
-    if (k === 'tgAuthResult' && v) {
-      try {
-        const padded = v.replace(/-/g, '+').replace(/_/g, '/');
-        const json = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
-        return JSON.parse(json) as TgAuthUser;
-      } catch (e) {
-        console.error('failed to decode tgAuthResult', e);
-        return null;
+  if (hash) {
+    for (const part of hash.split('&')) {
+      const [k, v] = part.split('=');
+      if (k === 'tgAuthResult' && v) {
+        try {
+          const padded = v.replace(/-/g, '+').replace(/_/g, '/');
+          const json = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
+          return JSON.parse(decodeURIComponent(escape(json))) as TgAuthUser;
+        } catch (e) {
+          console.error('failed to decode tgAuthResult', e);
+        }
       }
     }
-  }
-  // 2) Query params: id=...&first_name=... — older flow
-  const qs = new URLSearchParams(location.search);
-  if (qs.get('id') && qs.get('hash')) {
-    const out: Record<string, string> = {};
-    qs.forEach((val, key) => { out[key] = val; });
-    return {
-      id: Number(out.id),
-      first_name: out.first_name,
-      last_name: out.last_name,
-      username: out.username,
-      photo_url: out.photo_url,
-      auth_date: Number(out.auth_date),
-      hash: out.hash!,
-    };
+    // 3) Hash with discrete keys
+    const hashParams = new URLSearchParams(hash);
+    if (hashParams.get('id') && hashParams.get('hash')) return paramsToUser(hashParams);
   }
   return null;
+}
+
+function paramsToUser(p: URLSearchParams): TgAuthUser {
+  const obj: Record<string, string> = {};
+  p.forEach((v, k) => { obj[k] = v; });
+  return {
+    id: Number(obj.id),
+    first_name: obj.first_name,
+    last_name: obj.last_name,
+    username: obj.username,
+    photo_url: obj.photo_url,
+    auth_date: Number(obj.auth_date),
+    hash: obj.hash!,
+  };
 }
 
 export default function TelegramCallbackPage() {
@@ -57,13 +68,15 @@ export default function TelegramCallbackPage() {
   const [params] = useSearchParams();
   const [status, setStatus] = useState<'pending' | 'ok' | 'error'>('pending');
   const [detail, setDetail] = useState<string | null>(null);
+  const [debug, setDebug] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
       const auth = readAuthResult();
-      if (!auth) {
+      if (!auth || !auth.id || !auth.hash) {
         setStatus('error');
         setDetail("Telegram'dan javob kelmadi. Iltimos, qaytadan urinib ko'ring.");
+        setDebug(`search=${location.search.slice(0, 200)} hash=${location.hash.slice(0, 200)}`);
         return;
       }
       try {
@@ -71,13 +84,17 @@ export default function TelegramCallbackPage() {
         setSessionToken(data.token);
         setStatus('ok');
         const next = params.get('next') ?? '/app';
+        // Strip the OAuth hash before navigating away — otherwise React Router
+        // keeps the fragment which can confuse downstream routes.
+        history.replaceState(null, '', location.pathname);
         nav(next, { replace: true });
       } catch (err) {
-        const e = err as { response?: { data?: { detail?: string } }; message?: string };
+        const e = err as { response?: { status?: number; data?: { detail?: string } }; message?: string };
         const msg = e.response?.data?.detail ?? e.message ?? 'unknown';
         console.error('telegram/oauth failed', e);
         setStatus('error');
         setDetail(msg);
+        setDebug(`http=${e.response?.status ?? '-'} body=${JSON.stringify(e.response?.data ?? null)}`);
       }
     })();
   }, [nav, params]);
@@ -108,6 +125,11 @@ export default function TelegramCallbackPage() {
             <AlertCircle size={32} className="mx-auto text-danger" />
             <h1 className="mt-4 text-xl font-semibold">Kirib bo'lmadi</h1>
             <p className="mt-2 text-sm text-ink-soft">{detail}</p>
+            {debug && (
+              <pre className="mt-3 max-h-32 overflow-auto rounded-lg bg-cream p-2 text-left text-[11px] font-mono text-muted">
+                {debug}
+              </pre>
+            )}
             <button
               onClick={() => nav('/auth/login', { replace: true })}
               className="mt-6 inline-flex h-10 items-center justify-center rounded-xl bg-ink px-5 text-sm font-medium text-white hover:brightness-110"
