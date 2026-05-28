@@ -8,7 +8,7 @@ import {
   getTelegramWebApp,
 } from '@/lib/telegram';
 import { loginViaWebAppInitData } from '@/hooks/useMe';
-import { api, getSessionToken, setSessionToken } from '@/lib/api';
+import { api, setSessionToken } from '@/lib/api';
 
 const CALLBACK_NAME = 'onTelegramAuth';
 const TG_OAUTH_ORIGIN = 'https://oauth.telegram.org';
@@ -282,10 +282,12 @@ export default function LoginPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [insideTg, next]);
 
-  // If we already have a token (returning user), jump straight to the app.
-  useEffect(() => {
-    if (!isLoadedAsPopup() && getSessionToken()) location.replace(next);
-  }, [next]);
+  // NOTE: deliberately *no* "stale token → auto-redirect" effect here.
+  // The old version of that effect was the source of the "Yuklanmoqda…" loop:
+  //   /app → /me 401 → /auth/login (token still present a tick) → redirect to /app
+  //   → /me 401 → … forever.
+  // Now /auth/login is always a safe stop: if you arrive with a bad token,
+  // you see the Sign-In button and can re-authenticate.
 
   // Popup view: minimal "completing…" splash, since we close ourselves.
   if (isLoadedAsPopup()) {

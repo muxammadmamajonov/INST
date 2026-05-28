@@ -4,7 +4,7 @@ import { Suspense, lazy } from 'react';
 
 import { AppShell } from '@/components/layout/AppShell';
 import { useMe } from '@/hooks/useMe';
-import { getSessionToken } from '@/lib/api';
+import { getSessionToken, setSessionToken } from '@/lib/api';
 import { isInsideTelegramClient } from '@/lib/telegram';
 import { sidebarFor, bottomNavFor } from './_navConfig';
 import type { Locale } from '@/i18n';
@@ -64,10 +64,6 @@ function RequireAuth() {
   const meQuery = useMe();
   const location = useLocation();
 
-  // If we're inside the Telegram Mini-App without a token, jumping to
-  // /auth/login lets that page bootstrap with initData (no loop). If
-  // we're in a browser, same destination but the page will show the
-  // OAuth widget.
   if (!token) {
     return <Navigate
       to={`/auth/login?next=${encodeURIComponent(location.pathname)}`}
@@ -77,12 +73,12 @@ function RequireAuth() {
 
   if (meQuery.isLoading) return <PageLoading />;
 
-  // /me failed (almost always 401 because the token is stale or signed
-  // by an older deploy). The response interceptor has already removed
-  // the token from localStorage; redirect to /auth/login *without*
-  // a `next=` so we don't bounce back here while another /me request
-  // is still in flight.
+  // /me failed → the bearer is bad. Wipe it explicitly here (don't rely on
+  // the axios interceptor racing with React's render) and send the user to
+  // /auth/login. LoginPage has no auto-redirect any more, so this is a
+  // terminal state — no loop possible.
   if (meQuery.isError) {
+    setSessionToken(null);
     return <Navigate to="/auth/login" replace />;
   }
 

@@ -43,13 +43,26 @@ async def current_user(
     token: Annotated[str | None, Depends(bearer)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
+    import logging
+    log = logging.getLogger("muddato.auth")
+
     if not token:
+        log.warning("auth.401 missing_token")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing_token")
-    payload = decode_token(token)
+    try:
+        payload = decode_token(token)
+    except HTTPException:
+        log.warning("auth.401 invalid_token token_prefix=%s", token[:16])
+        raise
     user_id = payload.get("sub")
     if not user_id:
+        log.warning("auth.401 bad_token claims=%s", payload)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad_token")
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if user is None or not user.is_active:
+    if user is None:
+        log.warning("auth.401 user_not_found user_id=%s", user_id)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "user_not_found")
+    if not user.is_active:
+        log.warning("auth.401 user_inactive user_id=%s", user_id)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "user_inactive")
     return user
