@@ -6,7 +6,9 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    JSON, Boolean, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -46,6 +48,20 @@ class Plan(Base, TimestampMixin):
     max_staff:            Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     broadcasts_per_month: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
+    # Round 26 — capability flags (admin can rebalance plans without code change)
+    allow_pdf_template_upload: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    allow_api_keys:            Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    allow_outbound_webhooks:   Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    sms_included_per_month:    Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    commission_management:     Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    multi_branch:              Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    risk_network_access:       Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    reports_advanced:          Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Marketing badge: "limited" | "most_popular" | "full" | "custom" | NULL.
+    badge: Mapped[str | None] = mapped_column(String(20))
+    # Per-active-installment price for the Custom plan (NULL for fixed plans).
+    price_per_installment: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+
 
 class Tenant(Base, TimestampMixin):
     __tablename__ = "tenants"
@@ -69,6 +85,13 @@ class Tenant(Base, TimestampMixin):
     logo_url: Mapped[str | None] = mapped_column(String(500))
     bot_username: Mapped[str | None] = mapped_column(String(64))
     onboarding_state: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    # Round 26 — self-service trial lifecycle. ``trial_ends_at`` is set on
+    # signup (now + 14d). When it passes, a daily cron flips status→suspended
+    # and stamps ``suspended_at``; 14 days later → blocked. NULL means the
+    # tenant isn't on a trial (e.g. admin-provisioned or paying).
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    suspended_at:  Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # relationships ----------------------------------------------------------
     memberships: Mapped[list["TenantUser"]] = relationship(

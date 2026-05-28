@@ -128,6 +128,15 @@ async def setup_scheduler() -> AsyncIOScheduler:
         id="daily_owner_briefing",
         replace_existing=True,
     )
+    # Round 26 — trial lifecycle enforcement. Flips demo→suspended at trial
+    # end, suspended→blocked after a 14-day grace, and warns owners 3/1/0
+    # days before expiry.
+    sched.add_job(
+        enforce_trials_job,
+        CronTrigger(hour=3, minute=45, timezone=TASHKENT_TZ),
+        id="enforce_trials",
+        replace_existing=True,
+    )
 
     sched.start()
     log.info("scheduler.started jobs=%s", [j.id for j in sched.get_jobs()])
@@ -670,6 +679,131 @@ async def daily_owner_briefing_job() -> dict[str, Any]:
                     sent += 1
         log.info("cron.daily_owner_briefing sent=%d", sent)
         return {"sent": sent}
+
+
+# Days of suspension before a tenant is fully blocked (no access).
+SUSPEND_GRACE_DAYS = 14
+# When to warn owners that the trial is ending (days remaining).
+TRIAL_WARN_OFFSETS = (3, 1, 0)
+
+
+async def enforce_trials_job() -> dict[str, Any]:
+    """Cron 03:45 — drive the trial → suspended → blocked lifecycle.
+
+    Three idempotent passes (status is the guard, so re-running is safe):
+      1. **Expire**: ``demo`` tenants whose ``trial_ends_at`` has passed →
+         ``suspended`` (stamp ``suspended_at``). Suspended = read-only.
+      2. **Block**: ``suspended`` tenants whose ``suspended_at`` + 14d has
+         passed → ``blocked`` (no access).
+      3. **Warn**: owners of ``demo`` tenants 3/1/0 days before expiry get a
+         single Telegram nudge per offset per day.
+    """
+    from app.models import Tenant, TenantUser, User
+    from app.models.enums import TenantRole, TenantStatus
+    from app.services.notifications import send_to_telegram
+
+    now = datetime.now(timezone.utc)
+    today = now.date()
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+
+    async with SessionLocal() as db:
+        # 1) demo → suspended (trial elapsed)
+        expired = (await db.execute(
+            select(Tenant).where(
+                Tenant.status == TenantStatus.demo,
+                Tenant.trial_ends_at.is_not(None),
+                Tenant.trial_ends_at < now,
+            )
+        )).scalars().all()
+        suspended = 0
+        for t in expired:
+            t.status = TenantStatus.suspended
+            t.suspended_at = now
+            suspended += 1
+
+        # 2) suspended → blocked (grace elapsed)
+        grace_cutoff = now - timedelta(days=SUSPEND_GRACE_DAYS)
+        stale = (await db.execute(
+            select(Tenant).where(
+                Tenant.status == TenantStatus.suspended,
+                Tenant.suspended_at.is_not(None),
+                Tenant.suspended_at < grace_cutoff,
+            )
+        )).scalars().all()
+        blocked = 0
+        for t in stale:
+            t.status = TenantStatus.blocked
+            blocked += 1
+
+        await db.commit()
+
+        # 3) warn owners of trials nearing expiry (3/1/0 days out)
+        from app.models import Notification
+        warned = 0
+        active_trials = (await db.execute(
+            select(Tenant).where(
+                Tenant.status == TenantStatus.demo,
+                Tenant.trial_ends_at.is_not(None),
+            )
+        )).scalars().all()
+        for t in active_trials:
+            days_left = (t.trial_ends_at.date() - today).days
+            if days_left not in TRIAL_WARN_OFFSETS:
+                continue
+            kind = f"trial.warn_{days_left}"
+            # Dedup: one warning per tenant per offset per day.
+            already = (await db.execute(
+                select(Notification).where(
+                    Notification.tenant_id == t.id,
+                    Notification.kind == kind,
+                    Notification.created_at >= today_start,
+                )
+            )).scalar_one_or_none()
+            if already is not None:
+                continue
+
+            if days_left == 0:
+                text = (
+                    "<b>Sinov muddati bugun tugaydi</b>\n"
+                    "Hisobingiz vaqtincha to'xtatiladi. Tarifni tanlab, "
+                    "ishni davom ettiring."
+                )
+            else:
+                text = (
+                    f"<b>Sinov muddati {days_left} kundan keyin tugaydi</b>\n"
+                    "Uzluksiz ishlash uchun tarifni tanlang."
+                )
+            owners = (await db.execute(
+                select(User)
+                .join(TenantUser, TenantUser.user_id == User.id)
+                .where(
+                    TenantUser.tenant_id == t.id,
+                    TenantUser.role == TenantRole.owner,
+                    TenantUser.is_active.is_(True),
+                )
+            )).scalars().all()
+            delivered = False
+            for owner in owners:
+                if owner.telegram_id and await send_to_telegram(owner.telegram_id, text):
+                    delivered = True
+                # Stamp a Notification (per owner — user_id is required) so the
+                # dedup guard fires next run regardless of Telegram delivery.
+                db.add(Notification(
+                    user_id=owner.id,
+                    tenant_id=t.id,
+                    kind=kind,
+                    title="Sinov muddati",
+                    body=text,
+                ))
+            if delivered:
+                warned += 1
+        await db.commit()
+
+        log.info(
+            "cron.enforce_trials suspended=%d blocked=%d warned=%d",
+            suspended, blocked, warned,
+        )
+        return {"suspended": suspended, "blocked": blocked, "warned": warned}
 
 
 # ── default templates (seed if tenant didn't override) ─────────────────────

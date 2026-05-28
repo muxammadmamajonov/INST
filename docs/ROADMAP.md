@@ -335,29 +335,32 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 26 — Plan Editor + Self-service Signup 🟢
+### Round 26 — Plan Editor + Self-service Signup ✅
 **Backend:**
-- [ ] `Plan` model'iga qo'shimcha capability flags (mavjudlar tashqari):
+- [x] `Plan` model'iga qo'shimcha capability flags (mavjudlar tashqari):
   - `allow_pdf_template_upload`, `allow_api_keys`, `allow_outbound_webhooks`
   - `sms_included_per_month`, `commission_management`, `multi_branch`
   - `risk_network_access`, `reports_advanced`
-- [ ] `Plan.badge: str | None` (`limited` | `most_popular` | `full` | `custom` | NULL)
-- [ ] `Plan.price_per_installment: Decimal | None` (Custom plan uchun)
-- [ ] Platform admin CRUD UI bilan barcha capability'larni toggle qilish
-- [ ] Self-service signup endpoint:
+- [x] `Plan.badge: str | None` (`limited` | `most_popular` | `full` | `custom` | NULL)
+- [x] `Plan.price_per_installment: Decimal | None` (Custom plan uchun)
+- [x] Platform admin CRUD UI bilan barcha capability'larni toggle qilish
+- [x] Self-service signup endpoint:
   - `POST /auth/signup` — Telegram OAuth → user yaratish → trial tenant provision
-  - 14 kun trial countdown
-  - Trial 3/1/0 kun qoldiqda owner'ga warning
+  - `POST /auth/provision-trial` — authenticated OIDC signup completion (idempotent)
+  - 14 kun trial countdown (`Tenant.trial_ends_at`)
+  - Trial 3/1/0 kun qoldiqda owner'ga warning (cron `enforce_trials`)
   - Trial tugashi: status=`suspended` (read-only) → 14 kun → `blocked` (no access)
 
 **Frontend:**
-- [ ] Platform admin Plans page'da kuchli editor (mavjud `PlansPage.tsx`'ni qayta yozish)
-- [ ] Marketing landing page'da plan'lar DB'dan dinamik (hardcoded JSX emas)
-- [ ] `/signup` sahifa (yangi, currently mavjud emas)
-- [ ] Trial countdown banner (har sahifaning yuqorisida, X kun qoldi)
-- [ ] Trial expired empty state
+- [x] Platform admin Plans page'da kuchli editor (`EditPlanModal.tsx` capability toggle'lar bilan)
+- [x] Marketing landing page'da plan'lar DB'dan dinamik (`GET /plans/public`)
+- [x] `/:locale/signup` sahifa (Telegram OIDC → provision-trial → tenant)
+- [x] Trial countdown banner (har sahifaning yuqorisida, X kun qoldi)
+- [x] Trial expired / blocked empty state (`TrialBanner` + `BlockedGate`)
 
-**Acceptance:** Yangi tenant Telegram orqali 30 soniyada signup qiladi, 14 kun trial boshlanadi, admin esa plan'larni dashboard'dan tahrirlaydi.
+**Acceptance:** Yangi tenant Telegram orqali signup qiladi, 14 kun trial boshlanadi, admin esa plan'larni dashboard'dan tahrirlaydi. ✅
+
+**Notes:** Trial lifecycle cron `enforce_trials` (kunlik 03:45 Tashkent): `demo`→`suspended` (trial tugaganda, `suspended_at` stamp), `suspended`→`blocked` (+14 kun), va 3/1/0 kun qoldiqda owner'larga Telegram ogohlantirish (Notification orqali dedup). Migration `r26plans` ← `r25sms`.
 
 ---
 

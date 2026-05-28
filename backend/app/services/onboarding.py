@@ -45,6 +45,7 @@ async def provision_tenant_from_intent(
     base_slug = _slugify(intent.get("business_name", ""))
     slug = await _unique_slug(db, base_slug)
 
+    now = datetime.now(timezone.utc)
     tenant = Tenant(
         slug=slug,
         name=intent.get("business_name") or "Demo biznes",
@@ -52,6 +53,7 @@ async def provision_tenant_from_intent(
         plan_code=plan_code,
         contact_phone=intent.get("phone"),
         locale=intent.get("locale", "uz"),
+        trial_ends_at=now + timedelta(days=trial_days),
     )
     db.add(tenant)
     await db.flush()  # need tenant.id
@@ -68,7 +70,6 @@ async def provision_tenant_from_intent(
     if plan is None:
         plan = (await db.execute(select(Plan).where(Plan.code == PlanCode.lite))).scalar_one_or_none()
     if plan is not None:
-        now = datetime.now(timezone.utc)
         db.add(TenantSubscription(
             tenant_id=tenant.id,
             plan_id=plan.id,

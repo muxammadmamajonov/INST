@@ -18,6 +18,16 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
   const [maxFields, setMaxFields]     = useState('0');
   const [maxStaff,  setMaxStaff]      = useState('1');
   const [broadcasts, setBroadcasts]   = useState('0');
+  const [badge, setBadge]             = useState('');
+  const [pricePerInst, setPricePerInst] = useState('');
+  const [smsIncluded, setSmsIncluded] = useState('0');
+  const [allowPdf, setAllowPdf]       = useState(false);
+  const [allowApiKeys, setAllowApiKeys] = useState(false);
+  const [allowWebhooks, setAllowWebhooks] = useState(false);
+  const [commission, setCommission]   = useState(false);
+  const [multiBranch, setMultiBranch] = useState(false);
+  const [riskNetwork, setRiskNetwork] = useState(false);
+  const [reportsAdv, setReportsAdv]   = useState(false);
   const m = useUpdatePlan();
 
   useEffect(() => {
@@ -32,6 +42,16 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
     setMaxFields(String(plan.max_custom_fields ?? 0));
     setMaxStaff(String(plan.max_staff ?? 1));
     setBroadcasts(String(plan.broadcasts_per_month ?? 0));
+    setBadge(plan.badge ?? '');
+    setPricePerInst(plan.price_per_installment != null ? String(plan.price_per_installment) : '');
+    setSmsIncluded(String(plan.sms_included_per_month ?? 0));
+    setAllowPdf(plan.allow_pdf_template_upload ?? false);
+    setAllowApiKeys(plan.allow_api_keys ?? false);
+    setAllowWebhooks(plan.allow_outbound_webhooks ?? false);
+    setCommission(plan.commission_management ?? false);
+    setMultiBranch(plan.multi_branch ?? false);
+    setRiskNetwork(plan.risk_network_access ?? false);
+    setReportsAdv(plan.reports_advanced ?? false);
   }, [plan]);
 
   if (!plan) return null;
@@ -50,10 +70,30 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
         max_custom_fields:       Number(maxFields || 0),
         max_staff:               Number(maxStaff || 1),
         broadcasts_per_month:    Number(broadcasts || 0),
+        badge:                   badge || null,
+        price_per_installment:   pricePerInst ? Number(pricePerInst) : null,
+        sms_included_per_month:  Number(smsIncluded || 0),
+        allow_pdf_template_upload: allowPdf,
+        allow_api_keys:          allowApiKeys,
+        allow_outbound_webhooks: allowWebhooks,
+        commission_management:   commission,
+        multi_branch:            multiBranch,
+        risk_network_access:     riskNetwork,
+        reports_advanced:        reportsAdv,
       },
     });
     onClose();
   };
+
+  const capToggles: Array<[string, boolean, (v: boolean) => void]> = [
+    ['PDF shablon yuklash', allowPdf, setAllowPdf],
+    ['API kalitlar', allowApiKeys, setAllowApiKeys],
+    ['Outbound webhook', allowWebhooks, setAllowWebhooks],
+    ['Komissiya boshqaruvi', commission, setCommission],
+    ["Ko'p filial", multiBranch, setMultiBranch],
+    ['Risk-tarmoq kirish', riskNetwork, setRiskNetwork],
+    ['Kengaytirilgan hisobotlar', reportsAdv, setReportsAdv],
+  ];
 
   return (
     <Modal
@@ -105,6 +145,33 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
         <Field label="Oylik broadcast soni">
           <input type="number" min="0" value={broadcasts} onChange={(e) => setBroadcasts(e.target.value)} className={inputCls} />
         </Field>
+
+        <Field label="SMS / oy (paketda)" hint="0 = SMS paketsiz">
+          <input type="number" min="0" value={smsIncluded} onChange={(e) => setSmsIncluded(e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Installment narxi" hint="Custom tarif uchun, 1 ta installment = UZS">
+          <input type="number" min="0" value={pricePerInst} onChange={(e) => setPricePerInst(e.target.value)} className={inputCls} />
+        </Field>
+
+        <Field label="Marketing belgisi" hint="Landing kartochkasidagi rozetka">
+          <select value={badge} onChange={(e) => setBadge(e.target.value)} className={inputCls}>
+            <option value="">— Yo'q —</option>
+            <option value="limited">Limited</option>
+            <option value="most_popular">Most popular</option>
+            <option value="full">Full</option>
+            <option value="custom">Custom</option>
+          </select>
+        </Field>
+
+        <div className="md:col-span-2 grid gap-2 sm:grid-cols-2">
+          {capToggles.map(([label, val, set]) => (
+            <label key={label} className="flex items-center gap-3 text-sm">
+              <input type="checkbox" checked={val} onChange={(e) => set(e.target.checked)}
+                className="h-4 w-4 rounded border-line text-accent focus:ring-accent" />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
 
         <label className="md:col-span-2 flex items-center gap-3 text-sm">
           <input type="checkbox" checked={allowDomain} onChange={(e) => setAllowDomain(e.target.checked)}

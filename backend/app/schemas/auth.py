@@ -18,6 +18,7 @@ class MeTenant(BaseModel):
     role: str
     status: str
     plan_code: str = Field(serialization_alias="planCode")
+    trial_ends_at: str | None = Field(default=None, serialization_alias="trialEndsAt")
 
 
 class MeResponse(BaseModel):

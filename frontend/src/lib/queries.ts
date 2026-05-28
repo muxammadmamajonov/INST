@@ -59,6 +59,54 @@ export interface PlanRow {
   max_custom_fields: number;
   max_staff: number;
   broadcasts_per_month: number;
+  // Round 26 capability flags + marketing badge + custom-plan unit price
+  allow_pdf_template_upload: boolean;
+  allow_api_keys: boolean;
+  allow_outbound_webhooks: boolean;
+  sms_included_per_month: number;
+  commission_management: boolean;
+  multi_branch: boolean;
+  risk_network_access: boolean;
+  reports_advanced: boolean;
+  badge: 'limited' | 'most_popular' | 'full' | 'custom' | null;
+  price_per_installment: number | null;
+  sort_order: number;
+}
+
+// Public marketing-landing plan (GET /plans/public, no auth)
+export interface PublicPlan {
+  code: 'trial' | 'lite' | 'pro' | 'custom';
+  name_uz: string;
+  name_ru: string;
+  description_uz: string | null;
+  description_ru: string | null;
+  price_monthly: number;
+  price_per_installment: number | null;
+  max_active_installments: number | null;
+  max_staff: number;
+  badge: 'limited' | 'most_popular' | 'full' | 'custom' | null;
+  features: Record<string, unknown>;
+  caps: {
+    allow_custom_domain: boolean;
+    allow_pdf_template_upload: boolean;
+    allow_api_keys: boolean;
+    allow_outbound_webhooks: boolean;
+    sms_included_per_month: number;
+    commission_management: boolean;
+    multi_branch: boolean;
+    risk_network_access: boolean;
+    reports_advanced: boolean;
+    max_custom_fields: number;
+    broadcasts_per_month: number;
+  };
+}
+
+export function usePublicPlans() {
+  return useQuery({
+    queryKey: ['public', 'plans'],
+    queryFn: async () => (await api.get<{ items: PublicPlan[] }>('/plans/public')).data.items,
+    staleTime: 5 * 60_000,
+  });
 }
 
 export function usePlatformPlans() {

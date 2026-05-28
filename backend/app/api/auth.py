@@ -149,6 +149,151 @@ async def telegram_oauth(
     return LoginResponse(token=issue_token(user_id=str(user.id)))
 
 
+class SignupRequest(OAuthCallbackRequest):
+    """Self-service signup — an OAuth callback payload plus the business name.
+
+    Verifies the Telegram identity exactly like ``/auth/oauth``, then provisions
+    a 14-day trial tenant with the caller as owner. Idempotent: if the user
+    already owns a tenant, no new tenant is created.
+    """
+    business_name: str = Field(min_length=2, max_length=120)
+    locale: str = Field(default="uz", pattern="^(uz|ru)$")
+
+
+class SignupResponse(LoginResponse):
+    tenant_slug: str
+    created: bool
+
+
+@router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED)
+async def signup(
+    payload: SignupRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SignupResponse:
+    """Telegram OAuth → user → 14-day trial tenant (owner = caller)."""
+    data = payload.model_dump(exclude_none=True, exclude={"business_name", "locale"})
+    raw_hash = payload.hash
+
+    verified = False
+    if _looks_like_jwt(raw_hash):
+        from jose import jwt as jose_jwt, JWTError
+        client_secret = settings.telegram_login_client_secret
+        if not client_secret:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "client_secret_unset")
+        try:
+            claims = jose_jwt.decode(
+                raw_hash, client_secret, algorithms=["HS256"],
+                audience=settings.telegram_login_client_id,
+                options={"verify_aud": True, "verify_iss": False},
+            )
+        except JWTError as e:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"telegram_oidc_invalid: {e}") from e
+        payload.id = int(claims.get("sub", payload.id))
+        payload.first_name = claims.get("given_name") or claims.get("name") or payload.first_name
+        payload.last_name = claims.get("family_name") or payload.last_name
+        payload.username = claims.get("preferred_username") or payload.username
+        payload.photo_url = claims.get("picture") or payload.photo_url
+        payload.phone_number = claims.get("phone_number") or payload.phone_number
+        verified = True
+    else:
+        verified = verify_oauth_result(
+            data,
+            bot_token=settings.telegram_bot_token,
+            client_secret=settings.telegram_login_client_secret,
+        )
+
+    if not verified:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "telegram_oauth_hmac_failed")
+
+    user = await _upsert_user(
+        db,
+        telegram_id=payload.id, username=payload.username,
+        first_name=payload.first_name, last_name=payload.last_name,
+        photo_url=payload.photo_url, language_code=payload.language_code,
+    )
+
+    # Idempotent: reuse an existing owned tenant rather than provisioning a 2nd.
+    from app.models.enums import TenantRole
+    existing = (await db.execute(
+        select(TenantUser).where(
+            TenantUser.user_id == user.id,
+            TenantUser.role == TenantRole.owner,
+            TenantUser.is_active.is_(True),
+        )
+    )).scalars().first()
+    if existing is not None:
+        tenant = await existing.awaitable_attrs.tenant
+        return SignupResponse(
+            token=issue_token(user_id=str(user.id)),
+            tenant_slug=tenant.slug, created=False,
+        )
+
+    from app.services.onboarding import provision_tenant_from_intent
+    tenant = await provision_tenant_from_intent(
+        db, user=user,
+        intent={
+            "business_name": payload.business_name,
+            "plan_code": "trial",
+            "locale": payload.locale,
+            "phone": payload.phone_number,
+        },
+        trial_days=14,
+    )
+    return SignupResponse(
+        token=issue_token(user_id=str(user.id)),
+        tenant_slug=tenant.slug, created=True,
+    )
+
+
+class ProvisionTrialRequest(BaseModel):
+    """Authenticated self-service: turn a logged-in user into a tenant owner.
+
+    Paired with the browser OIDC login flow — the signup page captures the
+    business name, sends the user through Telegram login, then calls this with
+    a bearer token to provision the 14-day trial. Idempotent.
+    """
+    business_name: str = Field(min_length=2, max_length=120)
+    locale: str = Field(default="uz", pattern="^(uz|ru)$")
+
+
+class ProvisionTrialResponse(BaseModel):
+    tenant_slug: str
+    created: bool
+
+
+@router.post("/provision-trial", response_model=ProvisionTrialResponse)
+async def provision_trial(
+    payload: ProvisionTrialRequest,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ProvisionTrialResponse:
+    """Provision a 14-day trial tenant for the current user (owner = caller)."""
+    from app.models.enums import TenantRole
+
+    existing = (await db.execute(
+        select(TenantUser).where(
+            TenantUser.user_id == user.id,
+            TenantUser.role == TenantRole.owner,
+            TenantUser.is_active.is_(True),
+        )
+    )).scalars().first()
+    if existing is not None:
+        tenant = await existing.awaitable_attrs.tenant
+        return ProvisionTrialResponse(tenant_slug=tenant.slug, created=False)
+
+    from app.services.onboarding import provision_tenant_from_intent
+    tenant = await provision_tenant_from_intent(
+        db, user=user,
+        intent={
+            "business_name": payload.business_name,
+            "plan_code": "trial",
+            "locale": payload.locale,
+        },
+        trial_days=14,
+    )
+    return ProvisionTrialResponse(tenant_slug=tenant.slug, created=True)
+
+
 @router.post("/telegram/webapp", response_model=LoginResponse)
 async def telegram_webapp_login(
     body: WebAppLoginRequest,
@@ -218,6 +363,7 @@ async def me(
             MeTenant(
                 id=tenant.id, slug=tenant.slug, name=tenant.name,
                 role=membership.role.value, status=tenant.status.value, plan_code=tenant.plan_code.value,
+                trial_ends_at=tenant.trial_ends_at.isoformat() if tenant.trial_ends_at else None,
             )
         )
 

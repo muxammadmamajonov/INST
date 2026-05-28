@@ -13,6 +13,8 @@ import { Spark } from '@/components/ui/Spark';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { PublicHeader, PublicFooter } from '@/components/marketing/PublicLayout';
 import { cn } from '@/lib/cn';
+import { usePublicPlans } from '@/lib/queries';
+import { money } from '@/lib/format';
 
 // Nav lives in <PublicHeader />.
 
@@ -298,11 +300,19 @@ function Stats({ lng }: { lng: 'uz' | 'ru' }) {
 
 // ── Pricing ────────────────────────────────────────────────────────────────
 function Pricing({ lng }: { lng: 'uz' | 'ru' }) {
+  // Live prices from the DB (GET /plans/public); fall back to copy if offline.
+  const { data: live } = usePublicPlans();
+  const priceByCode = (code: string): string | null => {
+    const p = live?.find((x) => x.code === code);
+    if (!p) return null;
+    if (p.code === 'custom') return tCopy(lng, 'pricing.scale.priceCustom');
+    return money(p.price_monthly);
+  };
   const tiers = [
-    { code: 'lite', price: '240 000', highlight: false },
-    { code: 'pro',  price: '480 000', highlight: true  },
-    { code: 'scale', price: tCopy(lng, 'pricing.scale.priceCustom'), highlight: false },
-  ];
+    { code: 'lite', planCode: 'lite',   fallback: '240 000', highlight: false },
+    { code: 'pro',  planCode: 'pro',    fallback: '480 000', highlight: true  },
+    { code: 'scale', planCode: 'custom', fallback: tCopy(lng, 'pricing.scale.priceCustom'), highlight: false },
+  ].map((t) => ({ code: t.code, price: priceByCode(t.planCode) ?? t.fallback, highlight: t.highlight }));
   return (
     <section id="pricing" className="border-b border-line bg-surface py-20">
       <Container>
@@ -353,7 +363,7 @@ function Pricing({ lng }: { lng: 'uz' | 'ru' }) {
               </ul>
               <div className="mt-auto pt-7">
                 <Link
-                  to={code === 'scale' ? `/${lng}/contact` : `/${lng}/demo?plan=${code}`}
+                  to={code === 'scale' ? `/${lng}/contact` : `/${lng}/signup?plan=${code}`}
                   className="block"
                 >
                   <Button

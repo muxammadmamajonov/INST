@@ -26,6 +26,7 @@ export interface MeResponse {
     role: TenantRole;
     status: TenantStatus;
     planCode: PlanCode;
+    trialEndsAt: string | null;
   }>;
 }
 

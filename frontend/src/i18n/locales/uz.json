@@ -265,7 +265,11 @@
     "from": "Boshlanish",
     "to": "Tugash",
     "granularity": "Davr",
-    "gran": { "day": "Kun", "week": "Hafta", "month": "Oy" },
+    "gran": {
+      "day": "Kun",
+      "week": "Hafta",
+      "month": "Oy"
+    },
     "exporting": "Yuklanmoqda…",
     "empty": "Ma'lumot yo'q",
     "total": "Jami",
@@ -289,9 +293,18 @@
     "costKnown": "Tannarx (ma'lum)",
     "coverage": "Tannarx qamrovi",
     "col": {
-      "staff": "Xodim", "sales": "Sotuv", "volume": "Hajm", "commission": "Komissiya",
-      "brand": "Brend", "category": "Kategoriya", "qty": "Soni", "revenue": "Tushum",
-      "customer": "Mijoz", "contracts": "Shartnoma", "ltv": "LTV", "paid": "To'langan"
+      "staff": "Xodim",
+      "sales": "Sotuv",
+      "volume": "Hajm",
+      "commission": "Komissiya",
+      "brand": "Brend",
+      "category": "Kategoriya",
+      "qty": "Soni",
+      "revenue": "Tushum",
+      "customer": "Mijoz",
+      "contracts": "Shartnoma",
+      "ltv": "LTV",
+      "paid": "To'langan"
     }
   },
   "status": {
@@ -310,9 +323,18 @@
     "monthly": "/oy"
   },
   "months": {
-    "jan": "yan", "feb": "fev", "mar": "mar", "apr": "apr",
-    "may": "may", "jun": "iyn", "jul": "iyl", "aug": "avg",
-    "sep": "sen", "oct": "okt", "nov": "noy", "dec": "dek"
+    "jan": "yan",
+    "feb": "fev",
+    "mar": "mar",
+    "apr": "apr",
+    "may": "may",
+    "jun": "iyn",
+    "jul": "iyl",
+    "aug": "avg",
+    "sep": "sen",
+    "oct": "okt",
+    "nov": "noy",
+    "dec": "dek"
   },
   "platformOverview": {
     "subtitle": "{{tenants}} ta tenant · {{installments}} ta faol bo'lib to'lash · barcha tizimlar normal",
@@ -605,5 +627,29 @@
     "supportSection": "YORDAM",
     "supportTg": "Telegram'da yordam",
     "openBot": "Botni ochish"
+  },
+  "trial": {
+    "daysLeft": "Sinov muddati: {{count}} kun qoldi",
+    "endsToday": "Sinov muddati bugun tugaydi",
+    "upgrade": "Tarifni faollashtirish",
+    "suspended": "Sinov muddati tugadi. Hisob faqat o'qish rejimida — davom etish uchun tarif tanlang.",
+    "choosePlan": "Tarif tanlash",
+    "blockedTitle": "Hisob bloklangan",
+    "blockedBody": "Sinov muddati va imtiyozli davr tugadi. Hisobni qayta faollashtirish uchun biz bilan bog'laning."
+  },
+  "signup": {
+    "title": "Ro'yxatdan o'tish",
+    "subtitle": "Biznes nomini kiriting — keyin Telegram bilan tasdiqlaymiz.",
+    "businessName": "Biznes nomi",
+    "businessNamePh": "Masalan: Mobil Savdo",
+    "cta": "Telegram bilan davom etish",
+    "brandHeadline": "14 kun bepul sinab ko'ring",
+    "brandSub": "Karta kerak emas. Telegram bilan kiring va biznesingizni qo'shing.",
+    "planPrefill": "Tanlangan tarif",
+    "haveAccount": "Hisobingiz bormi?",
+    "login": "Kirish",
+    "provisioning": "Hisob tayyorlanmoqda…",
+    "errName": "Biznes nomini kiriting",
+    "errGeneric": "Xatolik yuz berdi"
   }
 }

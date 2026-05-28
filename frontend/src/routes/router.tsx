@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Suspense, lazy } from 'react';
 
 import { AppShell } from '@/components/layout/AppShell';
+import { TrialBanner, BlockedGate } from '@/components/layout/TrialBanner';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { useMe } from '@/hooks/useMe';
 import { getSessionToken, setSessionToken } from '@/lib/api';
@@ -14,6 +15,7 @@ import type { Locale } from '@/i18n';
 // fallbacks on these would re-introduce the "Yuklanmoqda…" loop seen in
 // the Telegram Mini-App in-browser webview.
 import LoginPage from './auth/LoginPage';
+import SignupPage from './auth/SignupPage';
 import TelegramCallbackPage from './auth/TelegramCallbackPage';
 import ProfilePage from './shared/ProfilePage';
 
@@ -156,11 +158,17 @@ function PlatformShell() {
 function TenantShell() {
   const { t, i18n } = useTranslation();
   const locale = (useParams<{ locale: Locale }>().locale ?? i18n.language) as Locale;
+  const { data: me } = useMe();
+  const blocked = me?.tenants?.[0]?.status === 'blocked';
   return (
     <AppShell
       sidebarItems={sidebarFor('tenant', locale, t)}
       bottomNavItems={bottomNavFor('tenant', locale, t)}
     >
+      <TrialBanner />
+      {blocked ? (
+        <BlockedGate />
+      ) : (
       <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route index element={<Navigate to="overview" replace />} />
@@ -176,6 +184,7 @@ function TenantShell() {
           <Route path="profile"      element={<ProfilePage />} />
         </Routes>
       </Suspense>
+      )}
     </AppShell>
   );
 }
@@ -267,6 +276,9 @@ export function AppRouter() {
         {/* Short slug-less URL is the canonical form; we lookup tenant via token */}
         <Route path="/i/:token"               element={<JoinPage />} />
         <Route path="/m/:slug/i/:token"       element={<JoinPage />} />
+
+        {/* Self-service signup (Round 26) — per-locale */}
+        <Route path="/:locale/signup"         element={<SignupPage />} />
 
         {/* Auth */}
         <Route path="/auth/login"             element={<LoginPage />} />

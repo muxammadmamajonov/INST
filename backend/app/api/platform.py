@@ -198,6 +198,18 @@ class PlanPatchIn(BaseModel):
     max_custom_fields:       int | None = None
     max_staff:               int | None = None
     broadcasts_per_month:    int | None = None
+    # Round 26 capability flags + marketing badge + custom-plan unit price
+    allow_pdf_template_upload: bool | None = None
+    allow_api_keys:            bool | None = None
+    allow_outbound_webhooks:   bool | None = None
+    sms_included_per_month:    int | None = None
+    commission_management:     bool | None = None
+    multi_branch:              bool | None = None
+    risk_network_access:       bool | None = None
+    reports_advanced:          bool | None = None
+    badge:                     Literal["limited", "most_popular", "full", "custom"] | None = None
+    price_per_installment:     _Decimal | None = None
+    sort_order:                int | None = None
 
 
 @router.patch("/plans/{code}")
@@ -320,6 +332,17 @@ async def list_plans(
                 "max_custom_fields": p.max_custom_fields,
                 "max_staff": p.max_staff,
                 "broadcasts_per_month": p.broadcasts_per_month,
+                "allow_pdf_template_upload": p.allow_pdf_template_upload,
+                "allow_api_keys": p.allow_api_keys,
+                "allow_outbound_webhooks": p.allow_outbound_webhooks,
+                "sms_included_per_month": p.sms_included_per_month,
+                "commission_management": p.commission_management,
+                "multi_branch": p.multi_branch,
+                "risk_network_access": p.risk_network_access,
+                "reports_advanced": p.reports_advanced,
+                "badge": p.badge,
+                "price_per_installment": int(p.price_per_installment) if p.price_per_installment is not None else None,
+                "sort_order": p.sort_order,
             }
             for p in rows
         ],
