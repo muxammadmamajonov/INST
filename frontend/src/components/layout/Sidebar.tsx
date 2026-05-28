@@ -3,8 +3,6 @@ import { ChevronRight, Lock, type LucideIcon } from 'lucide-react';
 import { Logo } from './Logo';
 import { Avatar } from '@/components/ui/Avatar';
 import { cn } from '@/lib/cn';
-import { useSession } from '@/store/session';
-import { useTranslation } from 'react-i18next';
 
 export interface SidebarItem {
   key: string;
@@ -22,10 +20,8 @@ interface Props {
 
 /** Desktop / tablet sidebar. Hidden on `< md`; pair with `<MobileBottomNav>` for phones. */
 export function Sidebar({ items, contextCard }: Props) {
-  const { t } = useTranslation();
   const { locale } = useParams();
   const { pathname } = useLocation();
-  const me = useSession((s) => s.me);
 
   // The logo inside a dashboard shell points to the persona's home (first nav
   // item). On the active page it's a no-op so it never bumps to the landing.
@@ -74,24 +70,8 @@ export function Sidebar({ items, contextCard }: Props) {
         </ul>
       </nav>
 
-      {me && (
-        <Link
-          to={items.find((it) => it.key === 'profile')?.to ?? `/${locale ?? 'uz'}/me/profile`}
-          className="m-3 flex items-center gap-3 rounded-card border border-line bg-cream px-3 py-2.5 transition hover:border-ink/15"
-          title={t('nav.profile')}
-        >
-          <Avatar name={me.firstName ?? me.telegramUsername ?? '?'} photoUrl={me.photoUrl} size="sm" />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">
-              {me.firstName ?? me.telegramUsername ?? t('nav.profile')}
-            </div>
-            <div className="truncate text-[11px] text-muted">
-              {me.telegramUsername ? `@${me.telegramUsername}` : `id ${me.telegramId}`}
-            </div>
-          </div>
-          <ChevronRight size={16} className="text-muted" />
-        </Link>
-      )}
+      {/* User identity intentionally lives only on /profile — keeping the
+          sidebar focused on navigation and not duplicating the user card. */}
     </aside>
   );
 }
