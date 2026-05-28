@@ -70,6 +70,22 @@ class TenantSettings(Base, TimestampMixin):
     payme_secret_key:  Mapped[str | None] = mapped_column(String(255))
     card_payment_instructions: Mapped[str | None] = mapped_column(String(2000))
 
+    # ── bot strategy override + tenant's own bot ───────────────────
+    # Defaults to plan's bot_mode but tenant can switch (within plan caps).
+    bot_mode:             Mapped[str] = mapped_column(String(16), default="shared", nullable=False)
+    bot_token_ciphertext: Mapped[str | None] = mapped_column(String(500))
+    bot_username:         Mapped[str | None] = mapped_column(String(64))
+    from datetime import datetime as _dt
+    bot_activated_at:     Mapped["_dt | None"] = mapped_column(nullable=True)
+
+    # ── customer-form custom fields + moderation ───────────────────
+    # JSON array: [{"key","label","type","required","options"?,"order"}]
+    customer_form_fields:   Mapped[list[dict]] = mapped_column(JSON, default=list, nullable=False)
+    auto_approve_customers: Mapped[bool] = mapped_column(default=False, nullable=False)
+
+    # Optional custom domain (Pro+ plans only).
+    custom_domain:        Mapped[str | None] = mapped_column(String(160))
+
     extra: Mapped[dict] = mapped_column(JSON, default=dict)
 
     __table_args__ = (

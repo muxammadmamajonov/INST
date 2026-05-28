@@ -38,6 +38,14 @@ class Plan(Base, TimestampMixin):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
+    # Bot strategy: "shared" → @MuddatoBot with ?start=t_<slug> deep-links.
+    # "tenant" → tenant must paste their own @BotFather-issued token.
+    bot_mode: Mapped[str] = mapped_column(String(16), default="shared", nullable=False)
+    allow_custom_domain: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    max_custom_fields:    Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_staff:            Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    broadcasts_per_month: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
 
 class Tenant(Base, TimestampMixin):
     __tablename__ = "tenants"

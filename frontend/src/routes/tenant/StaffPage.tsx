@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Plus, Users, X } from 'lucide-react';
+import { Link2, Loader2, Plus, Users, X } from 'lucide-react';
+import { InvitationLinkModal } from './_modals/InvitationLinkModal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -22,6 +23,7 @@ export default function TenantStaffPage() {
   const q = useTenantStaff();
   const rows = q.data ?? [];
   const [open, setOpen] = useState(false);
+  const [inviteFor, setInviteFor] = useState<'manager' | 'sales' | 'accountant' | null>(null);
 
   return (
     <>
@@ -31,6 +33,9 @@ export default function TenantStaffPage() {
         subtitle={t('tenantStaff.subtitle', { count: rows.length })}
         actions={
           <DesktopActionBar>
+            <Button variant="outline" size="md" onClick={() => setInviteFor('sales')}>
+              <Link2 size={16} /> {t('tenantStaff.inviteLink')}
+            </Button>
             <Button variant="primary" size="md" onClick={() => setOpen(true)}>
               <Plus size={16} /> {t('tenantStaff.invite')}
             </Button>
@@ -56,6 +61,12 @@ export default function TenantStaffPage() {
       </div>
 
       <InviteStaffModal open={open} onClose={() => setOpen(false)} />
+      <InvitationLinkModal
+        open={inviteFor !== null}
+        onClose={() => setInviteFor(null)}
+        kind="staff"
+        role={inviteFor ?? 'sales'}
+      />
     </>
   );
 }

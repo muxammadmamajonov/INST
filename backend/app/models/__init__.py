@@ -10,6 +10,7 @@ from .broadcast import Broadcast, BroadcastRecipient
 from .catalog import CatalogBrand, CatalogCategory, CatalogModel
 from .customer import Customer
 from .installment import Installment, InstallmentItem
+from .invitation import Invitation, TenantRole as TenantCustomRole
 from .notification import Notification
 from .payment import Payment, TenantPaymentProvider
 from .product import Product
@@ -24,6 +25,7 @@ __all__ = (
     "CatalogBrand", "CatalogCategory", "CatalogModel",
     "Customer",
     "Installment", "InstallmentItem",
+    "Invitation", "TenantCustomRole",
     "Notification",
     "Payment", "TenantPaymentProvider",
     "Product",

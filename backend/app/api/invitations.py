@@ -1,0 +1,320 @@
+"""Invitation tokens for customer / staff onboarding.
+
+The tenant calls ``POST /tenant/invitations`` to mint a one-shot token,
+then shares the resulting URL (web or Telegram deep-link). The recipient
+opens it, fills the Mini-App form, and ``POST /m/<slug>/i/<token>/claim``
+materialises the Customer / TenantUser.
+
+URL shapes
+==========
+
+* `bot_mode == "shared"` (Trial/Lite plans):
+    ``https://t.me/MuddatoBot?start=inv_<token>``
+
+* `bot_mode == "tenant"` (Pro/Custom):
+    ``https://t.me/<tenant_bot_username>?start=inv_<token>``
+
+* Web fallback (also opens the Mini-App when clicked from a non-Telegram
+  browser):
+    ``https://muddato.uz/m/<tenant-slug>/i/<token>``
+"""
+from __future__ import annotations
+
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.tenant import resolve_tenant, _require_owner_or_manager
+from app.config import settings
+from app.db import get_db
+from app.models import (
+    Customer, Invitation, Plan, Tenant, TenantSettings, TenantUser, User,
+)
+from app.models.enums import CustomerStatus, TenantRole
+
+router = APIRouter(tags=["invitations"])
+
+INV_TTL_HOURS = 24 * 7      # invitation lives for a week by default
+TOKEN_BYTES = 16            # 22-char base64url ⇒ tiny enough for QR
+
+
+def _token() -> str:
+    import base64
+    return base64.urlsafe_b64encode(secrets.token_bytes(TOKEN_BYTES)).rstrip(b"=").decode()
+
+
+async def _tenant_bot_username(db: AsyncSession, tenant: Tenant) -> str:
+    """Resolve which bot username to use for the deep-link.
+
+    Returns the tenant's own bot if their plan permits it AND they've
+    activated their bot; otherwise the platform's @MuddatoBot.
+    """
+    s = (await db.execute(
+        select(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    plan = (await db.execute(
+        select(Plan).where(Plan.code == tenant.plan_code)
+    )).scalar_one_or_none()
+    effective_mode = (s.bot_mode if s else "shared") or "shared"
+    plan_allows = (plan.bot_mode if plan else "shared") == "tenant"
+    if effective_mode == "tenant" and plan_allows and s and s.bot_username and s.bot_activated_at:
+        return s.bot_username
+    return settings.telegram_bot_username
+
+
+# ── tenant-side: mint / list / revoke ──────────────────────────────────
+
+class CreateInvitationIn(BaseModel):
+    kind:    Literal["customer", "staff"]
+    role:    Literal["owner", "manager", "sales", "accountant", "custom"] | None = None
+    preset:  dict = Field(default_factory=dict)   # e.g. {"product_id": "...", "model_id": "..."}
+    expires_hours: int = Field(default=INV_TTL_HOURS, ge=1, le=720)
+
+
+class InvitationOut(BaseModel):
+    id:           str
+    token:        str
+    kind:         str
+    role:         str | None
+    web_url:      str
+    telegram_url: str
+    expires_at:   str
+    used_at:      str | None
+    created_at:   str
+
+
+def _serialize(inv: Invitation, tenant_slug: str, bot_username: str) -> InvitationOut:
+    base = settings.frontend_url.rstrip("/")
+    return InvitationOut(
+        id=str(inv.id),
+        token=inv.token,
+        kind=inv.kind,
+        role=inv.role,
+        web_url=f"{base}/m/{tenant_slug}/i/{inv.token}",
+        telegram_url=f"https://t.me/{bot_username}?start=inv_{inv.token}",
+        expires_at=inv.expires_at.isoformat(),
+        used_at=inv.used_at.isoformat() if inv.used_at else None,
+        created_at=inv.created_at.isoformat() if inv.created_at else None,
+    )
+
+
+@router.post("/tenant/invitations", status_code=status.HTTP_201_CREATED, response_model=InvitationOut)
+async def create_invitation(
+    body: CreateInvitationIn,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> InvitationOut:
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+
+    inv = Invitation(
+        token=_token(),
+        tenant_id=tenant.id,
+        kind=body.kind,
+        role=body.role,
+        preset=body.preset,
+        created_by_user_id=membership.user_id,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=body.expires_hours),
+    )
+    db.add(inv)
+    await db.commit()
+    await db.refresh(inv)
+
+    bot_user = await _tenant_bot_username(db, tenant)
+    return _serialize(inv, tenant.slug, bot_user)
+
+
+@router.get("/tenant/invitations")
+async def list_invitations(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    kind: Literal["customer", "staff"] | None = None,
+    only_open: bool = True,
+) -> list[InvitationOut]:
+    tenant, _ = ctx
+    q = select(Invitation).where(Invitation.tenant_id == tenant.id)
+    if kind:
+        q = q.where(Invitation.kind == kind)
+    if only_open:
+        q = q.where(Invitation.used_at.is_(None), Invitation.expires_at > datetime.now(timezone.utc))
+    rows = (await db.execute(q.order_by(Invitation.created_at.desc()).limit(200))).scalars().all()
+    bot_user = await _tenant_bot_username(db, tenant)
+    return [_serialize(i, tenant.slug, bot_user) for i in rows]
+
+
+@router.delete("/tenant/invitations/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_invitation(
+    invite_id: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    inv = (await db.execute(
+        select(Invitation).where(
+            Invitation.id == invite_id, Invitation.tenant_id == tenant.id,
+        )
+    )).scalar_one_or_none()
+    if inv is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "invitation_not_found")
+    await db.delete(inv)
+    await db.commit()
+
+
+# ── public claim API (Mini-App or web) ────────────────────────────────
+
+class InvitationContext(BaseModel):
+    kind:           str
+    tenant_name:    str
+    tenant_slug:    str
+    tenant_logo:    str | None
+    role:           str | None
+    preset:         dict
+    custom_fields:  list[dict]
+    locales:        list[str] = ["uz", "ru"]
+
+
+@router.get("/inv/{token}", response_model=InvitationContext)
+async def get_invitation_context(
+    token: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> InvitationContext:
+    """Public — Mini-App calls this to render the right form."""
+    inv = (await db.execute(
+        select(Invitation).where(Invitation.token == token)
+    )).scalar_one_or_none()
+    if inv is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "invitation_not_found")
+    if inv.used_at:
+        raise HTTPException(status.HTTP_410_GONE, "invitation_already_used")
+    if inv.expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status.HTTP_410_GONE, "invitation_expired")
+    tenant = (await db.execute(select(Tenant).where(Tenant.id == inv.tenant_id))).scalar_one()
+    s = (await db.execute(
+        select(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    return InvitationContext(
+        kind=inv.kind,
+        tenant_name=tenant.name,
+        tenant_slug=tenant.slug,
+        tenant_logo=s.logo_url if s else tenant.logo_url,
+        role=inv.role,
+        preset=inv.preset or {},
+        custom_fields=(s.customer_form_fields if (s and inv.kind == "customer") else []) or [],
+    )
+
+
+class ClaimCustomerIn(BaseModel):
+    init_data: str                      # Telegram Mini-App initData
+    full_name: str = Field(min_length=2, max_length=120)
+    phone:     str = Field(min_length=4, max_length=32)
+    passport_series: str | None = None
+    passport_number: str | None = None
+    jshshir:   str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^\d{14}$")
+    birthdate: str | None = None
+    address:   str | None = None
+    locale:    Literal["uz", "ru"] = "uz"
+    extra:     dict = Field(default_factory=dict)
+
+
+class ClaimStaffIn(BaseModel):
+    init_data:  str
+    first_name: str = Field(min_length=1, max_length=64)
+    last_name:  str | None = Field(default=None, max_length=64)
+    phone:      str = Field(min_length=4, max_length=32)
+    locale:     Literal["uz", "ru"] = "uz"
+
+
+@router.post("/inv/{token}/claim", response_model=dict)
+async def claim_invitation(
+    token: str,
+    body: dict,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Public — Mini-App posts the form here. Verifies initData → catches
+    Telegram ID → upserts the user → creates Customer or TenantUser."""
+    from app.core.telegram_auth import verify_init_data
+
+    inv = (await db.execute(
+        select(Invitation).where(Invitation.token == token)
+    )).scalar_one_or_none()
+    if inv is None or inv.used_at:
+        raise HTTPException(status.HTTP_410_GONE, "invitation_invalid_or_used")
+    if inv.expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status.HTTP_410_GONE, "invitation_expired")
+
+    init_data = body.get("init_data", "")
+    parsed = verify_init_data(init_data, bot_token=settings.telegram_bot_token)
+    if parsed is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "init_data_invalid")
+    u = parsed.user
+
+    # Upsert User row
+    user = (await db.execute(select(User).where(User.telegram_id == u.id))).scalar_one_or_none()
+    if user is None:
+        user = User(
+            telegram_id=u.id, telegram_username=u.username,
+            first_name=u.first_name, last_name=u.last_name, photo_url=u.photo_url,
+            locale=body.get("locale", "uz"),
+        )
+        db.add(user); await db.flush()
+
+    if inv.kind == "customer":
+        # Build Customer; use phone from body (Telegram doesn't share it freely).
+        c = Customer(
+            tenant_id=inv.tenant_id,
+            full_name=body.get("full_name") or f"{u.first_name or ''} {u.last_name or ''}".strip(),
+            phone=body.get("phone"),
+            telegram_id=u.id,
+            passport_series=body.get("passport_series"),
+            passport_number=body.get("passport_number"),
+            jshshir=body.get("jshshir"),
+            address=body.get("address"),
+            status=CustomerStatus.active,
+            metadata_json={"extra": body.get("extra") or {}, "via_invitation": str(inv.id)},
+        )
+        if body.get("passport_series") and body.get("passport_number"):
+            c.passport_id = f"{body['passport_series'].upper()}{body['passport_number']}"
+        if body.get("birthdate"):
+            from datetime import date as _date
+            try: c.birthdate = _date.fromisoformat(body["birthdate"])
+            except (ValueError, TypeError): pass
+        db.add(c)
+    elif inv.kind == "staff":
+        role = TenantRole(inv.role or "sales")
+        existing = (await db.execute(
+            select(TenantUser).where(
+                TenantUser.tenant_id == inv.tenant_id, TenantUser.user_id == user.id,
+            )
+        )).scalar_one_or_none()
+        if existing:
+            existing.is_active = True
+            existing.role = role
+        else:
+            db.add(TenantUser(
+                tenant_id=inv.tenant_id, user_id=user.id, role=role, is_active=True,
+                invited_by_id=inv.created_by_user_id,
+            ))
+        if body.get("phone"):
+            user.phone = body["phone"]
+        if body.get("first_name"):
+            user.first_name = body["first_name"]
+        if body.get("last_name"):
+            user.last_name = body["last_name"]
+    else:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown_invitation_kind")
+
+    inv.used_at = datetime.now(timezone.utc)
+    inv.used_by_user_id = user.id
+    await db.commit()
+
+    # TODO Round 18: notify_tenant_target so the tenant's bot pings the owner
+    # ("Yangi mijoz qo'shildi: Ali Valiyev (+998…)").
+
+    return {"ok": True, "kind": inv.kind, "telegram_id": u.id, "user_id": str(user.id)}

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -171,13 +171,19 @@ async def invite_admin(
 from decimal import Decimal as _Decimal  # noqa: E402
 
 class PlanPatchIn(BaseModel):
-    price_monthly: _Decimal | None = None
+    price_monthly:           _Decimal | None = None
     max_active_installments: int | None = None
-    is_active: bool | None = None
-    name_uz: str | None = None
-    name_ru: str | None = None
-    description_uz: str | None = None
-    description_ru: str | None = None
+    is_active:               bool | None = None
+    name_uz:                 str | None = None
+    name_ru:                 str | None = None
+    description_uz:          str | None = None
+    description_ru:          str | None = None
+    # New plan capability flags (admin can rebalance plans without code change)
+    bot_mode:                Literal["shared", "tenant"] | None = None
+    allow_custom_domain:     bool | None = None
+    max_custom_fields:       int | None = None
+    max_staff:               int | None = None
+    broadcasts_per_month:    int | None = None
 
 
 @router.patch("/plans/{code}")
@@ -288,6 +294,11 @@ async def list_plans(
                 "max_active_installments": p.max_active_installments,
                 "features": p.features,
                 "is_active": p.is_active,
+                "bot_mode": p.bot_mode,
+                "allow_custom_domain": p.allow_custom_domain,
+                "max_custom_fields": p.max_custom_fields,
+                "max_staff": p.max_staff,
+                "broadcasts_per_month": p.broadcasts_per_month,
             }
             for p in rows
         ],

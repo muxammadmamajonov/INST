@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Link2, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -10,6 +10,7 @@ import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
 import { useDeleteCustomer } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
 import { CustomerModal } from './_modals/CustomerModal';
+import { InvitationLinkModal } from './_modals/InvitationLinkModal';
 
 export default function TenantCustomersPage() {
   const { t } = useTranslation();
@@ -17,6 +18,7 @@ export default function TenantCustomersPage() {
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<CustomerRow | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const del = useDeleteCustomer();
 
   const openCreate = () => { setEditing(null); setOpen(true); };
@@ -39,6 +41,9 @@ export default function TenantCustomersPage() {
         subtitle={t('customers.subtitle', { count: query.data?.total ?? 0 })}
         actions={
           <DesktopActionBar>
+            <Button variant="outline" size="md" onClick={() => setInviteOpen(true)}>
+              <Link2 size={16} /> {t('customers.inviteLink')}
+            </Button>
             <Button variant="primary" size="md" onClick={openCreate}>
               <Plus size={16} /> {t('customers.create')}
             </Button>
@@ -98,6 +103,7 @@ export default function TenantCustomersPage() {
       </div>
 
       <CustomerModal open={open} onClose={() => setOpen(false)} existing={editing} />
+      <InvitationLinkModal open={inviteOpen} onClose={() => setInviteOpen(false)} kind="customer" />
     </>
   );
 }

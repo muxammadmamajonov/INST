@@ -53,6 +53,12 @@ export interface PlanRow {
   max_active_installments: number | null;
   features: Record<string, unknown>;
   is_active: boolean;
+  // Capability flags — admin can rebalance per plan
+  bot_mode: 'shared' | 'tenant';
+  allow_custom_domain: boolean;
+  max_custom_fields: number;
+  max_staff: number;
+  broadcasts_per_month: number;
 }
 
 export function usePlatformPlans() {
@@ -223,6 +229,15 @@ export function useTenantPayments() {
 
 // ── tenant settings + staff ───────────────────────────────────────────
 
+export interface CustomFieldDef {
+  key:      string;
+  label:    string;
+  type:     'text' | 'phone' | 'date' | 'file' | 'select' | 'number';
+  required: boolean;
+  options?: string[];        // for `select`
+  order?:   number;
+}
+
 export interface TenantSettingsBundle {
   profile: {
     business_name: string | null;
@@ -260,6 +275,35 @@ export interface TenantSettingsBundle {
     payme_secret_key: string | null;
     card_payment_instructions: string | null;
   };
+  bot?: {
+    bot_mode: 'shared' | 'tenant';
+    bot_username: string | null;
+    bot_activated_at: string | null;
+  };
+  customer_form?: {
+    fields: CustomFieldDef[];
+    auto_approve: boolean;
+  };
+}
+
+export interface InvitationRow {
+  id: string;
+  token: string;
+  kind: 'customer' | 'staff';
+  role: string | null;
+  web_url: string;
+  telegram_url: string;
+  expires_at: string;
+  used_at: string | null;
+  created_at: string;
+}
+
+export function useTenantInvitations(params?: { kind?: 'customer' | 'staff'; only_open?: boolean }) {
+  return useQuery({
+    queryKey: ['tenant', 'invitations', params],
+    queryFn: async () => (await api.get<InvitationRow[]>('/tenant/invitations', { params })).data,
+    staleTime: 30_000,
+  });
 }
 
 export function useTenantSettings() {

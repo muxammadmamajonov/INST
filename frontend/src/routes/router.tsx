@@ -46,6 +46,7 @@ const TenantInstallmentsPage= lazy(() => import('./tenant/InstallmentsPage'));
 const TenantProductsPage    = lazy(() => import('./tenant/ProductsPage'));
 const TenantSettingsPage    = lazy(() => import('./tenant/SettingsPage'));
 const TenantStaffPage       = lazy(() => import('./tenant/StaffPage'));
+const JoinPage              = lazy(() => import('./m/JoinPage'));
 const StaffTodayPage        = lazy(() => import('./staff/TodayPage'));
 const ClientHomePage        = lazy(() => import('./client/HomePage'));
 
@@ -247,6 +248,9 @@ export function AppRouter() {
         <Route path="/:locale/maxfiylik"             element={<Navigate to="../privacy" replace />} />
         <Route path="/:locale/pul-qaytarish"         element={<Navigate to="../refund"  replace />} />
         <Route path="/:locale/cookielar"             element={<Navigate to="../cookies" replace />} />
+
+        {/* Public Mini-App: invitation join (customer + staff) */}
+        <Route path="/m/:slug/i/:token"       element={<JoinPage />} />
 
         {/* Auth */}
         <Route path="/auth/login"             element={<LoginPage />} />

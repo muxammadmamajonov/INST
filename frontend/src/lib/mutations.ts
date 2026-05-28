@@ -247,6 +247,29 @@ export function useRevokeStaff() {
   });
 }
 
+// ── tenant: invitations (customer + staff onboarding via one-shot links) ───
+
+export function useCreateInvitation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      kind: 'customer' | 'staff';
+      role?: 'owner' | 'manager' | 'sales' | 'accountant' | 'custom';
+      preset?: Record<string, unknown>;
+      expires_hours?: number;
+    }) => api.post('/tenant/invitations', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'invitations'] }),
+  });
+}
+
+export function useRevokeInvitation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/tenant/invitations/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'invitations'] }),
+  });
+}
+
 // ── platform: catalog management ───────────────────────────────────────────
 
 export function useCreateCategory() {
