@@ -145,3 +145,80 @@ export function useTenantPayments() {
     staleTime: 15_000,
   });
 }
+
+// ── platform: admins / audit / promos / ads / referrals / settings ─────────
+
+export interface AdminRow {
+  id: string; telegram_id: number; telegram_username: string | null;
+  first_name: string | null; last_name: string | null;
+  platform_role: string; is_active: boolean;
+  last_seen_at: string | null; created_at: string;
+}
+export function usePlatformAdmins() {
+  return useQuery({
+    queryKey: ['platform', 'admins'],
+    queryFn: async () => (await api.get<{ items: AdminRow[] }>('/platform/admins')).data.items,
+    staleTime: 60_000,
+  });
+}
+
+export interface AuditRow {
+  id: string; tenant_id: string | null; actor_user_id: string | null;
+  action: string; entity_type: string | null; entity_id: string | null;
+  ip: string | null; created_at: string;
+}
+export function usePlatformAudit() {
+  return useQuery({
+    queryKey: ['platform', 'audit'],
+    queryFn: async () => (await api.get<{ items: AuditRow[]; total: number }>('/platform/audit')).data,
+    staleTime: 30_000,
+  });
+}
+
+export interface PromoRow {
+  id: string; code: string; description: string | null;
+  kind: 'percent' | 'fixed'; value: number;
+  max_uses: number | null; used_count: number;
+  valid_from: string | null; valid_until: string | null; is_active: boolean;
+}
+export function usePlatformPromos() {
+  return useQuery({
+    queryKey: ['platform', 'promos'],
+    queryFn: async () => (await api.get<{ items: PromoRow[] }>('/platform/promos')).data.items,
+    staleTime: 30_000,
+  });
+}
+
+export interface AdRow {
+  id: string; name: string; channel: string; status: string;
+  budget: number; spent: number; leads_count: number; converted_tenants: number;
+  started_at: string | null; ended_at: string | null;
+}
+export function usePlatformAds() {
+  return useQuery({
+    queryKey: ['platform', 'ads'],
+    queryFn: async () => (await api.get<{ items: AdRow[] }>('/platform/ads')).data.items,
+    staleTime: 30_000,
+  });
+}
+
+export interface ReferralRow {
+  id: string; referrer_user_id: string; referee_tenant_id: string | null;
+  status: string; credit_amount: number; notes: string | null; created_at: string;
+}
+export function usePlatformReferrals() {
+  return useQuery({
+    queryKey: ['platform', 'referrals'],
+    queryFn: async () => (await api.get<{ items: ReferralRow[] }>('/platform/referrals')).data.items,
+    staleTime: 60_000,
+  });
+}
+
+export interface SettingRow { key: string; value: unknown; description: string | null }
+export function usePlatformSettings() {
+  return useQuery({
+    queryKey: ['platform', 'settings'],
+    queryFn: async () => (await api.get<{ items: SettingRow[] }>('/platform/settings')).data.items,
+    staleTime: 60_000,
+  });
+}

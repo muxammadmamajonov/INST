@@ -32,6 +32,13 @@ const PlatformOverviewPage  = lazy(() => import('./platform/OverviewPage'));
 const PlatformTenantsPage   = lazy(() => import('./platform/TenantsPage'));
 const PlatformPaymentsPage  = lazy(() => import('./platform/PaymentsPage'));
 const PlatformPlansPage     = lazy(() => import('./platform/PlansPage'));
+const PlatformAdminsPage    = lazy(() => import('./platform/AdminsPage'));
+const PlatformAuditPage     = lazy(() => import('./platform/AuditPage'));
+const PlatformPromosPage    = lazy(() => import('./platform/PromosPage'));
+const PlatformAdsPage       = lazy(() => import('./platform/AdsPage'));
+const PlatformReferralsPage = lazy(() => import('./platform/ReferralsPage'));
+const PlatformSettingsPage  = lazy(() => import('./platform/SettingsPage'));
+const PlatformCatalogPage   = lazy(() => import('./platform/CatalogPage'));
 const TenantOverviewPage    = lazy(() => import('./tenant/OverviewPage'));
 const TenantCustomersPage   = lazy(() => import('./tenant/CustomersPage'));
 const TenantInstallmentsPage= lazy(() => import('./tenant/InstallmentsPage'));
@@ -114,14 +121,14 @@ function PlatformShell() {
           <Route path="overview"  element={<PlatformOverviewPage />} />
           <Route path="tenants"   element={<PlatformTenantsPage />} />
           <Route path="payments"  element={<PlatformPaymentsPage />} />
-          <Route path="catalog"   element={<Placeholder title={t('nav.catalog')} />} />
+          <Route path="catalog"   element={<PlatformCatalogPage />} />
           <Route path="plans"     element={<PlatformPlansPage />} />
-          <Route path="ads"       element={<Placeholder title={t('nav.ads')} />} />
-          <Route path="promos"    element={<Placeholder title={t('nav.promos')} />} />
-          <Route path="referrals" element={<Placeholder title={t('nav.referrals')} />} />
-          <Route path="admins"    element={<Placeholder title={t('nav.admins')} />} />
-          <Route path="audit"     element={<Placeholder title={t('nav.audit')} />} />
-          <Route path="settings"  element={<Placeholder title={t('nav.settings')} />} />
+          <Route path="ads"       element={<PlatformAdsPage />} />
+          <Route path="promos"    element={<PlatformPromosPage />} />
+          <Route path="referrals" element={<PlatformReferralsPage />} />
+          <Route path="admins"    element={<PlatformAdminsPage />} />
+          <Route path="audit"     element={<PlatformAuditPage />} />
+          <Route path="settings"  element={<PlatformSettingsPage />} />
           <Route path="profile"   element={<ProfilePage />} />
         </Routes>
       </Suspense>

@@ -352,7 +352,10 @@ function Pricing({ lng }: { lng: 'uz' | 'ru' }) {
                 ))}
               </ul>
               <div className="mt-auto pt-7">
-                <Link to={`/${lng}/demo?plan=${code}`} className="block">
+                <Link
+                  to={code === 'scale' ? `/${lng}/contact` : `/${lng}/demo?plan=${code}`}
+                  className="block"
+                >
                   <Button
                     variant={highlight ? 'primary' : 'dark'}
                     block
@@ -365,8 +368,79 @@ function Pricing({ lng }: { lng: 'uz' | 'ru' }) {
             </article>
           ))}
         </div>
+
+        <PricingMatrix lng={lng} />
       </Container>
     </section>
+  );
+}
+
+// ── Feature comparison matrix ───────────────────────────────────────────────
+function PricingMatrix({ lng }: { lng: 'uz' | 'ru' }) {
+  type Cell = boolean | string | number;
+  const rows: Array<{ key: string; label: string; lite: Cell; pro: Cell; scale: Cell }> = [
+    { key: 'branches',  label: lng === 'ru' ? 'Филиалы'             : 'Filiallar',                          lite: 1,        pro: 5,        scale: '∞' },
+    { key: 'staff',     label: lng === 'ru' ? 'Сотрудники'          : 'Xodimlar',                           lite: 2,        pro: 20,       scale: '∞' },
+    { key: 'inst',      label: lng === 'ru' ? 'Активных рассрочек'  : "Faol bo'lib to'lashlar",             lite: 50,       pro: 500,      scale: '∞' },
+    { key: 'bot',       label: lng === 'ru' ? 'Telegram-бот + WebApp': "Telegram bot + WebApp",              lite: true,     pro: true,     scale: true },
+    { key: 'brandbot',  label: lng === 'ru' ? 'Бот под брендом'     : "Brendlangan bot",                    lite: false,    pro: true,     scale: true },
+    { key: 'click',     label: 'Click + Payme',                                                              lite: true,     pro: true,     scale: true },
+    { key: 'reminder',  label: lng === 'ru' ? 'Авто-напоминания'    : 'Avto-eslatma',                        lite: true,     pro: true,     scale: true },
+    { key: 'reports',   label: lng === 'ru' ? 'Отчёты, PDF/CSV'     : 'Hisobotlar, PDF/CSV',                 lite: 'CSV',    pro: true,     scale: true },
+    { key: 'audit',     label: lng === 'ru' ? 'Аудит-журнал'        : 'Audit jurnali',                       lite: false,    pro: true,     scale: true },
+    { key: 'ads',       label: lng === 'ru' ? 'Реклама + Рефералы'  : 'Ad campaigns + Referrals',            lite: false,    pro: true,     scale: true },
+    { key: 'roles',     label: lng === 'ru' ? 'Роли сотрудников'    : 'Xodim rollari',                       lite: 'owner+1',pro: true,     scale: true },
+    { key: 'sso',       label: 'SSO / SAML',                                                                 lite: false,    pro: false,    scale: true },
+    { key: 'api',       label: 'REST API + webhooks',                                                        lite: false,    pro: false,    scale: true },
+    { key: 'wlabel',    label: lng === 'ru' ? 'White-label'         : 'White-label',                         lite: false,    pro: false,    scale: true },
+    { key: 'sla',       label: 'SLA',                                                                        lite: 'email',  pro: 'priority', scale: 'dedicated' },
+  ];
+
+  const headers = [
+    { key: 'lite',  label: 'Lite',  tone: 'border-line' },
+    { key: 'pro',   label: 'Pro',   tone: 'border-ink bg-ink/[0.02]' },
+    { key: 'scale', label: 'Scale', tone: 'border-line' },
+  ];
+
+  const renderCell = (v: Cell) => {
+    if (v === true)  return <Check size={16} className="mx-auto text-success" />;
+    if (v === false) return <span className="mx-auto inline-block h-px w-4 bg-line align-middle" />;
+    return <span className="text-sm tabular-nums">{v}</span>;
+  };
+
+  return (
+    <div className="mt-12 card overflow-hidden p-0">
+      <table className="w-full">
+        <thead>
+          <tr className="border-b border-line">
+            <th className="px-5 py-4 text-left text-[11px] font-medium uppercase tracking-kicker text-muted">
+              {lng === 'ru' ? 'Сравнение возможностей' : 'Imkoniyatlar taqqoslash'}
+            </th>
+            {headers.map((h) => (
+              <th
+                key={h.key}
+                className={cn(
+                  'border-l px-5 py-4 text-center text-[11px] font-medium uppercase tracking-kicker text-ink-soft',
+                  h.tone,
+                )}
+              >
+                {h.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} className="border-b border-line last:border-0">
+              <td className="px-5 py-3 text-sm">{r.label}</td>
+              <td className="border-l border-line px-5 py-3 text-center">{renderCell(r.lite)}</td>
+              <td className="border-l border-line bg-ink/[0.015] px-5 py-3 text-center">{renderCell(r.pro)}</td>
+              <td className="border-l border-line px-5 py-3 text-center">{renderCell(r.scale)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

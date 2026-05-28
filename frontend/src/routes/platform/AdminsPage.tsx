@@ -1,0 +1,69 @@
+import { useTranslation } from 'react-i18next';
+import { Plus } from 'lucide-react';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Button } from '@/components/ui/Button';
+import { DesktopActionBar } from '@/components/layout/TopBar';
+import { Avatar } from '@/components/ui/Avatar';
+import { Badge } from '@/components/ui/Badge';
+import { DataTable, type Column } from '@/components/ui/DataTable';
+import { usePlatformAdmins, type AdminRow } from '@/lib/queries';
+import { shortDate } from '@/lib/format';
+
+export default function PlatformAdminsPage() {
+  const { t } = useTranslation();
+  const q = usePlatformAdmins();
+  const rows = q.data ?? [];
+
+  const columns: Column<AdminRow>[] = [
+    {
+      key: 'who', label: 'Foydalanuvchi', width: '1.6fr',
+      render: (a) => (
+        <span className="flex items-center gap-3 min-w-0">
+          <Avatar name={a.first_name ?? a.telegram_username ?? '?'} size="sm" />
+          <span className="min-w-0">
+            <div className="truncate font-medium">{a.first_name} {a.last_name ?? ''}</div>
+            <div className="truncate text-[12px] text-muted">
+              {a.telegram_username ? `@${a.telegram_username}` : `tg ${a.telegram_id}`}
+            </div>
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: 'role', label: 'Rol', width: '160px',
+      render: (a) => <Badge tone="accent">{a.platform_role.replace('_', ' ').toUpperCase()}</Badge>,
+    },
+    {
+      key: 'state', label: 'Holat', width: '120px',
+      render: (a) => a.is_active ? <Badge tone="success">Faol</Badge> : <Badge tone="neutral">Off</Badge>,
+    },
+    {
+      key: 'seen', label: 'Oxirgi faoliyat', width: '160px', align: 'right',
+      render: (a) => <span className="tabular-nums text-muted">{shortDate(a.last_seen_at)}</span>,
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        kicker={`PLATFORM · ${t('nav.admins').toUpperCase()}`}
+        title={t('nav.admins')}
+        subtitle={`${rows.length} ta platforma admini`}
+        actions={
+          <DesktopActionBar>
+            <Button variant="primary" size="md"><Plus size={16} /> Admin qo'shish</Button>
+          </DesktopActionBar>
+        }
+      />
+      <DataTable
+        columns={columns}
+        rows={rows}
+        isLoading={q.isLoading}
+        isError={q.isError}
+        rowKey={(r) => r.id}
+        emptyTitle="Hali admin yo'q"
+        emptyBody="Faqat sen turibsan. Yangi admin qo'shish uchun ularning Telegram ID'sini bilishingiz kerak."
+      />
+    </>
+  );
+}
