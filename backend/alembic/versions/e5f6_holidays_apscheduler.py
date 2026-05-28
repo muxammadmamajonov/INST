@@ -77,24 +77,29 @@ def upgrade() -> None:
         )
 
     # ── APScheduler jobstore (apscheduler_jobs) ──────────────────────
-    # APScheduler manages this table itself via SQLAlchemyJobStore; we
-    # create it here so the migration trail captures the schema and
-    # `alembic upgrade head` works on a fresh DB before the scheduler
-    # ever boots.
-    op.create_table(
-        "apscheduler_jobs",
-        sa.Column("id", sa.String(length=191), primary_key=True),
-        sa.Column("next_run_time", sa.Float(precision=25), nullable=True, index=True),
-        sa.Column("job_state", sa.LargeBinary(), nullable=False),
+    # APScheduler manages this table itself via SQLAlchemyJobStore and
+    # auto-creates it on first boot. The scheduler may have already run
+    # against the DB before this migration applies, so we create the
+    # table + index idempotently with IF NOT EXISTS to avoid colliding
+    # with APScheduler's own DDL (relation already exists errors).
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS apscheduler_jobs (
+            id VARCHAR(191) NOT NULL,
+            next_run_time DOUBLE PRECISION,
+            job_state BYTEA NOT NULL,
+            PRIMARY KEY (id)
+        )
+        """
     )
-    op.create_index(
-        "ix_apscheduler_jobs_next_run_time",
-        "apscheduler_jobs", ["next_run_time"], unique=False,
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_apscheduler_jobs_next_run_time "
+        "ON apscheduler_jobs (next_run_time)"
     )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_apscheduler_jobs_next_run_time", table_name="apscheduler_jobs")
-    op.drop_table("apscheduler_jobs")
+    op.execute("DROP INDEX IF EXISTS ix_apscheduler_jobs_next_run_time")
+    op.execute("DROP TABLE IF EXISTS apscheduler_jobs")
     op.drop_index("ix_holidays_holiday_date", table_name="holidays")
     op.drop_table("holidays")
