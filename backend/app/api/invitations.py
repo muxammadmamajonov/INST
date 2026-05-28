@@ -27,14 +27,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.tenant import resolve_tenant, _require_owner_or_manager
 from app.config import settings
 from app.db import get_db
 from app.models import (
-    Customer, Invitation, Plan, Tenant, TenantSettings, TenantUser, User,
+    Customer, Guarantor, Installment, InstallmentGuarantor, Invitation, Plan,
+    Tenant, TenantSettings, TenantUser, User,
 )
 from app.models.enums import CustomerStatus, TenantRole
 
@@ -71,7 +72,7 @@ async def _tenant_bot_username(db: AsyncSession, tenant: Tenant) -> str:
 # ── tenant-side: mint / list / revoke ──────────────────────────────────
 
 class CreateInvitationIn(BaseModel):
-    kind:    Literal["customer", "staff"]
+    kind:    Literal["customer", "staff", "guarantor"]
     role:    Literal["owner", "manager", "sales", "accountant", "custom"] | None = None
     preset:  dict = Field(default_factory=dict)   # e.g. {"product_id": "...", "model_id": "..."}
     expires_hours: int = Field(default=INV_TTL_HOURS, ge=1, le=720)
@@ -150,7 +151,7 @@ async def create_invitation(
 async def list_invitations(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    kind: Literal["customer", "staff"] | None = None,
+    kind: Literal["customer", "staff", "guarantor"] | None = None,
     only_open: bool = True,
 ) -> list[InvitationOut]:
     tenant, _ = ctx
@@ -312,6 +313,63 @@ async def claim_invitation(
             try: c.birthdate = _date.fromisoformat(body["birthdate"])
             except (ValueError, TypeError): pass
         db.add(c)
+    elif inv.kind == "guarantor":
+        # Self-onboarding guarantor (kafil). Upsert by (tenant, phone); if
+        # the invite preset names an installment, link them to it.
+        phone = body.get("phone")
+        existing_g = None
+        if phone:
+            existing_g = (await db.execute(
+                select(Guarantor).where(
+                    Guarantor.tenant_id == inv.tenant_id, Guarantor.phone == phone,
+                )
+            )).scalar_one_or_none()
+        g = existing_g or Guarantor(tenant_id=inv.tenant_id, phone=phone or "")
+        g.full_name = body.get("full_name") or g.full_name or (
+            f"{u.first_name or ''} {u.last_name or ''}".strip()
+        )
+        g.telegram_id = u.id
+        if body.get("passport_series"):
+            g.passport_series = body["passport_series"]
+        if body.get("passport_number"):
+            g.passport_number = body["passport_number"]
+        if body.get("jshshir"):
+            g.jshshir = body["jshshir"]
+        if body.get("relationship"):
+            g.relationship_label = body["relationship"]
+        if body.get("address"):
+            g.address = body["address"]
+        if existing_g is None:
+            db.add(g)
+        await db.flush()
+        ins_id = (inv.preset or {}).get("installment_id")
+        if ins_id:
+            try:
+                ins_uuid = UUID(str(ins_id))
+            except (ValueError, TypeError):
+                ins_uuid = None
+            if ins_uuid is not None:
+                ins = (await db.execute(
+                    select(Installment).where(
+                        Installment.id == ins_uuid, Installment.tenant_id == inv.tenant_id,
+                    )
+                )).scalar_one_or_none()
+                if ins is not None:
+                    already = (await db.execute(
+                        select(InstallmentGuarantor).where(
+                            InstallmentGuarantor.installment_id == ins.id,
+                            InstallmentGuarantor.guarantor_id == g.id,
+                        )
+                    )).scalar_one_or_none()
+                    if already is None:
+                        seq = (await db.execute(
+                            select(func.count(InstallmentGuarantor.id)).where(
+                                InstallmentGuarantor.installment_id == ins.id,
+                            )
+                        )).scalar_one() + 1
+                        db.add(InstallmentGuarantor(
+                            installment_id=ins.id, guarantor_id=g.id, sequence=seq,
+                        ))
     elif inv.kind == "staff":
         role = TenantRole(inv.role or "sales")
         existing = (await db.execute(

@@ -25,6 +25,9 @@ const EMPTY: CustomerWrite = {
   birthdate: '',
   address: '',
   notes: '',
+  employment_place: '',
+  monthly_income: null,
+  mehnat_daftarchasi_photo_urls: [],
 };
 
 /** Create or edit a customer — passport split fields + JSHSHIR (14-digit). */
@@ -49,6 +52,9 @@ export function CustomerModal({ open, onClose, existing }: Props) {
         address:         existing.address ?? '',
         notes:           existing.notes ?? '',
         telegram_id:     existing.telegram_id ?? null,
+        employment_place: existing.employment_place ?? '',
+        monthly_income:  existing.monthly_income ?? null,
+        mehnat_daftarchasi_photo_urls: existing.mehnat_daftarchasi_photo_urls ?? [],
       });
     } else {
       setForm(EMPTY);
@@ -134,6 +140,37 @@ export function CustomerModal({ open, onClose, existing }: Props) {
           <input type="date" className={inputCls} value={form.birthdate ?? ''}
                  onChange={(e) => setF('birthdate', e.target.value)} />
         </Field>
+
+        <Field label={t('customers.employmentPlace', 'Ish joyi')}>
+          <input className={inputCls} value={form.employment_place ?? ''}
+                 placeholder={t('customers.employmentPlaceHint', 'Tashkilot nomi') ?? ''}
+                 onChange={(e) => setF('employment_place', e.target.value)} />
+        </Field>
+        <Field label={t('customers.monthlyIncome', 'Oylik daromad (so\'m)')}>
+          <input className={inputCls} inputMode="numeric"
+                 value={form.monthly_income == null ? '' : String(form.monthly_income)}
+                 placeholder="5000000"
+                 onChange={(e) => {
+                   const digits = e.target.value.replace(/\D/g, '');
+                   setF('monthly_income', digits === '' ? null : Number(digits));
+                 }} />
+        </Field>
+
+        <div className="md:col-span-2">
+          <Field label={t('customers.mehnatDaftarchasi', 'Mehnat daftarchasi (rasm URL, har biri yangi qatordan)')}>
+            <textarea
+              className={inputCls + ' min-h-[60px] resize-y py-2'}
+              value={(form.mehnat_daftarchasi_photo_urls ?? []).join('\n')}
+              placeholder="https://..."
+              onChange={(e) =>
+                setF(
+                  'mehnat_daftarchasi_photo_urls',
+                  e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
+                )
+              }
+            />
+          </Field>
+        </div>
 
         <div className="md:col-span-2">
           <Field label={t('customers.address')}>

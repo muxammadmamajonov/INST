@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Layers, Loader2, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Layers, Loader2, Plus, ScanLine, Trash2, UserPlus } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import {
-  useTenantCustomers, useTenantProducts,
+  useTenantCustomers, useTenantProducts, useTenantGuarantors,
+  checkImei, type ImeiCheckResult,
 } from '@/lib/queries';
-import { useCreateInstallment, type InstallmentItemWrite } from '@/lib/mutations';
+import {
+  useCreateInstallment, useCreateGuarantor,
+  type InstallmentItemWrite, type GuarantorWrite,
+} from '@/lib/mutations';
 import { money } from '@/lib/format';
+import { canScanQr, scanQr } from '@/lib/telegram';
 import { ProductPickerModal, type PickedProduct } from './ProductPickerModal';
 
 interface Props { open: boolean; onClose: () => void }
@@ -46,9 +51,11 @@ const newRow = (): DraftItem => ({
  */
 export function InstallmentModal({ open, onClose }: Props) {
   const { t } = useTranslation();
-  const customers = useTenantCustomers();
-  const products  = useTenantProducts();
-  const create    = useCreateInstallment();
+  const customers  = useTenantCustomers();
+  const products   = useTenantProducts();
+  const guarantors = useTenantGuarantors();
+  const create     = useCreateInstallment();
+  const createGuarantor = useCreateGuarantor();
 
   const [customerId,  setCustomerId]  = useState('');
   const [months,      setMonths]      = useState(6);
@@ -61,12 +68,69 @@ export function InstallmentModal({ open, onClose }: Props) {
   const [err,         setErr]         = useState<string | null>(null);
   const [customerQ,   setCustomerQ]   = useState('');
 
+  // Guarantors (kafil)
+  const [guarantorIds, setGuarantorIds] = useState<string[]>([]);
+  const [guarantorQ,    setGuarantorQ]   = useState('');
+  const [newG,          setNewG]         = useState<GuarantorWrite | null>(null);
+
+  // IMEI/serial duplicate warnings, keyed by row key.
+  const [imeiWarn,    setImeiWarn]    = useState<Record<string, ImeiCheckResult>>({});
+  const [imeiModal,   setImeiModal]   = useState<ImeiCheckResult | null>(null);
+
   useEffect(() => {
     if (open) return;
     // reset on close
     setCustomerId(''); setMonths(6); setDown(0); setInterest(''); setStartDate('');
     setItems([newRow()]); setNotes(''); setErr(null); setPickerFor(null); setCustomerQ('');
+    setGuarantorIds([]); setGuarantorQ(''); setNewG(null);
+    setImeiWarn({}); setImeiModal(null);
   }, [open]);
+
+  const visibleGuarantors = useMemo(() => {
+    const all = guarantors.data?.items ?? [];
+    if (!guarantorQ) return all.slice(0, 50);
+    const q = guarantorQ.toLowerCase();
+    return all.filter((g) =>
+      g.full_name.toLowerCase().includes(q) || g.phone.includes(q),
+    ).slice(0, 50);
+  }, [guarantors.data, guarantorQ]);
+
+  const toggleGuarantor = (id: string) =>
+    setGuarantorIds((arr) => arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
+
+  const runImeiCheck = async (key: string, serial: string) => {
+    const s = serial.trim();
+    if (!s) { setImeiWarn((m) => { const n = { ...m }; delete n[key]; return n; }); return; }
+    try {
+      const res = await checkImei(s);
+      if (res.in_tenant || res.cross_tenant_count > 0) {
+        setImeiWarn((m) => ({ ...m, [key]: res }));
+        setImeiModal(res);
+      } else {
+        setImeiWarn((m) => { const n = { ...m }; delete n[key]; return n; });
+      }
+    } catch { /* network — fail open, no warning */ }
+  };
+
+  const scanSerial = async (key: string) => {
+    const code = await scanQr(t('installments.scanImeiPrompt', 'IMEI / shtrix-kodni skanerlang') ?? '');
+    if (code) {
+      patchItem(key, { serial_number: code });
+      void runImeiCheck(key, code);
+    }
+  };
+
+  const addNewGuarantor = async () => {
+    if (!newG || !newG.full_name.trim() || !newG.phone.trim()) return;
+    try {
+      const created = await createGuarantor.mutateAsync(newG);
+      setGuarantorIds((arr) => [...arr, created.id]);
+      setNewG(null);
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } }; message?: string };
+      setErr(e.response?.data?.detail ?? e.message ?? 'failed');
+    }
+  };
 
   const visibleCustomers = useMemo(() => {
     const all = customers.data?.items ?? [];
@@ -124,6 +188,7 @@ export function InstallmentModal({ open, onClose }: Props) {
       interest_rate: interest === '' ? null : Number(interest) / 100,
       start_date:   startDate || null,
       notes:        notes || null,
+      guarantor_ids: guarantorIds,
       items: validItems.map<InstallmentItemWrite>((it) => ({
         product_id:            it.product_id ?? null,
         catalog_model_id:      it.catalog_model_id ?? null,
@@ -272,9 +337,28 @@ export function InstallmentModal({ open, onClose }: Props) {
                              onChange={(e) => patchItem(it.key, { unit_price: Number(e.target.value || 0) })} />
                     </Field>
                     <Field label={t('installments.serial')} hint="IMEI / contract #">
-                      <input className={inputCls}
-                             value={it.serial_number ?? ''}
-                             onChange={(e) => patchItem(it.key, { serial_number: e.target.value })} />
+                      <div className="flex gap-1.5">
+                        <input className={inputCls}
+                               value={it.serial_number ?? ''}
+                               onChange={(e) => patchItem(it.key, { serial_number: e.target.value })}
+                               onBlur={(e) => void runImeiCheck(it.key, e.target.value)} />
+                        {canScanQr() && (
+                          <button type="button" onClick={() => void scanSerial(it.key)}
+                                  title={t('installments.scan', 'Skanerlash') ?? ''}
+                                  className="grid w-10 shrink-0 place-items-center rounded-xl border border-line bg-white hover:border-ink/30">
+                            <ScanLine size={16} />
+                          </button>
+                        )}
+                      </div>
+                      {imeiWarn[it.key] && (
+                        <div className="mt-1 flex items-center gap-1 text-[11px] text-danger">
+                          <AlertTriangle size={12} />
+                          {imeiWarn[it.key].in_tenant
+                            ? t('installments.imeiDupHere', 'Bu IMEI sizda allaqachon sotilgan')
+                            : t('installments.imeiDupCross', { count: imeiWarn[it.key].cross_tenant_count,
+                                defaultValue: 'Bu IMEI boshqa do\'kon(lar)da sotilgan' })}
+                        </div>
+                      )}
                     </Field>
                   </div>
                 </div>
@@ -282,10 +366,83 @@ export function InstallmentModal({ open, onClose }: Props) {
             </div>
           </section>
 
+          {/* GUARANTORS (KAFIL) */}
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <div className="text-[11px] uppercase tracking-wider text-muted">
+                3. {t('installments.guarantors', 'Kafillar')}
+                {guarantorIds.length > 0 && (
+                  <span className="ml-2 rounded-pill bg-ink px-2 py-0.5 text-[10px] text-white">
+                    {guarantorIds.length}
+                  </span>
+                )}
+              </div>
+              <Button variant="outline" size="sm" type="button"
+                      onClick={() => setNewG({ full_name: '', phone: '', relationship: '' })}>
+                <UserPlus size={14} /> {t('installments.addGuarantor', 'Yangi kafil')}
+              </Button>
+            </div>
+
+            {newG && (
+              <div className="mb-2 grid gap-2 rounded-xl border border-line bg-cream p-3 md:grid-cols-3">
+                <input className={inputCls} placeholder={t('customers.fullName') ?? 'F.I.O'}
+                       value={newG.full_name}
+                       onChange={(e) => setNewG({ ...newG, full_name: e.target.value })} />
+                <input className={inputCls} placeholder="+998901234567"
+                       value={newG.phone}
+                       onChange={(e) => setNewG({ ...newG, phone: e.target.value })} />
+                <input className={inputCls}
+                       placeholder={t('installments.relationship', 'Kim bo\'ladi (aka, ota...)') ?? ''}
+                       value={newG.relationship ?? ''}
+                       onChange={(e) => setNewG({ ...newG, relationship: e.target.value })} />
+                <div className="flex gap-2 md:col-span-3">
+                  <Button variant="primary" size="sm" type="button"
+                          onClick={() => void addNewGuarantor()} disabled={createGuarantor.isPending}>
+                    {createGuarantor.isPending && <Loader2 size={14} className="animate-spin" />}
+                    {t('common.save')}
+                  </Button>
+                  <Button variant="outline" size="sm" type="button" onClick={() => setNewG(null)}>
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <input
+              value={guarantorQ}
+              onChange={(e) => setGuarantorQ(e.target.value)}
+              placeholder={t('installments.guarantorSearchPh', 'Kafil qidirish...') ?? ''}
+              className={inputCls + ' mb-2'}
+            />
+            <div className="max-h-[160px] overflow-y-auto rounded-xl border border-line">
+              {!guarantors.isLoading && visibleGuarantors.length === 0 && (
+                <div className="px-3 py-5 text-center text-sm text-muted">
+                  {t('installments.noGuarantors', 'Kafillar yo\'q — yangi qo\'shing yoki tashlab keting')}
+                </div>
+              )}
+              <ul className="divide-y divide-line">
+                {visibleGuarantors.map((g) => (
+                  <li key={g.id}>
+                    <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-cream">
+                      <input type="checkbox"
+                             checked={guarantorIds.includes(g.id)}
+                             onChange={() => toggleGuarantor(g.id)} />
+                      <span className="flex-1 truncate">
+                        <span className="font-medium">{g.full_name}</span>
+                        <span className="ml-2 text-[12px] text-ink-soft">{g.phone}</span>
+                        {g.relationship && <span className="ml-2 text-[11px] text-muted">· {g.relationship}</span>}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+
           {/* TERMS */}
           <section>
             <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
-              3. {t('installments.terms')}
+              4. {t('installments.terms')}
             </div>
             <div className="grid gap-3 md:grid-cols-4">
               <Field label={t('installments.months')} required>
@@ -337,6 +494,37 @@ export function InstallmentModal({ open, onClose }: Props) {
         onClose={() => setPickerFor(null)}
         onPick={onPickFromCatalog}
       />
+
+      <Modal
+        open={!!imeiModal}
+        onClose={() => setImeiModal(null)}
+        title={t('installments.imeiWarnTitle', 'IMEI ogohlantirishi')}
+        size="sm"
+        footer={
+          <Button variant="primary" size="md" onClick={() => setImeiModal(null)}>
+            {t('common.understood', 'Tushundim')}
+          </Button>
+        }
+      >
+        {imeiModal && (
+          <div className="space-y-3 text-sm">
+            <div className="flex items-center gap-2 text-danger">
+              <AlertTriangle size={18} />
+              <span className="font-mono">{imeiModal.serial}</span>
+            </div>
+            {imeiModal.in_tenant && (
+              <p>{t('installments.imeiDupHereLong',
+                'Bu IMEI sizning do\'koningizda allaqachon sotilgan. Takror sotishdan oldin tekshiring.')}</p>
+            )}
+            {imeiModal.cross_tenant_count > 0 && (
+              <p>{t('installments.imeiDupCrossLong', {
+                count: imeiModal.cross_tenant_count,
+                defaultValue: 'Bu IMEI boshqa do\'kon(lar)da sotilgan. Qurilma qayta sotilayotgan bo\'lishi mumkin.',
+              })}</p>
+            )}
+          </div>
+        )}
+      </Modal>
     </>
   );
 }

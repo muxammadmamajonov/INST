@@ -25,6 +25,12 @@ export interface TelegramWebApp {
   HapticFeedback?: { impactOccurred: (style: string) => void };
   MainButton?: { setText: (s: string) => void; show: () => void; hide: () => void; onClick: (cb: () => void) => void };
   BackButton?: { show: () => void; hide: () => void; onClick: (cb: () => void) => void };
+  // QR / barcode scanner — `callback` returning true closes the popup.
+  showScanQrPopup?: (
+    params: { text?: string },
+    callback?: (data: string) => boolean | void,
+  ) => void;
+  closeScanQrPopup?: () => void;
 }
 
 declare global {
@@ -110,3 +116,28 @@ export function openInTelegramUrl(startParam = 'login'): string {
   return `https://t.me/${BOT_USERNAME}?start=${encodeURIComponent(startParam)}`;
 }
 export const botDeepLink = openInTelegramUrl;
+
+/** True if the Telegram client exposes the native QR scanner. */
+export function canScanQr(): boolean {
+  return typeof window !== 'undefined' && !!window.Telegram?.WebApp?.showScanQrPopup;
+}
+
+/**
+ * Open Telegram's native QR/barcode scanner and resolve with the first
+ * decoded value. Resolves to `null` if cancelled or unsupported. Strips
+ * common URL/whitespace noise so a scanned IMEI is usable directly.
+ */
+export function scanQr(prompt?: string): Promise<string | null> {
+  const wa = window.Telegram?.WebApp;
+  if (!wa?.showScanQrPopup) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let done = false;
+    wa.showScanQrPopup!({ text: prompt }, (data: string) => {
+      if (done) return true;
+      done = true;
+      wa.closeScanQrPopup?.();
+      resolve((data || '').trim());
+      return true; // close popup
+    });
+  });
+}

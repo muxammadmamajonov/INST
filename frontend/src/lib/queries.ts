@@ -104,6 +104,9 @@ export interface CustomerRow {
   status: 'pending' | 'active' | 'blocked';
   telegram_id: number | null;
   notes: string | null;
+  employment_place: string | null;
+  monthly_income: number | null;
+  mehnat_daftarchasi_photo_urls: string[];
   created_at: string;
 }
 
@@ -113,6 +116,42 @@ export function useTenantCustomers(params?: { q?: string; status_filter?: string
     queryFn: async () => (await api.get<{ items: CustomerRow[]; total: number }>('/tenant/customers', { params })).data,
     staleTime: 15_000,
   });
+}
+
+// ── guarantors (kafil) ───────────────────────────────────────────────────────
+
+export interface GuarantorRow {
+  id: string;
+  full_name: string;
+  phone: string;
+  passport_series: string | null;
+  passport_number: string | null;
+  jshshir: string | null;
+  relationship: string | null;
+  telegram_id: number | null;
+  address: string | null;
+  photo_urls: string[];
+  created_at: string;
+}
+
+export function useTenantGuarantors(params?: { q?: string }) {
+  return useQuery({
+    queryKey: ['tenant', 'guarantors', params],
+    queryFn: async () => (await api.get<{ items: GuarantorRow[]; total: number }>('/tenant/guarantors', { params })).data,
+    staleTime: 15_000,
+  });
+}
+
+export interface ImeiCheckResult {
+  serial: string;
+  in_tenant: boolean;
+  in_tenant_count: number;
+  cross_tenant_count: number;
+}
+
+/** Imperative IMEI/serial duplicate lookup (used by the installment wizard). */
+export async function checkImei(serial: string): Promise<ImeiCheckResult> {
+  return (await api.get<ImeiCheckResult>('/tenant/imei-check', { params: { serial } })).data;
 }
 
 export interface ProductRow {
@@ -292,7 +331,7 @@ export interface TenantSettingsBundle {
 export interface InvitationRow {
   id: string;
   token: string;
-  kind: 'customer' | 'staff';
+  kind: 'customer' | 'staff' | 'guarantor';
   role: string | null;
   web_url: string;
   telegram_url: string;
@@ -301,7 +340,7 @@ export interface InvitationRow {
   created_at: string;
 }
 
-export function useTenantInvitations(params?: { kind?: 'customer' | 'staff'; only_open?: boolean }) {
+export function useTenantInvitations(params?: { kind?: 'customer' | 'staff' | 'guarantor'; only_open?: boolean }) {
   return useQuery({
     queryKey: ['tenant', 'invitations', params],
     queryFn: async () => (await api.get<InvitationRow[]>('/tenant/invitations', { params })).data,

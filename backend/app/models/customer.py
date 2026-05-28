@@ -1,12 +1,13 @@
 """Customers — end clients of a tenant's shop."""
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from datetime import date
 
-from sqlalchemy import JSON, BigInteger, Date, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, Date, ForeignKey, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -39,6 +40,11 @@ class Customer(Base, TimestampMixin):
     jshshir: Mapped[str | None] = mapped_column(String(14), index=True)
     birthdate: Mapped[date | None] = mapped_column(Date)
     passport_photo_urls: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # ── employment / income (Round 22 — telefon-shop kit) ───────────
+    employment_place: Mapped[str | None] = mapped_column(String(200))
+    monthly_income:   Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    # "Mehnat daftarchasi" (employment record book) scan URLs.
+    mehnat_daftarchasi_photo_urls: Mapped[list[str]] = mapped_column(JSON, default=list)
     address: Mapped[str | None] = mapped_column(String(500))
     notes: Mapped[str | None] = mapped_column(String(1000))
     status: Mapped[CustomerStatus] = mapped_column(

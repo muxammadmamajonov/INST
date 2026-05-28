@@ -19,8 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    CatalogModel, Customer, Installment, InstallmentItem, Payment, Product,
-    Tenant, TenantUser, User,
+    CatalogModel, Customer, Guarantor, Installment, InstallmentGuarantor,
+    InstallmentItem, Payment, Product, Tenant, TenantUser, User,
 )
 from app.models.enums import (
     CustomerStatus, InstallmentStatus, PaymentMethod, PaymentStatus, TenantRole,
@@ -130,6 +130,9 @@ class CustomerIn(BaseModel):
     address:         str | None = Field(default=None, max_length=500)
     notes:           str | None = Field(default=None, max_length=1000)
     telegram_id:     int | None = None
+    employment_place: str | None = Field(default=None, max_length=200)
+    monthly_income:   Decimal | None = None
+    mehnat_daftarchasi_photo_urls: list[str] | None = None
 
 
 class CustomerPatch(BaseModel):
@@ -145,6 +148,9 @@ class CustomerPatch(BaseModel):
     notes:           str | None = None
     status:          CustomerStatus | None = None
     telegram_id:     int | None = None
+    employment_place: str | None = Field(default=None, max_length=200)
+    monthly_income:   Decimal | None = None
+    mehnat_daftarchasi_photo_urls: list[str] | None = None
 
 
 def _customer_dict(c: Customer) -> dict:
@@ -162,6 +168,9 @@ def _customer_dict(c: Customer) -> dict:
         "status":          c.status.value,
         "telegram_id":     c.telegram_id,
         "notes":           c.notes,
+        "employment_place": c.employment_place,
+        "monthly_income":  int(c.monthly_income) if c.monthly_income is not None else None,
+        "mehnat_daftarchasi_photo_urls": c.mehnat_daftarchasi_photo_urls or [],
         "created_at":      c.created_at.isoformat(),
     }
 
@@ -353,6 +362,170 @@ async def delete_customer(
     await db.commit()
 
 
+# ── guarantors (kafil) ───────────────────────────────────────────────────
+
+class GuarantorIn(BaseModel):
+    full_name:       str = Field(min_length=2, max_length=120)
+    phone:           str = Field(min_length=4, max_length=32)
+    passport_series: str | None = Field(default=None, max_length=8)
+    passport_number: str | None = Field(default=None, max_length=16)
+    jshshir:         str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^\d{14}$")
+    relationship:    str | None = Field(default=None, max_length=64)
+    telegram_id:     int | None = None
+    address:         str | None = Field(default=None, max_length=500)
+    photo_urls:      list[str] = Field(default_factory=list)
+
+
+class GuarantorPatch(BaseModel):
+    full_name:       str | None = Field(default=None, min_length=2, max_length=120)
+    phone:           str | None = Field(default=None, min_length=4, max_length=32)
+    passport_series: str | None = None
+    passport_number: str | None = None
+    jshshir:         str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^\d{14}$")
+    relationship:    str | None = None
+    telegram_id:     int | None = None
+    address:         str | None = None
+    photo_urls:      list[str] | None = None
+
+
+def _guarantor_dict(g: Guarantor) -> dict:
+    return {
+        "id":              str(g.id),
+        "full_name":       g.full_name,
+        "phone":           g.phone,
+        "passport_series": g.passport_series,
+        "passport_number": g.passport_number,
+        "jshshir":         g.jshshir,
+        "relationship":    g.relationship_label,
+        "telegram_id":     g.telegram_id,
+        "address":         g.address,
+        "photo_urls":      g.photo_urls or [],
+        "created_at":      g.created_at.isoformat(),
+    }
+
+
+@router.get("/guarantors")
+async def list_guarantors(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    q: str | None = None,
+    limit: int = 50, offset: int = 0,
+) -> dict:
+    tenant, _ = ctx
+    base = select(Guarantor).where(Guarantor.tenant_id == tenant.id)
+    if q:
+        like = f"%{q.lower()}%"
+        base = base.where(
+            func.lower(Guarantor.full_name).like(like)
+            | Guarantor.phone.like(like)
+            | Guarantor.jshshir.like(like)
+        )
+    rows = (await db.execute(
+        base.order_by(Guarantor.created_at.desc()).offset(offset).limit(min(limit, 200))
+    )).scalars().all()
+    total = (await db.execute(
+        select(func.count(Guarantor.id)).where(Guarantor.tenant_id == tenant.id)
+    )).scalar_one()
+    return {"items": [_guarantor_dict(g) for g in rows], "total": total}
+
+
+@router.post("/guarantors", status_code=status.HTTP_201_CREATED)
+async def create_guarantor(
+    body: GuarantorIn,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, _ = ctx
+    data = body.model_dump(exclude_unset=True)
+    rel = data.pop("relationship", None)
+    g = Guarantor(tenant_id=tenant.id, relationship_label=rel, **data)
+    db.add(g)
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "guarantor_phone_exists") from None
+    await db.refresh(g)
+    return _guarantor_dict(g)
+
+
+@router.patch("/guarantors/{gid}")
+async def update_guarantor(
+    gid: UUID,
+    body: GuarantorPatch,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, _ = ctx
+    g = (await db.execute(
+        select(Guarantor).where(Guarantor.id == gid, Guarantor.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if g is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "guarantor_not_found")
+    data = body.model_dump(exclude_unset=True)
+    if "relationship" in data:
+        g.relationship_label = data.pop("relationship")
+    for k, v in data.items():
+        setattr(g, k, v)
+    await db.commit()
+    await db.refresh(g)
+    return _guarantor_dict(g)
+
+
+@router.delete("/guarantors/{gid}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_guarantor(
+    gid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    g = (await db.execute(
+        select(Guarantor).where(Guarantor.id == gid, Guarantor.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if g is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "guarantor_not_found")
+    await db.delete(g)
+    await db.commit()
+
+
+# ── IMEI / serial-number lookup ──────────────────────────────────────────
+
+@router.get("/imei-check")
+async def imei_check(
+    serial: str,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Check whether a serial / IMEI was already sold.
+
+    Returns ``in_tenant`` (this shop — usually a hard duplicate) and
+    ``cross_tenant`` (some other shop already sold this device — a soft
+    warning that the unit may be re-sold / stolen). Cross-tenant counting
+    never leaks which shop; only a boolean + count is returned.
+    """
+    tenant, _ = ctx
+    s = serial.strip()
+    if not s:
+        return {"serial": s, "in_tenant": False, "cross_tenant_count": 0}
+    in_tenant = (await db.execute(
+        select(func.count(InstallmentItem.id))
+        .join(Installment, Installment.id == InstallmentItem.installment_id)
+        .where(Installment.tenant_id == tenant.id, InstallmentItem.serial_number == s)
+    )).scalar_one()
+    cross = (await db.execute(
+        select(func.count(InstallmentItem.id))
+        .join(Installment, Installment.id == InstallmentItem.installment_id)
+        .where(Installment.tenant_id != tenant.id, InstallmentItem.serial_number == s)
+    )).scalar_one()
+    return {
+        "serial": s,
+        "in_tenant": in_tenant > 0,
+        "in_tenant_count": int(in_tenant),
+        "cross_tenant_count": int(cross),
+    }
+
+
 # ── products ───────────────────────────────────────────────────────────────
 
 class ProductIn(BaseModel):
@@ -536,6 +709,8 @@ class InstallmentIn(BaseModel):
     interest_rate: Decimal | None = None
     start_date:    date | None = None
     items:         list[InstallmentItemIn] = Field(min_length=1)
+    # Round 22 — guarantors (kafil) attached to this installment, in order.
+    guarantor_ids: list[UUID] = Field(default_factory=list)
     notes:         str | None = None
 
 
@@ -612,8 +787,23 @@ async def get_installment(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
     items = await ins.awaitable_attrs.items
     payments = await ins.awaitable_attrs.payments
+    g_rows = (await db.execute(
+        select(InstallmentGuarantor, Guarantor)
+        .join(Guarantor, Guarantor.id == InstallmentGuarantor.guarantor_id)
+        .where(InstallmentGuarantor.installment_id == ins.id)
+        .order_by(InstallmentGuarantor.sequence)
+    )).all()
     return {
         **_installment_dict(ins),
+        "guarantors": [
+            {
+                "id": str(g.id),
+                "sequence": link.sequence,
+                "full_name": g.full_name,
+                "phone": g.phone,
+                "relationship": g.relationship_label,
+            } for link, g in g_rows
+        ],
         "items": [
             {
                 "id": str(i.id),
@@ -689,6 +879,21 @@ async def create_installment(
             qty=it.qty, unit_price=it.unit_price,
             line_total=it.unit_price * it.qty,
         ))
+
+    # Attach guarantors (validated to belong to this tenant), preserving order.
+    if body.guarantor_ids:
+        valid_ids = set((await db.execute(
+            select(Guarantor.id).where(
+                Guarantor.tenant_id == tenant.id,
+                Guarantor.id.in_(body.guarantor_ids),
+            )
+        )).scalars().all())
+        for seq, gid in enumerate(body.guarantor_ids, start=1):
+            if gid not in valid_ids:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "guarantor_not_found")
+            db.add(InstallmentGuarantor(
+                installment_id=ins.id, guarantor_id=gid, sequence=seq,
+            ))
     await db.commit()
     await db.refresh(ins)
     return _installment_dict(ins)

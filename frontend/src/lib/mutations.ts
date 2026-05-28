@@ -71,6 +71,9 @@ export interface CustomerWrite {
   address?: string | null;
   notes?: string | null;
   telegram_id?: number | null;
+  employment_place?: string | null;
+  monthly_income?: number | null;
+  mehnat_daftarchasi_photo_urls?: string[];
 }
 
 export function useCreateCustomer() {
@@ -113,6 +116,45 @@ export function useRejectCustomer() {
   return useMutation({
     mutationFn: (id: string) => api.post(`/tenant/customers/${id}/reject`).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
+  });
+}
+
+// ── tenant: guarantors (kafil) ───────────────────────────────────────────────
+
+export interface GuarantorWrite {
+  full_name: string;
+  phone: string;
+  passport_series?: string | null;
+  passport_number?: string | null;
+  jshshir?: string | null;
+  relationship?: string | null;
+  telegram_id?: number | null;
+  address?: string | null;
+  photo_urls?: string[];
+}
+
+export function useCreateGuarantor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: GuarantorWrite) => api.post('/tenant/guarantors', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'guarantors'] }),
+  });
+}
+
+export function useUpdateGuarantor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Partial<GuarantorWrite> }) =>
+      api.patch(`/tenant/guarantors/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'guarantors'] }),
+  });
+}
+
+export function useDeleteGuarantor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/tenant/guarantors/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'guarantors'] }),
   });
 }
 
@@ -178,6 +220,7 @@ export interface InstallmentWrite {
   interest_rate?: number | null;
   start_date?: string | null;
   items: InstallmentItemWrite[];
+  guarantor_ids?: string[];
   notes?: string | null;
 }
 
@@ -271,7 +314,7 @@ export function useCreateInvitation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: {
-      kind: 'customer' | 'staff';
+      kind: 'customer' | 'staff' | 'guarantor';
       role?: 'owner' | 'manager' | 'sales' | 'accountant' | 'custom';
       preset?: Record<string, unknown>;
       expires_hours?: number;

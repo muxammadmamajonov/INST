@@ -1,0 +1,67 @@
+"""Guarantors (kafil) — third parties who back a customer's installment.
+
+A guarantor is a tenant-scoped person record (separate from Customer) that
+can be attached to one or more installments via ``installment_guarantors``.
+Guarantor data can be entered directly by staff or self-filled by the
+guarantor through an invitation (``kind="guarantor"``).
+"""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+from uuid import UUID
+
+from sqlalchemy import JSON, BigInteger, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+from .base import TimestampMixin, text_short, uuid_pk
+
+if TYPE_CHECKING:
+    from .tenant import Tenant
+
+
+class Guarantor(Base, TimestampMixin):
+    __tablename__ = "guarantors"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    full_name: Mapped[text_short] = mapped_column(nullable=False)
+    phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    passport_series: Mapped[str | None] = mapped_column(String(8))
+    passport_number: Mapped[str | None] = mapped_column(String(16))
+    jshshir: Mapped[str | None] = mapped_column(String(14), index=True)
+    # Relationship to the borrower (e.g. "aka", "ota", "hamkasb").
+    relationship_label: Mapped[str | None] = mapped_column("relationship", String(64))
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    address: Mapped[str | None] = mapped_column(String(500))
+    photo_urls: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+    tenant: Mapped["Tenant"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "phone", name="uq_guarantor_tenant_phone"),
+    )
+
+
+class InstallmentGuarantor(Base):
+    """Join row linking a guarantor to an installment, ordered by ``sequence``."""
+
+    __tablename__ = "installment_guarantors"
+
+    id: Mapped[uuid_pk]
+    installment_id: Mapped[UUID] = mapped_column(
+        ForeignKey("installments.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    guarantor_id: Mapped[UUID] = mapped_column(
+        ForeignKey("guarantors.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    sequence: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "installment_id", "guarantor_id", name="uq_installment_guarantor",
+        ),
+    )

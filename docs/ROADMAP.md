@@ -223,26 +223,27 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 22 — Telefon-shop UX kit 🟢
+### Round 22 — Telefon-shop UX kit ✅
 **Why:** Target segment qulayligi.
 
 **Backend:**
-- [ ] `customers` table'ga kengaytirish (migration):
+- [x] `customers` table'ga kengaytirish (migration `r22telefon`):
   - `employment_place: str | None`
   - `monthly_income: Decimal | None`
   - `mehnat_daftarchasi_photo_urls: list[str]`
-- [ ] `guarantors` jadval:
+- [x] `guarantors` jadval:
   - `id, tenant_id, full_name, phone, passport_series, passport_number, jshshir, relationship, telegram_id, address, photo_urls`
-- [ ] `installment_guarantors` join (installment_id, guarantor_id, sequence)
-- [ ] Guarantor uchun invitation flow (mavjud invitation system'ga `kind=guarantor` qo'shish)
-- [ ] `installment_items.serial_number` (mavjud) — UI exposure
-- [ ] IMEI uniqueness per tenant (soft warning agar cross-tenant'da bor bo'lsa — opt-in)
+- [x] `installment_guarantors` join (installment_id, guarantor_id, sequence)
+- [x] Guarantor uchun invitation flow (`kind=guarantor`; preset.installment_id bo'lsa avtomatik bog'lanadi)
+- [x] `installment_items.serial_number` — UI exposure
+- [x] IMEI uniqueness per tenant (soft warning + cross-tenant count, `GET /tenant/imei-check`)
+- [x] Guarantor CRUD: `GET/POST/PATCH/DELETE /tenant/guarantors`
 
 **Frontend:**
-- [ ] Customer form'ga 3 ta yangi field (employment, income, mehnat daftarchasi upload)
-- [ ] Installment create wizard'ga "Kafil qo'shish" qadam (0..N kafil)
-- [ ] Item row'da QR/barcode scanner tugma (Telegram `showScanQrPopup`)
-- [ ] IMEI duplicate warning modal
+- [x] Customer form'ga 3 ta yangi field (employment, income, mehnat daftarchasi URL)
+- [x] Installment create wizard'ga "Kafil qo'shish" qadam (0..N kafil + inline yangi kafil)
+- [x] Item row'da QR/barcode scanner tugma (Telegram `showScanQrPopup`)
+- [x] IMEI duplicate warning modal + inline badge
 
 **Acceptance:** Sotuvchi telefon sotganda IMEI'ni scan qiladi, kafil ma'lumotini kiritadi (yoki invite link yuboradi), kafil o'z Mini-App'ida invitation'ni to'ldiradi.
 
