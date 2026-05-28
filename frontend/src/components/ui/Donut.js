@@ -1,8 +1,0 @@
-import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
-import { cn } from '@/lib/cn';
-/** Donut chart used for "Tenants by status" / "Installment status" panels. */
-export function Donut({ slices, total, totalLabel, className, }) {
-    const sum = total ?? slices.reduce((a, s) => a + s.value, 0);
-    return (_jsxs("div", { className: cn('flex items-center gap-6', className), children: [_jsxs("div", { className: "relative h-44 w-44 shrink-0", children: [_jsx(ResponsiveContainer, { children: _jsx(PieChart, { children: _jsx(Pie, { data: slices, dataKey: "value", nameKey: "label", innerRadius: "68%", outerRadius: "100%", startAngle: 90, endAngle: -270, stroke: "none", isAnimationActive: false, children: slices.map((s) => _jsx(Cell, { fill: s.color }, s.key)) }) }) }), _jsx("div", { className: "absolute inset-0 grid place-items-center text-center", children: _jsxs("div", { children: [_jsx("div", { className: "text-2xl font-semibold tabular-nums leading-none", children: sum.toLocaleString('ru-RU').replace(/ /g, ' ') }), totalLabel && _jsx("div", { className: "mt-1 text-[11px] uppercase tracking-wider text-muted", children: totalLabel })] }) })] }), _jsx("ul", { className: "flex flex-col gap-2 text-sm", children: slices.map((s) => (_jsxs("li", { className: "flex items-center gap-3", children: [_jsx("span", { className: "h-2 w-2 rounded-full", style: { background: s.color } }), _jsx("span", { className: "min-w-[88px] text-ink-soft", children: s.label }), _jsx("span", { className: "ml-auto font-medium tabular-nums", children: s.value })] }, s.key))) })] }));
-}
