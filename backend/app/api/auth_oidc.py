@@ -6,8 +6,8 @@ the bot's domain isn't registered with @BotFather — and even when it is, the
 embed UX is awkward and Telegram is actively migrating users to OIDC.
 
 OIDC requires the operator to register **Allowed URLs** in @BotFather:
-  - Origin:       https://muddato.pages.dev
-  - Redirect URI: https://muddato.pages.dev/auth/callback
+  - Origin:       https://muddato.uz
+  - Redirect URI: https://muddato.uz/auth/callback
 
 Then Web Login → BotFather hands over a ``client_id`` + ``client_secret``
 which we use here.

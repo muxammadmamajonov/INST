@@ -82,7 +82,7 @@ async def cmd_start(message: Message, command: CommandObject | None = None) -> N
         if intent is None:
             await message.answer(
                 "Bu demo havola muddati o'tib ketgan yoki avval ishlatilgan.\n"
-                "Yangi havola olish uchun: muddato.pages.dev"
+                "Yangi havola olish uchun: muddato.uz"
             )
             return
         async with SessionLocal() as db:

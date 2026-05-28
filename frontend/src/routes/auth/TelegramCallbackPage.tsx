@@ -9,7 +9,7 @@ import { api, setSessionToken } from '@/lib/api';
 /**
  * OIDC callback handler.
  *
- * Telegram redirects the user back to `https://muddato.pages.dev/auth/callback`
+ * Telegram redirects the user back to `https://muddato.uz/auth/callback`
  * with `?code=AUTH_CODE&state=OPAQUE_STATE` (or `?error=…&error_description=…`
  * on cancellation). We POST `{code, state}` to the backend which exchanges
  * the code for an `id_token` at `oauth.telegram.org/token`, verifies it, and
