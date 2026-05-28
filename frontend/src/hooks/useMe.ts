@@ -37,6 +37,21 @@ export type BootstrapOutcome =
   | { kind: 'init-data-missing'; debug: string }
   | { kind: 'error'; status?: number; message?: string; debug?: string };
 
+/** Outcome enum used by the new LoginPage. */
+export type WebAppBootstrap =
+  | { status: 'logged-in' }
+  | { status: 'no-init-data'; debug: string }
+  | { status: 'failed'; message: string; debug?: string };
+
+/** Translates the legacy outcome to the new enum used by LoginPage. */
+export async function loginViaWebAppInitData(): Promise<WebAppBootstrap> {
+  const r = await bootstrapTelegramAutoLogin();
+  if (r.kind === 'logged-in') return { status: 'logged-in' };
+  if (r.kind === 'init-data-missing') return { status: 'no-init-data', debug: r.debug };
+  if (r.kind === 'error') return { status: 'failed', message: r.message ?? 'failed', debug: r.debug };
+  return { status: 'no-init-data', debug: 'not inside Telegram client' };
+}
+
 /**
  * Try to auto-login using the Mini-App initData if we're inside Telegram.
  * Wrapped in a single try/catch so a thrown exception can never leave

@@ -1,0 +1,220 @@
+import { useState, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Menu, X } from 'lucide-react';
+import { Logo } from '@/components/layout/Logo';
+import { LocaleToggle } from '@/components/layout/LocaleToggle';
+import { Container } from '@/components/ui/Container';
+import { Button } from '@/components/ui/Button';
+import { BOT_USERNAME, CHANNEL_USERNAME, SUPPORT_USERNAME } from '@/lib/telegram';
+import { cn } from '@/lib/cn';
+import { ArrowRight } from 'lucide-react';
+
+const NAV = [
+  { key: 'product',  href: '/uz#product'  },
+  { key: 'audience', href: '/uz#audience' },
+  { key: 'pricing',  href: '/uz#pricing'  },
+  { key: 'faq',      href: '/uz#faq'      },
+  { key: 'contact',  href: '/uz/bog-lanish' },
+] as const;
+
+const NAV_LABEL: Record<'uz' | 'ru', Record<string, string>> = {
+  uz: { product: 'Mahsulot', audience: 'Kim foydalanadi', pricing: 'Tariflar', faq: 'FAQ', contact: "Bog'lanish" },
+  ru: { product: 'Продукт',  audience: 'Кому подходит',   pricing: 'Тарифы',    faq: 'FAQ', contact: 'Контакты' },
+};
+
+export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <header className="sticky top-0 z-40 border-b border-line bg-cream/90 backdrop-blur">
+      <Container className="flex h-16 items-center gap-3 sm:gap-6">
+        <Link to={`/${lng}`} className="shrink-0" aria-label="Asosiy sahifa"><Logo /></Link>
+        <nav className="hidden lg:flex items-center gap-6 text-sm text-ink-soft">
+          {NAV.map((n) => (
+            <a key={n.key} href={n.href.replace('/uz/', `/${lng}/`).replace('/uz#', `/${lng}#`)} className="hover:text-ink transition">
+              {NAV_LABEL[lng][n.key]}
+            </a>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <LocaleToggle />
+          <Link to="/auth/login" className="hidden md:inline-flex h-10 items-center px-3 text-sm text-ink-soft hover:text-ink">
+            {lng === 'ru' ? 'Войти' : 'Kirish'}
+          </Link>
+          <Link to={`/${lng}/demo`}>
+            <Button variant="dark" size="md" className="px-3 sm:px-4">
+              <span className="hidden sm:inline">{lng === 'ru' ? 'Запустить демо' : 'Demo botni ishga tushiring'}</span>
+              <span className="sm:hidden">Demo</span>
+              <ArrowRight size={16} />
+            </Button>
+          </Link>
+          <button
+            onClick={() => setOpen(true)}
+            className="lg:hidden grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-ink"
+            aria-label="Menu"
+          >
+            <Menu size={18} />
+          </button>
+        </div>
+      </Container>
+      {open && <MobileDrawer lng={lng} onClose={() => setOpen(false)} />}
+    </header>
+  );
+}
+
+function MobileDrawer({ lng, onClose }: { lng: 'uz' | 'ru'; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 lg:hidden">
+      <div className="absolute inset-0 bg-ink/40" onClick={onClose} />
+      <div className="absolute right-0 top-0 h-full w-[84%] max-w-[360px] bg-surface shadow-pop animate-in slide-in-from-right">
+        <div className="flex h-16 items-center justify-between border-b border-line px-5">
+          <Logo />
+          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"><X size={18} /></button>
+        </div>
+        <nav className="flex flex-col gap-1 p-3">
+          {NAV.map((n) => (
+            <a
+              key={n.key}
+              href={n.href.replace('/uz/', `/${lng}/`).replace('/uz#', `/${lng}#`)}
+              onClick={onClose}
+              className="rounded-xl px-3 py-3 text-base font-medium text-ink hover:bg-ink/5"
+            >
+              {NAV_LABEL[lng][n.key]}
+            </a>
+          ))}
+          <Link
+            to="/auth/login"
+            onClick={onClose}
+            className="rounded-xl px-3 py-3 text-base font-medium text-ink-soft hover:bg-ink/5"
+          >
+            {lng === 'ru' ? 'Войти' : 'Kirish'}
+          </Link>
+          <Link
+            to={`/${lng}/demo`}
+            onClick={onClose}
+            className="mt-2 rounded-xl bg-ink px-3 py-3 text-center text-base font-semibold text-white hover:brightness-110"
+          >
+            {lng === 'ru' ? 'Запустить демо' : 'Demo botni ishga tushiring'}
+          </Link>
+        </nav>
+      </div>
+    </div>
+  );
+}
+
+const FOOTER_GROUPS: Record<'uz' | 'ru', Array<{ title: string; items: Array<{ label: string; href: string; external?: boolean }> }>> = {
+  uz: [
+    {
+      title: 'MAHSULOT',
+      items: [
+        { label: 'Imkoniyatlar', href: '/uz#features' },
+        { label: 'Tariflar',     href: '/uz#pricing' },
+        { label: 'Yangiliklar',  href: `https://t.me/${CHANNEL_USERNAME}`, external: true },
+        { label: "Yo'l xaritasi", href: '/uz/yo-l-xaritasi' },
+      ],
+    },
+    {
+      title: 'KOMPANIYA',
+      items: [
+        { label: 'Biz haqimizda', href: '/uz' },
+        { label: "Bog'lanish",    href: '/uz/bog-lanish' },
+        { label: 'Hamkorlar',     href: `https://t.me/${SUPPORT_USERNAME}`, external: true },
+        { label: 'Vakansiyalar',  href: '/uz/vakansiyalar' },
+      ],
+    },
+    {
+      title: 'YURIDIK',
+      items: [
+        { label: 'Foydalanish shartlari', href: '/uz/foydalanish-shartlari' },
+        { label: 'Maxfiylik',             href: '/uz/maxfiylik' },
+        { label: 'Pul qaytarish',         href: '/uz/pul-qaytarish' },
+        { label: 'Cookielar',             href: '/uz/cookielar' },
+      ],
+    },
+  ],
+  ru: [
+    {
+      title: 'ПРОДУКТ',
+      items: [
+        { label: 'Возможности', href: '/ru#features' },
+        { label: 'Тарифы',     href: '/ru#pricing' },
+        { label: 'Новости',    href: `https://t.me/${CHANNEL_USERNAME}`, external: true },
+        { label: 'Roadmap',    href: '/ru/yo-l-xaritasi' },
+      ],
+    },
+    {
+      title: 'КОМПАНИЯ',
+      items: [
+        { label: 'О нас',       href: '/ru' },
+        { label: 'Контакты',    href: '/ru/bog-lanish' },
+        { label: 'Партнёры',    href: `https://t.me/${SUPPORT_USERNAME}`, external: true },
+        { label: 'Вакансии',    href: '/ru/vakansiyalar' },
+      ],
+    },
+    {
+      title: 'ЮРИДИКА',
+      items: [
+        { label: 'Условия использования', href: '/ru/foydalanish-shartlari' },
+        { label: 'Конфиденциальность',    href: '/ru/maxfiylik' },
+        { label: 'Возврат средств',       href: '/ru/pul-qaytarish' },
+        { label: 'Cookies',               href: '/ru/cookielar' },
+      ],
+    },
+  ],
+};
+
+export function PublicFooter({ lng }: { lng: 'uz' | 'ru' }) {
+  return (
+    <footer className="bg-cream pt-16 pb-10">
+      <Container>
+        <div className="grid grid-cols-2 gap-10 md:grid-cols-4">
+          <div className="col-span-2">
+            <Logo />
+            <p className="mt-4 max-w-xs text-sm text-ink-soft">
+              {lng === 'ru'
+                ? 'CRM-платформа для рассрочки через Telegram. Ташкент, 2026.'
+                : "Telegram orqali ishlaydigan bo'lib to'lash CRM platformasi. Toshkent, 2026."}
+            </p>
+            <a
+              className="mt-3 inline-block text-sm text-accent hover:underline"
+              href={`https://t.me/${BOT_USERNAME}`}
+              target="_blank" rel="noreferrer"
+            >@{BOT_USERNAME}</a>
+          </div>
+          {FOOTER_GROUPS[lng].map((group) => (
+            <div key={group.title}>
+              <div className="kicker mb-3">{group.title}</div>
+              <ul className="space-y-2 text-sm text-ink-soft">
+                {group.items.map((it) => (
+                  <li key={it.label}>
+                    {it.external ? (
+                      <a className="hover:text-ink" href={it.href} target="_blank" rel="noreferrer">{it.label}</a>
+                    ) : (
+                      <Link className="hover:text-ink" to={it.href}>{it.label}</Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="mt-12 flex flex-col justify-between gap-3 border-t border-line pt-6 text-[12px] text-muted sm:flex-row">
+          <span>© Muddato {new Date().getFullYear()} · {lng === 'ru' ? 'Все права защищены' : 'Barcha huquqlar himoyalangan'}</span>
+          <span>Sharof Rashidov 93A · Yunusobod · Toshkent</span>
+        </div>
+      </Container>
+    </footer>
+  );
+}
+
+/** Wraps a marketing/standalone page with the shared header + footer. */
+export function PublicShell({ children }: { children: ReactNode }) {
+  const { locale } = useParams<{ locale?: string }>();
+  const lng = (locale ?? 'uz') as 'uz' | 'ru';
+  return (
+    <div className={cn('min-h-screen bg-cream text-ink')}>
+      <PublicHeader lng={lng} />
+      <main>{children}</main>
+      <PublicFooter lng={lng} />
+    </div>
+  );
+}

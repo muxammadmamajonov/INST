@@ -1,0 +1,34 @@
+import { LegalPage } from './LegalPage';
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage
+      uz={{
+        kicker: 'YURIDIK',
+        title: 'Maxfiylik siyosati',
+        intro: "Muddato qanday ma'lumotlarni yig'adi, ularni qanday saqlaydi va ulashadi.",
+        sections: [
+          { heading: "1. Yig'adigan ma'lumotlar", body: "Telegram ID, ism, foydalanuvchi nomi, foto URL (kirish uchun). Tenantning mijozlari va to'lovlari (tenant tomonidan kiritilganlari)." },
+          { heading: '2. Maqsad', body: "Hisob faolligini ushlab turish, eslatmalar yuborish, hisobotlar tayyorlash. Reklama va marketing uchun uchinchi tomonga sotmaymiz." },
+          { heading: '3. Saqlash', body: "Ma'lumotlar Supabase (Postgres, Tokyo region) va Cloudflare CDN'da saqlanadi. Hisobni o'chirsangiz 30 kun ichida butunlay yo'q qilinadi." },
+          { heading: '4. Sizning huquqlaringiz', body: "Ma'lumotlarni eksport qilish, tuzatish yoki o'chirish so'rovini @MuddatoSupport'ga yuboring — 7 ish kuni ichida amalga oshiramiz." },
+          { heading: '5. Cookielar', body: "Faqat session va tilni saqlash uchun cookie ishlatamiz. Tahliliy cookie'lar haqida alohida banner orqali rozilik so'raymiz." },
+          { heading: '6. Aloqalar', body: "Maxfiylik bo'yicha savol bo'lsa: privacy@muddato.uz yoki @MuddatoSupport." },
+        ],
+      }}
+      ru={{
+        kicker: 'ЮРИДИКА',
+        title: 'Политика конфиденциальности',
+        intro: 'Какие данные Muddato собирает, как хранит и с кем делится.',
+        sections: [
+          { heading: '1. Какие данные собираем', body: 'Telegram ID, имя, username, фото (для входа). Клиенты и платежи тенанта (вводимые тенантом).' },
+          { heading: '2. Цели', body: 'Поддержание работы аккаунта, напоминания, отчёты. Не продаём третьим лицам.' },
+          { heading: '3. Хранение', body: 'Supabase (Postgres, Tokyo) и Cloudflare CDN. При удалении аккаунта — полное удаление в течение 30 дней.' },
+          { heading: '4. Ваши права', body: 'Экспорт, исправление или удаление — заявка в @MuddatoSupport, выполняем в течение 7 рабочих дней.' },
+          { heading: '5. Cookies', body: 'Только сессия и язык. Аналитика — через отдельный баннер согласия.' },
+          { heading: '6. Контакты', body: 'privacy@muddato.uz или @MuddatoSupport.' },
+        ],
+      }}
+    />
+  );
+}

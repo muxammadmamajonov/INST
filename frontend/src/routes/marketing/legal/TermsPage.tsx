@@ -1,0 +1,57 @@
+import { LegalPage } from './LegalPage';
+
+export default function TermsPage() {
+  return (
+    <LegalPage
+      uz={{
+        kicker: 'YURIDIK',
+        title: 'Foydalanish shartlari',
+        intro: 'Muddato platformasidan foydalanish shartlari. Hisob ochib platformaga kirgan har bir foydalanuvchi ushbu shartlarga rozi.',
+        sections: [
+          {
+            heading: '1. Qabul',
+            body: "Muddato akkauntini yoki API'sini ishlatish bilan siz ushbu shartlarni o'qib chiqib qabul qilganingizni tasdiqlaysiz. Rozi bo'lmasangiz, xizmatdan foydalanishni to'xtating.",
+          },
+          {
+            heading: '2. Hisob',
+            body: "Hisob ma'lumotlari xavfsizligi siz uchun mas'uliyat. Telegram orqali kirgan akkaunt orqali bajarilgan har bir amal egasi uchun yozib boriladi.",
+          },
+          {
+            heading: "3. To'lov va bekor qilish",
+            body: "Demo davri 14 kun bepul. Demo tugagach tarifga avtomatik o'tilmaydi — yangi tarifni siz tasdiqlaysiz. Istalgan vaqtda obunani bekor qilishingiz mumkin.",
+          },
+          {
+            heading: "4. Foydalanish chegaralari",
+            body: "Spam, qonunsiz tovar/xizmatlar yoki uchinchi tomonning huquqlarini buzadigan amallar uchun akkaunt to'xtatiladi. Mavjud cheklar tarif sahifasida e'lon qilingan.",
+          },
+          {
+            heading: "5. Ma'lumotlar egaligi",
+            body: "Tenant tomonidan yuklangan barcha mijoz va to'lov ma'lumotlari tenant egaligida qoladi. Eksport istalgan vaqtda CSV / PDF formatda olinadi.",
+          },
+          {
+            heading: "6. Mas'uliyat chegarasi",
+            body: "Xizmat 'as is' tarzda taqdim etiladi. Muddato to'g'ridan-to'g'ri yoki bilvosita zararlar uchun javobgar emas; mas'uliyatimizning yuqori chegarasi so'nggi 12 oy uchun to'lagan summangizdan oshmaydi.",
+          },
+          {
+            heading: '7. O\'zgartirishlar',
+            body: "Shartlarga sezilarli o'zgarish kiritilganda kamida 30 kun oldin xabar beramiz. O'zgartirishdan keyin xizmatdan foydalanish — yangi shartlarga rozilik hisoblanadi.",
+          },
+        ],
+      }}
+      ru={{
+        kicker: 'ЮРИДИКА',
+        title: 'Условия использования',
+        intro: 'Условия использования платформы Muddato. Каждый пользователь, открывающий аккаунт, соглашается с этими условиями.',
+        sections: [
+          { heading: '1. Принятие', body: 'Используя аккаунт или API Muddato, вы подтверждаете, что прочли и принимаете эти условия. Если не согласны — прекратите использование сервиса.' },
+          { heading: '2. Аккаунт', body: 'Безопасность учётных данных — ваша ответственность. Все действия, выполненные через ваш аккаунт Telegram, фиксируются на вас.' },
+          { heading: '3. Оплата и отмена', body: 'Демо — 14 дней бесплатно. После демо тариф не активируется автоматически. Отменить подписку можно в любой момент.' },
+          { heading: '4. Лимиты использования', body: 'Спам, незаконные товары/услуги или нарушения прав третьих лиц приводят к блокировке. Лимиты указаны на странице тарифов.' },
+          { heading: '5. Право собственности на данные', body: 'Все данные клиентов и платежей остаются собственностью тенанта. Экспорт CSV/PDF доступен в любой момент.' },
+          { heading: '6. Ограничение ответственности', body: 'Сервис предоставляется «как есть». Maximum ответственности не превышает суммы, уплаченной за последние 12 месяцев.' },
+          { heading: '7. Изменения', body: 'О существенных изменениях уведомим минимум за 30 дней. Продолжение использования после изменений = согласие.' },
+        ],
+      }}
+    />
+  );
+}

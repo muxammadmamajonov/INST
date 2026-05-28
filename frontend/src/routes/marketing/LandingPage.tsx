@@ -6,23 +6,15 @@ import {
   ShieldCheck, Smartphone, Wallet,
 } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
-import { LocaleToggle } from '@/components/layout/LocaleToggle';
 import { Container } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
 import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { KpiCard } from '@/components/ui/KpiCard';
-import { BOT_USERNAME } from '@/lib/telegram';
+import { PublicHeader, PublicFooter } from '@/components/marketing/PublicLayout';
 import { cn } from '@/lib/cn';
 
-// Order must mirror scroll order: product → audience (stats) → pricing → faq → contact
-const NAV = [
-  { href: '#product',   key: 'product'  },
-  { href: '#audience',  key: 'audience' },
-  { href: '#pricing',   key: 'pricing'  },
-  { href: '#faq',       key: 'faq'      },
-  { href: '#contact',   key: 'contact'  },
-] as const;
+// Nav lives in <PublicHeader />.
 
 export default function LandingPage() {
   const { i18n } = useTranslation();
@@ -31,7 +23,7 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-cream text-ink">
-      <SiteHeader lng={lng} />
+      <PublicHeader lng={lng} />
       <Hero lng={lng} />
       <TrustBar lng={lng} />
       <HowItWorks lng={lng} />
@@ -42,42 +34,13 @@ export default function LandingPage() {
       <Testimonials lng={lng} />
       <Faq lng={lng} />
       <FinalCta lng={lng} />
-      <SiteFooter lng={lng} />
+      <PublicFooter lng={lng} />
     </div>
   );
 }
 
 // ── Header ──────────────────────────────────────────────────────────────────
-function SiteHeader({ lng }: { lng: 'uz' | 'ru' }) {
-  return (
-    <header className="sticky top-0 z-40 border-b border-line bg-cream/90 backdrop-blur">
-      <Container className="flex h-16 items-center gap-3 sm:gap-6">
-        <Link to={`/${lng}`} className="shrink-0"><Logo /></Link>
-        <nav className="hidden lg:flex items-center gap-6 text-sm text-ink-soft">
-          {NAV.map((n) => (
-            <a key={n.key} href={n.href} className="hover:text-ink transition">
-              {tCopy(lng, `nav.${n.key}`)}
-            </a>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-          <LocaleToggle />
-          <Link to="/auth/login" className="hidden md:inline-flex h-10 items-center px-3 text-sm text-ink-soft hover:text-ink">
-            {tCopy(lng, 'cta.signIn')}
-          </Link>
-          {/* Compact label on phones, full label on ≥ sm */}
-          <Link to={`/${lng}/demo`}>
-            <Button variant="dark" size="md" className="px-3 sm:px-4">
-              <span className="hidden sm:inline">{tCopy(lng, 'cta.startDemo')}</span>
-              <span className="sm:hidden">Demo</span>
-              <ArrowRight size={16} />
-            </Button>
-          </Link>
-        </div>
-      </Container>
-    </header>
-  );
-}
+// SiteHeader removed — landing now uses the shared <PublicHeader />.
 
 // ── Hero ────────────────────────────────────────────────────────────────────
 function Hero({ lng }: { lng: 'uz' | 'ru' }) {
@@ -217,7 +180,7 @@ function Features({ lng }: { lng: 'uz' | 'ru' }) {
     { key: 'bot',      icon: MessageSquare },
   ] as const;
   return (
-    <section className="border-b border-line py-20">
+    <section id="features" className="border-b border-line py-20">
       <Container>
         <div className="kicker text-accent">{tCopy(lng, 'features.kicker')}</div>
         <h2 className="mt-2 max-w-2xl text-[36px] sm:text-[44px] font-semibold tracking-tight">
@@ -241,10 +204,17 @@ function Features({ lng }: { lng: 'uz' | 'ru' }) {
   );
 }
 
-// ── Product tour ────────────────────────────────────────────────────────────
+// ── Product tour — single dashboard snapshot (no tabs) ─────────────────────
 function ProductTour({ lng }: { lng: 'uz' | 'ru' }) {
-  const tabs = ['overview', 'customers', 'installments', 'payments', 'broadcasts'] as const;
-  const [active, setActive] = useState<typeof tabs[number]>('overview');
+  const slices = [
+    { key: 'active',    label: tCopy(lng, 'status.active'),    value: 184, color: '#2f8a5b' },
+    { key: 'overdue',   label: tCopy(lng, 'status.overdue'),   value: 12,  color: '#e07347' },
+    { key: 'completed', label: tCopy(lng, 'status.completed'), value: 14,  color: '#1c1f29' },
+  ];
+  const series = [
+    { x: 'may', y: 4 }, { x: 'iyn', y: 6 }, { x: 'iyl', y: 5 },
+    { x: 'avg', y: 8 }, { x: 'sen', y: 9 }, { x: 'okt', y: 11 }, { x: 'noy', y: 13 },
+  ];
   return (
     <section id="product" className="border-b border-line bg-surface py-20">
       <Container>
@@ -252,51 +222,47 @@ function ProductTour({ lng }: { lng: 'uz' | 'ru' }) {
         <h2 className="mt-2 max-w-2xl text-[36px] sm:text-[44px] font-semibold tracking-tight">
           {tCopy(lng, 'tour.title')}
         </h2>
+        <p className="mt-4 max-w-2xl text-ink-soft">{tCopy(lng, 'tour.overview.body')}</p>
 
-        <div className="mt-8 flex flex-wrap gap-2">
-          {tabs.map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActive(tab)}
-              className={cn(
-                'h-9 rounded-pill border px-4 text-sm font-medium transition',
-                active === tab
-                  ? 'border-ink bg-ink text-white'
-                  : 'border-line bg-cream text-ink-soft hover:text-ink',
-              )}
-            >
-              {tCopy(lng, `tour.tabs.${tab}`)}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-8 card overflow-hidden p-0">
+        <div className="mt-10 card overflow-hidden p-0">
           <div className="grid grid-cols-1 gap-0 md:grid-cols-[260px_1fr]">
-            <div className="hidden border-r border-line bg-cream p-5 md:block">
+            <aside className="hidden border-r border-line bg-cream p-5 md:block">
               <Logo />
               <div className="mt-4 rounded-card border border-line bg-surface p-3 text-sm">
                 <div className="font-semibold">Bismillah Electronics</div>
                 <div className="text-[11px] text-muted">Business</div>
               </div>
-              <ul className="mt-4 space-y-1 text-sm text-ink-soft">
-                {tabs.map((tab) => (
-                  <li key={tab} className={cn(
-                    'rounded-lg px-3 py-2',
-                    active === tab && 'bg-ink text-white',
-                  )}>
-                    {tCopy(lng, `tour.tabs.${tab}`)}
-                  </li>
-                ))}
+              <ul className="mt-4 space-y-0.5 text-sm">
+                <li className="rounded-lg bg-ink px-3 py-2 text-white">Bosh sahifa</li>
+                <li className="rounded-lg px-3 py-2 text-ink-soft">Mijozlar</li>
+                <li className="rounded-lg px-3 py-2 text-ink-soft">Mahsulotlar</li>
+                <li className="rounded-lg px-3 py-2 text-ink-soft">Bo'lib to'lashlar</li>
+                <li className="rounded-lg px-3 py-2 text-ink-soft">To'lovlar</li>
+                <li className="rounded-lg px-3 py-2 text-ink-soft">Xabarnomalar</li>
+                <li className="rounded-lg px-3 py-2 text-ink-soft">Xodimlar</li>
+                <li className="rounded-lg px-3 py-2 text-ink-soft">Biznes sozlamasi</li>
               </ul>
-            </div>
+            </aside>
 
             <div className="p-6 md:p-8">
-              <div className="kicker">BUSINESS · {tCopy(lng, `tour.tabs.${active}`).toUpperCase()}</div>
-              <h3 className="mt-2 text-[28px] font-semibold tracking-tight">{tCopy(lng, `tour.${active}.title`)}</h3>
-              <p className="mt-2 text-sm text-ink-soft">{tCopy(lng, `tour.${active}.body`)}</p>
-              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <KpiCard label={tCopy(lng, 'tour.kpi.debt')}    value={'48 720 000'} unit="UZS" hint={tCopy(lng, 'tour.kpi.debtHint')} />
-                <KpiCard label={tCopy(lng, 'tour.kpi.overdue')} value={'3 280 000'}  unit="UZS" tone="danger" delta={{value: '-4.1%', positive: false}} />
+              <div className="kicker">BUSINESS · BOSH SAHIFA</div>
+              <h3 className="mt-2 text-[28px] font-semibold tracking-tight">Bugun nima sodir bo'lyapti — bir qarashda</h3>
+              <p className="mt-2 text-sm text-ink-soft">Bugungi reja, tushum, kutilayotgan to'lovlar va tasdiqlash kerak bo'lganlar — hammasi yuqorida.</p>
+              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiCard label="Qarzdorlik (jami)" value={'48 720 000'} unit="UZS" hint="184 mijozda" />
+                <KpiCard label="Muddati o'tgan"   value={'3 280 000'}   unit="UZS" tone="danger" delta={{value:'-4.1%',positive:false}} />
+                <KpiCard label="Bugun kutilmoqda" value={'1 240 000'}   unit="UZS" tone="warn"   hint="14 ta to'lov" />
+                <KpiCard label="Tasdiqlash kerak" value={'7'}                       tone="accent" hint="o'rtacha 2s kutadi" />
+              </div>
+              <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="card p-4">
+                  <h4 className="text-sm font-semibold mb-2">Tushum, oxirgi 6 oy</h4>
+                  <Spark data={series} />
+                </div>
+                <div className="card p-4">
+                  <h4 className="text-sm font-semibold mb-4">Bo'lib to'lashlar holati</h4>
+                  <Donut slices={slices} total={210} totalLabel="total" />
+                </div>
               </div>
             </div>
           </div>
@@ -504,36 +470,7 @@ function FinalCta({ lng }: { lng: 'uz' | 'ru' }) {
   );
 }
 
-// ── Footer ─────────────────────────────────────────────────────────────────
-function SiteFooter({ lng }: { lng: 'uz' | 'ru' }) {
-  return (
-    <footer className="bg-cream pt-16 pb-10">
-      <Container>
-        <div className="grid grid-cols-2 gap-10 md:grid-cols-4">
-          <div className="col-span-2">
-            <Logo />
-            <p className="mt-4 max-w-xs text-sm text-ink-soft">{tCopy(lng, 'footer.tagline')}</p>
-            <a className="mt-3 inline-block text-sm text-accent" href={`https://t.me/${BOT_USERNAME}`} target="_blank" rel="noreferrer">@{BOT_USERNAME}</a>
-          </div>
-          {(['product', 'company'] as const).map((col) => (
-            <div key={col}>
-              <div className="kicker mb-3">{tCopy(lng, `footer.${col}.title`)}</div>
-              <ul className="space-y-2 text-sm text-ink-soft">
-                {[1, 2, 3, 4].map((i) => (
-                  <li key={i}><a className="hover:text-ink" href="#">{tCopy(lng, `footer.${col}.item${i}`)}</a></li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-        <div className="mt-12 flex flex-col justify-between gap-3 border-t border-line pt-6 text-[12px] text-muted sm:flex-row">
-          <span>© Muddato {new Date().getFullYear()} · {tCopy(lng, 'footer.legal')}</span>
-          <span>Toshkent, O'zbekiston</span>
-        </div>
-      </Container>
-    </footer>
-  );
-}
+// SiteFooter removed — landing now uses the shared <PublicFooter />.
 
 // ── Local copy table ───────────────────────────────────────────────────────
 // Kept inline so the landing ships independently of the rest of i18n. Real

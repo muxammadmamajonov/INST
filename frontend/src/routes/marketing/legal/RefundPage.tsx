@@ -1,0 +1,32 @@
+import { LegalPage } from './LegalPage';
+
+export default function RefundPage() {
+  return (
+    <LegalPage
+      uz={{
+        kicker: 'YURIDIK',
+        title: "Pul qaytarish siyosati",
+        intro: "Muddato obuna to'lovlari uchun pul qaytarish shartlari.",
+        sections: [
+          { heading: "1. 14 kunlik demo", body: "Demo davrida hech qanday to'lov olinmaydi. Demo tugagandan keyin obuna bo'lmasangiz akkaunt o'qishga (read-only) o'tadi." },
+          { heading: "2. Birinchi 7 kun", body: "Tarif sotib olganingizdan keyin 7 kun ichida sababini ko'rsatmasdan to'liq pul qaytarib olishingiz mumkin." },
+          { heading: "3. Pro-rata qaytarish", body: "Yillik obuna olib qisqaroq muddatda chiqsangiz, ishlatilmagan to'liq oylar bo'yicha qaytaramiz." },
+          { heading: "4. Jarima yo'q", body: "Bekor qilish uchun jarima qo'ymaymiz. Faqat avval olingan to'lov qaytariladi." },
+          { heading: "5. Qanday so'raysiz", body: "@MuddatoSupport'ga yozing yoki refund@muddato.uz manzilini ishlating — 5 ish kuni ichida hisobingizga qaytariladi." },
+        ],
+      }}
+      ru={{
+        kicker: 'ЮРИДИКА',
+        title: 'Политика возврата средств',
+        intro: 'Условия возврата за подписку Muddato.',
+        sections: [
+          { heading: '1. 14-дневное демо', body: 'Во время демо платежи не списываем. После окончания без оплаты аккаунт переходит в режим чтения.' },
+          { heading: '2. Первые 7 дней', body: 'В течение 7 дней после оплаты — полный возврат без объяснения причин.' },
+          { heading: '3. Pro-rata', body: 'При досрочном выходе с годовой подписки возвращаем неиспользованные полные месяцы.' },
+          { heading: '4. Без штрафов', body: 'Штрафов за отмену нет. Возвращается только ранее уплаченная сумма.' },
+          { heading: '5. Как запросить', body: 'Напишите @MuddatoSupport или refund@muddato.uz — возврат в течение 5 рабочих дней.' },
+        ],
+      }}
+    />
+  );
+}

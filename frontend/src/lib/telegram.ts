@@ -80,9 +80,13 @@ export async function waitForInitData(maxMs = 2500): Promise<TelegramWebApp | nu
   return null;
 }
 
-export const BOT_USERNAME = import.meta.env.VITE_TELEGRAM_BOT_USERNAME ?? 'MuddatoBot';
+export const BOT_USERNAME      = import.meta.env.VITE_TELEGRAM_BOT_USERNAME ?? 'MuddatoBot';
+export const TG_CLIENT_ID      = import.meta.env.VITE_TELEGRAM_CLIENT_ID    ?? '8820628022';
+export const SUPPORT_USERNAME  = 'MuddatoSupport';
+export const CHANNEL_USERNAME  = 'muddato';
 
 /** Deep-link that opens the bot's chat in the Telegram client (or t.me web fallback). */
 export function openInTelegramUrl(startParam = 'login'): string {
   return `https://t.me/${BOT_USERNAME}?start=${encodeURIComponent(startParam)}`;
 }
+export const botDeepLink = openInTelegramUrl;

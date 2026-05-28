@@ -1,21 +1,28 @@
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy } from 'react';
 
 import { AppShell } from '@/components/layout/AppShell';
 import { TenantContextCard } from '@/components/layout/Sidebar';
 import { useSession } from '@/store/session';
-import { useMe, bootstrapTelegramAutoLogin, type BootstrapOutcome } from '@/hooks/useMe';
+import { useMe } from '@/hooks/useMe';
 import { getSessionToken } from '@/lib/api';
-import { isInsideTelegramClient, openInTelegramUrl, BOT_USERNAME } from '@/lib/telegram';
+import { isInsideTelegramClient } from '@/lib/telegram';
 import { sidebarFor, bottomNavFor } from './_navConfig';
 import type { Locale } from '@/i18n';
 
 // Marketing + auth
-const LandingPage           = lazy(() => import('./marketing/LandingPage'));
-const DemoPage              = lazy(() => import('./marketing/DemoPage'));
-const LoginPage             = lazy(() => import('./auth/LoginPage'));
-const TelegramCallbackPage  = lazy(() => import('./auth/TelegramCallbackPage'));
+const LandingPage          = lazy(() => import('./marketing/LandingPage'));
+const DemoPage             = lazy(() => import('./marketing/DemoPage'));
+const ContactPage          = lazy(() => import('./marketing/ContactPage'));
+const CareersPage          = lazy(() => import('./marketing/CareersPage'));
+const RoadmapPage          = lazy(() => import('./marketing/RoadmapPage'));
+const TermsPage            = lazy(() => import('./marketing/legal/TermsPage'));
+const PrivacyPage          = lazy(() => import('./marketing/legal/PrivacyPage'));
+const RefundPage           = lazy(() => import('./marketing/legal/RefundPage'));
+const CookiesPage          = lazy(() => import('./marketing/legal/CookiesPage'));
+const LoginPage            = lazy(() => import('./auth/LoginPage'));
+const TelegramCallbackPage = lazy(() => import('./auth/TelegramCallbackPage'));
 
 // Persona dashboards
 const PlatformOverviewPage  = lazy(() => import('./platform/OverviewPage'));
@@ -45,22 +52,9 @@ const Placeholder = ({ title }: { title: string }) => (
   </div>
 );
 
-// ── App-level bootstrapping: detect Telegram WebApp once ───────────────────
+// ── Auth guard (no global bootstrap — never blocks the router) ─────────────
 
-function useTelegramBootstrap() {
-  const [outcome, setOutcome] = useState<BootstrapOutcome | null>(null);
-  useEffect(() => {
-    (async () => {
-      const result = await bootstrapTelegramAutoLogin();
-      setOutcome(result);
-    })();
-  }, []);
-  return outcome;
-}
-
-// ── Auth guard ──────────────────────────────────────────────────────────────
-
-function RequireAuth({ tgBootstrap }: { tgBootstrap: BootstrapOutcome }) {
+function RequireAuth() {
   const { i18n } = useTranslation();
   const locale = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
   const token = getSessionToken();
@@ -68,15 +62,12 @@ function RequireAuth({ tgBootstrap }: { tgBootstrap: BootstrapOutcome }) {
   const location = useLocation();
 
   if (!token) {
-    // We tried to auto-login via Telegram but it failed — show a clear error
-    // instead of looping back into Telegram-only routes.
-    if (tgBootstrap.kind === 'error' || tgBootstrap.kind === 'init-data-missing') {
-      return <TelegramBootstrapError outcome={tgBootstrap} />;
-    }
     return <Navigate to={`/auth/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   }
   if (meQuery.isLoading) return <PageLoading />;
-  if (meQuery.isError) return <Navigate to={`/auth/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  if (meQuery.isError) {
+    return <Navigate to={`/auth/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
   if (meQuery.data) {
     if (location.pathname === '/app' || location.pathname === `/${locale}/app`) {
       const me = meQuery.data;
@@ -91,50 +82,6 @@ function RequireAuth({ tgBootstrap }: { tgBootstrap: BootstrapOutcome }) {
     }
   }
   return <Outlet />;
-}
-
-function TelegramBootstrapError({ outcome }: { outcome: BootstrapOutcome }) {
-  const msg =
-    outcome.kind === 'init-data-missing'
-      ? "Telegram'dan ma'lumot kelmadi. Botni qaytadan oching va menyudagi \"Muddato'ni ochish\" tugmasini bosing."
-      : outcome.kind === 'error'
-        ? (outcome.message ?? 'Kirishda xatolik')
-        : 'Noma\'lum holat';
-  const debug =
-    (outcome.kind === 'init-data-missing' || outcome.kind === 'error')
-      ? outcome.debug
-      : undefined;
-
-  return (
-    <main className="grid min-h-screen place-items-center bg-cream px-6">
-      <div className="card max-w-md p-8 text-center">
-        <div className="kicker text-danger">XATOLIK</div>
-        <h1 className="mt-2 text-2xl font-semibold">Telegram orqali kirib bo'lmadi</h1>
-        <p className="mt-3 text-sm text-ink-soft">{msg}</p>
-        {debug && (
-          <pre className="mt-4 max-h-40 overflow-auto rounded-lg bg-cream p-3 text-left text-[11px] font-mono text-muted">
-            {debug}
-          </pre>
-        )}
-        <div className="mt-6 flex flex-col items-center gap-2">
-          <a
-            href={openInTelegramUrl('login')}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-ink px-5 text-sm font-medium text-white hover:brightness-110"
-          >
-            @{BOT_USERNAME}'ni qaytadan ochish
-          </a>
-          <button
-            onClick={() => location.reload()}
-            className="text-[12px] text-muted hover:text-ink"
-          >
-            Sahifani yangilash
-          </button>
-        </div>
-      </div>
-    </main>
-  );
 }
 
 // ── Persona shells ──────────────────────────────────────────────────────────
@@ -251,33 +198,35 @@ function ClientShell() {
 // ── Top-level router ───────────────────────────────────────────────────────
 
 export function AppRouter() {
-  const tgBootstrap = useTelegramBootstrap();
-  if (tgBootstrap === null) return <PageLoading />;
-
-  // If the page was launched inside Telegram and we got a token → go to /app
-  // which picks the right persona dashboard. Otherwise → landing.
-  const insideTg = isInsideTelegramClient();
+  // No global bootstrap! Login is a per-page concern handled by LoginPage.
+  const tgEntry = isInsideTelegramClient();
 
   return (
     <Suspense fallback={<PageLoading />}>
       <Routes>
-        <Route path="/" element={
-          insideTg && tgBootstrap.kind === 'logged-in'
-            ? <Navigate to="/app" replace />
-            : <Navigate to="/uz" replace />
-        } />
+        {/* Inside a Mini-App the page launches at "/" → straight to /app via login bootstrap */}
+        <Route path="/" element={<Navigate to={tgEntry ? '/auth/login' : '/uz'} replace />} />
 
         {/* Public marketing */}
         <Route path="/uz" element={<LandingPage />} />
         <Route path="/ru" element={<LandingPage />} />
-        <Route path="/:locale/demo" element={<DemoPage />} />
+
+        {/* Per-locale marketing extras */}
+        <Route path="/:locale/demo"                  element={<DemoPage />} />
+        <Route path="/:locale/bog-lanish"            element={<ContactPage />} />
+        <Route path="/:locale/vakansiyalar"          element={<CareersPage />} />
+        <Route path="/:locale/yo-l-xaritasi"         element={<RoadmapPage />} />
+        <Route path="/:locale/foydalanish-shartlari" element={<TermsPage />} />
+        <Route path="/:locale/maxfiylik"             element={<PrivacyPage />} />
+        <Route path="/:locale/pul-qaytarish"         element={<RefundPage />} />
+        <Route path="/:locale/cookielar"             element={<CookiesPage />} />
 
         {/* Auth */}
-        <Route path="/auth/login" element={<LoginPage />} />
+        <Route path="/auth/login"              element={<LoginPage />} />
         <Route path="/auth/telegram-callback" element={<TelegramCallbackPage />} />
 
         {/* Authenticated app */}
-        <Route element={<RequireAuth tgBootstrap={tgBootstrap} />}>
+        <Route element={<RequireAuth />}>
           <Route path="/app" element={<PageLoading />} />
           <Route path="/:locale/app" element={<PageLoading />} />
           <Route path="/:locale/platform/*" element={<PlatformShell />} />
