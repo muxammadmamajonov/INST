@@ -1,13 +1,43 @@
-"""HTTP handlers that the Telegram bot uses: webhook + management endpoints."""
+"""HTTP handlers that the Telegram bot uses: webhook + management endpoints.
+
+Two flavours of webhook live here:
+
+* Platform-bot ``POST /api/bot/webhook`` — receives updates for the shared
+  ``@MuddatoBot``. The dispatcher and Bot instance are built once at import
+  time (every tenant on a `shared` plan shares them).
+
+* Per-tenant ``POST /api/bot/t/{tenant_id}/webhook`` — receives updates
+  for a tenant's own bot (Pro+ plans, after they complete the
+  Settings → Bot wizard). The Bot instance is built lazily from the
+  token stored in ``tenant_settings.bot_token_ciphertext`` and cached
+  per tenant so we don't pay the aiogram session-setup cost on every
+  update.
+
+  The same Router/Dispatcher (``app.bot.main.router``) handles updates
+  for tenant bots too — `/start inv_<token>`, `/login`, `/help` and the
+  fallback all just work. The tenant's bot effectively behaves like the
+  platform bot, just under a different username.
+"""
 from __future__ import annotations
 
+import hmac
 import logging
+from hashlib import sha256
+from typing import Annotated
+from uuid import UUID
 
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 from aiogram.types import MenuButtonWebApp, Update, WebAppInfo
-from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.main import build_bot, build_dispatcher, setup_commands
 from app.config import settings
+from app.db import get_db
+from app.models import TenantSettings
 
 router = APIRouter(prefix="/bot", tags=["bot"])
 logger = logging.getLogger("muddato.bot.api")
@@ -19,14 +49,68 @@ WEBHOOK_PATH = "/api/bot/webhook"
 SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token"
 
 
+def _shared_secret() -> str:
+    """Shared platform-bot webhook secret — first 32 chars of the app secret."""
+    return settings.secret_key[:32]
+
+
+def _tenant_secret(tenant_id: UUID) -> str:
+    """Deterministic per-tenant secret used as Telegram's webhook secret_token.
+
+    Derived from the app SECRET_KEY so we don't have to store yet another
+    secret per tenant. 32 hex chars fits comfortably under Telegram's
+    1-256 char limit for ``secret_token``.
+    """
+    h = hmac.new(
+        settings.secret_key.encode(),
+        f"bot-webhook:{tenant_id}".encode(),
+        sha256,
+    ).hexdigest()
+    return h[:32]
+
+
+# Cache one aiogram Bot per tenant so we don't allocate an HTTP session
+# on every incoming update. Tokens rotate rarely; if a tenant rotates,
+# they re-run the activate wizard which clears the row → next update
+# rebuilds the Bot from the new token.
+_tenant_bots: dict[UUID, Bot] = {}
+
+
+def _build_tenant_bot(token: str) -> Bot:
+    return Bot(
+        token=token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+
+
+async def _get_tenant_bot(db: AsyncSession, tenant_id: UUID) -> Bot | None:
+    cached = _tenant_bots.get(tenant_id)
+    if cached is not None:
+        return cached
+    s = (await db.execute(
+        select(TenantSettings).where(TenantSettings.tenant_id == tenant_id)
+    )).scalar_one_or_none()
+    if not s or not s.bot_token_ciphertext:
+        return None
+    bot = _build_tenant_bot(s.bot_token_ciphertext)
+    _tenant_bots[tenant_id] = bot
+    return bot
+
+
+def _invalidate_tenant_bot(tenant_id: UUID) -> None:
+    """Called by tenant_settings.deactivate to drop the cached Bot."""
+    _tenant_bots.pop(tenant_id, None)
+
+
+# ── shared platform bot webhook ────────────────────────────────────────────
+
 @router.post("/webhook", status_code=status.HTTP_200_OK)
 async def telegram_webhook(
     request: Request,
     secret: str | None = Header(default=None, alias=SECRET_HEADER),
 ):
-    """Receives Telegram updates. Configure with /api/bot/set-webhook."""
-    expected_secret = settings.secret_key[:32]
-    if secret != expected_secret:
+    """Receives Telegram updates for @MuddatoBot. Configure with /api/bot/set-webhook."""
+    if secret != _shared_secret():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad_secret")
     payload = await request.json()
     update = Update.model_validate(payload)
@@ -38,10 +122,9 @@ async def telegram_webhook(
 async def set_webhook():
     """Idempotently register the webhook, slash commands, and chat menu button."""
     url = f"{settings.backend_url.rstrip('/')}{WEBHOOK_PATH}"
-    expected_secret = settings.secret_key[:32]
     await _bot.set_webhook(
         url=url,
-        secret_token=expected_secret,
+        secret_token=_shared_secret(),
         drop_pending_updates=True,
         allowed_updates=["message", "callback_query", "my_chat_member"],
     )
@@ -78,3 +161,53 @@ async def webhook_info():
         "pending": info.pending_update_count,
         "last_error_message": info.last_error_message,
     }
+
+
+# ── per-tenant bot webhook (Pro+ plans) ───────────────────────────────────
+
+# Per-tenant dispatchers exist so that aiogram's internal "current bot"
+# context-var resolves correctly when handlers call ``bot.send_message``.
+# Routers are shared (one set of handlers) but each dispatcher gets its
+# own Bot bound through ``feed_update``, which is exactly what aiogram
+# expects.
+_tenant_dispatchers: dict[UUID, Dispatcher] = {}
+
+
+def _get_tenant_dispatcher(tenant_id: UUID) -> Dispatcher:
+    dp = _tenant_dispatchers.get(tenant_id)
+    if dp is None:
+        dp = build_dispatcher()
+        _tenant_dispatchers[tenant_id] = dp
+    return dp
+
+
+@router.post("/t/{tenant_id}/webhook", status_code=status.HTTP_200_OK)
+async def tenant_telegram_webhook(
+    tenant_id: UUID,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    secret: str | None = Header(default=None, alias=SECRET_HEADER),
+):
+    """Receives Telegram updates for a tenant's own bot.
+
+    Authenticity: Telegram echoes back the ``secret_token`` we registered
+    in ``setWebhook`` as ``X-Telegram-Bot-Api-Secret-Token`` on every
+    POST. We derive it deterministically from SECRET_KEY + tenant_id, so
+    no extra storage is required. Anyone hitting this URL without the
+    right secret gets 401.
+    """
+    if secret != _tenant_secret(tenant_id):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad_secret")
+
+    bot = await _get_tenant_bot(db, tenant_id)
+    if bot is None:
+        # Tenant deactivated their bot; tell Telegram everything's fine
+        # so it stops retrying, then move on.
+        logger.info("tenant_bot_not_configured tenant=%s — dropping update", tenant_id)
+        return {"ok": True}
+
+    payload = await request.json()
+    update = Update.model_validate(payload)
+    dp = _get_tenant_dispatcher(tenant_id)
+    await dp.feed_update(bot, update)
+    return {"ok": True}

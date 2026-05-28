@@ -65,6 +65,10 @@ class TenantUser(Base, TimestampMixin):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     invited_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # "active"  — accepted invitation (or seeded directly by an owner)
+    # "pending" — invited but hasn't claimed the link yet
+    # "revoked" — invitation explicitly revoked before claim
+    invitation_status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
 
     tenant: Mapped["Tenant"] = relationship(back_populates="memberships")
     user: Mapped["User"] = relationship(back_populates="memberships", foreign_keys=[user_id])

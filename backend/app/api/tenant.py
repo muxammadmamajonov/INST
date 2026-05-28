@@ -177,10 +177,16 @@ async def list_customers(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
+    status_filter: str | None = None,
     limit: int = 50, offset: int = 0,
 ) -> dict:
     tenant, _ = ctx
     base = select(Customer).where(Customer.tenant_id == tenant.id)
+    if status_filter:
+        try:
+            base = base.where(Customer.status == CustomerStatus(status_filter))
+        except ValueError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
     if q:
         like = f"%{q.lower()}%"
         base = base.where(
@@ -195,6 +201,73 @@ async def list_customers(
         select(func.count(Customer.id)).where(Customer.tenant_id == tenant.id)
     )).scalar_one()
     return {"items": [_customer_dict(c) for c in rows], "total": total, "limit": limit, "offset": offset}
+
+
+# ── customer moderation (auto_approve_customers=false flow) ────────────────
+
+@router.post("/customers/{cid}/approve")
+async def approve_customer(
+    cid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Flip a self-onboarded ``pending`` customer to ``active``.
+
+    Called from the dashboard's "Yangi mijoz" moderation queue. Owners and
+    managers only — sales staff can sell to approved customers but can't
+    promote new ones.
+    """
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    c = (await db.execute(
+        select(Customer).where(Customer.id == cid, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    if c.status != CustomerStatus.pending:
+        raise HTTPException(status.HTTP_409_CONFLICT, "not_pending")
+    c.status = CustomerStatus.active
+    from app.services import audit
+    user = (await db.execute(select(User).where(User.id == membership.user_id))).scalar_one()
+    await audit.record(
+        db, action="customer.approve", tenant_id=tenant.id,
+        actor_user_id=user.id, entity_type="customer", entity_id=str(c.id),
+    )
+    await db.commit()
+    await db.refresh(c)
+    return _customer_dict(c)
+
+
+@router.post("/customers/{cid}/reject")
+async def reject_customer(
+    cid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Reject a self-onboarded customer — flips them to ``blocked``.
+
+    We keep the row (rather than deleting) so future invitation attempts
+    from the same Telegram account can be matched against their history.
+    """
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    c = (await db.execute(
+        select(Customer).where(Customer.id == cid, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    if c.status != CustomerStatus.pending:
+        raise HTTPException(status.HTTP_409_CONFLICT, "not_pending")
+    c.status = CustomerStatus.blocked
+    from app.services import audit
+    user = (await db.execute(select(User).where(User.id == membership.user_id))).scalar_one()
+    await audit.record(
+        db, action="customer.reject", tenant_id=tenant.id,
+        actor_user_id=user.id, entity_type="customer", entity_id=str(c.id),
+    )
+    await db.commit()
+    await db.refresh(c)
+    return _customer_dict(c)
 
 
 @router.get("/customers/{cid}")
@@ -574,12 +647,16 @@ async def create_installment(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     tenant, _ = ctx
-    # Sanity: customer belongs to this tenant.
+    # Sanity: customer belongs to this tenant and is approved.
     customer = (await db.execute(
         select(Customer).where(Customer.id == body.customer_id, Customer.tenant_id == tenant.id)
     )).scalar_one_or_none()
     if customer is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    if customer.status == CustomerStatus.pending:
+        raise HTTPException(status.HTTP_409_CONFLICT, "customer_pending_approval")
+    if customer.status == CustomerStatus.blocked:
+        raise HTTPException(status.HTTP_409_CONFLICT, "customer_blocked")
 
     total = sum((it.unit_price * it.qty for it in body.items), Decimal("0"))
     principal = total - body.down_payment
@@ -757,6 +834,12 @@ async def approve_payment(
         ins.status = InstallmentStatus.completed
         ins.closed_at = datetime.now(timezone.utc)
 
+    from app.services import audit
+    await audit.record(
+        db, action="payment.approve", tenant_id=tenant.id,
+        actor_user_id=user.id, entity_type="payment", entity_id=str(payment.id),
+        after={"amount": int(payment.amount or 0), "installment_id": str(ins.id)},
+    )
     await db.commit()
     await db.refresh(payment)
     return _payment_dict(payment)
@@ -781,6 +864,11 @@ async def reject_payment(
     payment.status = PaymentStatus.rejected
     payment.approved_by_user_id = user.id   # records the actor regardless of outcome
     payment.approved_at = datetime.now(timezone.utc)
+    from app.services import audit
+    await audit.record(
+        db, action="payment.reject", tenant_id=tenant.id,
+        actor_user_id=user.id, entity_type="payment", entity_id=str(payment.id),
+    )
     await db.commit()
     await db.refresh(payment)
     return _payment_dict(payment)

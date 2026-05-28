@@ -99,13 +99,15 @@ export interface CustomerRow {
   jshshir: string | null;
   birthdate: string | null;
   address: string | null;
-  status: 'active' | 'blocked';
+  // 'pending' = self-onboarded via invitation and waiting for owner
+  // moderation (only when tenant has auto_approve_customers=false).
+  status: 'pending' | 'active' | 'blocked';
   telegram_id: number | null;
   notes: string | null;
   created_at: string;
 }
 
-export function useTenantCustomers(params?: { q?: string }) {
+export function useTenantCustomers(params?: { q?: string; status_filter?: string }) {
   return useQuery({
     queryKey: ['tenant', 'customers', params],
     queryFn: async () => (await api.get<{ items: CustomerRow[]; total: number }>('/tenant/customers', { params })).data,

@@ -41,6 +41,10 @@ class TenantRole(str, enum.Enum):
 
 
 class CustomerStatus(str, enum.Enum):
+    # Customer self-onboarded via an invitation link but the tenant has
+    # ``auto_approve_customers = false`` — must be approved (or rejected)
+    # by an owner/manager before any installment can be issued.
+    pending = "pending"
     active = "active"
     blocked = "blocked"
 

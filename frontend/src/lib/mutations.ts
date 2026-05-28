@@ -98,6 +98,24 @@ export function useDeleteCustomer() {
   });
 }
 
+/** Flip a self-onboarded customer from `pending` to `active`. Owner / manager only. */
+export function useApproveCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/tenant/customers/${id}/approve`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
+  });
+}
+
+/** Reject a self-onboarded customer — flips them to `blocked`. */
+export function useRejectCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/tenant/customers/${id}/reject`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
+  });
+}
+
 // ── tenant: products ───────────────────────────────────────────────────────
 
 export interface ProductWrite {

@@ -106,6 +106,13 @@ async def create_tenant(
         billing_email=body.billing_email,
     )
     db.add(tenant)
+    await db.flush()    # need tenant.id for the audit row
+    from app.services import audit
+    await audit.record(
+        db, action="tenant.create", tenant_id=tenant.id,
+        actor_user_id=user.id, entity_type="tenant", entity_id=str(tenant.id),
+        after={"slug": tenant.slug, "plan_code": tenant.plan_code.value},
+    )
     await db.commit()
     await db.refresh(tenant)
     return {"id": str(tenant.id), "slug": tenant.slug, "name": tenant.name, "status": tenant.status.value}
@@ -126,7 +133,14 @@ async def set_tenant_status(
     tenant = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one_or_none()
     if tenant is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+    prev = tenant.status.value
     tenant.status = TenantStatus(body.status)
+    from app.services import audit
+    await audit.record(
+        db, action="tenant.status_change", tenant_id=tenant.id,
+        actor_user_id=user.id, entity_type="tenant", entity_id=str(tenant.id),
+        before={"status": prev}, after={"status": tenant.status.value},
+    )
     await db.commit()
     return {"id": str(tenant.id), "status": tenant.status.value}
 
@@ -201,8 +215,15 @@ async def update_plan(
     plan = (await db.execute(select(Plan).where(Plan.code == plan_code_enum))).scalar_one_or_none()
     if plan is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "plan_not_found")
-    for k, v in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    for k, v in changes.items():
         setattr(plan, k, v)
+    from app.services import audit
+    await audit.record(
+        db, action="plan.update", actor_user_id=user.id,
+        entity_type="plan", entity_id=plan.code.value,
+        after={k: (float(v) if hasattr(v, "is_finite") else v) for k, v in changes.items()},
+    )
     await db.commit()
     return {"code": plan.code.value, "price_monthly": int(plan.price_monthly or 0)}
 

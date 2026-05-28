@@ -43,6 +43,10 @@ export default function TelegramCallbackPage() {
 
       // ── Modern OIDC path: ?code=…&state=… ────────────────────────────
       if (code && state) {
+        // Strip code+state from the URL immediately so a refresh / back-nav
+        // doesn't re-fire the exchange against a one-shot state Redis has
+        // already deleted (which gives "state_expired_or_unknown" forever).
+        history.replaceState(null, '', location.pathname);
         try {
           const { data } = await api.post<{ token: string }>(
             '/auth/telegram/callback',
@@ -51,17 +55,24 @@ export default function TelegramCallbackPage() {
           setSessionToken(data.token);
           sessionStorage.removeItem('muddato.oidcNext');
           setStatus('ok');
-          history.replaceState(null, '', location.pathname);
           nav(next, { replace: true });
         } catch (err) {
           const e = err as {
             response?: { status?: number; data?: { detail?: string } };
             message?: string;
+            code?: string;
+            name?: string;
           };
           console.error('telegram/callback failed', e);
           setStatus('error');
           setDetail(e.response?.data?.detail ?? e.message ?? 'unknown');
-          setDebug(`http=${e.response?.status ?? '-'} body=${JSON.stringify(e.response?.data ?? null)}`);
+          // Include axios `code` (ERR_NETWORK, ECONNABORTED, …) so future
+          // "Network Error" reports are diagnosable without browser DevTools.
+          setDebug(
+            `http=${e.response?.status ?? '-'} ` +
+            `code=${e.code ?? '-'} ` +
+            `body=${JSON.stringify(e.response?.data ?? null)}`,
+          );
         }
         return;
       }
@@ -70,11 +81,11 @@ export default function TelegramCallbackPage() {
       const hash = location.hash.replace(/^#/, '');
       const legacy = readLegacyHashPayload(hash);
       if (legacy) {
+        history.replaceState(null, '', location.pathname);
         try {
           const { data } = await api.post<{ token: string }>('/auth/telegram/oauth', legacy);
           setSessionToken(data.token);
           setStatus('ok');
-          history.replaceState(null, '', location.pathname);
           nav(next, { replace: true });
         } catch (err) {
           const e = err as { response?: { status?: number; data?: { detail?: string } }; message?: string };

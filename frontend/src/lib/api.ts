@@ -3,9 +3,14 @@ import axios, { AxiosError, type AxiosInstance } from 'axios';
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api';
 
+// NOTE: deliberately no `withCredentials`. The backend never sets a cookie;
+// the session JWT lives in localStorage and is attached as a Bearer header
+// below. Enabling withCredentials only added a CORS-preflight burden and —
+// in Telegram's iOS WebView (Safari ITP) and some strict-tracking browsers —
+// caused cross-origin XHRs to be silently blocked, surfacing as the
+// "Network Error / http=- body=null" we saw on /auth/callback.
 export const api: AxiosInstance = axios.create({
   baseURL: BASE,
-  withCredentials: true,
   timeout: 20_000,
 });
 
@@ -14,7 +19,7 @@ function looksLikeJwt(t: string | null): t is string {
   return !!t && !t.startsWith('{') && t.split('.').length === 3;
 }
 
-/** Attach the session JWT — kept in localStorage for simplicity (httpOnly cookie is set by backend too). */
+/** Attach the session JWT — kept in localStorage (no cookie is involved). */
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('muddato.session');
   if (looksLikeJwt(token)) {

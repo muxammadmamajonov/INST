@@ -34,29 +34,35 @@ declare global {
   }
 }
 
-/** True if the page is hosted inside the Telegram client.
+/** True if the page is being run as a Mini-App inside Telegram.
  *
- * Multiple signals because no single one fires across every Telegram client:
- *  • `TelegramWebviewProxy`       — iOS wrapper
- *  • `TelegramWebviewProxyProto`  — Android wrapper
- *  • `Telegram.WebApp.platform`   — SDK fills this once it parses launch
- *                                    parameters; anything except "unknown"
- *                                    is a real Telegram client
- *  • URL fragment / query         — present on the very first request,
- *                                    stripped by React Router's first nav,
- *                                    so the fallbacks above must catch us
- *                                    after that point.
+ * Signals (in order of trust):
+ *  • `tgWebAppData=` in URL fragment/query — present on the very first hit
+ *    when Telegram launches us. Most reliable for detecting "we were
+ *    actually opened as a Mini-App" vs. "user pasted the URL in a Telegram
+ *    chat and tapped it".
+ *  • `TelegramWebviewProxy` / `TelegramWebviewProxyProto` — iOS / Android
+ *    Mini-App wrappers. Only injected when Telegram opens the page as a
+ *    Web App (not when it opens the URL in its in-app browser).
+ *  • `Telegram.WebApp.platform` ≠ "unknown" — the SDK sets this only after
+ *    parsing real launch parameters.
+ *
+ * Intentionally NOT used:
+ *  • UserAgent containing "Telegram" — matches Telegram Desktop's in-app
+ *    browser opening any pasted URL. That browser has NO initData and led
+ *    to the "Telegram'dan ma'lumot kelmadi" loop when users opened muddato.uz
+ *    via a plain link in a chat. Trusting only initData-bearing signals
+ *    keeps that path on the normal browser login flow.
  */
 export function isInsideTelegramClient(): boolean {
   if (typeof window === 'undefined') return false;
+  if (/[#&?]tgWebAppData=/.test(location.hash + location.search)) return true;
   const w = window as unknown as Record<string, unknown>;
   if (w.TelegramWebviewProxy) return true;
   if (w.TelegramWebviewProxyProto) return true;
   const plat = window.Telegram?.WebApp?.platform;
   if (plat && plat !== 'unknown') return true;
-  const ua = navigator.userAgent ?? '';
-  if (/Telegram/i.test(ua)) return true;
-  return /[#&?]tgWebAppData=/.test(location.hash + location.search);
+  return false;
 }
 
 /** Best-effort detection — returns the WebApp handle once it's been initialised. */
@@ -96,7 +102,6 @@ export async function waitForInitData(maxMs = 2500): Promise<TelegramWebApp | nu
 }
 
 export const BOT_USERNAME      = import.meta.env.VITE_TELEGRAM_BOT_USERNAME ?? 'MuddatoBot';
-export const TG_CLIENT_ID      = import.meta.env.VITE_TELEGRAM_CLIENT_ID    ?? '8820628022';
 export const SUPPORT_USERNAME  = 'MuddatoSupport';
 export const CHANNEL_USERNAME  = 'muddato';
 

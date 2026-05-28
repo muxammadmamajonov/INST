@@ -1,0 +1,416 @@
+# Muddato — Internal Roadmap
+
+> **Source of truth.** Yangi chat boshlanganda shu faylni o'qib, keyingi `Round`'dan davom etiladi. Round'lar **ketma-ket** bajariladi (parallel emas), chunki har biri keyingisi uchun poydevor.
+
+**Last updated:** 2026-05-28
+**Current state:** Round 17.4 yakunlangan (oldingi round'lardagi yarim ishlarni yopdi)
+**Next up:** Round 18
+
+### Round 17.4 — Closing the gaps ✅
+Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar yakunlandi:
+
+**Backend**
+- ✅ Tenant bot webhook dispatcher — `/api/bot/t/{tenant_id}/webhook` route qo'shildi. `tenant_settings.activate_tenant_bot` endi `secret_token` ham yuboradi (deterministik `HMAC(SECRET_KEY, tenant_id)`), per-tenant dispatcher + cached `Bot` instance.
+- ✅ `CustomerStatus.pending` enum value qo'shildi (migration `d4e5pending`). Invitation claim flow `tenant_settings.auto_approve_customers` ni hurmat qiladi.
+- ✅ `POST /tenant/customers/{id}/approve` + `/reject` endpoint'lari — moderation queue.
+- ✅ Installment yaratish `pending` / `blocked` mijozlarda 409 qaytaradi (avval jim ravishda ruxsat berardi).
+- ✅ `Plan.max_staff` cap `invite_staff` da enforce — limit oshsa 402.
+- ✅ `Plan.max_custom_fields` cap `patch_settings` da enforce.
+- ✅ `tenant_users.invitation_status` real ustun + API'da qaytadi (avval hardcoded `"active"`).
+- ✅ `audit.record()` helper + 9 ta muhim mutation joylashtirildi (tenant.create, tenant.status_change, plan.update, customer.approve/reject, payment.approve/reject, staff.invite/revoke, invitation.create/claim, tenant.bot_activate). Round 18 cron shu helper'ga ulanadi.
+
+**Frontend**
+- ✅ Telegram in-app browser'ni Mini-App deb noto'g'ri aniqlash xatosi tuzatildi (`isInsideTelegramClient` faqat initData-bor signal'larga ishonadi).
+- ✅ OIDC callback URL fragment'ni darhol tozalaydi (back-nav state_expired loop'ni o'chiradi).
+- ✅ Axios `withCredentials: false` — iOS Safari ITP ostidagi cross-origin XHR blok yo'qoldi.
+- ✅ `JoinPage` slug undefined ko'rinishi tuzatildi.
+- ✅ `MeResponse.plan_code → planCode` to'g'ri alias bilan (`response_model_by_alias=True`).
+- ✅ Eski `VITE_TELEGRAM_CLIENT_ID` env vars olib tashlandi.
+- ✅ Marketing `RoadmapPage` strategiya bo'yicha yangilandi (Q1-Q4 2026 + 2027 H1/H2).
+- ✅ `CustomersPage` — pending filter chip + count badge + Approve/Reject tugmalari `pending` status uchun.
+- ✅ `useApproveCustomer` / `useRejectCustomer` mutation'lar.
+
+---
+
+## Strategic decisions (2026-05-28 brainstorm)
+
+| # | Decision | Rationale |
+|---|----------|-----------|
+| 1 | **Primary persona focus**: Mijoz (end-customer) Mini-App + self-payment | Sotuvchining qo'l yukini 80% kamaytiradi; product-led growth driver |
+| 2 | **Initial market segment**: Kichik telefon do'konlari (1-2 xodim, Toshkent + viloyat) | 5K+ TAM, mobil-first UX moslashadi |
+| 3 | **Pricing model**: 14-kunlik trial → Lite (limited) / Pro (most-popular) / Premium (full) / Custom (pay-per-installment) | Admin plan editor moslashuvchan bo'lishi shart |
+| 4 | **Per-installment Custom plan**: avto-taklif (200+ aktiv kredit) + self-service switch (enterprise-only **emas**) | Tenant'ning o'sishiga moslashtiriladigan revenue |
+| 5 | **Customer Mini-App MVP scope**: (a) Mening to'lovlarim + countdown, (b) Hozir to'lash (Click/Payme/Humo/Uzcard), (c) Chek foto, (d) Early payoff + PDF | Hammasi MVP'ga kiradi |
+| 6 | **Telefon-shop kit**: IMEI tracking + Kafil (guarantor) + Ish joyi/oylik + Cross-tenant blacklist | Bu segment'ga to'liq mos paket |
+| 7 | **Cross-tenant blacklist**: **opt-in** (tenant qo'shadi, opt-in qilganlar ko'radi) | Maxfiylik + adolatli network effect |
+| 8 | **SMS fallback** (Eskiz.uz): Round 25 (Telegram cron tayyor bo'lganidan keyin) | 30-40% mijoz Telegram'siz |
+| 9 | **PDF shartnoma**: default UZ huquqiy template + Pro tenant custom upload | Tezkor onboarding + premium moslashuv |
+| 10 | **Critical fix list**: (a) Daily cron, (b) PDF generation, (c) Click/Payme real, (d) Customer Mini-App | Bularsiz retention zaif |
+
+---
+
+## Round-by-round plan
+
+> Har round bitta yangi chat'da bajariladi. Round oxirida commit + bu fayldagi "Status" `done` ga o'tkaziladi.
+
+---
+
+### Round 18 — Avtomatlashtirish poydevori 🟢
+**Status:** planned
+**Why first:** Click/Payme webhook'i ham, Mini-App'dagi countdown ham, reminder ham — bularning hammasi background job infra'ga muhtoj.
+
+**Backend:**
+- [ ] APScheduler yoki Celery beat (Redis backend bilan) ulanish
+- [ ] `app/services/scheduler.py` — central job registry
+- [ ] Job: `mark_overdue_installments` (har 03:00 Asia/Tashkent)
+  - aktiv installment, `next_due_date < today`, `paid_amount < principal` → `status = overdue`
+  - audit log entry
+- [ ] Job: `apply_late_fees` (har 03:15)
+  - overdue installment'larga `late_fee_pct_per_day * days_overdue * remaining_principal` qo'shish
+  - `payments` jadvalida `method=late_fee`, `status=approved` row
+- [ ] Job: `send_reminders` (har 09:00)
+  - `reminder_offsets_days = [3, 1, 0]` asosida har installment uchun keyingi due'ni tekshirish
+  - Holiday calendar check (skip qilish)
+  - Template render → Telegram notification (`services/notifications.py` mavjud)
+  - `notification_prefs` per-customer hurmat qilish
+- [ ] `holidays` jadval (UZ rasmiy bayramlar: Mustaqillik, Konstitutsiya, Ramazon, Qurbon Hayit, Nowruz)
+  - seed migration
+- [ ] `reminder_templates` JSON default seed (UZ + RU)
+  - `before_due_3d`, `before_due_1d`, `due_today`, `overdue`, `owner_overdue_alert`
+
+**Frontend:**
+- [ ] Tenant Settings → Reminders tab'da:
+  - Template editor (variables hint chip'lari: `{customer_name}`, `{amount}`, `{due_date}`, `{contract_number}`)
+  - "Test send to my Telegram" tugmasi
+  - Holiday list (read-only)
+- [ ] Audit page'da cron execution log
+
+**Tests:** unit (overdue logic), integration (full cron run on fixture data)
+
+**Acceptance:** Manual: 1 ta installment'ning `next_due_date`'ini kechagi qil → cron run → status=overdue, late_fee qo'shilgan, notification yuborilgan.
+
+---
+
+### Round 19 — Shartnoma PDF + Receipt 🟢
+**Why next:** Real do'konda shartnoma'siz sotuv yo'q. Round 21 (Mini-App)'da ham PDF download tugmasi kerak.
+
+**Backend:**
+- [ ] WeasyPrint ulanish (`uv add weasyprint` + system deps)
+- [ ] `app/services/pdf.py` — render service
+- [ ] `templates/contracts/default_uz.html` — UZ huquqiy formatda
+  - Header: tenant logo + rekvizit (Settings'dan)
+  - Mijoz ma'lumotlari + JSHSHIR + passport
+  - Bo'lib to'lash sharti (jami summa, boshlang'ich, oylik, muddat)
+  - Schedule jadvali (har oy due_date + amount)
+  - Imzo blogi (mijoz + sotuvchi + kafil[lar])
+  - Yuridik matn (yurist tasdiqlashi kerak)
+- [ ] `templates/receipts/default.html` — chek (80mm thermal + A4 ikkala variant)
+- [ ] `GET /tenant/installments/{id}/contract.pdf` (auth: tenant member yoki customer)
+- [ ] `GET /tenant/payments/{id}/receipt.pdf`
+- [ ] Custom template upload (Pro+):
+  - `tenant_settings.contract_template_html` field qo'shish (migration)
+  - Placeholder whitelist + validator (`{{customer_name}}`, etc.)
+  - Preview endpoint
+- [ ] Signed URL TTL (1 soat) — Supabase Storage'ga upload qilib link berish (optional, hozircha streaming response)
+
+**Frontend:**
+- [ ] Installment detail page'da "📄 Shartnoma PDF" + "🖨 Print" tugmalar
+- [ ] Payment row'da "🧾 Chek" tugma
+- [ ] Tenant Settings → "Shartnoma" yangi tab (Pro+ uchun: HTML editor + preview)
+
+**Acceptance:** Lite plan tenant default template'da PDF chiqaradi; Pro plan tenant o'z HTML'ini yuklab, PDF'da unisi ko'rinadi.
+
+---
+
+### Round 20 — Click + Payme real implementation 🟢
+**Status:** stub bor (`app/api/webhooks/click.py`, `payme.py`)
+
+**Backend:**
+- [ ] **Click**:
+  - Sign verification (`md5(click_trans_id + service_id + secret_key + ...)`)
+  - Stage 1 (`prepare`): tenant lookup by `service_id`, candidate Payment yaratish (status=`pending`, external_ref=`click_trans_id`)
+  - Stage 2 (`complete`): existing Payment'ni approve, installment update, idempotent
+  - Error codes (-1 sign, -2 amount, -5 trans not found)
+- [ ] **Payme** (JSON-RPC):
+  - `CheckPerformTransaction` — installment + amount validate
+  - `CreateTransaction` — pending Payment yaratish
+  - `PerformTransaction` — approve
+  - `CancelTransaction` — refund flow
+  - `CheckTransaction`, `GetStatement` — read-only
+  - Auth: Basic (Paycom:secret_key)
+- [ ] Idempotency: `external_ref` unique per provider
+- [ ] Retry queue (Redis) — agar approval'da installment update fail bo'lsa
+- [ ] Sandbox mode flag per tenant (test_mode)
+
+**Frontend:**
+- [ ] Tenant Settings → Payments tab'ga:
+  - "Sandbox / Production" toggle
+  - "Webhook URL'larini ko'rsatish" (copy tugma) — Click/Payme dashboard'ga yopishtirish uchun
+  - "Test webhook" tugma (mock POST)
+  - Provider connection status indicator
+
+**Acceptance:** Click sandbox transaction → muddato'da Payment.approved, Installment.paid_amount++.
+
+---
+
+### Round 21 — Mijoz Mini-App (asosiy fokus) 🟢🟢
+**Bu roadmap'ning markaziy round'i.** 4 sub-round'ga bo'lib bajariladi, har biri alohida deploy.
+
+#### 21.1 — Customer Home + My Installments
+**Backend:**
+- [ ] `GET /me/installments` — Telegram initData auth, customer'ning aktiv installment'lari
+- [ ] `GET /me/installments/{id}` — detail + schedule + payment history
+- [ ] `GET /me/summary` — total qarz, bu oy due, overdue count
+
+**Frontend:**
+- [ ] `/me` route — Customer Mini-App home
+- [ ] Installment kartochka: customer-friendly (no jargon): "Sizning telefoningiz", "Keyingi to'lov: 3 kundan keyin · 850,000 so'm"
+- [ ] Total qarz summary widget
+- [ ] Empty state (yangi mijoz)
+- [ ] i18n UZ + RU + (preview UZ kiril?)
+
+#### 21.2 — Hozir to'lash flow
+**Backend:**
+- [ ] `POST /me/payments/initiate` — body: `{installment_id, amount, method}`
+  - `click`/`payme`: deep-link URL qaytaradi + pending payment yaratadi
+  - `humo`/`uzcard`: tenant'ning provider'iga qarab (Atmos/Apelsin/Click-pass QR)
+  - `cash`: chek foto yuborish flow (21.3)
+- [ ] `GET /me/payments/{id}/status` — polling endpoint (transaction holatini bilish)
+
+**Frontend:**
+- [ ] Installment detail → "💳 To'lash" CTA
+- [ ] Method selector sahifa (Click logo / Payme logo / Humo / Uzcard / Naqd)
+- [ ] Deep-link redirect (Telegram'ga qaytib kelganda status check)
+- [ ] Success/failure screen + "Chek olish" tugma
+
+#### 21.3 — Chek foto yuborish (offline naqd uchun)
+**Backend:**
+- [ ] `POST /me/payments/upload-receipt` — Supabase Storage signed upload
+- [ ] Payment row `pending`, `receipt_image_url` set
+- [ ] Tenant owner'ga real-time Telegram: "Yangi chek tasdiqlash: <amount> dan <customer_name>" + WebApp tugma (approve sahifaga)
+- [ ] Tenant approve → mavjud `/tenant/payments/{id}/approve` ishlatiladi → mijozga "Chek tasdiqlandi" notification
+
+**Frontend:**
+- [ ] Method selector'da "💵 Naqd" → photo upload sahifa (Telegram Camera API: `tg.showPopup` / file input)
+- [ ] Upload progress + retry
+- [ ] "Tasdiqlanmoqda…" status (polling)
+
+#### 21.4 — Early payoff + PDF download
+**Backend:**
+- [ ] `GET /me/installments/{id}/payoff-quote` — qoldiq principal (tenant agar early_payoff_discount sozlagan bo'lsa, applied)
+- [ ] `POST /me/installments/{id}/payoff` — early payoff payment initiate
+- [ ] `GET /me/installments/{id}/contract.pdf` — Round 19'dan customer access
+
+**Frontend:**
+- [ ] Installment detail'da "🎯 Hozir hammasini yopish" sahifa
+- [ ] Qancha tejaysiz hisob (agar discount bor bo'lsa)
+- [ ] "Shartnoma PDF" yuklab olish
+- [ ] Notification preferences (per installment: Telegram/SMS toggle)
+
+**Acceptance:** Telefon do'koni mijozi Mini-App'da o'z qarzini ko'radi, Click orqali to'laydi, chek download qiladi — sotuvchini bezovta qilmasdan.
+
+---
+
+### Round 22 — Telefon-shop UX kit 🟢
+**Why:** Target segment qulayligi.
+
+**Backend:**
+- [ ] `customers` table'ga kengaytirish (migration):
+  - `employment_place: str | None`
+  - `monthly_income: Decimal | None`
+  - `mehnat_daftarchasi_photo_urls: list[str]`
+- [ ] `guarantors` jadval:
+  - `id, tenant_id, full_name, phone, passport_series, passport_number, jshshir, relationship, telegram_id, address, photo_urls`
+- [ ] `installment_guarantors` join (installment_id, guarantor_id, sequence)
+- [ ] Guarantor uchun invitation flow (mavjud invitation system'ga `kind=guarantor` qo'shish)
+- [ ] `installment_items.serial_number` (mavjud) — UI exposure
+- [ ] IMEI uniqueness per tenant (soft warning agar cross-tenant'da bor bo'lsa — opt-in)
+
+**Frontend:**
+- [ ] Customer form'ga 3 ta yangi field (employment, income, mehnat daftarchasi upload)
+- [ ] Installment create wizard'ga "Kafil qo'shish" qadam (0..N kafil)
+- [ ] Item row'da QR/barcode scanner tugma (Telegram `showScanQrPopup`)
+- [ ] IMEI duplicate warning modal
+
+**Acceptance:** Sotuvchi telefon sotganda IMEI'ni scan qiladi, kafil ma'lumotini kiritadi (yoki invite link yuboradi), kafil o'z Mini-App'ida invitation'ni to'ldiradi.
+
+---
+
+### Round 23 — Cross-tenant Risk Layer (opt-in network) 🟢
+**Why:** Muddato'ning eng kuchli moat'i. Network effect — qancha tenant ko'p, shuncha qiymatli.
+
+**Backend:**
+- [ ] `customer_risk_signals` jadval:
+  - `id, jshshir_hash (sha256 + per-deployment salt), severity, source_tenant_id, created_at, expires_at, evidence_json`
+  - severity enum: `late_30, late_60, late_90, charged_off, fraud_reported`
+- [ ] `tenant_settings.risk_network_opt_in: bool` (default `false`)
+- [ ] `app/services/risk.py`:
+  - `score(customer) -> {tier: low|medium|high, signals: [...]}`
+  - Internal (oldingi to'lovlar): on-time rate, late count, days_late_avg
+  - External (cross-tenant): faqat opt-in tenant'lar uchun
+- [ ] Auto-publish: 60+ days overdue → 14 kun apellatsiya muddati → otherwise auto-signal yoziladi
+- [ ] Manual report endpoint: tenant "Bu mijoz firibgar" deb belgilashi mumkin (peer review yo'q hozircha, ammo audit log'da)
+
+**Frontend:**
+- [ ] Tenant Settings → "Risk Network" yangi tab (toggle + tushuntirish + statistika)
+- [ ] Customer create/edit'da JSHSHIR validation'dan keyin risk badge:
+  - Yashil: "Tarix toza"
+  - Sariq: "1-2 belgi: o'rta xavf"
+  - Qizil: "Yuqori xavf — N ta boshqa do'konda muammo"
+- [ ] Installment create modal'da risk-high mijoz uchun warning step (block emas — owner qaroriga)
+- [ ] Platform admin'da network statistics (total signals, opt-in tenant count, etc.)
+
+**Privacy guarantees:**
+- JSHSHIR plaintext hech qachon cross-tenant'da chiqmaydi (faqat hash)
+- Tenant faqat `signal_count + severity` ko'radi, source tenant'ni emas
+- Mijoz "Mening yozuvlarim" (GDPR-style) — o'z signal'larini ko'rishi mumkin (Round 29+)
+
+---
+
+### Round 24 — Hisobotlar (Owner retention) 🟢
+**Why:** Biznes egasi har kuni ko'radigan ekran. Retention'ning eng katta omili.
+
+**Backend:**
+- [ ] `app/api/reports.py` yangi modul:
+  - `GET /tenant/reports/aging` — buckets (0-30/31-60/61-90/90+)
+  - `GET /tenant/reports/cashflow?from=&to=&granularity=day|week|month`
+  - `GET /tenant/reports/staff-performance` — per-sotuvchi sotuv soni/summasi/komissiya
+  - `GET /tenant/reports/products` — brand/category breakdown
+  - `GET /tenant/reports/ltv` — customer LTV (top N)
+  - `GET /tenant/reports/margin` — cost_price'dan profit
+- [ ] Komissiya hisobi: `tenant_settings.commission_rate_pct` yoki per-staff `tenant_users.commission_rate_pct`
+- [ ] Export: `?format=pdf|csv|xlsx`
+- [ ] Cache (Redis) — 5 daqiqa TTL
+
+**Frontend:**
+- [ ] `/tenant/reports` yangi sahifa
+- [ ] Filter bar: date range, branch, staff, category
+- [ ] 6 ta report card (visual: bar chart, donut, line chart — `Spark`, `Donut` mavjud)
+- [ ] "PDF eksport" / "CSV eksport" tugma har kartada
+- [ ] Mobile-responsive (sotuvchi telefonida ham ochsa bo'ladi)
+
+**Acceptance:** Owner Telegram'da har kuni 09:00 da "Bugungi briefing" notification oladi (cron'dan: due today, overdue, yesterday sales).
+
+---
+
+### Round 25 — SMS Fallback (Eskiz.uz) 🟢
+**Why:** 30-40% telefon do'koni mijozi Telegram'siz.
+
+**Backend:**
+- [ ] `notification_channels` jadval (per-customer):
+  - `customer_id, channel (telegram|sms|email), is_primary, opted_in_at`
+- [ ] Eskiz.uz API client (`app/services/sms_eskiz.py`):
+  - Auth (email+password → token, refresh)
+  - `send_sms(phone, text)` — UZ format validation
+  - Cost tracking (per-message)
+- [ ] Reminder cron: Telegram fail OR no telegram_id → SMS fallback
+- [ ] `tenant_settings.sms_budget_uzs_per_month` (Lite: 0, Pro: 100K, Premium: custom)
+- [ ] Pro+ feature: `sms_sender_alpha` (e.g. "MUDDATO" yoki tenant brand)
+
+**Frontend:**
+- [ ] Customer form'da channel preferences UI
+- [ ] Tenant Settings → SMS tab (budget, usage gauge, history)
+
+**Acceptance:** Telegram-less mijozga 3 kun oldin SMS keladi: "Salom! 850,000 so'm to'lov 3 kundan keyin. MUDDATO".
+
+---
+
+### Round 26 — Plan Editor + Self-service Signup 🟢
+**Backend:**
+- [ ] `Plan` model'iga qo'shimcha capability flags (mavjudlar tashqari):
+  - `allow_pdf_template_upload`, `allow_api_keys`, `allow_outbound_webhooks`
+  - `sms_included_per_month`, `commission_management`, `multi_branch`
+  - `risk_network_access`, `reports_advanced`
+- [ ] `Plan.badge: str | None` (`limited` | `most_popular` | `full` | `custom` | NULL)
+- [ ] `Plan.price_per_installment: Decimal | None` (Custom plan uchun)
+- [ ] Platform admin CRUD UI bilan barcha capability'larni toggle qilish
+- [ ] Self-service signup endpoint:
+  - `POST /auth/signup` — Telegram OAuth → user yaratish → trial tenant provision
+  - 14 kun trial countdown
+  - Trial 3/1/0 kun qoldiqda owner'ga warning
+  - Trial tugashi: status=`suspended` (read-only) → 14 kun → `blocked` (no access)
+
+**Frontend:**
+- [ ] Platform admin Plans page'da kuchli editor (mavjud `PlansPage.tsx`'ni qayta yozish)
+- [ ] Marketing landing page'da plan'lar DB'dan dinamik (hardcoded JSX emas)
+- [ ] `/signup` sahifa (yangi, currently mavjud emas)
+- [ ] Trial countdown banner (har sahifaning yuqorisida, X kun qoldi)
+- [ ] Trial expired empty state
+
+**Acceptance:** Yangi tenant Telegram orqali 30 soniyada signup qiladi, 14 kun trial boshlanadi, admin esa plan'larni dashboard'dan tahrirlaydi.
+
+---
+
+### Round 27 — Per-installment Custom plan + Billing 🟢
+**Backend:**
+- [ ] Subscription billing engine:
+  - Lite/Pro/Premium: monthly fixed
+  - Custom: `count(active_installments) * price_per_installment`
+  - Invoice generation (oy boshida)
+- [ ] Avto-taklif logikasi: Pro plan'da aktiv kreditlar 200+ bo'lsa, banner: "Custom plan'ga o'tsangiz X so'm tejaysiz"
+- [ ] Self-service switch: `POST /tenant/plan-change` — confirmation flow
+- [ ] Muddato'ning o'z Click/Payme credentials (platform-level env)
+- [ ] Dunning: invoice unpaid +3 kun → suspend, +14 kun → block
+- [ ] Invoice history endpoint
+
+**Frontend:**
+- [ ] Tenant Billing sahifasi (yangi route)
+- [ ] Current plan kartochka + "Plan o'zgartirish" tugma
+- [ ] Invoice list + PDF download
+- [ ] Pay invoice flow (Click/Payme)
+- [ ] "Custom plan'ga o'tish" banner Pro tenant'lar uchun (conditional)
+
+**Acceptance:** Pro plan tenant 250 aktiv kreditga yetib bordi, banner ko'rdi, switch qildi, keyingi oy invoice'da 250 × 5,000 = 1.25M so'm yozilgan.
+
+---
+
+### Round 28 — Inventar + Stock Movements 🟢
+**Backend:**
+- [ ] `stock_movements` jadval:
+  - `id, tenant_id, product_id, qty (signed), kind (in|out|sale|return|writeoff|inventory), reason, by_user_id, related_installment_id, created_at`
+- [ ] Sotuv qilinganda avto-movement (kind=`sale`, qty=-N)
+- [ ] Excel/CSV import:
+  - Customers: `POST /tenant/customers/import?format=xlsx`
+  - Products: `POST /tenant/products/import`
+  - Mapping wizard (column → field)
+- [ ] Min stock alert: `products.min_stock_level` + cron check
+
+**Frontend:**
+- [ ] Product detail'da movements timeline
+- [ ] Stock adjust modal (qo'lda kirim/chiqim)
+- [ ] Bulk import wizard sahifa
+- [ ] Low stock alert dashboard widget
+
+---
+
+### Round 29+ — Keyingi bog' (planning'da, detal keyin)
+- **Multi-filial (branches)** — bir tenant'da bir necha do'kon, kassa, sotuvchi
+- **1C / SmartUp / OmonERP** export integratsiyasi
+- **REST API + API keys + outbound webhooks** (Pro+)
+- **Soliq Komiteti fiskalizatsiyasi** (online chek, Z-hisobot)
+- **Refund / restructuring / partial payment** UI
+- **Murabaha (Islamic finance)** calc + UI
+- **Mobile native** (React Native) — yoki Telegram Mini-App'da to'xtab qolamiz?
+- **Risk Network 2.0** — avto-flag, ML-based scoring
+- **AI features**: passport OCR auto-fill, demand forecasting, LLM customer support chat
+- **Loyalty / referral** — tenant'ning o'z mijozlari uchun
+- **Telegram Stars** — micro-payments (current roadmap'da bor)
+- **POS terminal** integratsiya (HumoPay, Apelsin, Uzcard)
+
+---
+
+## Open questions (kelajakda hal qilinadigan)
+
+- [ ] Data residency: hozir Supabase Tokyo region. UZ enterprise tenant uchun UZ data residency talab qilinadi (Sh.M. qonuni 547-son). Q4 2026 yoki keyin hal.
+- [ ] Yurist tomonidan tasdiqlangan shartnoma matni (Round 19 oldidan).
+- [ ] Eskiz.uz vs Playmobile.uz pricing benchmark.
+- [ ] Cross-tenant blacklist: GDPR-style "huquqlarni o'rganish" sahifasi mijoz uchun (qanday signal'lar bor, o'chirish so'rovi).
+- [ ] Murabaha calc'ning huquqiy aniqligi (Markaziy bank Islom moliyasi tartiblari).
+
+---
+
+## Naming convention
+
+- **Commits**: `Round NN: <short summary>` (subrounds: `NN.M`)
+- **Branch**: hozircha `main`'ga to'g'ridan-to'g'ri commit (solo dev). Komanda kelganda `round/NN-summary` branch'lar.
+- **Migration files**: `<round_id>_<short_slug>.py` — masalan `r18_scheduler_holidays.py`

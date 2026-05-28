@@ -32,7 +32,9 @@ interface InviteContext {
  *   4. Submit → backend creates the record and ties it to the user
  */
 export default function JoinPage() {
-  const { slug, token } = useParams<{ slug: string; token: string }>();
+  // `slug` only appears on the legacy /m/:slug/i/:token URL; the canonical
+  // /i/:token form has none — the backend resolves tenant from the token.
+  const { slug, token } = useParams<{ slug?: string; token: string }>();
   const { t } = useTranslation();
   const [ctx, setCtx]     = useState<InviteContext | null>(null);
   const [loading, setLoading] = useState(true);
@@ -251,9 +253,15 @@ export default function JoinPage() {
             {t('join.submit')}
           </Button>
 
-          <p className="text-center text-[11px] text-muted">
-            Slug: <span className="font-mono">{slug}</span>
-          </p>
+          {/* The slug only exists on the legacy /m/<slug>/i/<token> URL; on
+              the canonical /i/<token> form we fall back to the tenant slug
+              returned with the invitation context. Hidden entirely when
+              neither is available — empty foot rather than "Slug: undefined". */}
+          {(slug ?? ctx?.tenant_slug) && (
+            <p className="text-center text-[11px] text-muted">
+              Slug: <span className="font-mono">{slug ?? ctx?.tenant_slug}</span>
+            </p>
+          )}
         </form>
       </div>
     </main>

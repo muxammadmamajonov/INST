@@ -1,25 +1,38 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link2, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Check, Link2, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { StatusBadge } from '@/components/ui/Badge';
+import { cn } from '@/lib/cn';
 import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
-import { useDeleteCustomer } from '@/lib/mutations';
+import {
+  useApproveCustomer, useDeleteCustomer, useRejectCustomer,
+} from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
 import { CustomerModal } from './_modals/CustomerModal';
 import { InvitationLinkModal } from './_modals/InvitationLinkModal';
 
+type StatusFilter = '' | 'pending' | 'active' | 'blocked';
+
 export default function TenantCustomersPage() {
   const { t } = useTranslation();
-  const query = useTenantCustomers();
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
+  const query = useTenantCustomers(statusFilter ? { status_filter: statusFilter } : undefined);
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<CustomerRow | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const del = useDeleteCustomer();
+  const del      = useDeleteCustomer();
+  const approve  = useApproveCustomer();
+  const reject   = useRejectCustomer();
+
+  // Always re-fetch to keep the badge count accurate when the user toggles
+  // between filters. Cheap enough at this volume.
+  const pendingCountQuery = useTenantCustomers({ status_filter: 'pending' });
+  const pendingCount = pendingCountQuery.data?.total ?? 0;
 
   const openCreate = () => { setEditing(null); setOpen(true); };
   const openEdit = (c: CustomerRow) => { setEditing(c); setOpen(true); };
@@ -27,6 +40,22 @@ export default function TenantCustomersPage() {
   const onDelete = async (c: CustomerRow) => {
     if (!confirm(t('customers.deleteConfirm', { name: c.full_name }))) return;
     try { await del.mutateAsync(c.id); }
+    catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+    }
+  };
+
+  const onApprove = async (c: CustomerRow) => {
+    try { await approve.mutateAsync(c.id); }
+    catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+    }
+  };
+  const onReject = async (c: CustomerRow) => {
+    if (!confirm(t('customers.rejectConfirm', { name: c.full_name, defaultValue: `Reject ${c.full_name}?` }))) return;
+    try { await reject.mutateAsync(c.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
       alert(e.response?.data?.detail ?? t('common.errorLoading'));
@@ -50,6 +79,33 @@ export default function TenantCustomersPage() {
           </DesktopActionBar>
         }
       />
+
+      {/* Status filter chips — pending gets a count badge when non-zero,
+          since approving new sign-ups is a daily-touch surface. */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {(['', 'pending', 'active', 'blocked'] as const).map((s) => (
+          <button
+            key={s || 'all'}
+            onClick={() => setStatusFilter(s)}
+            className={cn(
+              'inline-flex h-9 items-center gap-2 rounded-pill border px-4 text-[13px] font-medium transition',
+              statusFilter === s
+                ? 'border-ink bg-ink text-white'
+                : 'border-line bg-surface text-ink-soft hover:text-ink',
+            )}
+          >
+            {s === ''        && t('customers.filterAll',     { defaultValue: 'Hammasi' })}
+            {s === 'pending' && t('customers.filterPending', { defaultValue: 'Tasdiqlash kutilmoqda' })}
+            {s === 'active'  && t('customers.filterActive',  { defaultValue: 'Faol' })}
+            {s === 'blocked' && t('customers.filterBlocked', { defaultValue: 'Bloklangan' })}
+            {s === 'pending' && pendingCount > 0 && (
+              <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-warn px-1.5 text-[11px] font-bold text-white">
+                {pendingCount}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
 
       <div className="card overflow-hidden p-0">
         <div className="hidden grid-cols-[1.4fr_180px_140px_140px_120px_120px_64px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
@@ -87,6 +143,22 @@ export default function TenantCustomersPage() {
               <div className="hidden md:block"><StatusBadge status={c.status} /></div>
               <div className="hidden text-sm tabular-nums text-muted md:text-right md:block">{shortDate(c.created_at)}</div>
               <div className="hidden md:flex md:justify-end md:gap-1">
+                {/* Approve/reject only appear for pending customers — keeps
+                    the row chrome quiet for the 95% case. */}
+                {c.status === 'pending' && (
+                  <>
+                    <button onClick={() => onApprove(c)} title={t('customers.approve', { defaultValue: 'Tasdiqlash' })}
+                            disabled={approve.isPending}
+                            className="grid h-8 w-8 place-items-center rounded-lg border border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)] text-success hover:bg-success hover:text-white disabled:opacity-40">
+                      <Check size={14} />
+                    </button>
+                    <button onClick={() => onReject(c)} title={t('customers.reject', { defaultValue: 'Rad etish' })}
+                            disabled={reject.isPending}
+                            className="grid h-8 w-8 place-items-center rounded-lg border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
+                      <X size={14} />
+                    </button>
+                  </>
+                )}
                 <button onClick={() => openEdit(c)} title={t('common.edit')}
                         className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:text-ink hover:bg-ink/5">
                   <Pencil size={14} />

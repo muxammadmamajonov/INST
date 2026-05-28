@@ -211,6 +211,17 @@ async def patch_settings(
     _apply(body.payments)
     if body.customer_form:
         if body.customer_form.fields is not None:
+            # Cap the number of custom fields by the tenant's plan. Trial
+            # & Lite get 0 (only the built-in fields), Pro 20, Custom ~999.
+            plan = (await db.execute(
+                select(Plan).where(Plan.code == tenant.plan_code)
+            )).scalar_one_or_none()
+            cap = plan.max_custom_fields if plan else 0
+            if len(body.customer_form.fields) > cap:
+                raise HTTPException(
+                    status.HTTP_402_PAYMENT_REQUIRED,
+                    f"plan_custom_fields_limit:{cap}",
+                )
             s.customer_form_fields = body.customer_form.fields
         if body.customer_form.auto_approve is not None:
             s.auto_approve_customers = body.customer_form.auto_approve
@@ -251,18 +262,50 @@ async def activate_tenant_bot(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "not_a_bot")
     bot_username = data["result"]["username"]
 
-    # 2) Set webhook → backend's /api/bot/t/<tenant_id>/webhook (Round 17.3
-    #    will add the dispatcher; for now we just register the URL so
-    #    Telegram won't reject it).
+    # 2) Set webhook → backend's /api/bot/t/<tenant_id>/webhook. The
+    #    secret_token is derived deterministically from SECRET_KEY +
+    #    tenant_id so we can verify it on every incoming update without
+    #    storing yet another secret per tenant. See app.api.bot._tenant_secret.
+    from app.api.bot import _tenant_secret      # local import to dodge a circle
     webhook_url = f"{app_settings.backend_url.rstrip('/')}/api/bot/t/{tenant.id}/webhook"
+    secret_token = _tenant_secret(tenant.id)
     async with httpx.AsyncClient(timeout=10.0) as http:
         r = await http.post(
             f"https://api.telegram.org/bot{body.bot_token}/setWebhook",
-            data={"url": webhook_url},
+            data={
+                "url": webhook_url,
+                "secret_token": secret_token,
+                "drop_pending_updates": "true",
+                "allowed_updates": '["message","callback_query","my_chat_member"]',
+            },
         )
     if r.status_code != 200 or not r.json().get("ok"):
         log.warning("tenant_bot_setWebhook_failed tenant=%s body=%s", tenant.id, r.text[:300])
         # Don't fail the whole activation — they can retry; the token is still saved.
+
+    # 3a) Register slash commands + chat menu so the new bot looks
+    #     like @MuddatoBot from day one. Errors here are non-fatal
+    #     (token validity is already proven by the getMe call above).
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as http:
+            await http.post(
+                f"https://api.telegram.org/bot{body.bot_token}/setMyCommands",
+                json={"commands": [
+                    {"command": "start",  "description": "Boshlash"},
+                    {"command": "login",  "description": "Hisobga kirish"},
+                    {"command": "help",   "description": "Yordam"},
+                ]},
+            )
+            await http.post(
+                f"https://api.telegram.org/bot{body.bot_token}/setChatMenuButton",
+                json={"menu_button": {
+                    "type": "web_app",
+                    "text": "Muddato'ni ochish",
+                    "web_app": {"url": app_settings.frontend_url.rstrip("/")},
+                }},
+            )
+    except Exception as e:    # noqa: BLE001
+        log.warning("tenant_bot_setup_commands_failed: %s", e)
 
     # 3) Persist
     s = await _get_or_create_settings(db, tenant)
@@ -270,6 +313,13 @@ async def activate_tenant_bot(
     s.bot_token_ciphertext = body.bot_token   # TODO: encrypt at rest with Fernet
     s.bot_username = bot_username
     s.bot_activated_at = datetime.now(timezone.utc)
+
+    from app.services import audit
+    await audit.record(
+        db, action="tenant.bot_activate", tenant_id=tenant.id,
+        actor_user_id=membership.user_id, entity_type="tenant_settings",
+        entity_id=str(tenant.id), after={"bot_username": bot_username},
+    )
     await db.commit()
     await db.refresh(s)
 
@@ -299,6 +349,12 @@ async def deactivate_tenant_bot(
     s.bot_username = None
     s.bot_activated_at = None
     await db.commit()
+
+    # Drop the cached aiogram Bot so the next activate (possibly with a
+    # different token) doesn't accidentally reuse this session.
+    from app.api.bot import _invalidate_tenant_bot
+    _invalidate_tenant_bot(tenant.id)
+
     return {"ok": True}
 
 
@@ -351,7 +407,7 @@ async def list_staff(
             role=tu.role.value,
             is_active=tu.is_active,
             last_seen_at=u.last_seen_at.isoformat() if u.last_seen_at else None,
-            invitation_status="active",
+            invitation_status=tu.invitation_status,
         )
         for (tu, u) in rows
     ]
@@ -363,10 +419,28 @@ async def invite_staff(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
+    from sqlalchemy import func as _f
     from app.models import User
     from app.models.enums import TenantRole
     tenant, membership = ctx
     _require_owner_or_manager(membership)
+
+    # Plan cap: refuse to mint another staff if this tenant has already
+    # filled their plan's quota. Counts only *active* members so a tenant
+    # can churn through hires without artificially inflating the count.
+    plan = (await db.execute(select(Plan).where(Plan.code == tenant.plan_code))).scalar_one_or_none()
+    if plan is not None and plan.max_staff is not None:
+        active_count = (await db.execute(
+            select(_f.count(TenantUser.id)).where(
+                TenantUser.tenant_id == tenant.id,
+                TenantUser.is_active.is_(True),
+            )
+        )).scalar_one()
+        if active_count >= plan.max_staff:
+            raise HTTPException(
+                status.HTTP_402_PAYMENT_REQUIRED,
+                f"plan_staff_limit_reached:{plan.max_staff}",
+            )
 
     # Upsert the user (they may not have logged in yet).
     user = (await db.execute(
@@ -395,8 +469,20 @@ async def invite_staff(
         role=TenantRole(body.role),
         invited_by_id=membership.user_id,
         is_active=True,
+        # The owner seeded this row directly — they haven't logged in via
+        # an invitation link yet, so the membership is "pending acceptance"
+        # until the new user does ``/start`` against the bot.
+        invitation_status="pending",
     )
     db.add(tu)
+    await db.flush()
+    from app.services import audit
+    await audit.record(
+        db, action="staff.invite", tenant_id=tenant.id,
+        actor_user_id=membership.user_id, entity_type="tenant_user",
+        entity_id=str(tu.id),
+        after={"role": tu.role.value, "telegram_id": body.telegram_id},
+    )
     await db.commit()
     return {"id": str(tu.id), "user_id": str(user.id), "telegram_id": body.telegram_id}
 
@@ -454,5 +540,12 @@ async def revoke_staff(
         )).scalar_one()
         if owners <= 1:
             raise HTTPException(status.HTTP_409_CONFLICT, "cannot_remove_last_owner")
+    from app.services import audit
+    await audit.record(
+        db, action="staff.revoke", tenant_id=tenant.id,
+        actor_user_id=membership.user_id, entity_type="tenant_user",
+        entity_id=str(tu.id),
+        before={"role": tu.role.value, "user_id": str(tu.user_id)},
+    )
     await db.delete(tu)
     await db.commit()

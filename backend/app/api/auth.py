@@ -198,7 +198,7 @@ async def auth_debug(
     }
 
 
-@router.get("/me", response_model=MeResponse)
+@router.get("/me", response_model=MeResponse, response_model_by_alias=True)
 async def me(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],

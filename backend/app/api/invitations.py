@@ -131,6 +131,14 @@ async def create_invitation(
         expires_at=datetime.now(timezone.utc) + timedelta(hours=body.expires_hours),
     )
     db.add(inv)
+    await db.flush()
+    from app.services import audit
+    await audit.record(
+        db, action="invitation.create", tenant_id=tenant.id,
+        actor_user_id=membership.user_id, entity_type="invitation",
+        entity_id=str(inv.id),
+        after={"kind": body.kind, "role": body.role},
+    )
     await db.commit()
     await db.refresh(inv)
 
@@ -274,6 +282,16 @@ async def claim_invitation(
         db.add(user); await db.flush()
 
     if inv.kind == "customer":
+        # Resolve auto-approve flag for this tenant — if the owner has
+        # turned off auto-approve in Settings → Customer Form, the new
+        # Customer lands in ``pending`` and needs an explicit approve from
+        # the dashboard before any installment can be issued against them.
+        ts = (await db.execute(
+            select(TenantSettings).where(TenantSettings.tenant_id == inv.tenant_id)
+        )).scalar_one_or_none()
+        auto_approve = ts.auto_approve_customers if ts else False
+        initial_status = CustomerStatus.active if auto_approve else CustomerStatus.pending
+
         # Build Customer; use phone from body (Telegram doesn't share it freely).
         c = Customer(
             tenant_id=inv.tenant_id,
@@ -284,7 +302,7 @@ async def claim_invitation(
             passport_number=body.get("passport_number"),
             jshshir=body.get("jshshir"),
             address=body.get("address"),
-            status=CustomerStatus.active,
+            status=initial_status,
             metadata_json={"extra": body.get("extra") or {}, "via_invitation": str(inv.id)},
         )
         if body.get("passport_series") and body.get("passport_number"):
@@ -304,10 +322,12 @@ async def claim_invitation(
         if existing:
             existing.is_active = True
             existing.role = role
+            existing.invitation_status = "active"
         else:
             db.add(TenantUser(
                 tenant_id=inv.tenant_id, user_id=user.id, role=role, is_active=True,
                 invited_by_id=inv.created_by_user_id,
+                invitation_status="active",   # they just claimed it
             ))
         if body.get("phone"):
             user.phone = body["phone"]
@@ -320,6 +340,13 @@ async def claim_invitation(
 
     inv.used_at = datetime.now(timezone.utc)
     inv.used_by_user_id = user.id
+    from app.services import audit
+    await audit.record(
+        db, action="invitation.claim", tenant_id=inv.tenant_id,
+        actor_user_id=user.id, entity_type="invitation",
+        entity_id=str(inv.id),
+        after={"kind": inv.kind, "telegram_id": u.id},
+    )
     await db.commit()
 
     # TODO Round 18: notify_tenant_target so the tenant's bot pings the owner

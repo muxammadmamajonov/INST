@@ -11,13 +11,13 @@ class LoginResponse(BaseModel):
 
 
 class MeTenant(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
     id: UUID
     slug: str
     name: str
     role: str
     status: str
-    plan_code: str = Field(alias="plan_code", serialization_alias="planCode")
+    plan_code: str = Field(serialization_alias="planCode")
 
 
 class MeResponse(BaseModel):
