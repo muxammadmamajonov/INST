@@ -1,11 +1,12 @@
 import { Bell, HelpCircle, LogOut, Search } from 'lucide-react';
 import { Logo } from './Logo';
-import { LocaleToggle } from './LocaleToggle';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { IconBtn } from '@/components/ui/IconBtn';
 import { setSessionToken } from '@/lib/api';
+import { isInsideTelegramClient } from '@/lib/telegram';
 
-/** Mobile topbar — desktop sidebar already shows the logo & search. */
+/** Mobile topbar — desktop sidebar already shows the logo & search.
+ *  Locale toggle was removed from here — it lives only on the Profile page now. */
 export function TopBar() {
   return (
     <header
@@ -17,7 +18,6 @@ export function TopBar() {
     >
       <Logo size={24} />
       <div className="ml-auto flex items-center gap-1.5">
-        <LocaleToggle />
         <IconBtn aria-label="Search"><Search size={16} /></IconBtn>
         <IconBtn dot aria-label="Notifications"><Bell size={16} /></IconBtn>
       </div>
@@ -30,22 +30,26 @@ function handleLogout() {
   location.assign('/auth/login');
 }
 
-/** Right-side action cluster used on every desktop page (search + bell + help + logout). */
+/** Right-side action cluster used on every desktop page (search + bell + help).
+ *  Logout is hidden inside the Telegram WebApp — initData would just re-log
+ *  the user in immediately, so the button only confuses people there. */
 export function DesktopActionBar({ children }: { children?: React.ReactNode }) {
+  const insideTg = isInsideTelegramClient();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SearchInput className="w-[280px] lg:w-[360px]" placeholder="Search…" />
       <IconBtn dot aria-label="Notifications"><Bell size={16} /></IconBtn>
       <IconBtn aria-label="Help"><HelpCircle size={16} /></IconBtn>
-      <LocaleToggle />
       {children}
-      <button
-        onClick={handleLogout}
-        className="flex h-10 items-center gap-1 rounded-xl border border-line bg-surface px-3 text-[13px] font-medium text-ink-soft hover:bg-ink/5"
-      >
-        <span>Chiqish</span>
-        <LogOut size={14} />
-      </button>
+      {!insideTg && (
+        <button
+          onClick={handleLogout}
+          className="flex h-10 items-center gap-1 rounded-xl border border-line bg-surface px-3 text-[13px] font-medium text-ink-soft hover:bg-ink/5"
+        >
+          <span>Chiqish</span>
+          <LogOut size={14} />
+        </button>
+      )}
     </div>
   );
 }

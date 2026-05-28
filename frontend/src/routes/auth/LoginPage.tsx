@@ -231,11 +231,40 @@ export default function LoginPage() {
     };
     window.addEventListener('message', onMsg);
 
-    // 3) Inject the widget script.
+    // 3) Render the widget. The official script attaches itself to an
+    //    *existing* button with class `tg-auth-button`, so we always render
+    //    that button up-front — that way the user sees something clickable
+    //    even if the script load races or fails. The button also doubles as
+    //    a manual fallback (see onClick handler below).
     slot.innerHTML = '';
     const btnWrap = document.createElement('div');
     btnWrap.className = 'flex justify-center w-full';
     slot.appendChild(btnWrap);
+
+    // Pre-rendered, styled button — the widget will replace it on script load.
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tg-auth-button inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#229ED9] px-5 text-base font-semibold text-white shadow-card hover:brightness-105';
+    btn.setAttribute('data-style', 'shine');
+    btn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg"><path d="M21.6 4.5L2.4 11.9c-.7.3-.7 1.3.1 1.5l5 1.5 1.9 5.9c.2.7 1 .9 1.5.4l2.7-2.6 5.3 3.9c.6.4 1.4.1 1.6-.6L23 6c.2-.8-.6-1.5-1.4-1.5z"/></svg>Sign In with Telegram';
+    // Manual fallback: if the script never attaches, this opens the OAuth URL.
+    btn.onclick = () => {
+      const params = new URLSearchParams({
+        bot_id: TG_CLIENT_ID,
+        origin: location.origin,
+        return_to: location.href,
+        request_access: 'write phone',
+      });
+      const popup = window.open(
+        `https://oauth.telegram.org/auth?${params}`,
+        'muddato_tg_oauth',
+        'width=480,height=640,scrollbars=yes',
+      );
+      // If popup blocked, do a same-window redirect.
+      if (!popup) location.href = `https://oauth.telegram.org/auth?${params}`;
+    };
+    btnWrap.appendChild(btn);
+
     const script = document.createElement('script');
     script.src = 'https://oauth.telegram.org/js/telegram-login.js?5';
     script.async = true;

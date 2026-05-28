@@ -78,11 +78,16 @@ export function Sidebar({ items, contextCard }: Props) {
         <Link
           to={items.find((it) => it.key === 'profile')?.to ?? `/${locale ?? 'uz'}/me/profile`}
           className="m-3 flex items-center gap-3 rounded-card border border-line bg-cream px-3 py-2.5 transition hover:border-ink/15"
+          title={t('nav.profile')}
         >
           <Avatar name={me.firstName ?? me.telegramUsername ?? '?'} photoUrl={me.photoUrl} size="sm" />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">{me.firstName} {me.lastName}</div>
-            <div className="truncate text-[11px] text-muted">{me.telegramUsername ? `@${me.telegramUsername}` : t('common.profile')}</div>
+            <div className="truncate text-sm font-medium">
+              {me.firstName ?? me.telegramUsername ?? t('nav.profile')}
+            </div>
+            <div className="truncate text-[11px] text-muted">
+              {me.telegramUsername ? `@${me.telegramUsername}` : `id ${me.telegramId}`}
+            </div>
           </div>
           <ChevronRight size={16} className="text-muted" />
         </Link>

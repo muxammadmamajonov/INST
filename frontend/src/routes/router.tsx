@@ -3,8 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Suspense, lazy } from 'react';
 
 import { AppShell } from '@/components/layout/AppShell';
-import { TenantContextCard } from '@/components/layout/Sidebar';
-import { useSession } from '@/store/session';
 import { useMe } from '@/hooks/useMe';
 import { getSessionToken } from '@/lib/api';
 import { isInsideTelegramClient } from '@/lib/telegram';
@@ -109,12 +107,10 @@ function RequireAuth() {
 function PlatformShell() {
   const { t, i18n } = useTranslation();
   const locale = (useParams<{ locale: Locale }>().locale ?? i18n.language) as Locale;
-  const me = useSession((s) => s.me);
   return (
     <AppShell
       sidebarItems={sidebarFor('platform', locale, t)}
       bottomNavItems={bottomNavFor('platform', locale, t)}
-      contextCard={<TenantContextCard title="Muddato HQ" subtitle={me?.platformRole ?? 'Super admin'} tone="dark" />}
     >
       <Suspense fallback={<PageLoading />}>
         <Routes>
@@ -140,15 +136,10 @@ function PlatformShell() {
 function TenantShell() {
   const { t, i18n } = useTranslation();
   const locale = (useParams<{ locale: Locale }>().locale ?? i18n.language) as Locale;
-  const me = useSession((s) => s.me);
-  const activeTenantId = useSession((s) => s.activeTenantId);
-  const tenant = me?.tenants.find((tn) => tn.id === activeTenantId) ?? me?.tenants?.[0];
-
   return (
     <AppShell
       sidebarItems={sidebarFor('tenant', locale, t)}
       bottomNavItems={bottomNavFor('tenant', locale, t)}
-      contextCard={tenant && <TenantContextCard title={tenant.name} subtitle="Business" tone="accent" />}
     >
       <Suspense fallback={<PageLoading />}>
         <Routes>
@@ -161,7 +152,7 @@ function TenantShell() {
           <Route path="broadcasts"   element={<Placeholder title={t('nav.broadcasts')} />} />
           <Route path="staff"        element={<Placeholder title={t('nav.staff')} />} />
           <Route path="settings"     element={<Placeholder title={t('nav.businessSettings')} />} />
-          <Route path="profile"      element={<Placeholder title={t('nav.profile')} />} />
+          <Route path="profile"      element={<ProfilePage />} />
         </Routes>
       </Suspense>
     </AppShell>
@@ -171,15 +162,10 @@ function TenantShell() {
 function StaffShell() {
   const { t, i18n } = useTranslation();
   const locale = (useParams<{ locale: Locale }>().locale ?? i18n.language) as Locale;
-  const me = useSession((s) => s.me);
-  const activeTenantId = useSession((s) => s.activeTenantId);
-  const tenant = me?.tenants.find((tn) => tn.id === activeTenantId) ?? me?.tenants?.[0];
-
   return (
     <AppShell
       sidebarItems={sidebarFor('staff', locale, t)}
       bottomNavItems={bottomNavFor('staff', locale, t)}
-      contextCard={tenant && <TenantContextCard title={tenant.name} subtitle="STAFF · Sotuvchi" tone="accent" />}
     >
       <Suspense fallback={<PageLoading />}>
         <Routes>
@@ -208,7 +194,7 @@ function ClientShell() {
           <Route path="home"     element={<ClientHomePage />} />
           <Route path="products" element={<Placeholder title={t('nav.products')} />} />
           <Route path="plans"    element={<Placeholder title={t('nav.installments')} />} />
-          <Route path="profile"  element={<Placeholder title={t('nav.profile')} />} />
+          <Route path="profile"  element={<ProfilePage />} />
         </Routes>
       </Suspense>
     </AppShell>

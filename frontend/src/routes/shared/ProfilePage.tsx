@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { LocaleToggle } from '@/components/layout/LocaleToggle';
 import { useSession } from '@/store/session';
 import { setSessionToken } from '@/lib/api';
-import { SUPPORT_USERNAME, BOT_USERNAME } from '@/lib/telegram';
+import { SUPPORT_USERNAME, BOT_USERNAME, isInsideTelegramClient, botDeepLink } from '@/lib/telegram';
 
 export default function ProfilePage() {
   const { t } = useTranslation();
@@ -123,9 +123,19 @@ export default function ProfilePage() {
             </ul>
           </div>
 
-          <Button variant="outline" size="md" onClick={signOut} className="self-stretch">
-            <LogOut size={16} /> {t('common.logout')}
-          </Button>
+          {isInsideTelegramClient() ? (
+            <a
+              href={botDeepLink()}
+              target="_blank" rel="noreferrer"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-3 text-[13px] font-medium text-ink-soft hover:bg-ink/5"
+            >
+              <Send size={16} /> @{BOT_USERNAME}
+            </a>
+          ) : (
+            <Button variant="outline" size="md" onClick={signOut} className="self-stretch">
+              <LogOut size={16} /> {t('common.logout')}
+            </Button>
+          )}
         </aside>
       </div>
     </>

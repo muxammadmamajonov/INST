@@ -1,14 +1,24 @@
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cn } from '@/lib/cn';
 import { SUPPORTED_LOCALES, type Locale } from '@/i18n';
 
-/** "O'Z / RU" pill toggle in the topbar — also rewrites the URL prefix. */
+/** "O'Z / RU" pill toggle. Also keeps i18n.language in sync with the URL
+ *  locale segment so t() never returns the raw key when the user lands on
+ *  /uz or /ru directly. */
 export function LocaleToggle({ className }: { className?: string }) {
   const { i18n } = useTranslation();
   const nav = useNavigate();
   const { locale: pathLocale } = useParams<{ locale: Locale }>();
   const current = (pathLocale ?? i18n.language) as Locale;
+
+  // Sync i18n with the URL — fixes raw-key flashes after a hard reload.
+  useEffect(() => {
+    if (pathLocale && pathLocale !== i18n.language) {
+      i18n.changeLanguage(pathLocale);
+    }
+  }, [pathLocale, i18n]);
 
   const setLocale = (next: Locale) => {
     if (next === current) return;
