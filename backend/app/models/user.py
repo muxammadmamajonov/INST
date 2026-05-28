@@ -5,7 +5,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, UniqueConstraint
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger, Boolean, DateTime, ForeignKey, Numeric, String, UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -69,6 +73,9 @@ class TenantUser(Base, TimestampMixin):
     # "pending" — invited but hasn't claimed the link yet
     # "revoked" — invitation explicitly revoked before claim
     invitation_status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+    # Per-staff commission override (% of installment total). NULL → use the
+    # tenant-wide ``TenantSettings.commission_rate_pct`` default (Round 24).
+    commission_rate_pct: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
 
     tenant: Mapped["Tenant"] = relationship(back_populates="memberships")
     user: Mapped["User"] = relationship(back_populates="memberships", foreign_keys=[user_id])

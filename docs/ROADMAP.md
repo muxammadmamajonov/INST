@@ -282,29 +282,31 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 24 — Hisobotlar (Owner retention) 🟢
+### Round 24 — Hisobotlar (Owner retention) ✅
 **Why:** Biznes egasi har kuni ko'radigan ekran. Retention'ning eng katta omili.
 
 **Backend:**
-- [ ] `app/api/reports.py` yangi modul:
-  - `GET /tenant/reports/aging` — buckets (0-30/31-60/61-90/90+)
-  - `GET /tenant/reports/cashflow?from=&to=&granularity=day|week|month`
-  - `GET /tenant/reports/staff-performance` — per-sotuvchi sotuv soni/summasi/komissiya
-  - `GET /tenant/reports/products` — brand/category breakdown
-  - `GET /tenant/reports/ltv` — customer LTV (top N)
-  - `GET /tenant/reports/margin` — cost_price'dan profit
-- [ ] Komissiya hisobi: `tenant_settings.commission_rate_pct` yoki per-staff `tenant_users.commission_rate_pct`
-- [ ] Export: `?format=pdf|csv|xlsx`
-- [ ] Cache (Redis) — 5 daqiqa TTL
+- [x] `app/api/reports.py` yangi modul:
+  - [x] `GET /tenant/reports/aging` — buckets (0-30/31-60/61-90/90+)
+  - [x] `GET /tenant/reports/cashflow?from=&to=&granularity=day|week|month`
+  - [x] `GET /tenant/reports/staff-performance` — per-sotuvchi sotuv soni/summasi/komissiya
+  - [x] `GET /tenant/reports/products` — brand/category breakdown
+  - [x] `GET /tenant/reports/ltv` — customer LTV (top N)
+  - [x] `GET /tenant/reports/margin` — cost_price'dan profit
+- [x] Komissiya hisobi: `tenant_settings.commission_rate_pct` yoki per-staff `tenant_users.commission_rate_pct` (migration `r24_commission`)
+- [x] Export: `?format=pdf|csv|xlsx` (CSV utf-8-sig, XLSX openpyxl, PDF WeasyPrint)
+- [x] Cache (Redis) — 5 daqiqa TTL (best-effort)
 
 **Frontend:**
-- [ ] `/tenant/reports` yangi sahifa
-- [ ] Filter bar: date range, branch, staff, category
-- [ ] 6 ta report card (visual: bar chart, donut, line chart — `Spark`, `Donut` mavjud)
-- [ ] "PDF eksport" / "CSV eksport" tugma har kartada
-- [ ] Mobile-responsive (sotuvchi telefonida ham ochsa bo'ladi)
+- [x] `/tenant/reports` yangi sahifa
+- [x] Filter bar: date range + granularity
+- [x] 6 ta report card (Spark line, Donut, KPI + jadvallar)
+- [x] "PDF / CSV / XLSX eksport" tugma har kartada (`downloadReport`)
+- [x] Mobile-responsive
 
-**Acceptance:** Owner Telegram'da har kuni 09:00 da "Bugungi briefing" notification oladi (cron'dan: due today, overdue, yesterday sales).
+**Acceptance:** Owner Telegram'da har kuni 09:00 da "Bugungi briefing" notification oladi (cron'dan: due today, overdue, yesterday sales). ✅ `daily_owner_briefing_job` kecha yig'ilgan summani ham qo'shadi.
+
+**Notes:** Backend smoke tests `tests/test_round24.py` (export bytes, endpoint registratsiyasi, komissiya ustunlari, migration chain). Suite: 42 passed / 1 skipped (PDF — WeasyPrint native libs faqat Docker'da).
 
 ---
 

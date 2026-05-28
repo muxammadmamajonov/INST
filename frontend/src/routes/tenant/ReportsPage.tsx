@@ -1,0 +1,275 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { KpiCard } from '@/components/ui/KpiCard';
+import { Donut } from '@/components/ui/Donut';
+import { Spark } from '@/components/ui/Spark';
+import { Button } from '@/components/ui/Button';
+import { money, pct, shortDate } from '@/lib/format';
+import {
+  downloadReport,
+  useReportAging, useReportCashflow, useReportLtv,
+  useReportMargin, useReportProducts, useReportStaff,
+  type Granularity,
+} from '@/lib/queries';
+
+function ExportRow({ path, params }: { path: string; params?: Record<string, unknown> }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState<string | null>(null);
+  const go = async (fmt: 'csv' | 'xlsx' | 'pdf') => {
+    setBusy(fmt);
+    try { await downloadReport(path, fmt, params); }
+    finally { setBusy(null); }
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => go('csv')}>
+        <Download size={14} /> CSV
+      </Button>
+      <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => go('xlsx')}>
+        <FileSpreadsheet size={14} /> XLSX
+      </Button>
+      <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => go('pdf')}>
+        <FileText size={14} /> PDF
+      </Button>
+      {busy && <span className="text-[11px] text-muted">{t('reports.exporting', 'Yuklanmoqda…')}</span>}
+    </div>
+  );
+}
+
+function Card({ title, hint, children, exportPath, exportParams }: {
+  title: string; hint?: string; children: React.ReactNode;
+  exportPath: string; exportParams?: Record<string, unknown>;
+}) {
+  return (
+    <section className="card p-0 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <div>
+          <h3 className="text-base font-semibold">{title}</h3>
+          {hint && <p className="mt-0.5 text-[12px] text-muted">{hint}</p>}
+        </div>
+        <ExportRow path={exportPath} params={exportParams} />
+      </div>
+      <div className="p-5">{children}</div>
+    </section>
+  );
+}
+
+const fmtDate = (d: Date) => d.toISOString().slice(0, 10);
+
+export default function TenantReportsPage() {
+  const { t } = useTranslation();
+
+  const today = new Date();
+  const monthAgo = new Date(today.getTime() - 30 * 86400_000);
+  const [from, setFrom] = useState(fmtDate(monthAgo));
+  const [to, setTo] = useState(fmtDate(today));
+  const [granularity, setGranularity] = useState<Granularity>('day');
+
+  const aging = useReportAging();
+  const cashflow = useReportCashflow({ from, to, granularity });
+  const staff = useReportStaff();
+  const products = useReportProducts();
+  const ltv = useReportLtv(20);
+  const margin = useReportMargin();
+
+  const a = aging.data;
+  const agingSlices = [
+    { key: 'b0_30',   label: '0–30',  value: a?.buckets.b0_30.count ?? 0,   color: '#2f8a5b' },
+    { key: 'b31_60',  label: '31–60', value: a?.buckets.b31_60.count ?? 0,  color: '#d9a441' },
+    { key: 'b61_90',  label: '61–90', value: a?.buckets.b61_90.count ?? 0,  color: '#e07347' },
+    { key: 'b90_plus', label: '90+',  value: a?.buckets.b90_plus.count ?? 0, color: '#c2492f' },
+  ];
+
+  const cf = cashflow.data;
+  const series = (cf?.series ?? []).map((s) => ({ x: shortDate(s.period), y: s.amount }));
+
+  return (
+    <>
+      <PageHeader
+        kicker={t('reports.kicker', 'OWNER · REPORTS')}
+        title={t('nav.reports', 'Hisobotlar')}
+        subtitle={t('reports.subtitle', 'Biznesingizning to‘liq moliyaviy ko‘rinishi — eksport qiling, tahlil qiling.')}
+      />
+
+      {/* Filter bar */}
+      <section className="card mb-6 flex flex-wrap items-end gap-4 p-4">
+        <label className="flex flex-col gap-1 text-[12px] text-ink-soft">
+          {t('reports.from', 'Boshlanish')}
+          <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)}
+            className="input h-9 rounded-lg border border-line bg-surface px-3 text-sm" />
+        </label>
+        <label className="flex flex-col gap-1 text-[12px] text-ink-soft">
+          {t('reports.to', 'Tugash')}
+          <input type="date" value={to} min={from} max={fmtDate(today)} onChange={(e) => setTo(e.target.value)}
+            className="input h-9 rounded-lg border border-line bg-surface px-3 text-sm" />
+        </label>
+        <label className="flex flex-col gap-1 text-[12px] text-ink-soft">
+          {t('reports.granularity', 'Davr')}
+          <select value={granularity} onChange={(e) => setGranularity(e.target.value as Granularity)}
+            className="input h-9 rounded-lg border border-line bg-surface px-3 text-sm">
+            <option value="day">{t('reports.gran.day', 'Kun')}</option>
+            <option value="week">{t('reports.gran.week', 'Hafta')}</option>
+            <option value="month">{t('reports.gran.month', 'Oy')}</option>
+          </select>
+        </label>
+      </section>
+
+      {/* Top KPIs from margin */}
+      <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label={t('reports.kpiRevenue', 'Tushum')} value={margin.data?.revenue ?? 0} unit={t('billing.currency')} />
+        <KpiCard label={t('reports.kpiGrossProfit', 'Yalpi foyda')} value={margin.data?.gross_profit ?? 0} unit={t('billing.currency')} tone="success" />
+        <KpiCard label={t('reports.kpiMargin', 'Marja')} value={pct(margin.data?.margin_pct ?? 0)} tone="accent" formatNumber={false} />
+        <KpiCard label={t('reports.kpiOutstanding', 'Qoldiq qarz')} value={a?.total_outstanding ?? 0} unit={t('billing.currency')} tone="warn" />
+      </section>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        {/* Cashflow */}
+        <Card title={t('reports.cashflow', 'Pul oqimi')} hint={t('reports.cashflowHint', 'Tasdiqlangan to‘lovlar')}
+          exportPath="/tenant/reports/cashflow" exportParams={{ from, to, granularity }}>
+          {cashflow.isLoading
+            ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : series.length === 0
+              ? <div className="py-10 text-center text-sm text-muted">{t('reports.empty', 'Maʼlumot yo‘q')}</div>
+              : (
+                <>
+                  <Spark data={series} />
+                  <div className="mt-3 text-sm text-ink-soft">
+                    {t('reports.total', 'Jami')}: <span className="font-semibold tabular-nums">{money(cf?.total ?? 0)} {t('billing.currency')}</span>
+                  </div>
+                </>
+              )}
+        </Card>
+
+        {/* Aging */}
+        <Card title={t('reports.aging', 'Qarz yoshi')} hint={t('reports.agingHint', 'Muddati o‘tgan kunlar bo‘yicha')}
+          exportPath="/tenant/reports/aging">
+          {aging.isLoading
+            ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : <Donut slices={agingSlices} total={a?.total_count ?? 0} totalLabel={t('reports.contracts', 'shartnoma')} />}
+        </Card>
+
+        {/* Staff performance */}
+        <Card title={t('reports.staff', 'Xodimlar samaradorligi')} hint={t('reports.staffHint', 'Sotuv hajmi va komissiya')}
+          exportPath="/tenant/reports/staff-performance">
+          {staff.isLoading
+            ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : (staff.data?.staff.length ?? 0) === 0
+              ? <div className="py-10 text-center text-sm text-muted">{t('reports.empty', 'Maʼlumot yo‘q')}</div>
+              : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-muted">
+                        <th className="py-2 pr-3 font-medium">{t('reports.col.staff', 'Xodim')}</th>
+                        <th className="py-2 pr-3 text-right font-medium">{t('reports.col.sales', 'Sotuv')}</th>
+                        <th className="py-2 pr-3 text-right font-medium">{t('reports.col.volume', 'Hajm')}</th>
+                        <th className="py-2 text-right font-medium">{t('reports.col.commission', 'Komissiya')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {staff.data!.staff.map((r) => (
+                        <tr key={r.user_id ?? r.name} className="border-b border-line last:border-0">
+                          <td className="py-2 pr-3 truncate">{r.name}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{r.sales_count}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{money(r.volume)}</td>
+                          <td className="py-2 text-right tabular-nums">{money(r.commission)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+        </Card>
+
+        {/* Products */}
+        <Card title={t('reports.products', 'Mahsulotlar')} hint={t('reports.productsHint', 'Brend / kategoriya bo‘yicha')}
+          exportPath="/tenant/reports/products">
+          {products.isLoading
+            ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : (products.data?.rows.length ?? 0) === 0
+              ? <div className="py-10 text-center text-sm text-muted">{t('reports.empty', 'Maʼlumot yo‘q')}</div>
+              : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-muted">
+                        <th className="py-2 pr-3 font-medium">{t('reports.col.brand', 'Brend')}</th>
+                        <th className="py-2 pr-3 font-medium">{t('reports.col.category', 'Kategoriya')}</th>
+                        <th className="py-2 pr-3 text-right font-medium">{t('reports.col.qty', 'Soni')}</th>
+                        <th className="py-2 text-right font-medium">{t('reports.col.revenue', 'Tushum')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {products.data!.rows.map((r, i) => (
+                        <tr key={`${r.brand}-${r.category}-${i}`} className="border-b border-line last:border-0">
+                          <td className="py-2 pr-3 truncate">{r.brand || '—'}</td>
+                          <td className="py-2 pr-3 truncate">{r.category || '—'}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{r.qty}</td>
+                          <td className="py-2 text-right tabular-nums">{money(r.revenue)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+        </Card>
+
+        {/* LTV — top customers */}
+        <Card title={t('reports.ltv', 'Eng qimmatli mijozlar')} hint={t('reports.ltvHint', 'Umrbod qiymat bo‘yicha (top 20)')}
+          exportPath="/tenant/reports/ltv" exportParams={{ limit: 20 }}>
+          {ltv.isLoading
+            ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : (ltv.data?.customers.length ?? 0) === 0
+              ? <div className="py-10 text-center text-sm text-muted">{t('reports.empty', 'Maʼlumot yo‘q')}</div>
+              : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-muted">
+                        <th className="py-2 pr-3 font-medium">{t('reports.col.customer', 'Mijoz')}</th>
+                        <th className="py-2 pr-3 text-right font-medium">{t('reports.col.contracts', 'Shartnoma')}</th>
+                        <th className="py-2 pr-3 text-right font-medium">{t('reports.col.ltv', 'LTV')}</th>
+                        <th className="py-2 text-right font-medium">{t('reports.col.paid', 'To‘langan')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ltv.data!.customers.map((c) => (
+                        <tr key={c.customer_id} className="border-b border-line last:border-0">
+                          <td className="py-2 pr-3 truncate">{c.name}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{c.contracts}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{money(c.lifetime_value)}</td>
+                          <td className="py-2 text-right tabular-nums">{money(c.paid)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+        </Card>
+
+        {/* Margin */}
+        <Card title={t('reports.margin', 'Marja tahlili')} hint={t('reports.marginHint', 'Tannarx maʼlum bo‘lgan tovarlar bo‘yicha')}
+          exportPath="/tenant/reports/margin">
+          {margin.isLoading
+            ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : (
+              <dl className="grid grid-cols-2 gap-y-3 text-sm">
+                <dt className="text-ink-soft">{t('reports.kpiRevenue', 'Tushum')}</dt>
+                <dd className="text-right font-medium tabular-nums">{money(margin.data?.revenue ?? 0)}</dd>
+                <dt className="text-ink-soft">{t('reports.costKnown', 'Tannarx (maʼlum)')}</dt>
+                <dd className="text-right font-medium tabular-nums">{money(margin.data?.cost_known ?? 0)}</dd>
+                <dt className="text-ink-soft">{t('reports.kpiGrossProfit', 'Yalpi foyda')}</dt>
+                <dd className="text-right font-medium tabular-nums">{money(margin.data?.gross_profit ?? 0)}</dd>
+                <dt className="text-ink-soft">{t('reports.kpiMargin', 'Marja')}</dt>
+                <dd className="text-right font-medium tabular-nums">{pct(margin.data?.margin_pct ?? 0)}</dd>
+                <dt className="text-ink-soft">{t('reports.coverage', 'Tannarx qamrovi')}</dt>
+                <dd className="text-right font-medium tabular-nums">{margin.data?.qty_with_cost ?? 0} / {margin.data?.qty_total ?? 0}</dd>
+              </dl>
+            )}
+        </Card>
+      </div>
+    </>
+  );
+}

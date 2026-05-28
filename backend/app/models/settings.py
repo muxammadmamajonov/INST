@@ -95,6 +95,14 @@ class TenantSettings(Base, TimestampMixin):
     # Default False — privacy-by-default; the network is reciprocal.
     risk_network_opt_in: Mapped[bool] = mapped_column(default=False, nullable=False)
 
+    # ── staff commission (Round 24 reports) ────────────────────────
+    # Tenant-wide default commission rate (% of installment total) used by the
+    # staff-performance report. A per-staff override lives on
+    # ``TenantUser.commission_rate_pct`` (NULL → fall back to this default).
+    commission_rate_pct: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), default=Decimal("0"), nullable=False,
+    )
+
     # ── contract PDF customisation (Round 19, Pro+ plan) ────────────
     # Raw HTML uploaded by the tenant. Rendered via Jinja2 with the same
     # context as the bundled default. Validated at save via

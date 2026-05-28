@@ -61,6 +61,7 @@ class CalcDefaultsIn(BaseModel):
     default_late_fee_pct_per_day: Decimal | None = Field(default=None, ge=0, le=10)
     default_min_down_pct:         Decimal | None = Field(default=None, ge=0, le=100)
     early_payoff_discount_pct:    Decimal | None = Field(default=None, ge=0, le=50)
+    commission_rate_pct:          Decimal | None = Field(default=None, ge=0, le=100)
 
 
 class PaymentsIn(BaseModel):
@@ -149,6 +150,7 @@ def _serialize(s: TenantSettings) -> dict:
             "default_late_fee_pct_per_day": float(s.default_late_fee_pct_per_day or 0),
             "default_min_down_pct":         float(s.default_min_down_pct or 0),
             "early_payoff_discount_pct":    float(getattr(s, "early_payoff_discount_pct", 0) or 0),
+            "commission_rate_pct":          float(getattr(s, "commission_rate_pct", 0) or 0),
         },
         "payments": {
             "payment_methods":           s.payment_methods or {},

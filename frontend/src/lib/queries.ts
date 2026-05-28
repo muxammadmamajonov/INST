@@ -608,3 +608,102 @@ export function useMyInstallment(id: string | undefined) {
   });
 }
 
+// ── Reports (Round 24) ───────────────────────────────────────────────────────
+
+export interface AgingBucket { count: number; outstanding: number }
+export interface AgingReport {
+  as_of: string;
+  buckets: { b0_30: AgingBucket; b31_60: AgingBucket; b61_90: AgingBucket; b90_plus: AgingBucket };
+  total_outstanding: number;
+  total_count: number;
+}
+export interface CashflowReport {
+  from: string; to: string; granularity: string;
+  series: { period: string; count: number; amount: number }[];
+  total: number;
+}
+export interface StaffPerfRow {
+  user_id: string | null; name: string; sales_count: number;
+  volume: number; commission_rate_pct: number; commission: number;
+}
+export interface StaffReport {
+  default_rate_pct: number; staff: StaffPerfRow[];
+  total_volume: number; total_commission: number;
+}
+export interface ProductsReport {
+  rows: { brand: string; category: string; qty: number; revenue: number }[];
+  total_revenue: number; total_qty: number;
+}
+export interface LtvReport {
+  limit: number;
+  customers: { customer_id: string; name: string; phone: string | null;
+    contracts: number; lifetime_value: number; paid: number }[];
+}
+export interface MarginReport {
+  revenue: number; cost_known: number; gross_profit: number;
+  margin_pct: number; qty_with_cost: number; qty_total: number;
+}
+
+export type Granularity = 'day' | 'week' | 'month';
+
+export function useReportAging() {
+  return useQuery({
+    queryKey: ['tenant', 'reports', 'aging'],
+    queryFn: async () => (await api.get<AgingReport>('/tenant/reports/aging')).data,
+    staleTime: 60_000,
+  });
+}
+export function useReportCashflow(p: { from?: string; to?: string; granularity?: Granularity }) {
+  return useQuery({
+    queryKey: ['tenant', 'reports', 'cashflow', p],
+    queryFn: async () => (await api.get<CashflowReport>('/tenant/reports/cashflow', {
+      params: { from: p.from, to: p.to, granularity: p.granularity },
+    })).data,
+    staleTime: 60_000,
+  });
+}
+export function useReportStaff() {
+  return useQuery({
+    queryKey: ['tenant', 'reports', 'staff'],
+    queryFn: async () => (await api.get<StaffReport>('/tenant/reports/staff-performance')).data,
+    staleTime: 60_000,
+  });
+}
+export function useReportProducts() {
+  return useQuery({
+    queryKey: ['tenant', 'reports', 'products'],
+    queryFn: async () => (await api.get<ProductsReport>('/tenant/reports/products')).data,
+    staleTime: 60_000,
+  });
+}
+export function useReportLtv(limit = 20) {
+  return useQuery({
+    queryKey: ['tenant', 'reports', 'ltv', limit],
+    queryFn: async () => (await api.get<LtvReport>('/tenant/reports/ltv', { params: { limit } })).data,
+    staleTime: 60_000,
+  });
+}
+export function useReportMargin() {
+  return useQuery({
+    queryKey: ['tenant', 'reports', 'margin'],
+    queryFn: async () => (await api.get<MarginReport>('/tenant/reports/margin')).data,
+    staleTime: 60_000,
+  });
+}
+
+/** Download a report export (csv|xlsx|pdf) via the authed axios client and
+ *  trigger a browser save. Keeps the Bearer + same-origin proxy semantics. */
+export async function downloadReport(
+  path: string, format: 'csv' | 'xlsx' | 'pdf', params?: Record<string, unknown>,
+): Promise<void> {
+  const res = await api.get(path, { params: { ...params, format }, responseType: 'blob' });
+  const cd = String(res.headers['content-disposition'] ?? '');
+  const m = cd.match(/filename="([^"]+)"/);
+  const name = m?.[1] ?? `report.${format}`;
+  const url = URL.createObjectURL(res.data as Blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click();
+  a.remove(); URL.revokeObjectURL(url);
+}
+

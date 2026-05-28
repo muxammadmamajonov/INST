@@ -45,7 +45,7 @@ from uuid import UUID
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -532,14 +532,28 @@ async def daily_owner_briefing_job() -> dict[str, Any]:
                     Installment.status == InstallmentStatus.overdue,
                 )
             )).scalars().all()
-            if not due_today and not overdue:
+            # Yesterday's collected (approved) payments.
+            from app.models import Payment
+            from app.models.enums import PaymentStatus
+            yesterday = today - timedelta(days=1)
+            collected = (await db.execute(
+                select(func.coalesce(func.sum(Payment.amount), Decimal("0")))
+                .where(
+                    Payment.tenant_id == t.id,
+                    Payment.status == PaymentStatus.approved,
+                    func.date(func.coalesce(Payment.paid_at, Payment.approved_at, Payment.created_at)) == yesterday,
+                )
+            )).scalar_one()
+
+            if not due_today and not overdue and not collected:
                 continue
             sum_due = sum((i.monthly_amount or Decimal("0")) for i in due_today)
             text = (
                 f"<b>Bugungi briefing</b>\n"
                 f"📅 Bugun to'lash kerak: <b>{len(due_today)}</b> "
                 f"(~{sum_due:,.0f} so'm)\n"
-                f"⚠️ Kechikkanlar: <b>{len(overdue)}</b>"
+                f"⚠️ Kechikkanlar: <b>{len(overdue)}</b>\n"
+                f"💰 Kecha yig'ildi: <b>{collected:,.0f} so'm</b>"
             )
             owners = (await db.execute(
                 select(User.telegram_id)

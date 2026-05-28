@@ -32,6 +32,7 @@ const TENANT: Item[] = [
   { key: 'payments',     label: 'nav.payments',         icon: Wallet,     slug: 'payments'     },
   { key: 'broadcasts',   label: 'nav.broadcasts',       icon: Megaphone,  slug: 'broadcasts'   },
   { key: 'staff',        label: 'nav.staff',            icon: Users,      slug: 'staff'        },
+  { key: 'reports',      label: 'nav.reports',          icon: BarChart3,  slug: 'reports'      },
   { key: 'settings',     label: 'nav.businessSettings', icon: Settings,   slug: 'settings'     },
   { key: 'profile',      label: 'nav.profile',          icon: CircleUser, slug: 'profile'      },
 ];
@@ -89,11 +90,11 @@ export function bottomNavFor(persona: 'platform' | 'tenant' | 'staff' | 'client'
     return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[2]!, PLATFORM[3]!, PLATFORM[11]!], t);
   }
   if (persona === 'tenant') {
-    return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[3]!, TENANT[4]!, TENANT[8]!], t);
+    return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[3]!, TENANT[4]!, TENANT[9]!], t);
   }
   if (persona === 'staff') return buildBottom(locale, 'staff', STAFF_OPEN, t);
   return buildBottom(locale, 'me', CLIENT, t);
 }
 
 // Activity icon kept for the ad campaigns icon if someone wants a swap later.
-export const _unused: LucideIcon[] = [Activity, BarChart3, BookText];
+export const _unused: LucideIcon[] = [Activity, BookText];
