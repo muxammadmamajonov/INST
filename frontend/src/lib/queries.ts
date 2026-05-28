@@ -412,3 +412,102 @@ export function usePlatformSettings() {
     staleTime: 60_000,
   });
 }
+
+
+// ── Customer (Mini-App) /me/* queries — Round 21.1 ────────────────────────
+
+export interface MyInstallmentHeadline {
+  kind: 'upcoming' | 'due_today' | 'overdue';
+  days?: number;
+  due_date?: string;
+  amount?: string;
+}
+
+export interface MyInstallmentRow {
+  id: string;
+  tenant_id: string;
+  tenant_name: string;
+  tenant_logo: string | null;
+  contract_number: string | null;
+  reference: string | null;
+  item_summary: string;
+  principal: string;
+  paid_amount: string;
+  remaining: string;
+  monthly_amount: string;
+  months: number;
+  paid_count: number;
+  status: 'draft' | 'active' | 'overdue' | 'completed' | 'cancelled';
+  next_due_date: string | null;
+  headline: MyInstallmentHeadline | null;
+  start_date: string | null;
+}
+
+export interface MySummary {
+  total_outstanding: string;
+  due_this_month: string;
+  due_today: string;
+  overdue_count: number;
+  installments_count: number;
+  next_due_date: string | null;
+  next_due_amount: string;
+}
+
+export function useMySummary() {
+  return useQuery({
+    queryKey: ['me', 'summary'],
+    queryFn: async () => (await api.get<MySummary>('/me/summary')).data,
+    staleTime: 30_000,
+  });
+}
+
+export function useMyInstallments(filter: 'open' | 'completed' | 'all' = 'open') {
+  return useQuery({
+    queryKey: ['me', 'installments', filter],
+    queryFn: async () =>
+      (await api.get<MyInstallmentRow[]>('/me/installments', { params: { status_filter: filter } })).data,
+    staleTime: 30_000,
+  });
+}
+
+export interface MyInstallmentDetail {
+  id: string;
+  tenant: { id: string; name: string; logo: string | null; slug: string };
+  contract_number: string | null;
+  reference: string | null;
+  status: 'draft' | 'active' | 'overdue' | 'completed' | 'cancelled';
+  principal: string;
+  paid_amount: string;
+  remaining: string;
+  monthly_amount: string;
+  total_amount: string;
+  down_payment: string;
+  months: number;
+  paid_count: number;
+  start_date: string | null;
+  next_due_date: string | null;
+  headline: MyInstallmentHeadline | null;
+  items: Array<{
+    name: string; variant: string | null; serial: string | null;
+    qty: number; unit_price: string; line_total: string;
+  }>;
+  schedule: Array<{
+    n: number; due_date: string | null; amount: string;
+    status: 'paid' | 'next' | 'future';
+  }>;
+  payments: Array<{
+    id: string; amount: string; method: string; status: string;
+    paid_at: string | null; external_ref: string | null;
+    receipt_image_url: string | null;
+  }>;
+}
+
+export function useMyInstallment(id: string | undefined) {
+  return useQuery({
+    queryKey: ['me', 'installment', id],
+    queryFn: async () => (await api.get<MyInstallmentDetail>(`/me/installments/${id}`)).data,
+    enabled: !!id,
+    staleTime: 15_000,
+  });
+}
+

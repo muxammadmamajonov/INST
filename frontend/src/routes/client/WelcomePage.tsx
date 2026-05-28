@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useSession } from '@/store/session';
+import { useMySummary } from '@/lib/queries';
 import { SUPPORT_USERNAME, getTelegramWebApp } from '@/lib/telegram';
 
 /**
@@ -35,6 +36,21 @@ export default function ClientWelcomePage() {
       nav(`/i/${sp.slice(4)}`, { replace: true });
     }
   }, [nav, forwarded]);
+
+  // If the user already has installments at some shop, skip the 3-personas
+  // hub and take them straight to the home screen. The summary query is
+  // cheap and the redirect happens before render so they never see a flash
+  // of the placeholder cards.
+  const summary = useMySummary();
+  useEffect(() => {
+    if (forwarded) return;
+    const count = summary.data?.installments_count ?? 0;
+    if (count > 0) {
+      const locale = window.location.pathname.split('/')[1] === 'ru' ? 'ru' : 'uz';
+      setForwarded(true);
+      nav(`/${locale}/me/my`, { replace: true });
+    }
+  }, [summary.data, nav, forwarded]);
 
   return (
     <div className="mx-auto w-full max-w-[640px]">
