@@ -305,3 +305,201 @@ async def my_installment_detail(
             if p.status in (PaymentStatus.approved, PaymentStatus.pending)
         ],
     }
+
+
+# ╭─────────────────────────────────────────────────────────────────────╮
+# │ Round 21.2 — payment initiation + status polling                    │
+# ╰─────────────────────────────────────────────────────────────────────╯
+
+from pydantic import BaseModel, Field
+from urllib.parse import urlencode
+
+from app.config import settings as app_settings
+from app.models import TenantSettings
+from app.models.enums import PaymentMethod
+
+
+class InitiatePaymentIn(BaseModel):
+    installment_id: UUID
+    amount: Decimal = Field(gt=0, decimal_places=2, max_digits=14)
+    method: str = Field(pattern=r"^(click|payme|cash)$")
+
+
+class InitiatePaymentOut(BaseModel):
+    payment_id: str
+    method: str
+    pay_url: str | None = None
+    deep_link: str | None = None
+    expires_in_seconds: int = 600
+
+
+def _build_click_url(*, service_id: str, merchant_id: str, amount: Decimal,
+                     payment_id: str, return_url: str) -> str:
+    qs = urlencode({
+        "service_id":         service_id,
+        "merchant_id":        merchant_id,
+        "amount":             str(amount.quantize(Decimal("0.01"))),
+        "transaction_param":  payment_id,
+        "return_url":         return_url,
+    })
+    return f"https://my.click.uz/services/pay?{qs}"
+
+
+def _build_payme_url(*, merchant_id: str, amount: Decimal, installment_id: str,
+                     return_url: str) -> str:
+    """Payme checkout deep-link.
+
+    Payme expects a base64'd `;`-joined param string. We build the canonical
+    "ac.installment_id=...;a=<tiyin>;m=<merchant>;c=<return>" payload and
+    base64-encode it, then prefix `https://checkout.paycom.uz/`.
+    """
+    import base64
+    amount_tiyin = int((amount * Decimal(100)).to_integral_value())
+    payload = (
+        f"m={merchant_id};"
+        f"ac.installment_id={installment_id};"
+        f"a={amount_tiyin};"
+        f"c={return_url}"
+    )
+    return "https://checkout.paycom.uz/" + base64.b64encode(payload.encode()).decode()
+
+
+@router.post("/payments/initiate", response_model=InitiatePaymentOut)
+async def initiate_payment(
+    body: InitiatePaymentIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> InitiatePaymentOut:
+    """Mint a pending Payment + return the right deep-link for the chosen
+    method. Customer's wallet app (Click/Payme) then drives the flow until
+    the provider webhook flips the Payment to approved.
+
+    For `cash`, we don't create a Payment row yet — Round 21.3 receipt
+    upload is the next step. Returns an empty deep-link so the frontend
+    forwards to the upload flow.
+    """
+    customers = await _my_customer_rows(db, user)
+    customer_ids = {c.id for c in customers}
+
+    inst = (await db.execute(
+        select(Installment).where(Installment.id == body.installment_id)
+    )).scalar_one_or_none()
+    if inst is None or inst.customer_id not in customer_ids:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    if inst.status in (InstallmentStatus.completed, InstallmentStatus.cancelled):
+        raise HTTPException(status.HTTP_409_CONFLICT, "installment_closed")
+
+    # For online providers we need the tenant's merchant creds.
+    tsettings = (await db.execute(
+        select(TenantSettings).where(TenantSettings.tenant_id == inst.tenant_id)
+    )).scalar_one_or_none()
+
+    if body.method == "cash":
+        # No row yet — the receipt-upload endpoint creates the pending row
+        # with the file attached. Frontend forwards to upload UI.
+        return InitiatePaymentOut(
+            payment_id="",
+            method="cash",
+            pay_url=None,
+            deep_link=None,
+        )
+
+    customer = next(iter(c for c in customers if c.id == inst.customer_id))
+    payment = Payment(
+        tenant_id=inst.tenant_id,
+        installment_id=inst.id,
+        customer_id=customer.id,
+        amount=body.amount,
+        method=PaymentMethod(body.method),
+        status=PaymentStatus.pending,
+    )
+    db.add(payment)
+    await db.commit()
+    await db.refresh(payment)
+
+    return_url = f"{app_settings.frontend_url.rstrip('/')}/uz/me/installments/{inst.id}"
+    if body.method == "click":
+        if not (tsettings and tsettings.click_service_id and tsettings.click_merchant_id):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "click_not_configured — do'kon Click hisobini sozlamagan",
+            )
+        pay_url = _build_click_url(
+            service_id=tsettings.click_service_id,
+            merchant_id=tsettings.click_merchant_id,
+            amount=body.amount,
+            payment_id=str(payment.id),
+            return_url=return_url,
+        )
+        return InitiatePaymentOut(payment_id=str(payment.id), method="click", pay_url=pay_url, deep_link=pay_url)
+    if body.method == "payme":
+        if not (tsettings and tsettings.payme_merchant_id):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "payme_not_configured — do'kon Payme hisobini sozlamagan",
+            )
+        pay_url = _build_payme_url(
+            merchant_id=tsettings.payme_merchant_id,
+            amount=body.amount,
+            installment_id=str(inst.id),
+            return_url=return_url,
+        )
+        return InitiatePaymentOut(payment_id=str(payment.id), method="payme", pay_url=pay_url, deep_link=pay_url)
+
+    raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown_method")
+
+
+@router.get("/payments/{payment_id}/status")
+async def payment_status(
+    payment_id: UUID,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Polling endpoint — the Mini-App calls this every few seconds after
+    forwarding the user to the provider. Returns 404 if the user isn't
+    the customer on the underlying installment."""
+    customers = await _my_customer_rows(db, user)
+    customer_ids = {c.id for c in customers}
+
+    pay = (await db.execute(select(Payment).where(Payment.id == payment_id))).scalar_one_or_none()
+    if pay is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "payment_not_found")
+    if pay.customer_id not in customer_ids:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "no_access")
+    return {
+        "id":          str(pay.id),
+        "status":      pay.status.value,
+        "method":      pay.method.value,
+        "amount":      _money(pay.amount),
+        "paid_at":     pay.paid_at.isoformat() if pay.paid_at else None,
+        "external_ref": pay.external_ref,
+    }
+
+
+@router.get("/installments/{installment_id}/payment-methods")
+async def list_payment_methods(
+    installment_id: UUID,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Which methods are available for this customer + installment?
+    Driven by tenant_settings.payment_methods + the presence of credentials
+    for online providers."""
+    customers = await _my_customer_rows(db, user)
+    customer_ids = {c.id for c in customers}
+    inst = (await db.execute(select(Installment).where(Installment.id == installment_id))).scalar_one_or_none()
+    if inst is None or inst.customer_id not in customer_ids:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    s = (await db.execute(
+        select(TenantSettings).where(TenantSettings.tenant_id == inst.tenant_id)
+    )).scalar_one_or_none()
+    enabled = (s.payment_methods if s else {}) or {}
+    methods = []
+    if enabled.get("click") and s and s.click_service_id and s.click_merchant_id:
+        methods.append({"method": "click", "label": "Click", "online": True})
+    if enabled.get("payme") and s and s.payme_merchant_id:
+        methods.append({"method": "payme", "label": "Payme", "online": True})
+    # cash is always offered — Round 21.3 receipt upload covers it
+    if enabled.get("cash", True):
+        methods.append({"method": "cash", "label": "Naqd", "online": False})
+    return {"methods": methods, "card_instructions": s.card_payment_instructions if s else None}

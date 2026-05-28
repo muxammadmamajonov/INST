@@ -1,0 +1,281 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  ArrowLeft, ArrowRight, Banknote, CheckCircle2, CreditCard,
+  Loader2, RefreshCw, ShoppingBag,
+} from 'lucide-react';
+import { useMyInstallment } from '@/lib/queries';
+import { api } from '@/lib/api';
+import { money } from '@/lib/format';
+
+/** /me/installments/:id/pay
+ *
+ *  Two phases:
+ *   - "select" — show available methods (Click/Payme/Cash) and let the
+ *     user pick + edit amount; default = installment.monthly_amount.
+ *   - "wait"   — after method=click|payme: we've POSTed initiate, redirected
+ *     the user to the provider; we poll /me/payments/{id}/status until
+ *     approved or until the user comes back. Refresh button re-queries.
+ *
+ *  Cash path forwards to the receipt-upload page (Round 21.3, ?method=cash).
+ */
+interface MethodRow {
+  method: 'click' | 'payme' | 'cash';
+  label: string;
+  online: boolean;
+}
+
+export default function ClientPayPage() {
+  const { id } = useParams<{ id: string }>();
+  const [params, setParams] = useSearchParams();
+  const { t, i18n } = useTranslation();
+  const locale = (i18n.language?.startsWith('ru') ? 'ru' : 'uz') as 'uz' | 'ru';
+  const nav = useNavigate();
+
+  const inst = useMyInstallment(id);
+  const [methods, setMethods] = useState<MethodRow[] | null>(null);
+  const [methodsErr, setMethodsErr] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<MethodRow['method'] | null>(null);
+  const [amount, setAmount] = useState<string>('');
+  const [initiating, setInitiating] = useState(false);
+  const [paymentId, setPaymentId] = useState<string | null>(params.get('payment_id'));
+  const [status, setStatus] = useState<string | null>(null);
+
+  // Default amount = monthly_amount once installment loads.
+  useEffect(() => {
+    if (inst.data && !amount) setAmount(inst.data.monthly_amount);
+  }, [inst.data, amount]);
+
+  // Load available methods for THIS tenant/installment.
+  useEffect(() => {
+    if (!id) return;
+    api.get<{ methods: MethodRow[]; card_instructions: string | null }>(
+      `/me/installments/${id}/payment-methods`,
+    )
+      .then((r) => setMethods(r.data.methods))
+      .catch((err) => {
+        const e = err as { response?: { data?: { detail?: string } }; message?: string };
+        setMethodsErr(e.response?.data?.detail ?? e.message ?? 'failed');
+      });
+  }, [id]);
+
+  // Poll payment status while waiting.
+  useEffect(() => {
+    if (!paymentId) return;
+    let cancelled = false;
+    let attempt = 0;
+    const tick = async () => {
+      if (cancelled) return;
+      try {
+        const r = await api.get<{ status: string }>(`/me/payments/${paymentId}/status`);
+        if (cancelled) return;
+        setStatus(r.data.status);
+        if (r.data.status === 'approved' || r.data.status === 'rejected' || r.data.status === 'refunded') {
+          return;  // stop polling
+        }
+      } catch {
+        // 4xx is terminal; transient network bumps just retry
+      }
+      attempt += 1;
+      // backoff: 3s, 5s, 8s, 8s, 8s, ...
+      const delay = attempt <= 1 ? 3000 : attempt <= 2 ? 5000 : 8000;
+      setTimeout(tick, delay);
+    };
+    tick();
+    return () => { cancelled = true; };
+  }, [paymentId]);
+
+  // ── handlers ────────────────────────────────────────────────────────
+  const onInitiate = async () => {
+    if (!id || !chosen) return;
+    if (chosen === 'cash') {
+      nav(`/${locale}/me/installments/${id}/receipt?amount=${encodeURIComponent(amount || '0')}`);
+      return;
+    }
+    setInitiating(true);
+    try {
+      const { data } = await api.post<{ payment_id: string; method: string; pay_url: string | null }>(
+        '/me/payments/initiate',
+        { installment_id: id, amount, method: chosen },
+      );
+      setPaymentId(data.payment_id);
+      setParams({ payment_id: data.payment_id, method: data.method }, { replace: true });
+      if (data.pay_url) {
+        // Open the provider checkout. On mobile this jumps to the wallet app;
+        // on desktop it opens a tab. Either way, we keep this tab on the
+        // polling screen so the customer comes back to a status update.
+        window.open(data.pay_url, '_blank', 'noopener');
+      }
+    } catch (err) {
+      const e = err as { response?: { data?: { detail?: string } }; message?: string };
+      alert(e.response?.data?.detail ?? e.message ?? 'failed');
+    } finally {
+      setInitiating(false);
+    }
+  };
+
+  const refresh = async () => {
+    if (!paymentId) return;
+    try {
+      const r = await api.get<{ status: string }>(`/me/payments/${paymentId}/status`);
+      setStatus(r.data.status);
+    } catch {/* */}
+  };
+
+  // ── render ──────────────────────────────────────────────────────────
+  if (inst.isLoading) {
+    return (
+      <div className="grid min-h-[40vh] place-items-center">
+        <Loader2 className="animate-spin text-accent" size={24} />
+      </div>
+    );
+  }
+  if (!inst.data) {
+    return <div className="text-center text-sm text-muted">{t('client.notFound', 'Topilmadi')}</div>;
+  }
+
+  const i = inst.data;
+
+  // Phase: waiting for provider
+  if (paymentId && (status === null || status === 'pending')) {
+    return (
+      <div className="mx-auto w-full max-w-[420px]">
+        <button onClick={() => nav(-1)} className="mb-3 inline-flex items-center gap-1 text-[12px] text-muted">
+          <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
+        </button>
+        <div className="rounded-card border border-line bg-surface p-6 text-center">
+          <Loader2 className="mx-auto animate-spin text-accent" size={32} />
+          <div className="mt-4 text-base font-semibold">{t('client.payingTitle', 'To\'lov amalga oshmoqda…')}</div>
+          <p className="mt-1 text-[12px] text-muted">
+            {t('client.payingBody', 'Wallet ilovasida to\'lovni tasdiqlang. So\'ng shu sahifa avtomatik yangilanadi.')}
+          </p>
+          <button
+            onClick={refresh}
+            className="mt-4 inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-3 py-1.5 text-[12px] font-medium hover:bg-cream"
+          >
+            <RefreshCw size={12} /> {t('client.refresh', 'Yangilash')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Phase: terminal
+  if (paymentId && status === 'approved') {
+    return (
+      <div className="mx-auto w-full max-w-[420px]">
+        <div className="rounded-card border border-success/30 bg-success/10 p-6 text-center">
+          <CheckCircle2 className="mx-auto text-success" size={40} />
+          <div className="mt-3 text-base font-semibold">{t('client.paidTitle', 'To\'lov qabul qilindi')}</div>
+          <p className="mt-1 text-[12px] text-ink-soft">
+            {t('client.paidBody', 'Qarz qoldiq yangilandi. Chek yuklab olish uchun installment sahifasiga qayting.')}
+          </p>
+          <button
+            onClick={() => nav(`/${locale}/me/installments/${id}`)}
+            className="mt-4 inline-flex items-center gap-1 rounded-pill bg-ink px-4 py-2 text-[13px] font-medium text-white"
+          >
+            {t('client.back', 'Orqaga')} <ArrowRight size={12} />
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (paymentId && (status === 'rejected' || status === 'refunded')) {
+    return (
+      <div className="mx-auto w-full max-w-[420px]">
+        <div className="rounded-card border border-danger/30 bg-danger/10 p-6 text-center">
+          <div className="text-base font-semibold text-danger">{t('client.paymentFailed', 'To\'lov amalga oshmadi')}</div>
+          <p className="mt-1 text-[12px] text-ink-soft">{status}</p>
+          <button
+            onClick={() => { setPaymentId(null); setStatus(null); setParams({}, { replace: true }); }}
+            className="mt-4 inline-flex items-center gap-1 rounded-pill border border-line px-4 py-2 text-[13px] font-medium"
+          >
+            {t('client.tryAgain', 'Qaytadan urinish')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Phase: method selector
+  return (
+    <div className="mx-auto w-full max-w-[420px]">
+      <button onClick={() => nav(-1)} className="mb-3 inline-flex items-center gap-1 text-[12px] text-muted">
+        <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
+      </button>
+
+      {/* Summary row */}
+      <header className="flex items-start gap-3">
+        {i.tenant.logo
+          ? <img src={i.tenant.logo} alt="" className="h-10 w-10 rounded-xl object-cover" />
+          : <div className="grid h-10 w-10 place-items-center rounded-xl bg-cream"><ShoppingBag size={16} className="text-ink-soft" /></div>}
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold">{i.tenant.name}</div>
+          <div className="font-mono text-[11px] text-muted">{i.contract_number ?? i.id.slice(0, 8)}</div>
+        </div>
+      </header>
+
+      {/* Amount input */}
+      <div className="mt-5 rounded-card bg-accent text-white p-5">
+        <div className="kicker text-white/70">{t('client.amount', 'Summa')}</div>
+        <div className="mt-1 flex items-baseline gap-2">
+          <input
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+            className="w-full bg-transparent text-[36px] font-semibold tabular-nums leading-none outline-none"
+          />
+          <span className="text-base">{t('billing.currency')}</span>
+        </div>
+        <div className="mt-2 text-[12px] text-white/85">
+          {t('client.monthlyAmountHint', 'Oylik to\'lov:')} <b>{money(i.monthly_amount)}</b>
+          {' · '}
+          {t('client.remaining', 'Qarz qoldiq')}: <b>{money(i.remaining)}</b>
+        </div>
+      </div>
+
+      {/* Methods */}
+      <div className="mt-5 space-y-2">
+        <div className="kicker mb-2">{t('client.method', 'To\'lov turini tanlang')}</div>
+        {methodsErr && <div className="text-[12px] text-danger">{methodsErr}</div>}
+        {!methods && !methodsErr && <Loader2 className="animate-spin text-accent" size={16} />}
+        {methods?.map((m) => (
+          <button
+            key={m.method}
+            onClick={() => setChosen(m.method)}
+            className={`flex w-full items-center justify-between rounded-card border px-4 py-3 text-left transition ${
+              chosen === m.method
+                ? 'border-accent bg-[color:var(--c-accent-soft)]'
+                : 'border-line bg-surface hover:bg-cream/40'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              {m.method === 'click' && <CreditCard size={20} className="text-accent" />}
+              {m.method === 'payme' && <CreditCard size={20} className="text-accent" />}
+              {m.method === 'cash' && <Banknote size={20} className="text-ink-soft" />}
+              <div>
+                <div className="font-semibold">{m.label}</div>
+                <div className="text-[11px] text-muted">
+                  {m.online
+                    ? t('client.methodOnlineHint', 'Wallet ilovasida avtomatik')
+                    : t('client.methodCashHint', 'Chek foto yuborish kerak')}
+                </div>
+              </div>
+            </div>
+            {chosen === m.method && <CheckCircle2 size={18} className="text-accent" />}
+          </button>
+        ))}
+      </div>
+
+      <button
+        disabled={!chosen || initiating || !amount || Number(amount) <= 0}
+        onClick={onInitiate}
+        className="mt-6 flex w-full items-center justify-center gap-2 rounded-pill bg-ink px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        {initiating && <Loader2 size={14} className="animate-spin" />}
+        {t('client.payNow', 'Hozir to\'lash')}
+      </button>
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, CheckCircle2, Clock, FileText,
+  AlertTriangle, ArrowLeft, CheckCircle2, Clock, CreditCard, FileText,
   Loader2, ShoppingBag,
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
@@ -145,13 +145,20 @@ export default function ClientInstallmentDetailPage() {
 
       {/* Actions */}
       <div className="mt-6 grid gap-2">
+        {inst.status !== 'completed' && (
+          <button
+            onClick={() => nav(`/${locale}/me/installments/${inst.id}/pay`)}
+            className="inline-flex items-center justify-center gap-2 rounded-pill bg-accent px-4 py-3 text-sm font-semibold text-white"
+          >
+            <CreditCard size={16} /> {t('client.payNow', 'Hozir to\'lash')}
+          </button>
+        )}
         <button
           onClick={() => openCustomerContractPdf(inst.id)}
           className="inline-flex items-center justify-center gap-2 rounded-pill border border-line bg-surface px-4 py-3 text-sm font-medium hover:bg-cream/40"
         >
           <FileText size={14} /> {t('client.openContract', 'Shartnomani ko\'rish (PDF)')}
         </button>
-        {/* Round 21.2 "Hozir to'lash" tugmasi shu yerga keladi */}
       </div>
     </div>
   );
