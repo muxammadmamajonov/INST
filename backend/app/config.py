@@ -51,6 +51,19 @@ class Settings(BaseSettings):
     payme_merchant_id: str | None = Field(default=None)
     payme_secret_key: str | None = Field(default=None)
 
+    # SMS fallback (Round 25 — Eskiz.uz). Env-driven; sandbox creds added to
+    # .env later. When email/password are unset the SMS path is a no-op and
+    # the reminder cron silently falls back to Telegram-only.
+    eskiz_email: str | None = Field(default=None)
+    eskiz_password: str | None = Field(default=None)
+    eskiz_base_url: str = Field(default="https://notify.eskiz.uz/api")
+    # Default numeric sender (Eskiz test code is "4546"). Pro+ tenants can
+    # override with a registered alpha-name via tenant_settings.sms_sender_alpha.
+    eskiz_default_sender: str = Field(default="4546")
+    # Estimated cost per SMS part in so'm — used for budget accounting (Eskiz
+    # bills per 160-char GSM part / 70-char unicode part).
+    sms_cost_per_part_uzs: int = Field(default=45)
+
     sentry_dsn: str | None = Field(default=None)
 
     # cross-tenant risk network (Round 23) — salt for hashing JSHSHIR before

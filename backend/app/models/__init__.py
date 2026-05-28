@@ -13,6 +13,7 @@ from .guarantor import Guarantor, InstallmentGuarantor
 from .holiday import Holiday
 from .installment import Installment, InstallmentItem
 from .invitation import Invitation, TenantRole as TenantCustomRole
+from .messaging import NotificationChannel, SmsMessage
 from .notification import Notification
 from .payment import Payment, TenantPaymentProvider
 from .product import Product
@@ -31,6 +32,7 @@ __all__ = (
     "Holiday",
     "Installment", "InstallmentItem",
     "Invitation", "TenantCustomRole",
+    "NotificationChannel", "SmsMessage",
     "Notification",
     "Payment", "TenantPaymentProvider",
     "Product",

@@ -383,6 +383,10 @@ export interface TenantSettingsBundle {
   risk?: {
     risk_network_opt_in: boolean;
   };
+  sms?: {
+    sms_budget_uzs_per_month: number;
+    sms_sender_alpha: string | null;
+  };
 }
 
 export interface InvitationRow {
@@ -409,6 +413,65 @@ export function useTenantSettings() {
   return useQuery({
     queryKey: ['tenant', 'settings'],
     queryFn: async () => (await api.get<TenantSettingsBundle>('/tenant/settings')).data,
+    staleTime: 30_000,
+  });
+}
+
+// ── SMS fallback (Round 25) ───────────────────────────────────────────────
+export interface SmsUsage {
+  configured: boolean;
+  budget_uzs_per_month: number;
+  spent_this_month: number;
+  remaining: number;
+  sender: string | null;
+  sent_count: number;
+  failed_count: number;
+}
+
+export interface SmsHistoryRow {
+  id: string;
+  customer_id: string | null;
+  phone: string;
+  text: string;
+  parts: number;
+  cost_uzs: number;
+  status: 'pending' | 'sent' | 'failed';
+  kind: string;
+  error: string | null;
+  created_at: string | null;
+}
+
+export type ChannelType = 'telegram' | 'sms' | 'email';
+
+export interface CustomerChannel {
+  channel: ChannelType;
+  is_primary: boolean;
+  opted_in: boolean;
+  opted_in_at: string | null;
+}
+
+export function useSmsUsage() {
+  return useQuery({
+    queryKey: ['tenant', 'sms', 'usage'],
+    queryFn: async () => (await api.get<SmsUsage>('/tenant/sms/usage')).data,
+    staleTime: 30_000,
+  });
+}
+
+export function useSmsHistory(limit = 50) {
+  return useQuery({
+    queryKey: ['tenant', 'sms', 'history', limit],
+    queryFn: async () => (await api.get<SmsHistoryRow[]>('/tenant/sms/history', { params: { limit } })).data,
+    staleTime: 30_000,
+  });
+}
+
+export function useCustomerChannels(customerId: string | undefined) {
+  return useQuery({
+    queryKey: ['tenant', 'customer', customerId, 'channels'],
+    queryFn: async () =>
+      (await api.get<CustomerChannel[]>(`/tenant/customers/${customerId}/channels`)).data,
+    enabled: !!customerId,
     staleTime: 30_000,
   });
 }

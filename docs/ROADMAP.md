@@ -310,25 +310,28 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 25 — SMS Fallback (Eskiz.uz) 🟢
+### Round 25 — SMS Fallback (Eskiz.uz) ✅
 **Why:** 30-40% telefon do'koni mijozi Telegram'siz.
 
 **Backend:**
-- [ ] `notification_channels` jadval (per-customer):
+- [x] `notification_channels` jadval (per-customer):
   - `customer_id, channel (telegram|sms|email), is_primary, opted_in_at`
-- [ ] Eskiz.uz API client (`app/services/sms_eskiz.py`):
-  - Auth (email+password → token, refresh)
-  - `send_sms(phone, text)` — UZ format validation
-  - Cost tracking (per-message)
-- [ ] Reminder cron: Telegram fail OR no telegram_id → SMS fallback
-- [ ] `tenant_settings.sms_budget_uzs_per_month` (Lite: 0, Pro: 100K, Premium: custom)
-- [ ] Pro+ feature: `sms_sender_alpha` (e.g. "MUDDATO" yoki tenant brand)
+- [x] Eskiz.uz API client (`app/services/sms_eskiz.py`):
+  - Auth (email+password → token, Redis cache + 401 re-login)
+  - `send_sms(phone, text)` — UZ format validation, GSM-7/UCS-2 part estimate
+  - Cost tracking (per-message, `sms_messages` audit log)
+- [x] Reminder cron: Telegram fail OR no telegram_id → SMS fallback (budget + opt-out + same-day dedup gates)
+- [x] `tenant_settings.sms_budget_uzs_per_month` (0 = off; per-tenant editable)
+- [x] Pro+ feature: `sms_sender_alpha` (e.g. "MUDDATO" yoki tenant brand)
+- [x] API: `GET /tenant/sms/usage`, `GET /tenant/sms/history`, `GET|PUT /tenant/customers/{id}/channels`
 
 **Frontend:**
-- [ ] Customer form'da channel preferences UI
-- [ ] Tenant Settings → SMS tab (budget, usage gauge, history)
+- [x] Customer form'da channel preferences UI (edit mode, telegram/sms/email opt-in + primary)
+- [x] Tenant Settings → SMS tab (budget, usage gauge, sender, history)
 
 **Acceptance:** Telegram-less mijozga 3 kun oldin SMS keladi: "Salom! 850,000 so'm to'lov 3 kundan keyin. MUDDATO".
+
+**Notes:** Env-driven Eskiz client — `is_configured()` False until `ESKIZ_EMAIL`/`ESKIZ_PASSWORD` in `.env`, so reminders stay Telegram-only until sandbox creds wired. `[LEGAL_REVIEW]` marker in `sms_eskiz.py` re: PDPL + "Reklama to'g'risida" consent for non-reminder SMS. Tests: 49 passed / 1 skipped (PDF lib skip). Migration `r25sms` ← `r24commission`.
 
 ---
 

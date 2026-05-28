@@ -119,6 +119,20 @@ class RiskSignalSource(str, enum.Enum):
     manual = "manual"  # tenant flagged the customer explicitly
 
 
+class NotificationChannelType(str, enum.Enum):
+    """Per-customer delivery channel for reminders (Round 25)."""
+    telegram = "telegram"
+    sms = "sms"
+    email = "email"
+
+
+class SmsStatus(str, enum.Enum):
+    """Lifecycle of an outbound SMS (Eskiz.uz)."""
+    pending = "pending"   # accepted by provider, awaiting delivery report
+    sent = "sent"         # provider acknowledged
+    failed = "failed"     # provider rejected / transport error / over budget
+
+
 # ---- SA Enum helpers --------------------------------------------------------
 
 def pg_enum(py_enum: type[enum.Enum], name: str) -> Enum:
@@ -136,5 +150,6 @@ __all__ = (
     "TenantStatus", "PlanCode", "SubscriptionStatus", "PlatformRole", "TenantRole",
     "CustomerStatus", "InstallmentStatus", "PaymentStatus", "PaymentMethod",
     "PaymentProvider", "BroadcastStatus", "BroadcastTarget",
-    "RiskSeverity", "RiskSignalStatus", "RiskSignalSource", "pg_enum",
+    "RiskSeverity", "RiskSignalStatus", "RiskSignalSource",
+    "NotificationChannelType", "SmsStatus", "pg_enum",
 )

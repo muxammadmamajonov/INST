@@ -387,6 +387,7 @@ async def send_reminders_job() -> dict[str, Any]:
 
         sent_customer = 0
         sent_owner = 0
+        sent_sms = 0
         skipped = 0
         for inst in installments:
             if inst.next_due_date is None:
@@ -460,8 +461,9 @@ async def send_reminders_job() -> dict[str, Any]:
                 recipient = (await db.execute(
                     select(User).where(User.telegram_id == customer.telegram_id)
                 )).scalar_one_or_none()
+            telegram_ok = False
             if recipient is not None:
-                ok = await notify_user(
+                telegram_ok = await notify_user(
                     db,
                     user_id=recipient.id,
                     tenant_id=inst.tenant_id,
@@ -471,8 +473,14 @@ async def send_reminders_job() -> dict[str, Any]:
                     # above can find prior sends without a separate FK column.
                     body=f"{body}\n\n<sub>installment={inst.id}</sub>",
                 )
-                if ok:
+                if telegram_ok:
                     sent_customer += 1
+
+            # SMS fallback (Round 25): no Telegram link OR the Telegram send
+            # failed → try SMS, subject to tenant budget + customer opt-in.
+            if not telegram_ok:
+                if await _try_sms_fallback(db, s, customer, inst, tpl_key, body):
+                    sent_sms += 1
 
             # For overdue, also poke the tenant's owner so they can take action.
             if tpl_key == "overdue":
@@ -487,15 +495,108 @@ async def send_reminders_job() -> dict[str, Any]:
                 sent_owner += count
 
         log.info(
-            "cron.send_reminders sent_customer=%d sent_owner=%d skipped_dup=%d total=%d",
-            sent_customer, sent_owner, skipped, len(installments),
+            "cron.send_reminders sent_customer=%d sent_sms=%d sent_owner=%d skipped_dup=%d total=%d",
+            sent_customer, sent_sms, sent_owner, skipped, len(installments),
         )
         return {
             "sent_customer": sent_customer,
+            "sent_sms": sent_sms,
             "sent_owner": sent_owner,
             "skipped_dup": skipped,
             "checked": len(installments),
         }
+
+
+async def _try_sms_fallback(
+    db: AsyncSession,
+    s: TenantSettings | None,
+    customer: Customer,
+    inst: Installment,
+    tpl_key: str,
+    text: str,
+) -> bool:
+    """Send a reminder via SMS when Telegram is unavailable.
+
+    Gated by: provider configured, tenant has a positive monthly budget with
+    headroom, customer phone is a valid UZ mobile, and the customer hasn't
+    explicitly opted out of SMS. Idempotent per (installment, kind, day) via
+    the ``sms_messages`` log. Returns True only on a successful provider send.
+    """
+    from app.models import NotificationChannel, SmsMessage
+    from app.models.enums import NotificationChannelType, SmsStatus
+    from app.services import sms_eskiz
+
+    if not sms_eskiz.is_configured():
+        return False
+    budget = int((s.sms_budget_uzs_per_month if s else 0) or 0)
+    if budget <= 0:
+        return False
+
+    phone = sms_eskiz.normalize_uz_phone(customer.phone)
+    if phone is None:
+        return False
+
+    # Respect explicit opt-out: an `sms` channel row whose opted_in_at is NULL
+    # means "recorded a preference but not opted in" → don't send. No row at
+    # all → default-allow as a fallback.
+    sms_chan = (await db.execute(
+        select(NotificationChannel).where(
+            NotificationChannel.customer_id == customer.id,
+            NotificationChannel.channel == NotificationChannelType.sms,
+        )
+    )).scalar_one_or_none()
+    if sms_chan is not None and sms_chan.opted_in_at is None:
+        return False
+
+    kind = f"reminder.{tpl_key}"
+    today = date.today()
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+    month_start = datetime(today.year, today.month, 1, tzinfo=timezone.utc)
+
+    # Dedup: already sent (or pending) for this installment + kind today.
+    dup = (await db.execute(
+        select(SmsMessage).where(
+            SmsMessage.tenant_id == inst.tenant_id,
+            SmsMessage.installment_id == inst.id,
+            SmsMessage.kind == kind,
+            SmsMessage.created_at >= today_start,
+            SmsMessage.status.in_([SmsStatus.sent, SmsStatus.pending]),
+        )
+    )).scalar_one_or_none()
+    if dup is not None:
+        return False
+
+    # Budget headroom (month-to-date successful spend + this message).
+    spent = (await db.execute(
+        select(func.coalesce(func.sum(SmsMessage.cost_uzs), Decimal("0"))).where(
+            SmsMessage.tenant_id == inst.tenant_id,
+            SmsMessage.status == SmsStatus.sent,
+            SmsMessage.created_at >= month_start,
+        )
+    )).scalar_one()
+    est = sms_eskiz.estimate_cost_uzs(sms_eskiz.strip_html(text))
+    if Decimal(spent) + Decimal(est) > Decimal(budget):
+        log.info("cron.sms_fallback skip=over_budget tenant=%s", inst.tenant_id)
+        return False
+
+    sender = (s.sms_sender_alpha if s else None) or None
+    result = await sms_eskiz.send_sms(customer.phone, text, sender=sender)
+
+    db.add(SmsMessage(
+        tenant_id=inst.tenant_id,
+        customer_id=customer.id,
+        installment_id=inst.id,
+        kind=kind,
+        phone=phone,
+        text=sms_eskiz.strip_html(text)[:1000],
+        parts=result.parts,
+        cost_uzs=Decimal(result.cost_uzs),
+        status=SmsStatus.sent if result.ok else SmsStatus.failed,
+        provider_message_id=result.provider_message_id,
+        error=result.error,
+    ))
+    await db.commit()
+    return result.ok
 
 
 async def daily_owner_briefing_job() -> dict[str, Any]:

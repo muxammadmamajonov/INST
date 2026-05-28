@@ -103,6 +103,18 @@ class TenantSettings(Base, TimestampMixin):
         Numeric(5, 2), default=Decimal("0"), nullable=False,
     )
 
+    # ── SMS fallback (Round 25, Eskiz.uz) ──────────────────────────
+    # Monthly SMS budget in so'm. 0 (default) disables SMS fallback entirely
+    # — Lite plans get 0, Pro 100_000, Premium custom. The reminder cron
+    # checks month-to-date spend against this before sending.
+    sms_budget_uzs_per_month: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False,
+    )
+    # Pro+ alphanumeric sender ID (e.g. "MUDDATO" or the shop's brand). When
+    # NULL the platform default sender (numeric short code) is used. Eskiz
+    # requires the alpha-name to be pre-registered/approved on their side.
+    sms_sender_alpha: Mapped[str | None] = mapped_column(String(16))
+
     # ── contract PDF customisation (Round 19, Pro+ plan) ────────────
     # Raw HTML uploaded by the tenant. Rendered via Jinja2 with the same
     # context as the bundled default. Validated at save via

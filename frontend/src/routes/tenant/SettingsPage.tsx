@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, CreditCard,
-  ExternalLink, FileText, Loader2, Plus, Send, ShieldCheck, Trash2, UserPlus,
+  ExternalLink, FileText, Loader2, MessageSquare, Plus, Send, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -11,12 +11,16 @@ import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
-import { useTenantSettings, type TenantSettingsBundle, type CustomFieldDef } from '@/lib/queries';
+import { money, shortDate } from '@/lib/format';
+import {
+  useTenantSettings, useSmsUsage, useSmsHistory,
+  type TenantSettingsBundle, type CustomFieldDef,
+} from '@/lib/queries';
 import {
   usePatchTenantSettings, useActivateTenantBot, useDeactivateTenantBot,
 } from '@/lib/mutations';
 
-type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm' | 'contract' | 'risk';
+type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm' | 'contract' | 'risk' | 'sms';
 
 /**
  * Tenant Settings — 4 sub-pages rendered via in-page tabs (not URL sub-routes,
@@ -39,6 +43,7 @@ export default function TenantSettingsPage() {
     { key: 'calc',         label: t('tenantSettings.tabCalc'),         icon: Calculator },
     { key: 'payments',     label: t('tenantSettings.tabPayments'),     icon: CreditCard },
     { key: 'reminders',    label: t('tenantSettings.tabReminders'),    icon: Bell },
+    { key: 'sms',          label: t('tenantSettings.tabSms', 'SMS'),    icon: MessageSquare },
     { key: 'contract',     label: t('tenantSettings.tabContract', 'Shartnoma'), icon: FileText },
     { key: 'risk',         label: t('tenantSettings.tabRisk', 'Risk tarmog\'i'), icon: ShieldCheck },
   ];
@@ -80,6 +85,7 @@ export default function TenantSettingsPage() {
       {q.data && tab === 'calc'         && <CalcTab data={q.data} />}
       {q.data && tab === 'payments'     && <PaymentsTab data={q.data} />}
       {q.data && tab === 'reminders'    && <RemindersTab data={q.data} />}
+      {q.data && tab === 'sms'          && <SmsTab data={q.data} />}
       {q.data && tab === 'contract'     && <ContractTab data={q.data} />}
       {q.data && tab === 'risk'         && <RiskTab data={q.data} />}
     </>
@@ -146,6 +152,154 @@ function RiskTab({ data }: { data: TenantSettingsBundle }) {
       </div>
 
       <SaveBar onSave={save} pending={patch.isPending} ok={ok} />
+    </SectionLayout>
+  );
+}
+
+// ── SmsTab — Eskiz SMS fallback budget + usage + history (Round 25) ───
+
+function SmsTab({ data }: { data: TenantSettingsBundle }) {
+  const { t } = useTranslation();
+  const patch = usePatchTenantSettings();
+  const usage = useSmsUsage();
+  const history = useSmsHistory(30);
+
+  const [budget, setBudget] = useState<number>(data.sms?.sms_budget_uzs_per_month ?? 0);
+  const [sender, setSender] = useState<string>(data.sms?.sms_sender_alpha ?? '');
+  const [ok, setOk] = useState(false);
+
+  const save = async () => {
+    setOk(false);
+    await patch.mutateAsync({
+      sms: {
+        sms_budget_uzs_per_month: budget,
+        sms_sender_alpha: sender.trim() || null,
+      },
+    });
+    setOk(true); setTimeout(() => setOk(false), 2500);
+    usage.refetch();
+  };
+
+  const u = usage.data;
+  const spent = u?.spent_this_month ?? 0;
+  const budgetActive = u?.budget_uzs_per_month ?? budget;
+  const usedPct = budgetActive > 0 ? Math.min(100, Math.round((spent / budgetActive) * 100)) : 0;
+
+  return (
+    <SectionLayout
+      title={t('tenantSettings.smsTitle', 'SMS eslatma (zaxira kanal)')}
+      hint={t('tenantSettings.smsHint', 'Telegram\'i yo\'q mijozlarga to\'lov eslatmalari SMS orqali yuboriladi. Oylik byudjet belgilang — limitdan oshmaydi.')}
+    >
+      {/* Provider state */}
+      {u && !u.configured && (
+        <div className="mb-5 rounded-xl border border-warn/30 bg-[color:var(--c-warn-soft,#fff7e6)] px-4 py-3 text-[12px] text-ink-soft">
+          {t('tenantSettings.smsNotConfigured', 'SMS provayderi hali ulanmagan. Byudjet va sender saqlansa ham, integratsiya yoqilgunga qadar SMS yuborilmaydi.')}
+        </div>
+      )}
+
+      {/* Usage gauge */}
+      {u && (
+        <div className="mb-6 grid gap-4 md:grid-cols-3">
+          <div className="rounded-xl bg-cream p-4">
+            <div className="text-[11px] uppercase tracking-wider text-muted">
+              {t('tenantSettings.smsSpent', 'Shu oy sarflandi')}
+            </div>
+            <div className="mt-1 text-lg font-semibold">{money(spent)}</div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
+              <div
+                className={cn('h-full rounded-full', usedPct >= 90 ? 'bg-danger' : usedPct >= 70 ? 'bg-warn' : 'bg-accent')}
+                style={{ width: `${usedPct}%` }}
+              />
+            </div>
+            <div className="mt-1 text-[11px] text-muted">{usedPct}% · {money(u.remaining)} {t('tenantSettings.smsRemaining', 'qoldi')}</div>
+          </div>
+          <div className="rounded-xl bg-cream p-4">
+            <div className="text-[11px] uppercase tracking-wider text-muted">
+              {t('tenantSettings.smsSent', 'Yuborilgan')}
+            </div>
+            <div className="mt-1 text-lg font-semibold">{u.sent_count}</div>
+          </div>
+          <div className="rounded-xl bg-cream p-4">
+            <div className="text-[11px] uppercase tracking-wider text-muted">
+              {t('tenantSettings.smsFailed', 'Xatolik')}
+            </div>
+            <div className={cn('mt-1 text-lg font-semibold', u.failed_count > 0 && 'text-danger')}>{u.failed_count}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Config */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field
+          label={t('tenantSettings.smsBudget', 'Oylik byudjet (so\'m)')}
+          hint={t('tenantSettings.smsBudgetHint', '0 = SMS o\'chirilgan')}
+        >
+          <input type="number" min={0} step="1000" className={inputCls}
+                 value={budget}
+                 onChange={(e) => setBudget(Number(e.target.value || 0))}
+                 placeholder="100000" />
+        </Field>
+        <Field
+          label={t('tenantSettings.smsSender', 'Sender (alpha-name)')}
+          hint={t('tenantSettings.smsSenderHint', 'Pro+ ro\'yxatdan o\'tgan nom. Bo\'sh = standart raqam.')}
+        >
+          <input className={inputCls} value={sender} maxLength={16}
+                 onChange={(e) => setSender(e.target.value)}
+                 placeholder="MUDDATO" />
+        </Field>
+      </div>
+
+      <SaveBar onSave={save} pending={patch.isPending} ok={ok} />
+
+      {/* History */}
+      <div className="mt-8">
+        <div className="mb-3 text-[11px] uppercase tracking-wider text-muted">
+          {t('tenantSettings.smsHistoryTitle', 'Oxirgi SMS\'lar')}
+        </div>
+        {history.isLoading && <div className="text-[12px] text-muted">{t('common.loading')}</div>}
+        {history.data && history.data.length === 0 && (
+          <div className="rounded-xl border border-dashed border-line bg-cream p-6 text-center text-sm text-muted">
+            {t('tenantSettings.smsHistoryEmpty', 'Hali SMS yuborilmagan.')}
+          </div>
+        )}
+        {history.data && history.data.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-[12px]">
+              <thead>
+                <tr className="border-b border-line text-left text-muted">
+                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColDate', 'Sana')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColPhone', 'Telefon')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColText', 'Matn')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColParts', 'Qism')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColCost', 'Narx')}</th>
+                  <th className="py-2 font-medium">{t('tenantSettings.smsColStatus', 'Holat')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.data.map((m) => (
+                  <tr key={m.id} className="border-b border-line/50 last:border-0">
+                    <td className="py-2 pr-3 font-mono text-ink-soft">{shortDate(m.created_at)}</td>
+                    <td className="py-2 pr-3 font-mono">{m.phone}</td>
+                    <td className="py-2 pr-3 max-w-[260px] truncate" title={m.error ?? m.text}>{m.text}</td>
+                    <td className="py-2 pr-3">{m.parts}</td>
+                    <td className="py-2 pr-3">{money(m.cost_uzs)}</td>
+                    <td className="py-2">
+                      <span className={cn(
+                        'rounded-pill px-2 py-0.5 text-[11px]',
+                        m.status === 'sent' ? 'bg-[color:var(--c-success-soft,#e6f4ec)] text-success'
+                          : m.status === 'failed' ? 'bg-[color:var(--c-danger-soft)] text-danger'
+                          : 'bg-cream text-muted',
+                      )}>
+                        {t(`tenantSettings.smsStatus_${m.status}`, m.status)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </SectionLayout>
   );
 }

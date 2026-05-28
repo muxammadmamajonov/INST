@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { RiskBadge } from '@/components/RiskBadge';
+import { api } from '@/lib/api';
 import {
   useCreateCustomer, useUpdateCustomer, type CustomerWrite,
 } from '@/lib/mutations';
-import type { CustomerRow } from '@/lib/queries';
+import {
+  useCustomerChannels, type CustomerRow, type ChannelType, type CustomerChannel,
+} from '@/lib/queries';
 
 interface Props {
   open: boolean;
@@ -195,6 +199,12 @@ export function CustomerModal({ open, onClose, existing }: Props) {
           </Field>
         </div>
 
+        {existing && (
+          <div className="md:col-span-2">
+            <ChannelPrefs customerId={existing.id} />
+          </div>
+        )}
+
         {err && (
           <div className="md:col-span-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
             {err}
@@ -202,5 +212,91 @@ export function CustomerModal({ open, onClose, existing }: Props) {
         )}
       </form>
     </Modal>
+  );
+}
+
+// ── ChannelPrefs — per-customer notification channel opt-in (Round 25) ──
+// SMS fallback is allowed when a customer has no working Telegram link OR
+// has explicitly opted in here. Opting OUT of SMS suppresses the fallback.
+
+const CHANNELS: ChannelType[] = ['telegram', 'sms', 'email'];
+
+function ChannelPrefs({ customerId }: { customerId: string }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const q = useCustomerChannels(customerId);
+  const [rows, setRows] = useState<CustomerChannel[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState(false);
+
+  useEffect(() => {
+    if (!q.data) return;
+    const byChannel = new Map(q.data.map((r) => [r.channel, r]));
+    setRows(CHANNELS.map((ch) => byChannel.get(ch) ?? {
+      channel: ch, is_primary: false, opted_in: false, opted_in_at: null,
+    }));
+  }, [q.data]);
+
+  const toggleOptIn = (ch: ChannelType) =>
+    setRows((p) => p.map((r) => r.channel === ch ? { ...r, opted_in: !r.opted_in } : r));
+  const setPrimary = (ch: ChannelType) =>
+    setRows((p) => p.map((r) => ({ ...r, is_primary: r.channel === ch })));
+
+  const save = async () => {
+    setBusy(true); setOk(false);
+    try {
+      await api.put(`/tenant/customers/${customerId}/channels`, {
+        channels: rows.map((r) => ({
+          channel: r.channel, is_primary: r.is_primary, opted_in: r.opted_in,
+        })),
+      });
+      qc.invalidateQueries({ queryKey: ['tenant', 'customer', customerId, 'channels'] });
+      setOk(true); setTimeout(() => setOk(false), 2500);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-line bg-cream p-4">
+      <div className="mb-1 text-sm font-semibold">
+        {t('customers.channelsTitle', 'Aloqa kanallari')}
+      </div>
+      <p className="mb-3 text-[12px] text-muted">
+        {t('customers.channelsHint', 'Eslatmalar avval Telegram\'ga yuboriladi. Telegram\'i bo\'lmasa SMS zaxira sifatida ishlaydi. SMS\'ni bu yerdan o\'chirib qo\'yish mumkin.')}
+      </p>
+      {q.isLoading ? (
+        <div className="text-[12px] text-muted">{t('common.loading')}</div>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((r) => (
+            <li key={r.channel} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2">
+              <span className="text-[13px] font-medium capitalize">
+                {t(`customers.channel_${r.channel}`, r.channel)}
+              </span>
+              <div className="flex items-center gap-4 text-[12px]">
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input type="radio" name={`primary-${customerId}`} checked={r.is_primary}
+                         onChange={() => setPrimary(r.channel)} />
+                  {t('customers.channelPrimary', 'Asosiy')}
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={r.opted_in}
+                         onChange={() => toggleOptIn(r.channel)} />
+                  {t('customers.channelOptIn', 'Yoqilgan')}
+                </label>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex items-center justify-end gap-2">
+        {ok && <span className="text-[12px] text-success">{t('tenantSettings.saved', 'Saqlandi')}</span>}
+        <Button variant="outline" size="sm" onClick={save} disabled={busy || q.isLoading}>
+          {busy && <Loader2 size={13} className="animate-spin" />}
+          {t('customers.channelsSave', 'Kanallarni saqlash')}
+        </Button>
+      </div>
+    </div>
   );
 }

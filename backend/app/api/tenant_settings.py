@@ -78,6 +78,11 @@ class RiskNetworkIn(BaseModel):
     risk_network_opt_in: bool | None = None
 
 
+class SmsConfigIn(BaseModel):
+    sms_budget_uzs_per_month: int | None = Field(default=None, ge=0, le=100_000_000)
+    sms_sender_alpha:         str | None = Field(default=None, max_length=16)
+
+
 class TenantSettingsPatch(BaseModel):
     """Union patch — pass any combination of the sub-sections."""
     profile:       BusinessProfileIn | None = None
@@ -86,6 +91,7 @@ class TenantSettingsPatch(BaseModel):
     payments:      PaymentsIn | None = None
     customer_form: CustomerFormIn | None = None
     risk:          RiskNetworkIn | None = None
+    sms:           SmsConfigIn | None = None
 
 
 # ── helpers ─────────────────────────────────────────────────────────────
@@ -175,6 +181,10 @@ def _serialize(s: TenantSettings) -> dict:
         "risk": {
             "risk_network_opt_in": bool(getattr(s, "risk_network_opt_in", False)),
         },
+        "sms": {
+            "sms_budget_uzs_per_month": int(getattr(s, "sms_budget_uzs_per_month", 0) or 0),
+            "sms_sender_alpha":         getattr(s, "sms_sender_alpha", None),
+        },
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
     }
 
@@ -222,6 +232,7 @@ async def patch_settings(
     _apply(body.calc)
     _apply(body.payments)
     _apply(body.risk)
+    _apply(body.sms)
     if body.customer_form:
         if body.customer_form.fields is not None:
             # Cap the number of custom fields by the tenant's plan. Trial

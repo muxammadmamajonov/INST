@@ -5,7 +5,7 @@ from fastapi import APIRouter
 
 from . import (
     auth, auth_oidc, bot, catalog, contact, cron, demo, invitations, me, pdf, platform,
-    reports, tenant, tenant_settings,
+    reports, sms, tenant, tenant_settings,
 )
 from .webhooks import click, payme
 
@@ -22,6 +22,7 @@ api_router.include_router(me.router)
 api_router.include_router(pdf.router)
 api_router.include_router(platform.router)
 api_router.include_router(reports.router)
+api_router.include_router(sms.router)
 api_router.include_router(tenant.router)
 api_router.include_router(tenant_settings.router)
 api_router.include_router(click.router, prefix="/webhooks")
