@@ -260,7 +260,48 @@
     "settings": "Sozlamalar",
     "businessSettings": "Biznes sozlamasi",
     "profile": "Profil",
-    "billing": "To'lovlar"
+    "billing": "To'lovlar",
+    "import": "Import"
+  },
+  "stock": {
+    "title": "Ombor harakati",
+    "history": "Harakatlar tarixi",
+    "empty": "Hali harakat yo'q",
+    "qty": "Miqdor",
+    "reason": "Izoh",
+    "apply": "Saqlash",
+    "errQty": "Miqdorni kiriting",
+    "countedTotal": "Sanab chiqilgan jami",
+    "low": "kam",
+    "lowTitle": "Past qoldiq",
+    "lowHint": "Min chegaraga teng yoki past",
+    "kind": {
+      "in": "Kirim",
+      "out": "Chiqim",
+      "sale": "Sotuv",
+      "return": "Qaytarish",
+      "writeoff": "Hisobdan chiqarish",
+      "inventory": "Inventarizatsiya"
+    }
+  },
+  "import": {
+    "cta": "Import",
+    "title": "Excel / CSV import",
+    "subtitle": ".xlsx yoki .csv yuklang — ustunlarni moslang — saqlang.",
+    "dropHint": "Faylni tanlash uchun bosing",
+    "skipColumn": "— tanlanmagan —",
+    "foundRows": "{{count}} ta qator topildi",
+    "mapTitle": "Ustunlarni moslang",
+    "preview": "Namuna",
+    "commit": "Import qilish",
+    "done": "Tugadi",
+    "again": "Yana import",
+    "summary": "Yaratildi: {{created}} · O'tkazib yuborildi: {{skipped}}",
+    "errRequired": "Majburiy maydonlar: {{fields}}",
+    "target": {
+      "products": "Mahsulotlar",
+      "customers": "Mijozlar"
+    }
   },
   "reports": {
     "kicker": "OWNER · HISOBOTLAR",

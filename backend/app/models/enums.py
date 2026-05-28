@@ -141,6 +141,21 @@ class SmsStatus(str, enum.Enum):
     failed = "failed"     # provider rejected / transport error / over budget
 
 
+class StockMovementKind(str, enum.Enum):
+    """Reason a product's stock changed (Round 28).
+
+    ``qty`` on the movement row is signed by convention:
+    ``in``/``return`` are positive, ``out``/``sale``/``writeoff`` negative,
+    ``inventory`` is the signed delta needed to reach a counted figure.
+    """
+    in_ = "in"            # purchase / restock
+    out = "out"           # manual outbound (non-sale)
+    sale = "sale"         # auto-generated when an installment is issued
+    return_ = "return"    # customer/supplier return back into stock
+    writeoff = "writeoff" # damaged / lost
+    inventory = "inventory"  # stock-count correction
+
+
 # ---- SA Enum helpers --------------------------------------------------------
 
 def pg_enum(py_enum: type[enum.Enum], name: str) -> Enum:
@@ -159,5 +174,5 @@ __all__ = (
     "CustomerStatus", "InstallmentStatus", "PaymentStatus", "PaymentMethod",
     "PaymentProvider", "BroadcastStatus", "BroadcastTarget",
     "RiskSeverity", "RiskSignalStatus", "RiskSignalSource",
-    "NotificationChannelType", "SmsStatus", "pg_enum",
+    "NotificationChannelType", "SmsStatus", "StockMovementKind", "pg_enum",
 )

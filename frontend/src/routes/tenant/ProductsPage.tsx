@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Plus, ShoppingBag, Trash2 } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Boxes, Pencil, Plus, ShoppingBag, Trash2, Upload } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -9,13 +10,17 @@ import { useTenantProducts, type ProductRow } from '@/lib/queries';
 import { useDeleteProduct } from '@/lib/mutations';
 import { money } from '@/lib/format';
 import { ProductModal } from './_modals/ProductModal';
+import { StockModal } from './_modals/StockModal';
 
 export default function TenantProductsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const locale = useParams<{ locale: string }>().locale ?? (i18n.language.startsWith('ru') ? 'ru' : 'uz');
   const query = useTenantProducts();
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ProductRow | null>(null);
+  const [stockOf, setStockOf] = useState<ProductRow | null>(null);
   const del = useDeleteProduct();
 
   const openCreate = () => { setEditing(null); setOpen(true); };
@@ -38,6 +43,9 @@ export default function TenantProductsPage() {
         subtitle={t('products.subtitle', { count: query.data?.total ?? 0 })}
         actions={
           <DesktopActionBar>
+            <Button variant="outline" size="md" onClick={() => navigate(`/${locale}/tenant/import`)}>
+              <Upload size={16} /> {t('import.cta', 'Import')}
+            </Button>
             <Button variant="primary" size="md" onClick={openCreate}>
               <Plus size={16} /> {t('products.create')}
             </Button>
@@ -78,7 +86,15 @@ export default function TenantProductsPage() {
 
               <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-muted">
                 {p.sku && <span className="rounded-pill border border-line px-2 py-0.5">SKU: {p.sku}</span>}
-                {typeof p.stock === 'number' && <span className="rounded-pill border border-line px-2 py-0.5">{t('products.stockShort')}: {p.stock}</span>}
+                {typeof p.stock === 'number' && (() => {
+                  const low = typeof p.min_stock_level === 'number' && p.stock <= p.min_stock_level;
+                  return (
+                    <span className={`rounded-pill border px-2 py-0.5 ${low ? 'border-danger/40 bg-[color:var(--c-danger-soft)] text-danger' : 'border-line'}`}>
+                      {t('products.stockShort')}: {p.stock}
+                      {low && ` · ${t('stock.low', 'kam')}`}
+                    </span>
+                  );
+                })()}
                 {p.catalog_model_id && <span className="rounded-pill border border-line px-2 py-0.5 text-accent">{t('products.fromCatalogShort')}</span>}
               </div>
 
@@ -86,6 +102,10 @@ export default function TenantProductsPage() {
                 <Button variant="outline" size="sm" onClick={() => openEdit(p)} className="flex-1">
                   <Pencil size={14} /> {t('common.edit')}
                 </Button>
+                <button onClick={() => setStockOf(p)} title={t('stock.title', 'Ombor harakati')}
+                        className="grid h-9 w-9 place-items-center rounded-xl border border-line text-ink-soft hover:bg-cream">
+                  <Boxes size={14} />
+                </button>
                 <button onClick={() => onDelete(p)} disabled={del.isPending}
                         className="grid h-9 w-9 place-items-center rounded-xl border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
                   <Trash2 size={14} />
@@ -97,6 +117,7 @@ export default function TenantProductsPage() {
       )}
 
       <ProductModal open={open} onClose={() => setOpen(false)} existing={editing} />
+      <StockModal open={!!stockOf} onClose={() => setStockOf(null)} product={stockOf} />
     </>
   );
 }

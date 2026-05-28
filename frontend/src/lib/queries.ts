@@ -267,6 +267,7 @@ export interface ProductRow {
   base_price: number;
   cost_price: number | null;
   stock: number | null;
+  min_stock_level: number | null;
   attributes: Record<string, unknown>;
   is_active: boolean;
   created_at: string;
@@ -882,5 +883,86 @@ export async function downloadInvoicePdf(invoiceId: string): Promise<void> {
   a.href = url; a.download = `invoice-${invoiceId}.pdf`;
   document.body.appendChild(a); a.click();
   a.remove(); URL.revokeObjectURL(url);
+}
+
+// ── inventory / stock movements (Round 28) ──────────────────────────────────
+
+export interface MovementRow {
+  id: string;
+  product_id: string;
+  qty: number;
+  kind: 'in' | 'out' | 'sale' | 'return' | 'writeoff' | 'inventory';
+  reason: string | null;
+  by_user_id: string | null;
+  related_installment_id: string | null;
+  created_at: string | null;
+}
+
+export function useProductMovements(productId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['tenant', 'product-movements', productId],
+    queryFn: async () =>
+      (await api.get<MovementRow[]>(`/tenant/products/${productId}/movements`)).data,
+    enabled: !!productId,
+  });
+}
+
+export interface LowStockRow {
+  id: string;
+  name_uz: string;
+  sku: string | null;
+  stock: number | null;
+  min_stock_level: number | null;
+}
+
+export function useLowStock() {
+  return useQuery({
+    queryKey: ['tenant', 'low-stock'],
+    queryFn: async () => (await api.get<LowStockRow[]>('/tenant/inventory/low-stock')).data,
+    staleTime: 30_000,
+  });
+}
+
+export interface StockAdjustBody {
+  qty: number;
+  kind: 'in' | 'out' | 'return' | 'writeoff' | 'inventory';
+  reason?: string | null;
+}
+
+export async function adjustStock(productId: string, body: StockAdjustBody) {
+  return (await api.post<{ movement: MovementRow; stock: number | null }>(
+    `/tenant/products/${productId}/stock-adjust`, body,
+  )).data;
+}
+
+// ── Excel / CSV import wizard (Round 28) ────────────────────────────────────
+
+export interface ImportPreview {
+  columns: string[];
+  sample: Record<string, string>[];
+  total_rows: number;
+}
+
+export interface ImportResult {
+  created: number;
+  skipped: number;
+  errors: { row: number; error: string }[];
+}
+
+export async function importPreview(file: File): Promise<ImportPreview> {
+  const fd = new FormData();
+  fd.append('file', file);
+  return (await api.post<ImportPreview>('/tenant/import/preview', fd)).data;
+}
+
+export async function importCommit(
+  target: 'products' | 'customers',
+  file: File,
+  mapping: Record<string, string>,
+): Promise<ImportResult> {
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('mapping', JSON.stringify(mapping));
+  return (await api.post<ImportResult>(`/tenant/${target}/import`, fd)).data;
 }
 

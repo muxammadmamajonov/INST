@@ -6,7 +6,7 @@ import { KpiCard } from '@/components/ui/KpiCard';
 import { Donut } from '@/components/ui/Donut';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
-import { useTenantOverview, useTenantPayments } from '@/lib/queries';
+import { useTenantOverview, useTenantPayments, useLowStock } from '@/lib/queries';
 import { money, shortDate } from '@/lib/format';
 import { StatusBadge } from '@/components/ui/Badge';
 import { InstallmentModal } from './_modals/InstallmentModal';
@@ -15,6 +15,7 @@ export default function TenantOverviewPage() {
   const { t } = useTranslation();
   const overview = useTenantOverview();
   const payments = useTenantPayments();
+  const lowStock = useLowStock();
   const o = overview.data;
   const [open, setOpen] = useState(false);
 
@@ -79,6 +80,28 @@ export default function TenantOverviewPage() {
           ))}
         </ul>
       </section>
+
+      {(lowStock.data?.length ?? 0) > 0 && (
+        <section className="mt-6 card p-0 overflow-hidden border-danger/30">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+            <h3 className="text-base font-semibold text-danger">
+              {t('stock.lowTitle', 'Past qoldiq')} · {lowStock.data!.length}
+            </h3>
+            <span className="text-[11px] uppercase tracking-wider text-muted">
+              {t('stock.lowHint', 'Min chegaraga teng yoki past')}
+            </span>
+          </div>
+          <ul>
+            {lowStock.data!.slice(0, 6).map((p) => (
+              <li key={p.id} className="grid grid-cols-[1fr_100px_100px] gap-4 border-b border-line px-5 py-3 last:border-0 text-sm">
+                <span className="truncate">{p.name_uz}{p.sku ? ` · ${p.sku}` : ''}</span>
+                <span className="text-right tabular-nums">{t('products.stockShort')}: {p.stock ?? 0}</span>
+                <span className="text-muted text-right tabular-nums">min: {p.min_stock_level ?? 0}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <InstallmentModal open={open} onClose={() => setOpen(false)} />
     </>

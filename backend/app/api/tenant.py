@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,11 +20,11 @@ from app.core.security import current_user
 from app.db import get_db
 from app.models import (
     CatalogModel, Customer, Guarantor, Installment, InstallmentGuarantor,
-    InstallmentItem, Payment, Product, Tenant, TenantUser, User,
+    InstallmentItem, Payment, Product, StockMovement, Tenant, TenantUser, User,
 )
 from app.models.enums import (
     CustomerStatus, InstallmentStatus, PaymentMethod, PaymentStatus,
-    PlanCode, TenantRole, TenantStatus,
+    PlanCode, StockMovementKind, TenantRole, TenantStatus,
 )
 
 router = APIRouter(prefix="/tenant", tags=["tenant"])
@@ -942,6 +942,8 @@ async def create_installment(
     db.add(ins)
     await db.flush()
 
+    from app.services import inventory
+
     for it in body.items:
         db.add(InstallmentItem(
             installment_id=ins.id,
@@ -953,6 +955,13 @@ async def create_installment(
             qty=it.qty, unit_price=it.unit_price,
             line_total=it.unit_price * it.qty,
         ))
+        # Auto stock-out for tracked products (negative qty = sale).
+        if it.product_id is not None:
+            await inventory.record_movement(
+                db, tenant_id=tenant.id, product_id=it.product_id,
+                qty=-it.qty, kind=StockMovementKind.sale,
+                by_user_id=user.id, related_installment_id=ins.id,
+            )
 
     # Attach guarantors (validated to belong to this tenant), preserving order.
     if body.guarantor_ids:
@@ -1265,3 +1274,289 @@ async def tenant_plan_change(
     await db.commit()
     await db.refresh(tenant)
     return {"plan_code": tenant.plan_code.value, "status": tenant.status.value}
+
+
+# ── inventory / stock movements (Round 28) ──────────────────────────────────
+
+class StockAdjustRequest(BaseModel):
+    qty: int = Field(description="Signed quantity; sign is derived from kind if positive")
+    kind: Literal["in", "out", "return", "writeoff", "inventory"]
+    reason: str | None = Field(default=None, max_length=500)
+
+
+def _movement_dict(mv: StockMovement) -> dict:
+    return {
+        "id": str(mv.id),
+        "product_id": str(mv.product_id),
+        "qty": mv.qty,
+        "kind": mv.kind.value,
+        "reason": mv.reason,
+        "by_user_id": str(mv.by_user_id) if mv.by_user_id else None,
+        "related_installment_id": (
+            str(mv.related_installment_id) if mv.related_installment_id else None
+        ),
+        "created_at": mv.created_at.isoformat() if mv.created_at else None,
+    }
+
+
+@router.get("/products/{pid}/movements")
+async def product_movements(
+    pid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[dict]:
+    """Stock movement timeline for a product, newest first."""
+    tenant, _ = ctx
+    product = (await db.execute(
+        select(Product).where(Product.id == pid, Product.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if product is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "product_not_found")
+    rows = (await db.execute(
+        select(StockMovement).where(
+            StockMovement.product_id == pid, StockMovement.tenant_id == tenant.id,
+        ).order_by(StockMovement.created_at.desc()).limit(200)
+    )).scalars().all()
+    return [_movement_dict(m) for m in rows]
+
+
+@router.post("/products/{pid}/stock-adjust", status_code=status.HTTP_201_CREATED)
+async def adjust_stock(
+    pid: UUID,
+    body: StockAdjustRequest,
+    user: Annotated[User, Depends(current_user)],
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Manual stock change (owner/manager). ``out``/``writeoff`` go negative."""
+    from app.services import inventory
+
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    product = (await db.execute(
+        select(Product).where(Product.id == pid, Product.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if product is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "product_not_found")
+
+    kind = StockMovementKind(body.kind)
+    magnitude = abs(body.qty)
+    if kind in (StockMovementKind.out, StockMovementKind.writeoff):
+        signed = -magnitude
+    elif kind == StockMovementKind.inventory:
+        # Treat qty as the counted on-hand total → store the delta.
+        signed = body.qty - (product.stock or 0)
+    else:  # in, return
+        signed = magnitude
+
+    mv = await inventory.record_movement(
+        db, tenant_id=tenant.id, product_id=pid, qty=signed, kind=kind,
+        reason=body.reason, by_user_id=user.id,
+    )
+    await db.commit()
+    await db.refresh(mv)
+    await db.refresh(product)
+    return {"movement": _movement_dict(mv), "stock": product.stock}
+
+
+@router.get("/inventory/low-stock")
+async def low_stock(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[dict]:
+    """Products at/below their min_stock_level."""
+    from app.services import inventory
+
+    tenant, _ = ctx
+    rows = await inventory.low_stock_products(db, tenant.id)
+    return [{
+        "id": str(p.id),
+        "name_uz": p.name_uz,
+        "sku": p.sku,
+        "stock": p.stock,
+        "min_stock_level": p.min_stock_level,
+    } for p in rows]
+
+
+# ── Excel / CSV import (Round 28) ───────────────────────────────────────────
+
+def _parse_upload(filename: str, raw: bytes) -> tuple[list[str], list[dict]]:
+    """Parse an uploaded xlsx/csv into ``(headers, rows-as-dicts)``.
+
+    First row is treated as the header. Values are stringified; empty cells
+    become ``""``. Raises HTTPException(400) on unsupported / malformed input.
+    """
+    import csv
+    import io
+
+    name = (filename or "").lower()
+    if name.endswith(".csv"):
+        text = raw.decode("utf-8-sig", errors="replace")
+        reader = csv.reader(io.StringIO(text))
+        table = [row for row in reader]
+    elif name.endswith(".xlsx"):
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        ws = wb.active
+        table = [
+            ["" if c is None else str(c) for c in row]
+            for row in ws.iter_rows(values_only=True)
+        ]
+    else:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "unsupported_format")
+
+    table = [r for r in table if any(str(c).strip() for c in r)]
+    if not table:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "empty_file")
+
+    headers = [str(h).strip() for h in table[0]]
+    rows: list[dict] = []
+    for raw_row in table[1:]:
+        row = {headers[i]: (str(raw_row[i]).strip() if i < len(raw_row) else "")
+               for i in range(len(headers))}
+        rows.append(row)
+    return headers, rows
+
+
+@router.post("/import/preview")
+async def import_preview(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    file: UploadFile = File(...),
+) -> dict:
+    """Step 1 of the import wizard — detect columns + sample rows."""
+    raw = await file.read()
+    if len(raw) > 5_000_000:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "file_too_large")
+    headers, rows = _parse_upload(file.filename or "", raw)
+    return {"columns": headers, "sample": rows[:5], "total_rows": len(rows)}
+
+
+def _apply_mapping(rows: list[dict], mapping: dict[str, str]) -> list[dict]:
+    """Re-key each row from source columns to target fields via ``mapping``.
+
+    ``mapping`` is ``{target_field: source_column}``. Empty values are dropped
+    so model defaults apply.
+    """
+    out: list[dict] = []
+    for r in rows:
+        mapped = {
+            target: r.get(source, "").strip()
+            for target, source in mapping.items()
+            if source and r.get(source, "").strip()
+        }
+        if mapped:
+            out.append(mapped)
+    return out
+
+
+@router.post("/products/import")
+async def import_products(
+    user: Annotated[User, Depends(current_user)],
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    file: UploadFile = File(...),
+    mapping: str = Form(...),
+) -> dict:
+    """Step 2 — bulk-create products from the uploaded file + column mapping.
+
+    ``mapping`` is a JSON object ``{name_uz, sku, base_price, stock, ...}`` →
+    source column name. Each created product with stock > 0 gets an opening
+    ``in`` stock movement.
+    """
+    import json
+
+    from app.services import inventory
+
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    try:
+        mapping_dict = json.loads(mapping)
+    except json.JSONDecodeError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_mapping") from None
+    if "name_uz" not in mapping_dict:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "name_uz_required")
+
+    raw = await file.read()
+    _, rows = _parse_upload(file.filename or "", raw)
+    mapped = _apply_mapping(rows, mapping_dict)
+
+    created = 0
+    errors: list[dict] = []
+    for i, m in enumerate(mapped, start=1):
+        try:
+            stock_val = int(float(m["stock"])) if m.get("stock") else None
+            product = Product(
+                tenant_id=tenant.id,
+                name_uz=m["name_uz"],
+                name_ru=m.get("name_ru"),
+                sku=m.get("sku"),
+                category=m.get("category"),
+                brand=m.get("brand"),
+                base_price=Decimal(m["base_price"]) if m.get("base_price") else Decimal("0"),
+                cost_price=Decimal(m["cost_price"]) if m.get("cost_price") else None,
+                stock=stock_val,
+                min_stock_level=int(float(m["min_stock_level"])) if m.get("min_stock_level") else None,
+            )
+            db.add(product)
+            await db.flush()
+            if stock_val and stock_val > 0:
+                await inventory.record_movement(
+                    db, tenant_id=tenant.id, product_id=product.id,
+                    qty=stock_val, kind=StockMovementKind.in_,
+                    reason="import", by_user_id=user.id,
+                )
+            created += 1
+        except (KeyError, ValueError, ArithmeticError) as e:
+            errors.append({"row": i, "error": str(e)})
+
+    await db.commit()
+    return {"created": created, "skipped": len(errors), "errors": errors[:20]}
+
+
+@router.post("/customers/import")
+async def import_customers(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    file: UploadFile = File(...),
+    mapping: str = Form(...),
+) -> dict:
+    """Bulk-create customers from an uploaded file + column mapping."""
+    import json
+
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    try:
+        mapping_dict = json.loads(mapping)
+    except json.JSONDecodeError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_mapping") from None
+    if "full_name" not in mapping_dict or "phone" not in mapping_dict:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "name_phone_required")
+
+    raw = await file.read()
+    _, rows = _parse_upload(file.filename or "", raw)
+    mapped = _apply_mapping(rows, mapping_dict)
+
+    created = 0
+    errors: list[dict] = []
+    for i, m in enumerate(mapped, start=1):
+        try:
+            payload = CustomerIn(
+                full_name=m["full_name"],
+                phone=m["phone"],
+                secondary_phone=m.get("secondary_phone"),
+                passport_series=m.get("passport_series"),
+                passport_number=m.get("passport_number"),
+                address=m.get("address"),
+                employment_place=m.get("employment_place"),
+            )
+            data = payload.model_dump(exclude_unset=True)
+            data["passport_id"] = _derive_passport_id(
+                payload.passport_series, payload.passport_number, payload.passport_id,
+            )
+            db.add(Customer(tenant_id=tenant.id, status=CustomerStatus.active, **data))
+            created += 1
+        except (KeyError, ValueError) as e:
+            errors.append({"row": i, "error": str(e)})
+
+    await db.commit()
+    return {"created": created, "skipped": len(errors), "errors": errors[:20]}

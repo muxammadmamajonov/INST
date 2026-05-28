@@ -38,6 +38,9 @@ class Product(Base, TimestampMixin):
     base_price: Mapped[money]
     cost_price: Mapped[Decimal | None]
     stock: Mapped[int | None] = mapped_column(Integer)
+    # Round 28 — when ``stock`` falls to/below this, the product surfaces in
+    # the low-stock widget and the daily alert. NULL disables the alert.
+    min_stock_level: Mapped[int | None] = mapped_column(Integer)
     photo_urls: Mapped[list[str]] = mapped_column(JSON, default=list)
     attributes: Mapped[dict] = mapped_column(JSON, default=dict)   # colour, RAM, storage…
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

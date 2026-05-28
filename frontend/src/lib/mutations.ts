@@ -170,6 +170,7 @@ export interface ProductWrite {
   base_price: number;
   cost_price?: number | null;
   stock?: number | null;
+  min_stock_level?: number | null;
   description_uz?: string | null;
   description_ru?: string | null;
   attributes?: Record<string, unknown> | null;

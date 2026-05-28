@@ -25,6 +25,7 @@ const EMPTY: ProductWrite = {
   base_price: 0,
   cost_price: undefined,
   stock: undefined,
+  min_stock_level: undefined,
   is_active: true,
 };
 
@@ -52,6 +53,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
         base_price:       existing.base_price,
         cost_price:       existing.cost_price ?? undefined,
         stock:            existing.stock ?? undefined,
+        min_stock_level:  existing.min_stock_level ?? undefined,
         is_active:        existing.is_active,
       });
       const v = (existing.attributes as { variant_label?: string } | null)?.variant_label;
@@ -166,6 +168,10 @@ export function ProductModal({ open, onClose, existing }: Props) {
           <Field label={t('products.costPrice')} hint="UZS">
             <input type="number" min={0} className={inputCls} value={form.cost_price ?? ''}
                    onChange={(e) => setF('cost_price', e.target.value ? Number(e.target.value) : undefined)} />
+          </Field>
+          <Field label={t('products.minStockLevel', 'Minimal qoldiq')} hint={t('products.minStockHint', 'Ogohlantirish chegarasi')}>
+            <input type="number" min={0} className={inputCls} value={form.min_stock_level ?? ''}
+                   onChange={(e) => setF('min_stock_level', e.target.value ? Number(e.target.value) : undefined)} />
           </Field>
 
           <label className="md:col-span-2 mt-1 flex items-center gap-2 text-sm">

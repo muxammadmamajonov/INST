@@ -2,7 +2,7 @@
 import {
   Activity, BarChart3, BookText, Boxes, Building2, CircleUser, ClipboardList,
   CreditCard, Gift, Home, LayoutGrid, Megaphone, Receipt, Settings, ShieldCheck,
-  ShoppingBag, Tag, Users, Wallet, type LucideIcon,
+  ShoppingBag, Tag, Upload, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { SidebarItem } from '@/components/layout/Sidebar';
 import type { BottomNavItem } from '@/components/layout/MobileBottomNav';
@@ -34,6 +34,7 @@ const TENANT: Item[] = [
   { key: 'staff',        label: 'nav.staff',            icon: Users,      slug: 'staff'        },
   { key: 'reports',      label: 'nav.reports',          icon: BarChart3,  slug: 'reports'      },
   { key: 'billing',      label: 'nav.billing',          icon: Receipt,    slug: 'billing'      },
+  { key: 'import',       label: 'nav.import',           icon: Upload,     slug: 'import'       },
   { key: 'settings',     label: 'nav.businessSettings', icon: Settings,   slug: 'settings'     },
   { key: 'profile',      label: 'nav.profile',          icon: CircleUser, slug: 'profile'      },
 ];
@@ -91,7 +92,7 @@ export function bottomNavFor(persona: 'platform' | 'tenant' | 'staff' | 'client'
     return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[2]!, PLATFORM[3]!, PLATFORM[11]!], t);
   }
   if (persona === 'tenant') {
-    return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[3]!, TENANT[4]!, TENANT[10]!], t);
+    return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[3]!, TENANT[4]!, TENANT[11]!], t);
   }
   if (persona === 'staff') return buildBottom(locale, 'staff', STAFF_OPEN, t);
   return buildBottom(locale, 'me', CLIENT, t);

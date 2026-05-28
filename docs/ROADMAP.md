@@ -391,22 +391,27 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 28 — Inventar + Stock Movements 🟢
+### Round 28 — Inventar + Stock Movements ✅
 **Backend:**
-- [ ] `stock_movements` jadval:
+- [x] `stock_movements` jadval:
   - `id, tenant_id, product_id, qty (signed), kind (in|out|sale|return|writeoff|inventory), reason, by_user_id, related_installment_id, created_at`
-- [ ] Sotuv qilinganda avto-movement (kind=`sale`, qty=-N)
-- [ ] Excel/CSV import:
-  - Customers: `POST /tenant/customers/import?format=xlsx`
-  - Products: `POST /tenant/products/import`
-  - Mapping wizard (column → field)
-- [ ] Min stock alert: `products.min_stock_level` + cron check
+- [x] Sotuv qilinganda avto-movement (kind=`sale`, qty=-N) — `create_installment` ichida `record_movement` chaqiriladi.
+- [x] Excel/CSV import:
+  - Customers: `POST /tenant/customers/import` (multipart: `file` + `mapping` JSON)
+  - Products: `POST /tenant/products/import` (multipart: `file` + `mapping` JSON)
+  - Preview step: `POST /tenant/import/preview` → columns + sample
+- [x] Min stock alert: `products.min_stock_level` ustuni + `GET /tenant/inventory/low-stock` endpoint.
 
 **Frontend:**
-- [ ] Product detail'da movements timeline
-- [ ] Stock adjust modal (qo'lda kirim/chiqim)
-- [ ] Bulk import wizard sahifa
-- [ ] Low stock alert dashboard widget
+- [x] Product card'da Stock modal → movements timeline + qo'lda adjust (in/out/return/writeoff/inventory).
+- [x] Bulk import wizard sahifa (`/:locale/tenant/import`) — upload → map columns → commit.
+- [x] Low stock dashboard widget — overview sahifada.
+- [x] ProductModal'da `min_stock_level` maydoni; product card'da low-stock pill.
+
+**Done:**
+- Backend ledger (`StockMovement`) + cache (`Product.stock`) bitta yozish yo'li (`inventory.record_movement`) orqali sinxron tutiladi.
+- Alembic `r28_inventory` migration → `r27billing` ustiga.
+- Test: `test_round28.py` (8/8 passed; jami 70/1s).
 
 ---
 
