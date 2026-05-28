@@ -26,7 +26,9 @@
     "noData": "Нет данных",
     "errorLoading": "Не удалось загрузить",
     "brands": "брендов",
-    "models": "моделей"
+    "models": "моделей",
+    "saving": "Сохранение…",
+    "sum": "сум"
   },
   "auth": {
     "loginTitle": "Вход через Telegram",
@@ -224,7 +226,8 @@
     "audit": "Журнал аудита",
     "settings": "Настройки",
     "businessSettings": "Настройки бизнеса",
-    "profile": "Профиль"
+    "profile": "Профиль",
+    "billing": "Платежи"
   },
   "reports": {
     "kicker": "OWNER · ОТЧЁТЫ",
@@ -287,7 +290,32 @@
   },
   "billing": {
     "currency": "сум",
-    "monthly": "/мес"
+    "monthly": "/мес",
+    "kicker": "Биллинг",
+    "title": "Тариф и платежи",
+    "subtitle": "Текущий тариф, использование и история счетов.",
+    "currentPlan": "Текущий тариф",
+    "trialEnds": "Пробный период до",
+    "activeCredits": "Активные рассрочки",
+    "projected": "За текущий месяц",
+    "suggestTitle": "Перейдите на Custom и экономьте",
+    "suggestBody": "С {{count}} активными рассрочками вы сэкономите ~{{save}} сум в месяц.",
+    "switchCustom": "Выбрать Custom",
+    "choosePlan": "Сменить тариф",
+    "popular": "Популярный",
+    "perCredit": "рассрочка",
+    "perMonth": "мес",
+    "current": "Текущий тариф",
+    "select": "Выбрать",
+    "invoices": "Счета",
+    "period": "Период",
+    "amount": "Сумма",
+    "status": "Статус",
+    "due": "Срок",
+    "noInvoices": "Счетов пока нет.",
+    "confirmTitle": "Смена тарифа",
+    "confirmBody": "Тариф изменится сразу. Следующий счёт будет сформирован по новому тарифу.",
+    "confirm": "Подтвердить"
   },
   "months": {
     "jan": "янв",

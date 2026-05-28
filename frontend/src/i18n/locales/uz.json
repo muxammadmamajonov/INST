@@ -26,7 +26,9 @@
     "noData": "Ma'lumot yo'q",
     "errorLoading": "Ma'lumot olinmadi",
     "brands": "brend",
-    "models": "model"
+    "models": "model",
+    "saving": "Saqlanmoqda…",
+    "sum": "so'm"
   },
   "auth": {
     "loginTitle": "Telegram orqali kirish",
@@ -257,7 +259,8 @@
     "audit": "Audit jurnali",
     "settings": "Sozlamalar",
     "businessSettings": "Biznes sozlamasi",
-    "profile": "Profil"
+    "profile": "Profil",
+    "billing": "To'lovlar"
   },
   "reports": {
     "kicker": "OWNER · HISOBOTLAR",
@@ -320,7 +323,32 @@
   },
   "billing": {
     "currency": "UZS",
-    "monthly": "/oy"
+    "monthly": "/oy",
+    "kicker": "Hisob-kitob",
+    "title": "Tarif va to'lovlar",
+    "subtitle": "Joriy tarifingiz, foydalanish va hisob-fakturalar tarixi.",
+    "currentPlan": "Joriy tarif",
+    "trialEnds": "Sinov tugaydi",
+    "activeCredits": "Faol bo'lib-to'lovlar",
+    "projected": "Joriy oy uchun",
+    "suggestTitle": "Custom tarifga o'ting va tejang",
+    "suggestBody": "{{count}} ta faol bo'lib-to'lov bilan oyiga ~{{save}} so'm tejaysiz.",
+    "switchCustom": "Custom tanlash",
+    "choosePlan": "Tarifni o'zgartirish",
+    "popular": "Mashhur",
+    "perCredit": "bo'lib-to'lov",
+    "perMonth": "oy",
+    "current": "Joriy tarif",
+    "select": "Tanlash",
+    "invoices": "Hisob-fakturalar",
+    "period": "Davr",
+    "amount": "Summa",
+    "status": "Holat",
+    "due": "Muddat",
+    "noInvoices": "Hozircha hisob-faktura yo'q.",
+    "confirmTitle": "Tarifni o'zgartirish",
+    "confirmBody": "Tarif darhol o'zgaradi. Keyingi hisob-faktura yangi tarif bo'yicha shakllantiriladi.",
+    "confirm": "Tasdiqlash"
   },
   "months": {
     "jan": "yan",

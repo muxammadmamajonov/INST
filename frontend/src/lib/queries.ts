@@ -818,3 +818,69 @@ export async function downloadReport(
   a.remove(); URL.revokeObjectURL(url);
 }
 
+// ── billing (Round 27) ───────────────────────────────────────────────────────
+
+export interface InvoiceRow {
+  id: string;
+  plan_code: string;
+  period_start: string;
+  period_end: string;
+  active_installments_count: number | null;
+  unit_price: string | null;
+  amount: string;
+  status: 'open' | 'paid' | 'overdue' | 'void';
+  line_items: { lines?: Array<{ label: string; qty: number; unit_price: string; total: string }> } | null;
+  issued_at: string | null;
+  due_at: string | null;
+  paid_at: string | null;
+  payment_method: string | null;
+}
+
+export interface CustomSwitchSuggestion {
+  from_plan: string;
+  to_plan: string;
+  active_count: number;
+  current_monthly: string;
+  projected_monthly: string;
+  savings: string;
+}
+
+export interface TenantBilling {
+  plan_code: string;
+  status: string;
+  trial_ends_at: string | null;
+  active_installments: number;
+  projected: { amount: string; line_items: InvoiceRow['line_items'] } | null;
+  suggestion: CustomSwitchSuggestion | null;
+  last_invoice: InvoiceRow | null;
+}
+
+export function useTenantBilling() {
+  return useQuery({
+    queryKey: ['tenant', 'billing'],
+    queryFn: async () => (await api.get<TenantBilling>('/tenant/billing')).data,
+  });
+}
+
+export function useTenantInvoices() {
+  return useQuery({
+    queryKey: ['tenant', 'invoices'],
+    queryFn: async () => (await api.get<InvoiceRow[]>('/tenant/invoices')).data,
+  });
+}
+
+export async function changeTenantPlan(planCode: 'lite' | 'pro' | 'custom') {
+  return (await api.post<{ plan_code: string; status: string }>(
+    '/tenant/plan-change', { plan_code: planCode },
+  )).data;
+}
+
+export async function downloadInvoicePdf(invoiceId: string): Promise<void> {
+  const res = await api.get(`/tenant/invoices/${invoiceId}/invoice.pdf`, { responseType: 'blob' });
+  const url = URL.createObjectURL(res.data as Blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `invoice-${invoiceId}.pdf`;
+  document.body.appendChild(a); a.click();
+  a.remove(); URL.revokeObjectURL(url);
+}
+

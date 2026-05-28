@@ -137,6 +137,20 @@ async def setup_scheduler() -> AsyncIOScheduler:
         id="enforce_trials",
         replace_existing=True,
     )
+    # Round 27 — subscription billing. Issue invoices on the 1st of each
+    # month, then run the dunning ladder daily (overdue → suspend → block).
+    sched.add_job(
+        run_billing_cycle_job,
+        CronTrigger(day=1, hour=4, minute=0, timezone=TASHKENT_TZ),
+        id="billing_cycle",
+        replace_existing=True,
+    )
+    sched.add_job(
+        run_dunning_job,
+        CronTrigger(hour=4, minute=15, timezone=TASHKENT_TZ),
+        id="billing_dunning",
+        replace_existing=True,
+    )
 
     sched.start()
     log.info("scheduler.started jobs=%s", [j.id for j in sched.get_jobs()])
@@ -831,6 +845,28 @@ _DEFAULTS_UZ = {
         "Qarz: {remaining} so'm\n"
         "Shartnoma: {contract_number}",
 }
+
+
+async def run_billing_cycle_job() -> dict[str, Any]:
+    """Cron (1st of month, 04:00) — issue this period's subscription invoices."""
+    from app.services import billing
+
+    async with SessionLocal() as db:
+        issued = await billing.run_billing_cycle(db)
+        await db.commit()
+    log.info("cron.billing_cycle issued=%d", issued)
+    return {"issued": issued}
+
+
+async def run_dunning_job() -> dict[str, Any]:
+    """Cron (daily 04:15) — flip overdue invoices and suspend/block debtors."""
+    from app.services import billing
+
+    async with SessionLocal() as db:
+        summary = await billing.run_dunning(db)
+        await db.commit()
+    log.info("cron.billing_dunning %s", summary)
+    return summary
 
 
 def _default_template(key: str) -> str:

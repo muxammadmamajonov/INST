@@ -121,6 +121,34 @@ async def payment_receipt_pdf(
     return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
 
 
+@router.get("/tenant/invoices/{invoice_id}/invoice.pdf")
+async def tenant_invoice_pdf(
+    invoice_id: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Subscription invoice PDF — scoped to the requesting tenant."""
+    from app.models import Invoice
+    from app.services.pdf import render_invoice_pdf
+
+    tenant, _ = ctx
+    inv = (await db.execute(
+        select(Invoice).where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if inv is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "invoice_not_found")
+    try:
+        pdf_bytes = await render_invoice_pdf(db, invoice_id)
+    except Exception:
+        log.exception("pdf.invoice_render_failed invoice=%s", invoice_id)
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "pdf_render_failed") from None
+    headers = {
+        "Content-Disposition": f'inline; filename="invoice-{invoice_id}.pdf"',
+        "Cache-Control": "private, no-store",
+    }
+    return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
+
+
 # ── tenant contract template editor (Pro+) ────────────────────────────────
 
 class ContractTemplateIn(BaseModel):

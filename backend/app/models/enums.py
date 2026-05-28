@@ -27,6 +27,14 @@ class SubscriptionStatus(str, enum.Enum):
     cancelled = "cancelled"
 
 
+class InvoiceStatus(str, enum.Enum):
+    """Lifecycle of a subscription invoice (Round 27)."""
+    open = "open"          # issued, awaiting payment
+    paid = "paid"
+    overdue = "overdue"    # past due_at, unpaid → drives dunning
+    void = "void"          # cancelled / superseded
+
+
 class PlatformRole(str, enum.Enum):
     """Global Muddato HQ role. NULL on the User row = regular tenant user."""
     super_admin = "super_admin"

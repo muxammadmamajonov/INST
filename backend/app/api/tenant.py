@@ -23,7 +23,8 @@ from app.models import (
     InstallmentItem, Payment, Product, Tenant, TenantUser, User,
 )
 from app.models.enums import (
-    CustomerStatus, InstallmentStatus, PaymentMethod, PaymentStatus, TenantRole,
+    CustomerStatus, InstallmentStatus, PaymentMethod, PaymentStatus,
+    PlanCode, TenantRole, TenantStatus,
 )
 
 router = APIRouter(prefix="/tenant", tags=["tenant"])
@@ -1150,3 +1151,117 @@ async def reject_payment(
     await db.commit()
     await db.refresh(payment)
     return _payment_dict(payment)
+
+
+# ── billing (Round 27) ───────────────────────────────────────────────────────
+
+class PlanChangeRequest(BaseModel):
+    plan_code: Literal["lite", "pro", "custom"]
+
+
+def _invoice_dict(inv: "Invoice") -> dict:
+    return {
+        "id": str(inv.id),
+        "plan_code": inv.plan_code.value,
+        "period_start": inv.period_start.isoformat(),
+        "period_end": inv.period_end.isoformat(),
+        "active_installments_count": inv.active_installments_count,
+        "unit_price": str(inv.unit_price) if inv.unit_price is not None else None,
+        "amount": str(inv.amount),
+        "status": inv.status.value,
+        "line_items": inv.line_items,
+        "issued_at": inv.issued_at.isoformat() if inv.issued_at else None,
+        "due_at": inv.due_at.isoformat() if inv.due_at else None,
+        "paid_at": inv.paid_at.isoformat() if inv.paid_at else None,
+        "payment_method": inv.payment_method,
+    }
+
+
+@router.get("/billing")
+async def tenant_billing(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Current plan, live usage, projected charge, and any upsell nudge."""
+    from app.models import Invoice, Plan
+    from app.services import billing
+
+    tenant, _ = ctx
+    plan = (await db.execute(
+        select(Plan).where(Plan.code == tenant.plan_code)
+    )).scalar_one_or_none()
+    active_count = await billing.active_installment_count(db, tenant.id)
+
+    projected = None
+    if plan is not None and tenant.plan_code != PlanCode.trial:
+        amount, line_items = billing.compute_amount(plan, active_count)
+        projected = {"amount": str(amount), "line_items": line_items}
+
+    last_invoice = (await db.execute(
+        select(Invoice).where(Invoice.tenant_id == tenant.id)
+        .order_by(Invoice.issued_at.desc()).limit(1)
+    )).scalar_one_or_none()
+
+    return {
+        "plan_code": tenant.plan_code.value,
+        "status": tenant.status.value,
+        "trial_ends_at": tenant.trial_ends_at.isoformat() if tenant.trial_ends_at else None,
+        "active_installments": active_count,
+        "projected": projected,
+        "suggestion": await billing.suggest_custom_switch(db, tenant),
+        "last_invoice": _invoice_dict(last_invoice) if last_invoice else None,
+    }
+
+
+@router.get("/invoices")
+async def tenant_invoices(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[dict]:
+    """Invoice history, newest first."""
+    from app.models import Invoice
+
+    tenant, _ = ctx
+    rows = (await db.execute(
+        select(Invoice).where(Invoice.tenant_id == tenant.id)
+        .order_by(Invoice.issued_at.desc())
+    )).scalars().all()
+    return [_invoice_dict(i) for i in rows]
+
+
+@router.post("/plan-change")
+async def tenant_plan_change(
+    body: PlanChangeRequest,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Switch the tenant's plan (owner only). A trial tenant becomes active."""
+    from app.models import Plan
+    from app.services import audit
+
+    tenant, membership = ctx
+    _require_owner(membership)
+
+    new_code = PlanCode(body.plan_code)
+    target = (await db.execute(
+        select(Plan).where(Plan.code == new_code, Plan.is_active.is_(True))
+    )).scalar_one_or_none()
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "plan_not_found")
+
+    prev = tenant.plan_code.value
+    tenant.plan_code = new_code
+    # Choosing a paid plan clears the trial/suspension lifecycle.
+    if tenant.status in (TenantStatus.demo, TenantStatus.suspended):
+        tenant.status = TenantStatus.active
+        tenant.trial_ends_at = None
+        tenant.suspended_at = None
+
+    await audit.record(
+        db, action="tenant.plan_change", tenant_id=tenant.id,
+        actor_user_id=membership.user_id, entity_type="tenant",
+        entity_id=str(tenant.id), after={"from": prev, "to": new_code.value},
+    )
+    await db.commit()
+    await db.refresh(tenant)
+    return {"plan_code": tenant.plan_code.value, "status": tenant.status.value}

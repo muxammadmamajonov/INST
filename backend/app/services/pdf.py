@@ -267,3 +267,48 @@ async def render_receipt_pdf(db: AsyncSession, payment_id: UUID) -> bytes:
     tpl = _env.get_template("receipts/default.html")
     html = tpl.render(**ctx)
     return HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf()
+
+
+_INVOICE_STATUS_LABELS = {
+    "open": "To'lanmagan",
+    "paid": "To'langan",
+    "overdue": "Muddati o'tgan",
+    "void": "Bekor qilingan",
+}
+
+
+async def render_invoice_pdf(db: AsyncSession, invoice_id: UUID) -> bytes:
+    """Render a subscription invoice PDF (Round 27)."""
+    from weasyprint import HTML
+
+    from app.models import Invoice, Tenant
+
+    inv = (await db.execute(
+        select(Invoice).where(Invoice.id == invoice_id)
+    )).scalar_one_or_none()
+    if inv is None:
+        raise ValueError(f"invoice_not_found: {invoice_id}")
+    tenant = (await db.execute(
+        select(Tenant).where(Tenant.id == inv.tenant_id)
+    )).scalar_one()
+
+    line_items = inv.line_items or {}
+    lines = line_items.get("lines", []) if isinstance(line_items, dict) else []
+
+    ctx = {
+        "tenant": {"name": tenant.name, "billing_email": tenant.billing_email},
+        "invoice": {
+            "id_short": str(inv.id)[:8].upper(),
+            "status": inv.status.value,
+            "status_label": _INVOICE_STATUS_LABELS.get(inv.status.value, inv.status.value),
+            "amount": str(inv.amount),
+            "issued_at": inv.issued_at.strftime("%Y-%m-%d") if inv.issued_at else "",
+            "due_at": inv.due_at.strftime("%Y-%m-%d") if inv.due_at else "",
+            "period_start": inv.period_start.isoformat(),
+            "period_end": inv.period_end.isoformat(),
+        },
+        "lines": lines,
+    }
+    tpl = _env.get_template("invoices/default.html")
+    html = tpl.render(**ctx)
+    return HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf()

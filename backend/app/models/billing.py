@@ -1,0 +1,60 @@
+"""Subscription invoices — the billing ledger (Round 27).
+
+One ``Invoice`` row per tenant per billing period. Fixed plans (Lite/Pro)
+bill a flat monthly price; the Custom plan bills
+``active_installments_count × unit_price``. Invoices drive dunning: unpaid
+past ``due_at`` → ``overdue`` → tenant suspend (+3d) → block (+14d).
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import TYPE_CHECKING
+from uuid import UUID
+
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+from .base import TimestampMixin, money, uuid_pk
+from .enums import InvoiceStatus, PlanCode, pg_enum
+
+if TYPE_CHECKING:
+    from .tenant import Tenant
+
+
+class Invoice(Base, TimestampMixin):
+    __tablename__ = "invoices"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    # Plan snapshot — the invoice records what plan was billed even if the
+    # tenant later switches.
+    plan_code: Mapped[PlanCode] = mapped_column(
+        pg_enum(PlanCode, "plan_code"), nullable=False,
+    )
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+
+    # Custom-plan usage snapshot (NULL for fixed plans).
+    active_installments_count: Mapped[int | None] = mapped_column(Integer)
+    unit_price: Mapped[money | None]
+
+    amount: Mapped[money]
+    status: Mapped[InvoiceStatus] = mapped_column(
+        pg_enum(InvoiceStatus, "invoice_status"),
+        default=InvoiceStatus.open, nullable=False, index=True,
+    )
+    # Optional line-item breakdown for the PDF / UI.
+    line_items: Mapped[dict | list | None] = mapped_column(JSON)
+
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    payment_method: Mapped[str | None] = mapped_column(String(20))   # click | payme | manual
+    provider_ref: Mapped[str | None] = mapped_column(String(120))
+
+    tenant: Mapped["Tenant"] = relationship()

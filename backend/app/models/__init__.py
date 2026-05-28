@@ -6,6 +6,7 @@ Alembic autogenerate sees the full schema in dependency order.
 from __future__ import annotations
 
 from .audit import AuditLog
+from .billing import Invoice
 from .broadcast import Broadcast, BroadcastRecipient
 from .catalog import CatalogBrand, CatalogCategory, CatalogModel
 from .customer import Customer
@@ -25,6 +26,7 @@ from .user import TenantUser, User
 
 __all__ = (
     "AuditLog",
+    "Invoice",
     "Broadcast", "BroadcastRecipient",
     "CatalogBrand", "CatalogCategory", "CatalogModel",
     "Customer",

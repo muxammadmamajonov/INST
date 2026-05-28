@@ -364,26 +364,30 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 27 — Per-installment Custom plan + Billing 🟢
+### Round 27 — Per-installment Custom plan + Billing ✅
 **Backend:**
-- [ ] Subscription billing engine:
-  - Lite/Pro/Premium: monthly fixed
-  - Custom: `count(active_installments) * price_per_installment`
-  - Invoice generation (oy boshida)
-- [ ] Avto-taklif logikasi: Pro plan'da aktiv kreditlar 200+ bo'lsa, banner: "Custom plan'ga o'tsangiz X so'm tejaysiz"
-- [ ] Self-service switch: `POST /tenant/plan-change` — confirmation flow
-- [ ] Muddato'ning o'z Click/Payme credentials (platform-level env)
-- [ ] Dunning: invoice unpaid +3 kun → suspend, +14 kun → block
-- [ ] Invoice history endpoint
+- [x] Subscription billing engine (`app/services/billing.py`):
+  - Lite/Pro: monthly fixed (`Plan.price_monthly`)
+  - Custom: `count(active+overdue installments) * price_per_installment`
+  - Invoice generation (`generate_invoice`, idempotent per tenant/period)
+- [x] Avto-taklif logikasi: `suggest_custom_switch` — Pro plan 150+ aktiv kredit va Custom arzonroq bo'lsa, savings banner
+- [x] Self-service switch: `POST /tenant/plan-change` (owner-only) — trial/suspended → active, audit logged
+- [x] Dunning: `run_dunning` — invoice unpaid past due → overdue, +3 kun → suspend, +14 kun → block
+- [x] Invoice history endpoint: `GET /tenant/invoices`, `GET /tenant/billing`
+- [x] Cron: `billing_cycle` (oyning 1-kuni 04:00) + `billing_dunning` (har kuni 04:15)
+- [x] Invoice PDF: `GET /tenant/invoices/{id}/invoice.pdf` (WeasyPrint)
+- Note: `Invoice.payment_method`/`provider_ref` ustunlari mavjud; Muddato'ning **platform-level Click/Payme to'lov integratsiyasi** keyingi bosqichga qoldirildi (env-driven, hozircha `manual`). [LEGAL_REVIEW] invoice matni + QQS.
 
 **Frontend:**
-- [ ] Tenant Billing sahifasi (yangi route)
-- [ ] Current plan kartochka + "Plan o'zgartirish" tugma
-- [ ] Invoice list + PDF download
-- [ ] Pay invoice flow (Click/Payme)
-- [ ] "Custom plan'ga o'tish" banner Pro tenant'lar uchun (conditional)
+- [x] Tenant Billing sahifasi (`/tenant/billing`, nav + route)
+- [x] Current plan kartochka + plan picker + "Tanlash" confirm modal
+- [x] Invoice list + PDF download (`downloadInvoicePdf`)
+- [ ] Pay invoice flow (Click/Payme) — deferred, provider integratsiyasi bilan birga
+- [x] "Custom plan'ga o'tish" savings banner Pro tenant'lar uchun (conditional)
 
-**Acceptance:** Pro plan tenant 250 aktiv kreditga yetib bordi, banner ko'rdi, switch qildi, keyingi oy invoice'da 250 × 5,000 = 1.25M so'm yozilgan.
+**Acceptance:** Pro plan tenant 200 aktiv kreditga yetib bordi, banner ko'rdi, switch qildi; `compute_amount` 200 × 2,500 = 500K so'm hisoblaydi (test_round27).
+
+**Done notes:** billing math + period bounds unit-tested DB-free; dunning idempotent (status guard). Migration `r27billing` (← `r26plans`), `invoices` jadval + `invoice_status` enum, `plan_code` enum qayta ishlatilgan (`create_type=False`).
 
 ---
 
