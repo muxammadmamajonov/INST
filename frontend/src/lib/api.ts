@@ -9,11 +9,20 @@ export const api: AxiosInstance = axios.create({
   timeout: 20_000,
 });
 
+/** Look like a `header.payload.signature` JWT and not the Zustand persist blob. */
+function looksLikeJwt(t: string | null): t is string {
+  return !!t && !t.startsWith('{') && t.split('.').length === 3;
+}
+
 /** Attach the session JWT — kept in localStorage for simplicity (httpOnly cookie is set by backend too). */
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('muddato.session');
-  if (token) {
+  if (looksLikeJwt(token)) {
     config.headers.set?.('Authorization', `Bearer ${token}`);
+  } else if (token) {
+    // Garbage value (e.g. legacy Zustand state object) — purge it so we stop
+    // sending an unparseable Bearer that triggers /me 401 storms.
+    localStorage.removeItem('muddato.session');
   }
   return config;
 });
@@ -39,5 +48,8 @@ export function setSessionToken(token: string | null): void {
 }
 
 export function getSessionToken(): string | null {
-  return localStorage.getItem('muddato.session');
+  const t = localStorage.getItem('muddato.session');
+  if (looksLikeJwt(t)) return t;
+  if (t) localStorage.removeItem('muddato.session');
+  return null;
 }

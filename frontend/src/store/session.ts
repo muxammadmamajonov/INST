@@ -39,6 +39,14 @@ export const useSession = create<SessionState>()(
       },
       reset: () => set({ me: null, activeTenantId: null }),
     }),
-    { name: 'muddato.session', partialize: (s) => ({ activeTenantId: s.activeTenantId }) },
+    {
+      // IMPORTANT: a separate key — `muddato.session` is reserved for the raw
+      // JWT (see api.ts). If we shared the key, zustand's persisted state
+      // object ({"state":{...},"version":0}) would clobber the token on every
+      // store update — sending unparseable garbage as the Bearer and causing
+      // /api/auth/me to return 401 "invalid_token" on every request.
+      name: 'muddato.persist',
+      partialize: (s) => ({ activeTenantId: s.activeTenantId }),
+    },
   ),
 );
