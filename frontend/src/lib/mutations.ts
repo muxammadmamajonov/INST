@@ -270,6 +270,24 @@ export function useRevokeInvitation() {
   });
 }
 
+export function useActivateTenantBot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { bot_token: string }) =>
+      api.post<{ ok: boolean; bot_username: string }>('/tenant/settings/bot/activate', body)
+         .then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'settings'] }),
+  });
+}
+
+export function useDeactivateTenantBot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post('/tenant/settings/bot/deactivate').then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'settings'] }),
+  });
+}
+
 // ── platform: catalog management ───────────────────────────────────────────
 
 export function useCreateCategory() {

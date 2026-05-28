@@ -6,19 +6,24 @@ the fields you pass; missing fields are left alone.
 """
 from __future__ import annotations
 
+import logging
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.tenant import resolve_tenant, _require_owner_or_manager
+from app.config import settings as app_settings
 from app.db import get_db
-from app.models import Tenant, TenantSettings, TenantUser
+from app.models import Plan, Tenant, TenantSettings, TenantUser
 
+log = logging.getLogger("muddato.tenant_settings")
 router = APIRouter(prefix="/tenant", tags=["tenant.settings"])
 
 CalcFormula = Literal["none", "annuity", "differentiated", "markup"]
@@ -68,11 +73,12 @@ class PaymentsIn(BaseModel):
 
 
 class TenantSettingsPatch(BaseModel):
-    """Union patch — pass any combination of the four sub-sections."""
-    profile:   BusinessProfileIn | None = None
-    reminders: RemindersIn | None = None
-    calc:      CalcDefaultsIn | None = None
-    payments:  PaymentsIn | None = None
+    """Union patch — pass any combination of the sub-sections."""
+    profile:       BusinessProfileIn | None = None
+    reminders:     RemindersIn | None = None
+    calc:          CalcDefaultsIn | None = None
+    payments:      PaymentsIn | None = None
+    customer_form: CustomerFormIn | None = None
 
 
 # ── helpers ─────────────────────────────────────────────────────────────
@@ -94,6 +100,18 @@ async def _get_or_create_settings(db: AsyncSession, tenant: Tenant) -> TenantSet
         await db.commit()
         await db.refresh(s)
     return s
+
+
+class CustomerFormIn(BaseModel):
+    """Custom field definitions controlled by the tenant."""
+    fields:       list[dict] | None = None
+    auto_approve: bool | None = None
+
+
+class BotConfigIn(BaseModel):
+    bot_mode: Literal["shared", "tenant"] | None = None
+    # Raw bot token; we'll validate via getMe, then store ciphertext.
+    bot_token: str | None = None
 
 
 def _serialize(s: TenantSettings) -> dict:
@@ -133,6 +151,17 @@ def _serialize(s: TenantSettings) -> dict:
             "payme_merchant_id":         s.payme_merchant_id,
             "payme_secret_key":          _mask(s.payme_secret_key),
             "card_payment_instructions": s.card_payment_instructions,
+        },
+        "bot": {
+            "bot_mode":         s.bot_mode,
+            "bot_username":     s.bot_username,
+            "bot_activated_at": s.bot_activated_at.isoformat() if s.bot_activated_at else None,
+            # Don't echo the token back, only show "is set" hint
+            "bot_token_set":    bool(s.bot_token_ciphertext),
+        },
+        "customer_form": {
+            "fields":       s.customer_form_fields or [],
+            "auto_approve": s.auto_approve_customers,
         },
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
     }
@@ -180,10 +209,97 @@ async def patch_settings(
     _apply(body.reminders)
     _apply(body.calc)
     _apply(body.payments)
+    if body.customer_form:
+        if body.customer_form.fields is not None:
+            s.customer_form_fields = body.customer_form.fields
+        if body.customer_form.auto_approve is not None:
+            s.auto_approve_customers = body.customer_form.auto_approve
 
     await db.commit()
     await db.refresh(s)
     return _serialize(s)
+
+
+# ── tenant bot activation (Pro+ plans only) ────────────────────────────
+
+@router.post("/settings/bot/activate")
+async def activate_tenant_bot(
+    body: BotConfigIn,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Validate the tenant's bot token via Telegram getMe, set its webhook
+    to point at our /api/bot/t/<tenant_id>/webhook endpoint, save the
+    bot_username + ciphertext for later use."""
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+
+    if not body.bot_token:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bot_token_required")
+
+    plan = (await db.execute(select(Plan).where(Plan.code == tenant.plan_code))).scalar_one_or_none()
+    if not plan or plan.bot_mode != "tenant":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "plan_does_not_allow_tenant_bot")
+
+    # 1) Validate the token: getMe must succeed and return a bot.
+    async with httpx.AsyncClient(timeout=10.0) as http:
+        r = await http.get(f"https://api.telegram.org/bot{body.bot_token}/getMe")
+    if r.status_code != 200:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"bot_invalid: {r.text[:200]}")
+    data = r.json()
+    if not data.get("ok") or not data.get("result", {}).get("is_bot"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "not_a_bot")
+    bot_username = data["result"]["username"]
+
+    # 2) Set webhook → backend's /api/bot/t/<tenant_id>/webhook (Round 17.3
+    #    will add the dispatcher; for now we just register the URL so
+    #    Telegram won't reject it).
+    webhook_url = f"{app_settings.backend_url.rstrip('/')}/api/bot/t/{tenant.id}/webhook"
+    async with httpx.AsyncClient(timeout=10.0) as http:
+        r = await http.post(
+            f"https://api.telegram.org/bot{body.bot_token}/setWebhook",
+            data={"url": webhook_url},
+        )
+    if r.status_code != 200 or not r.json().get("ok"):
+        log.warning("tenant_bot_setWebhook_failed tenant=%s body=%s", tenant.id, r.text[:300])
+        # Don't fail the whole activation — they can retry; the token is still saved.
+
+    # 3) Persist
+    s = await _get_or_create_settings(db, tenant)
+    s.bot_mode = "tenant"
+    s.bot_token_ciphertext = body.bot_token   # TODO: encrypt at rest with Fernet
+    s.bot_username = bot_username
+    s.bot_activated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(s)
+
+    return {"ok": True, "bot_username": bot_username, "webhook_url": webhook_url}
+
+
+@router.post("/settings/bot/deactivate")
+async def deactivate_tenant_bot(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Revert to shared @MuddatoBot. We don't delete the bot upstream
+    (tenant retains ownership) — just stop using it."""
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    s = await _get_or_create_settings(db, tenant)
+    # Best-effort: unset the webhook on the tenant's bot so it doesn't
+    # keep sending us updates we won't process.
+    if s.bot_token_ciphertext:
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as http:
+                await http.post(f"https://api.telegram.org/bot{s.bot_token_ciphertext}/deleteWebhook")
+        except Exception as e:    # noqa: BLE001
+            log.warning("tenant_bot_unset_webhook_failed: %s", e)
+    s.bot_mode = "shared"
+    s.bot_token_ciphertext = None
+    s.bot_username = None
+    s.bot_activated_at = None
+    await db.commit()
+    return {"ok": True}
 
 
 # ── tenant staff (a.k.a. team / invitations) ──────────────────────────

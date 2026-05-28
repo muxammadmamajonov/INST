@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, Building2, Calculator, CheckCircle2, CreditCard, Loader2 } from 'lucide-react';
+import {
+  Bell, Bot, Building2, Calculator, CheckCircle2, CreditCard, ExternalLink,
+  Loader2, Plus, Trash2, UserPlus,
+} from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
-import { useTenantSettings, type TenantSettingsBundle } from '@/lib/queries';
-import { usePatchTenantSettings } from '@/lib/mutations';
+import { useTenantSettings, type TenantSettingsBundle, type CustomFieldDef } from '@/lib/queries';
+import {
+  usePatchTenantSettings, useActivateTenantBot, useDeactivateTenantBot,
+} from '@/lib/mutations';
 
-type TabKey = 'profile' | 'calc' | 'payments' | 'reminders';
+type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm';
 
 /**
  * Tenant Settings — 4 sub-pages rendered via in-page tabs (not URL sub-routes,
@@ -26,10 +31,12 @@ export default function TenantSettingsPage() {
   const [tab, setTab] = useState<TabKey>('profile');
 
   const tabs: { key: TabKey; label: string; icon: typeof Building2 }[] = [
-    { key: 'profile',   label: t('tenantSettings.tabProfile'),   icon: Building2 },
-    { key: 'calc',      label: t('tenantSettings.tabCalc'),      icon: Calculator },
-    { key: 'payments',  label: t('tenantSettings.tabPayments'),  icon: CreditCard },
-    { key: 'reminders', label: t('tenantSettings.tabReminders'), icon: Bell },
+    { key: 'profile',      label: t('tenantSettings.tabProfile'),      icon: Building2 },
+    { key: 'bot',          label: t('tenantSettings.tabBot'),          icon: Bot },
+    { key: 'customerForm', label: t('tenantSettings.tabCustomerForm'), icon: UserPlus },
+    { key: 'calc',         label: t('tenantSettings.tabCalc'),         icon: Calculator },
+    { key: 'payments',     label: t('tenantSettings.tabPayments'),     icon: CreditCard },
+    { key: 'reminders',    label: t('tenantSettings.tabReminders'),    icon: Bell },
   ];
 
   return (
@@ -63,11 +70,266 @@ export default function TenantSettingsPage() {
         <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>
       )}
 
-      {q.data && tab === 'profile'   && <ProfileTab data={q.data} />}
-      {q.data && tab === 'calc'      && <CalcTab data={q.data} />}
-      {q.data && tab === 'payments'  && <PaymentsTab data={q.data} />}
-      {q.data && tab === 'reminders' && <RemindersTab data={q.data} />}
+      {q.data && tab === 'profile'      && <ProfileTab data={q.data} />}
+      {q.data && tab === 'bot'          && <BotTab data={q.data} />}
+      {q.data && tab === 'customerForm' && <CustomerFormTab data={q.data} />}
+      {q.data && tab === 'calc'         && <CalcTab data={q.data} />}
+      {q.data && tab === 'payments'     && <PaymentsTab data={q.data} />}
+      {q.data && tab === 'reminders'    && <RemindersTab data={q.data} />}
     </>
+  );
+}
+
+// ── BotTab ────────────────────────────────────────────────────────────
+
+function BotTab({ data }: { data: TenantSettingsBundle }) {
+  const { t } = useTranslation();
+  const activate   = useActivateTenantBot();
+  const deactivate = useDeactivateTenantBot();
+  const [token, setToken] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+
+  const isActivated = !!data.bot?.bot_activated_at;
+  const mode = data.bot?.bot_mode ?? 'shared';
+
+  const activateClick = async () => {
+    setErr(null); setOk(null);
+    if (!token || token.split(':').length !== 2) {
+      setErr(t('tenantSettings.bot_invalidToken'));
+      return;
+    }
+    try {
+      const r = await activate.mutateAsync({ bot_token: token });
+      setOk(`@${r.bot_username} ${t('tenantSettings.bot_activated')}`);
+      setToken('');
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      setErr(e.response?.data?.detail ?? 'failed');
+    }
+  };
+
+  const deactivateClick = async () => {
+    if (!confirm(t('tenantSettings.bot_deactivateConfirm'))) return;
+    try { await deactivate.mutateAsync(); setOk(t('tenantSettings.bot_deactivated')); }
+    catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      setErr(e.response?.data?.detail ?? 'failed');
+    }
+  };
+
+  return (
+    <SectionLayout title={t('tenantSettings.botTitle')} hint={t('tenantSettings.botHint')}>
+      {/* Current state banner */}
+      <div className={cn(
+        'mb-6 flex items-center gap-3 rounded-xl border p-4 text-sm',
+        mode === 'tenant' && isActivated
+          ? 'border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)]'
+          : 'border-line bg-cream',
+      )}>
+        <Bot size={20} className={mode === 'tenant' && isActivated ? 'text-success' : 'text-muted'} />
+        <div className="min-w-0 flex-1">
+          {mode === 'tenant' && isActivated ? (
+            <>
+              <div className="font-medium">@{data.bot?.bot_username}</div>
+              <div className="text-[12px] text-muted">{t('tenantSettings.bot_modeTenantActive')}</div>
+            </>
+          ) : (
+            <>
+              <div className="font-medium">@MuddatoBot</div>
+              <div className="text-[12px] text-muted">{t('tenantSettings.bot_modeShared')}</div>
+            </>
+          )}
+        </div>
+        {mode === 'tenant' && isActivated && (
+          <Button variant="outline" size="sm" onClick={deactivateClick} disabled={deactivate.isPending}>
+            {t('tenantSettings.bot_deactivate')}
+          </Button>
+        )}
+      </div>
+
+      {/* 3-step wizard for activating own bot */}
+      <div className="space-y-5">
+        <WizardStep n={1} title={t('tenantSettings.bot_step1Title')} body={t('tenantSettings.bot_step1Body')}>
+          <a href="https://t.me/BotFather" target="_blank" rel="noreferrer"
+             className="mt-2 inline-flex h-9 items-center gap-2 rounded-pill bg-[#27A6E5] px-4 text-[13px] font-medium text-white hover:brightness-110">
+            <ExternalLink size={14} /> @BotFather
+          </a>
+        </WizardStep>
+
+        <WizardStep n={2} title={t('tenantSettings.bot_step2Title')} body={t('tenantSettings.bot_step2Body')}>
+          <div className="mt-2 rounded-xl bg-ink p-3 font-mono text-[12px] text-white">/newbot</div>
+        </WizardStep>
+
+        <WizardStep n={3} title={t('tenantSettings.bot_step3Title')} body={t('tenantSettings.bot_step3Body')}>
+          <div className="mt-3 flex gap-2">
+            <input
+              type="password"
+              className={inputCls + ' font-mono'}
+              placeholder="123456789:AAEhBOweik6ad6PsXxa0F39mLn..."
+              value={token}
+              onChange={(e) => setToken(e.target.value.trim())}
+            />
+            <Button variant="primary" size="md" onClick={activateClick}
+                    disabled={activate.isPending || !token}>
+              {activate.isPending && <Loader2 size={14} className="animate-spin" />}
+              {t('tenantSettings.bot_activate')}
+            </Button>
+          </div>
+        </WizardStep>
+      </div>
+
+      {ok && (
+        <div className="mt-5 inline-flex items-center gap-2 rounded-xl border border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)] px-4 py-3 text-sm text-success">
+          <CheckCircle2 size={16} /> {ok}
+        </div>
+      )}
+      {err && (
+        <div className="mt-5 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
+          {err}
+        </div>
+      )}
+    </SectionLayout>
+  );
+}
+
+function WizardStep({ n, title, body, children }: {
+  n: number; title: string; body: string; children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex gap-4 rounded-xl border border-line bg-cream p-4">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-white text-[13px] font-semibold">
+        {n}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-semibold">{title}</div>
+        <p className="mt-1 text-[12px] text-ink-soft">{body}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ── CustomerFormTab ───────────────────────────────────────────────────
+
+function CustomerFormTab({ data }: { data: TenantSettingsBundle }) {
+  const { t } = useTranslation();
+  const patch = usePatchTenantSettings();
+  const [fields, setFields]       = useState<CustomFieldDef[]>(data.customer_form?.fields ?? []);
+  const [autoApprove, setAutoApprove] = useState<boolean>(data.customer_form?.auto_approve ?? false);
+  const [ok, setOk] = useState(false);
+
+  const save = async () => {
+    setOk(false);
+    await patch.mutateAsync({ customer_form: { fields, auto_approve: autoApprove } });
+    setOk(true); setTimeout(() => setOk(false), 2500);
+  };
+
+  const addField = () => {
+    const idx = fields.length + 1;
+    setFields([...fields, {
+      key: `custom_${idx}`,
+      label: t('tenantSettings.cf_defaultLabel', { n: idx }),
+      type: 'text',
+      required: false,
+      order: idx,
+    }]);
+  };
+
+  const update = (i: number, patch: Partial<CustomFieldDef>) =>
+    setFields(fields.map((f, idx) => idx === i ? { ...f, ...patch } : f));
+
+  const remove = (i: number) => setFields(fields.filter((_, idx) => idx !== i));
+
+  return (
+    <SectionLayout title={t('tenantSettings.cfTitle')} hint={t('tenantSettings.cfHint')}>
+      {/* Built-in fields (always-on, can't be removed) */}
+      <div className="mb-5 rounded-xl bg-cream p-4">
+        <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
+          {t('tenantSettings.cf_builtinTitle')}
+        </div>
+        <div className="flex flex-wrap gap-1.5 text-[12px]">
+          {['fullName', 'phone', 'passport', 'jshshir', 'birthdate', 'address'].map((k) => (
+            <span key={k} className="rounded-pill border border-line bg-white px-3 py-1">
+              {t(`join.${k === 'passport' ? 'passSeries' : k}`)}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Auto-approve toggle */}
+      <label className="mb-5 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface p-4">
+        <input type="checkbox" className="mt-0.5" checked={autoApprove}
+               onChange={(e) => setAutoApprove(e.target.checked)} />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium">{t('tenantSettings.cf_autoApproveLabel')}</div>
+          <div className="text-[12px] text-muted">{t('tenantSettings.cf_autoApproveHint')}</div>
+        </div>
+      </label>
+
+      {/* Custom fields list */}
+      <div className="flex items-center justify-between">
+        <div className="text-[11px] uppercase tracking-wider text-muted">{t('tenantSettings.cf_customTitle')}</div>
+        <Button variant="outline" size="sm" onClick={addField}>
+          <Plus size={14} /> {t('tenantSettings.cf_addField')}
+        </Button>
+      </div>
+
+      {fields.length === 0 ? (
+        <div className="mt-3 rounded-xl border border-dashed border-line bg-cream p-6 text-center text-sm text-muted">
+          {t('tenantSettings.cf_noCustom')}
+        </div>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {fields.map((f, i) => (
+            <li key={i} className="rounded-xl border border-line bg-cream p-3">
+              <div className="grid gap-2 md:grid-cols-[1.5fr_120px_1fr_auto] md:items-end">
+                <Field label={t('tenantSettings.cf_label')}>
+                  <input className={inputCls} value={f.label}
+                         onChange={(e) => update(i, { label: e.target.value })} />
+                </Field>
+                <Field label={t('tenantSettings.cf_type')}>
+                  <select className={inputCls} value={f.type}
+                          onChange={(e) => update(i, { type: e.target.value as CustomFieldDef['type'] })}>
+                    <option value="text">Matn</option>
+                    <option value="number">Raqam</option>
+                    <option value="phone">Telefon</option>
+                    <option value="date">Sana</option>
+                    <option value="file">Fayl</option>
+                    <option value="select">Tanlov</option>
+                  </select>
+                </Field>
+                {f.type === 'select' ? (
+                  <Field label={t('tenantSettings.cf_options')} hint="vergul bilan">
+                    <input className={inputCls}
+                           value={(f.options ?? []).join(', ')}
+                           onChange={(e) => update(i, {
+                             options: e.target.value.split(/,\s*/).filter(Boolean),
+                           })} />
+                  </Field>
+                ) : (
+                  <Field label={t('tenantSettings.cf_key')} hint="snake_case">
+                    <input className={inputCls + ' font-mono'} value={f.key}
+                           onChange={(e) => update(i, { key: e.target.value.replace(/\s+/g, '_') })} />
+                  </Field>
+                )}
+                <button type="button" onClick={() => remove(i)}
+                        className="grid h-11 w-11 place-items-center rounded-xl border border-line text-danger hover:bg-[color:var(--c-danger-soft)]">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+              <label className="mt-2 inline-flex items-center gap-2 text-[12px]">
+                <input type="checkbox" checked={f.required}
+                       onChange={(e) => update(i, { required: e.target.checked })} />
+                {t('tenantSettings.cf_required')}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <SaveBar onSave={save} pending={patch.isPending} ok={ok} />
+    </SectionLayout>
   );
 }
 
