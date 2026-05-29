@@ -9,6 +9,7 @@ import { usePlatformPlans, type PlanRow } from '@/lib/queries';
 import { useCreatePlan, useDeletePlan } from '@/lib/mutations';
 import { money } from '@/lib/format';
 import { useParams } from 'react-router-dom';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { EditPlanModal } from './_modals/EditPlanModal';
 
 const ALL_CODES = ['trial', 'lite', 'pro', 'custom'] as const;
@@ -55,19 +56,29 @@ export default function PlatformPlansPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.plans').toUpperCase()}`}
-        title={t('nav.plans')}
-        subtitle="SaaS tariflari · Trial / Lite / Pro / Custom"
-        actions={
-          <DesktopActionBar>
-            <Button variant="primary" size="md" disabled={createPlan.isPending || missingCodes.length === 0} onClick={onAdd}>
-              {createPlan.isPending ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-              {t('platformPlans.add', 'Yangi tarif')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.plans').toUpperCase()}`}
+          title={t('nav.plans')}
+          subtitle="SaaS tariflari · Trial / Lite / Pro / Custom"
+          actions={
+            <DesktopActionBar>
+              <Button variant="primary" size="md" disabled={createPlan.isPending || missingCodes.length === 0} onClick={onAdd}>
+                {createPlan.isPending ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+                {t('platformPlans.add', 'Yangi tarif')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader
+          title={t('nav.plans')}
+          subtitle="Trial / Lite / Pro / Custom"
+          onAdd={missingCodes.length === 0 ? undefined : onAdd}
+          addLabel={t('platformPlans.add', 'Yangi tarif')}
+        />
+      </div>
 
       {query.isLoading && <div className="card p-10 text-center text-sm text-muted">Yuklanmoqda…</div>}
       {query.isError && (

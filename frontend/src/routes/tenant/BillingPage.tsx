@@ -156,9 +156,9 @@ export default function BillingPage() {
       {/* invoice history */}
       <section className="mt-8">
         <h3 className="mb-3 text-base font-semibold">{t('billing.invoices', 'Hisob-fakturalar')}</h3>
-        <div className="card overflow-hidden p-0">
+        <div className="card overflow-x-auto p-0">
           {invoices.data && invoices.data.length > 0 ? (
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[480px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
                   <th className="px-5 py-3">{t('billing.period', 'Davr')}</th>

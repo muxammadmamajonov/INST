@@ -11,6 +11,7 @@ import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { useTenantStaff, type StaffRow } from '@/lib/queries';
 import { useInviteStaff, useUpdateStaff, useRevokeStaff } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
+import { MobileHeader } from '@/components/mobile/primitives';
 
 /**
  * Tenant Staff (xodimlar) — full CRUD.
@@ -27,23 +28,28 @@ export default function TenantStaffPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`BUSINESS · ${t('nav.staff').toUpperCase()}`}
-        title={t('nav.staff')}
-        subtitle={t('tenantStaff.subtitle', { count: rows.length })}
-        actions={
-          <DesktopActionBar>
-            <Button variant="outline" size="md" onClick={() => setInviteFor('sales')}>
-              <Link2 size={16} /> {t('tenantStaff.inviteLink')}
-            </Button>
-            <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-              <Plus size={16} /> {t('tenantStaff.invite')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`BUSINESS · ${t('nav.staff').toUpperCase()}`}
+          title={t('nav.staff')}
+          subtitle={t('tenantStaff.subtitle', { count: rows.length })}
+          actions={
+            <DesktopActionBar>
+              <Button variant="outline" size="md" onClick={() => setInviteFor('sales')}>
+                <Link2 size={16} /> {t('tenantStaff.inviteLink')}
+              </Button>
+              <Button variant="primary" size="md" onClick={() => setOpen(true)}>
+                <Plus size={16} /> {t('tenantStaff.invite')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('nav.staff')} subtitle={t('tenantStaff.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('tenantStaff.invite')} />
+      </div>
 
-      <div className="card overflow-hidden p-0">
+      <div className="space-y-2.5 p-0 md:card md:space-y-0 md:overflow-hidden">
         <div className="hidden grid-cols-[1.4fr_140px_120px_160px_64px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
           <span>{t('tenantStaff.colUser')}</span>
           <span>{t('tenantStaff.colRole')}</span>
@@ -55,7 +61,7 @@ export default function TenantStaffPage() {
         {!q.isLoading && rows.length === 0 && (
           <EmptyStaff />
         )}
-        <ul>
+        <ul className="space-y-2.5 md:space-y-0">
           {rows.map((s) => <StaffRowItem key={s.id} s={s} />)}
         </ul>
       </div>
@@ -102,7 +108,7 @@ function StaffRowItem({ s }: { s: StaffRow }) {
   };
 
   return (
-    <li className="grid grid-cols-[1fr_auto] gap-3 border-b border-line px-5 py-4 last:border-0 md:grid-cols-[1.4fr_140px_120px_160px_64px] md:items-center md:gap-4">
+    <li className="grid grid-cols-[1fr_auto] gap-3 rounded-card border border-line bg-surface px-4 py-4 last:md:border-0 md:grid-cols-[1.4fr_140px_120px_160px_64px] md:items-center md:gap-4 md:rounded-none md:border-x-0 md:border-t-0 md:bg-transparent md:px-5">
       <span className="flex items-center gap-3 min-w-0">
         <Avatar name={s.first_name ?? s.telegram_username ?? '?'} size="sm" />
         <span className="min-w-0">
