@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { LogOut } from 'lucide-react';
 import { Logo } from './Logo';
-import { SearchInput } from '@/components/ui/SearchInput';
 import { setSessionToken } from '@/lib/api';
 import { isInsideTelegramClient } from '@/lib/telegram';
 
@@ -37,7 +36,7 @@ function handleLogout() {
 }
 
 /**
- * Right-side action cluster used on every desktop page (search + actions).
+ * Right-side action cluster used on every desktop page (page actions + logout).
  *
  * Logout is hidden inside the Telegram WebApp — initData would just re-log
  * the user in immediately, so the button only confuses people there.
@@ -47,7 +46,6 @@ export function DesktopActionBar({ children }: { children?: React.ReactNode }) {
   const insideTg = isInsideTelegramClient();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <SearchInput className="hidden w-[280px] md:flex lg:w-[360px]" placeholder={t('common.search')} />
       {children}
       {!insideTg && (
         <button

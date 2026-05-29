@@ -99,8 +99,11 @@ export default function PlatformAdsPage() {
         emptyBody="Telegram kanal/Instagram kampaniyalari shu yerda kuzatiladi."
       />
 
-      <CreateAdModal open={open} onClose={() => setOpen(false)} />
-      <CreateAdModal open={!!editing} onClose={() => setEditing(null)} editing={editing} />
+      <CreateAdModal
+        open={open || !!editing}
+        editing={editing}
+        onClose={() => { setOpen(false); setEditing(null); }}
+      />
     </>
   );
 }

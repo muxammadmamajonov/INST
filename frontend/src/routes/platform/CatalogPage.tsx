@@ -160,7 +160,7 @@ function Pane({ title, onAdd, empty, isLoading, items, deleteHook }: PaneProps) 
                   }
                 }}
                 disabled={del.isPending}
-                className="hidden h-7 w-7 place-items-center rounded-lg text-danger group-hover:grid hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40"
               >
                 <Trash2 size={12} />
               </button>

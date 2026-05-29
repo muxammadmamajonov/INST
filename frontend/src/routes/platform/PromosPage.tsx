@@ -40,7 +40,7 @@ export default function PlatformPromosPage() {
     { key: 'desc', label: 'Tavsif', width: '1fr',
       render: (p) => <span className="text-sm text-ink-soft">{p.description ?? '—'}</span> },
     { key: 'state', label: 'Holat', width: '100px',
-      render: (p) => p.is_active ? <Badge tone="success">Faol</Badge> : <Badge tone="neutral">Off</Badge> },
+      render: (p) => p.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge> },
     { key: 'actions', label: '', width: '110px', align: 'right',
       render: (p) => (
         <div className="flex justify-end gap-1.5">
@@ -84,8 +84,11 @@ export default function PlatformPromosPage() {
         emptyTitle="Hali promo yo'q"
         emptyBody="Marketing kampaniyalari uchun chegirma kodlari qo'shing."
       />
-      <CreatePromoModal open={open} onClose={() => setOpen(false)} />
-      <CreatePromoModal open={!!editing} onClose={() => setEditing(null)} editing={editing} />
+      <CreatePromoModal
+        open={open || !!editing}
+        editing={editing}
+        onClose={() => { setOpen(false); setEditing(null); }}
+      />
     </>
   );
 }

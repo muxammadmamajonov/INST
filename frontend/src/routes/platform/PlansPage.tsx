@@ -94,7 +94,7 @@ export default function PlatformPlansPage() {
               <span className="text-[11px] font-medium uppercase tracking-kicker text-accent">
                 {p.code}
               </span>
-              {p.is_active ? <Badge tone="success">Faol</Badge> : <Badge tone="neutral">Off</Badge>}
+              {p.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
             </div>
             <h3 className="mt-3 text-xl font-semibold">{lng === 'ru' ? p.name_ru : p.name_uz}</h3>
             <div className="mt-3 flex items-baseline gap-1">
@@ -102,7 +102,7 @@ export default function PlatformPlansPage() {
               <span className="text-xs text-muted">UZS / oy</span>
             </div>
             {p.max_active_installments !== null && (
-              <p className="mt-2 text-sm text-ink-soft">{p.max_active_installments} ta faol installment'gacha</p>
+              <p className="mt-2 text-sm text-ink-soft">{p.max_active_installments} {t('platformPlans.activeCap', "ta faol bo'lib to'lashgacha")}</p>
             )}
             <p className="mt-3 text-sm text-ink-soft">{lng === 'ru' ? p.description_ru : p.description_uz}</p>
             <div className="mt-auto flex gap-2 pt-4">

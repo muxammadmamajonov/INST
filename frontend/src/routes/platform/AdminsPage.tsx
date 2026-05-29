@@ -38,7 +38,7 @@ export default function PlatformAdminsPage() {
     { key: 'role',  label: 'Rol',    width: '160px',
       render: (a) => <Badge tone="accent">{a.platform_role.replace('_', ' ').toUpperCase()}</Badge> },
     { key: 'state', label: 'Holat',  width: '120px',
-      render: (a) => a.is_active ? <Badge tone="success">Faol</Badge> : <Badge tone="neutral">Off</Badge> },
+      render: (a) => a.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge> },
     { key: 'seen',  label: 'Oxirgi faoliyat', width: '160px', align: 'right',
       render: (a) => <span className="tabular-nums text-muted">{shortDate(a.last_seen_at)}</span> },
   ];

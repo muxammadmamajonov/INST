@@ -32,7 +32,9 @@
     "more": "Ещё",
     "menu": "Меню",
     "close": "Закрыть",
-    "filter": "Фильтр"
+    "filter": "Фильтр",
+    "active": "Активен",
+    "inactive": "Неактивен"
   },
   "auth": {
     "loginTitle": "Вход через Telegram",
@@ -387,6 +389,7 @@
     "activeInstallments": "Активные рассрочки",
     "activeHint": "к прошлой неделе",
     "revenueChart": "Регулярный доход · 6 мес",
+    "noRevenueYet": "Пока нет дохода — график заполнится после первой оплаты",
     "tenantsByStatus": "Тенанты по статусу",
     "totalLabel": "ВСЕГО",
     "awaitingApproval": "ЖДУТ ВАШЕГО ПОДТВЕРЖДЕНИЯ",
@@ -408,7 +411,8 @@
     "empty": "Пока нет платежей. Появятся здесь после первой оплаты магазином по окончании триала."
   },
   "platformPlans": {
-    "subtitle": "Тарифы · Trial / Lite / Pro / Custom"
+    "subtitle": "Тарифы · Trial / Lite / Pro / Custom",
+    "activeCap": "активных рассрочек макс."
   },
   "risk": {
     "clean": "История чистая",
@@ -436,7 +440,7 @@
   },
   "platformTenants": {
     "subtitle": "{{count}} · бизнесы, зарегистрированные в Muddato",
-    "newTenant": "Новый тенант",
+    "newTenant": "Новый бизнес",
     "filter": "Фильтр",
     "colBusiness": "Бизнес",
     "colStatus": "Статус",

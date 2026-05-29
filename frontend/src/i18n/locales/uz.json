@@ -32,7 +32,9 @@
     "more": "Yana",
     "menu": "Menyu",
     "close": "Yopish",
-    "filter": "Filtr"
+    "filter": "Filtr",
+    "active": "Faol",
+    "inactive": "Nofaol"
   },
   "auth": {
     "loginTitle": "Telegram orqali kirish",
@@ -420,6 +422,7 @@
     "activeInstallments": "Faol bo'lib to'lashlar",
     "activeHint": "o'tgan haftaga nisbatan",
     "revenueChart": "Doimiy daromad · 6 oy",
+    "noRevenueYet": "Hozircha daromad yo'q — birinchi to'lovdan keyin grafik to'ladi",
     "tenantsByStatus": "Tenantlar holati bo'yicha",
     "totalLabel": "JAMI",
     "awaitingApproval": "TASDIQLASHINGIZNI KUTMOQDA",
@@ -441,7 +444,8 @@
     "empty": "Hozircha to'lov yo'q. Birinchi do'kon trialdan o'tib to'lov qilganida shu yerda ko'rinadi."
   },
   "platformPlans": {
-    "subtitle": "Tariflar · Trial / Lite / Pro / Custom"
+    "subtitle": "Tariflar · Trial / Lite / Pro / Custom",
+    "activeCap": "ta faol bo'lib to'lashgacha"
   },
   "risk": {
     "clean": "Tarix toza",
@@ -469,7 +473,7 @@
   },
   "platformTenants": {
     "subtitle": "{{count}} ta · Muddato'da ro'yxatga olingan biznes",
-    "newTenant": "Yangi tenant",
+    "newTenant": "Yangi biznes",
     "filter": "Filter",
     "colBusiness": "Biznes",
     "colStatus": "Status",

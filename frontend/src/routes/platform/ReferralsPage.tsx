@@ -38,7 +38,7 @@ export default function PlatformReferralsPage() {
   const columns: Column<ReferralRow>[] = [
     { key: 'referrer', label: 'Tavsiya qiluvchi', width: '1fr',
       render: (r) => <span className="font-mono text-xs">{r.referrer_user_id.slice(0, 12)}</span> },
-    { key: 'referee', label: 'Tenant', width: '1fr',
+    { key: 'referee', label: 'Biznes', width: '1fr',
       render: (r) => <span className="font-mono text-xs">{r.referee_tenant_id?.slice(0, 12) ?? '—'}</span> },
     { key: 'status', label: 'Status', width: '140px',
       render: (r) => (

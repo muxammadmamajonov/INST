@@ -40,6 +40,7 @@ export default function PlatformOverviewPage() {
   const totalTenants = o?.tenants_total ?? 0;
 
   const tenantSegs = statusSlices.filter((s) => s.value > 0);
+  const hasRevenue = revenueSeries.some((p) => p.y > 0);
 
   return (
     <>
@@ -65,7 +66,9 @@ export default function PlatformOverviewPage() {
             <span className="text-[32px] font-semibold tabular-nums tracking-tight">{money(o?.mrr_estimate_uzs ?? 0)}</span>
             <span className="text-[13px] text-muted">{t('billing.currency')}</span>
           </div>
-          <div className="mt-3"><Spark data={revenueSeries} /></div>
+          <div className="mt-3">
+            {hasRevenue ? <Spark data={revenueSeries} /> : <ChartEmpty label={t('platformOverview.noRevenueYet')} />}
+          </div>
         </div>
 
         <div className="mt-3 rounded-card border border-line bg-surface p-5">
@@ -135,18 +138,8 @@ export default function PlatformOverviewPage() {
       {/* Charts row */}
       <section className="mt-6 hidden grid-cols-1 gap-4 md:grid xl:grid-cols-2">
         <div className="card p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-base font-semibold">{t('platformOverview.revenueChart')}</h3>
-            <div className="flex items-center rounded-pill border border-line bg-cream p-1 text-xs">
-              {(['3M', '6M', '12M'] as const).map((tab, i) => (
-                <button key={tab}
-                  className={`h-6 rounded-pill px-2.5 ${i === 1 ? 'bg-ink text-white' : 'text-ink-soft'}`}>
-                  {tab}
-                </button>
-              ))}
-            </div>
-          </div>
-          <Spark data={revenueSeries} />
+          <h3 className="mb-4 text-base font-semibold">{t('platformOverview.revenueChart')}</h3>
+          {hasRevenue ? <Spark data={revenueSeries} /> : <ChartEmpty label={t('platformOverview.noRevenueYet')} />}
         </div>
 
         <div className="card p-5">
@@ -230,5 +223,14 @@ export default function PlatformOverviewPage() {
       {/* Suppress unused i18n var warning when not in use */}
       <span hidden>{i18n.language}</span>
     </>
+  );
+}
+
+/** Placeholder shown in a chart slot before any data exists — beats a flat zero line. */
+function ChartEmpty({ label }: { label: string }) {
+  return (
+    <div className="grid h-[200px] place-items-center rounded-xl border border-dashed border-line text-center text-sm text-muted">
+      {label}
+    </div>
   );
 }
