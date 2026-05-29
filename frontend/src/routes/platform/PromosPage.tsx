@@ -20,7 +20,7 @@ export default function PlatformPromosPage() {
   const del = useDeletePromo();
 
   const onDelete = async (p: PromoRow) => {
-    if (!confirm(t('platformPromos.deleteConfirm', `"${p.code}" promokodini o'chirishni istaysizmi?`))) return;
+    if (!confirm(t('platformPromos.deleteConfirm', { code: p.code }))) return;
     try { await del.mutateAsync(p.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
@@ -29,17 +29,17 @@ export default function PlatformPromosPage() {
   };
 
   const columns: Column<PromoRow>[] = [
-    { key: 'code', label: 'Kod', width: '160px',
+    { key: 'code', label: t('platformPromos.colCode'), width: '160px',
       render: (p) => <span className="font-mono font-medium">{p.code}</span> },
-    { key: 'kind', label: 'Tur', width: '120px',
+    { key: 'kind', label: t('platformPromos.colKind'), width: '120px',
       render: (p) => p.kind === 'percent'
         ? <Badge tone="accent">{p.value}%</Badge>
         : <Badge tone="success">{p.value} UZS</Badge> },
-    { key: 'used', label: 'Ishlatildi', width: '140px',
+    { key: 'used', label: t('platformPromos.colUsed'), width: '140px',
       render: (p) => <span className="tabular-nums">{p.used_count}{p.max_uses ? ` / ${p.max_uses}` : ''}</span> },
-    { key: 'desc', label: 'Tavsif', width: '1fr',
+    { key: 'desc', label: t('platformPromos.colDesc'), width: '1fr',
       render: (p) => <span className="text-sm text-ink-soft">{p.description ?? '—'}</span> },
-    { key: 'state', label: 'Holat', width: '100px',
+    { key: 'state', label: t('platformPromos.colStatus'), width: '100px',
       render: (p) => p.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge> },
     { key: 'actions', label: '', width: '110px', align: 'right',
       render: (p) => (
@@ -62,18 +62,18 @@ export default function PlatformPromosPage() {
         <PageHeader
           kicker={`PLATFORM · ${t('nav.promos').toUpperCase()}`}
           title={t('nav.promos')}
-          subtitle={`${rows.length} ta promokod`}
+          subtitle={t('platformPromos.subtitle', { count: rows.length })}
           actions={
             <DesktopActionBar>
               <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-                <Plus size={16} /> Yangi promo
+                <Plus size={16} /> {t('platformPromos.newPromo')}
               </Button>
             </DesktopActionBar>
           }
         />
       </div>
       <div className="md:hidden">
-        <MobileHeader title={t('nav.promos')} subtitle={`${rows.length} ta promokod`} onAdd={() => setOpen(true)} addLabel="Yangi promo" />
+        <MobileHeader title={t('nav.promos')} subtitle={t('platformPromos.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('platformPromos.newPromo')} />
       </div>
       <DataTable
         columns={columns}
@@ -81,8 +81,8 @@ export default function PlatformPromosPage() {
         isLoading={q.isLoading}
         isError={q.isError}
         rowKey={(r) => r.id}
-        emptyTitle="Hali promo yo'q"
-        emptyBody="Marketing kampaniyalari uchun chegirma kodlari qo'shing."
+        emptyTitle={t('platformPromos.emptyTitle')}
+        emptyBody={t('platformPromos.emptyBody')}
       />
       <CreatePromoModal
         open={open || !!editing}

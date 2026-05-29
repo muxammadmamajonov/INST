@@ -22,7 +22,7 @@ export default function PlatformAdminsPage() {
 
   const columns: Column<AdminRow>[] = [
     {
-      key: 'who', label: 'Foydalanuvchi', width: '1.6fr',
+      key: 'who', label: t('platformAdmins.colUser'), width: '1.6fr',
       render: (a) => (
         <span className="flex items-center gap-3 min-w-0">
           <Avatar name={a.first_name ?? a.telegram_username ?? '?'} size="sm" />
@@ -35,11 +35,11 @@ export default function PlatformAdminsPage() {
         </span>
       ),
     },
-    { key: 'role',  label: 'Rol',    width: '160px',
+    { key: 'role',  label: t('platformAdmins.colRole'),    width: '160px',
       render: (a) => <Badge tone="accent">{a.platform_role.replace('_', ' ').toUpperCase()}</Badge> },
-    { key: 'state', label: 'Holat',  width: '120px',
+    { key: 'state', label: t('platformAdmins.colStatus'),  width: '120px',
       render: (a) => a.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge> },
-    { key: 'seen',  label: 'Oxirgi faoliyat', width: '160px', align: 'right',
+    { key: 'seen',  label: t('platformAdmins.colSeen'), width: '160px', align: 'right',
       render: (a) => <span className="tabular-nums text-muted">{shortDate(a.last_seen_at)}</span> },
   ];
 
@@ -49,21 +49,21 @@ export default function PlatformAdminsPage() {
         <PageHeader
           kicker={`PLATFORM · ${t('nav.admins').toUpperCase()}`}
           title={t('nav.admins')}
-          subtitle={`${rows.length} ta platforma admini`}
+          subtitle={t('platformAdmins.subtitle', { count: rows.length })}
           actions={
             <DesktopActionBar>
               <Button variant="outline" size="md" onClick={() => setLinkOpen(true)}>
-                <Link2 size={16} /> Havola orqali
+                <Link2 size={16} /> {t('platformAdmins.inviteLink')}
               </Button>
               <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-                <Plus size={16} /> Admin qo'shish
+                <Plus size={16} /> {t('platformAdmins.invite')}
               </Button>
             </DesktopActionBar>
           }
         />
       </div>
       <div className="md:hidden">
-        <MobileHeader title={t('nav.admins')} subtitle={`${rows.length} ta platforma admini`} onAdd={() => setOpen(true)} addLabel="Admin qo'shish" />
+        <MobileHeader title={t('nav.admins')} subtitle={t('platformAdmins.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('platformAdmins.invite')} />
       </div>
       <DataTable
         columns={columns}
@@ -71,8 +71,8 @@ export default function PlatformAdminsPage() {
         isLoading={q.isLoading}
         isError={q.isError}
         rowKey={(r) => r.id}
-        emptyTitle="Hali admin yo'q"
-        emptyBody="Yangi admin qo'shing — Telegram ID orqali yoki bir martalik taklif havolasi orqali."
+        emptyTitle={t('platformAdmins.emptyTitle')}
+        emptyBody={t('platformAdmins.emptyBody')}
       />
       <InviteAdminModal open={open} onClose={() => setOpen(false)} />
       <AdminInviteLinkModal open={linkOpen} onClose={() => setLinkOpen(false)} />

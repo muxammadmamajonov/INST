@@ -445,7 +445,63 @@
   },
   "platformPlans": {
     "subtitle": "Tariflar · Trial / Lite / Pro / Custom",
-    "activeCap": "ta faol bo'lib to'lashgacha"
+    "activeCap": "ta faol bo'lib to'lashgacha",
+    "colPlan": "Tarif",
+    "colPrice": "Narx",
+    "colLimit": "Faol limit",
+    "emptyTitle": "Hali tarif yo'q",
+    "emptyBody": "Yuqoridagi tugma orqali tarif qo'shing."
+  },
+  "platformAdmins": {
+    "subtitle": "{{count}} ta platforma admini",
+    "colUser": "Foydalanuvchi",
+    "colRole": "Rol",
+    "colStatus": "Holat",
+    "colSeen": "Oxirgi faoliyat",
+    "inviteLink": "Havola orqali",
+    "invite": "Admin qo'shish",
+    "emptyTitle": "Hali admin yo'q",
+    "emptyBody": "Yangi admin qo'shing — Telegram ID orqali yoki bir martalik taklif havolasi orqali."
+  },
+  "platformAds": {
+    "subtitle": "{{count}} ta kampaniya",
+    "newCampaign": "Yangi kampaniya",
+    "colCampaign": "Kampaniya",
+    "colStatus": "Status",
+    "colBudget": "Byudjet",
+    "colLeads": "Lead",
+    "colConv": "Konversiya",
+    "colStarted": "Boshlangan",
+    "explainer": "Bu yerda Muddato'ni reklama qilish kampaniyalari kuzatiladi — har bir kanal bo'yicha byudjet, sarflangan mablag', kelgan lead'lar va ro'yxatdan o'tgan bizneslar (konversiya) yoziladi.",
+    "emptyTitle": "Hali kampaniya yo'q",
+    "emptyBody": "Telegram kanal / Instagram kampaniyalari shu yerda kuzatiladi.",
+    "deleteConfirm": "\"{{name}}\" kampaniyasini o'chirishni istaysizmi?",
+    "status": { "active": "Faol", "paused": "To'xtatilgan", "draft": "Qoralama", "ended": "Tugagan" }
+  },
+  "platformPromos": {
+    "subtitle": "{{count}} ta promokod",
+    "newPromo": "Yangi promo",
+    "colCode": "Kod",
+    "colKind": "Tur",
+    "colUsed": "Ishlatildi",
+    "colDesc": "Tavsif",
+    "colStatus": "Holat",
+    "emptyTitle": "Hali promo yo'q",
+    "emptyBody": "Marketing kampaniyalari uchun chegirma kodlari qo'shing.",
+    "deleteConfirm": "\"{{code}}\" promokodini o'chirishni istaysizmi?"
+  },
+  "platformReferrals": {
+    "subtitle": "{{count}} ta tavsiya",
+    "colReferrer": "Tavsiya qiluvchi",
+    "colReferee": "Biznes",
+    "colStatus": "Status",
+    "colCredit": "Kredit",
+    "colDate": "Sana",
+    "emptyTitle": "Hali referral yo'q",
+    "emptyBody": "Mavjud bizneslar yangi mijozni Muddato'ga jalb qilganda shu yerda ko'rinadi.",
+    "getLink": "Taklif havolasini olish",
+    "myLink": "Mening taklif havolam",
+    "status": { "pending": "Kutilmoqda", "converted": "Tasdiqlandi" }
   },
   "risk": {
     "clean": "Tarix toza",

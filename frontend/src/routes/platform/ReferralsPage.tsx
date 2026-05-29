@@ -37,19 +37,19 @@ export default function PlatformReferralsPage() {
   };
 
   const columns: Column<ReferralRow>[] = [
-    { key: 'referrer', label: 'Tavsiya qiluvchi', width: '1fr',
+    { key: 'referrer', label: t('platformReferrals.colReferrer'), width: '1fr',
       render: (r) => <span className="font-mono text-xs">{r.referrer_user_id.slice(0, 12)}</span> },
-    { key: 'referee', label: 'Biznes', width: '1fr',
+    { key: 'referee', label: t('platformReferrals.colReferee'), width: '1fr',
       render: (r) => <span className="font-mono text-xs">{r.referee_tenant_id?.slice(0, 12) ?? '—'}</span> },
-    { key: 'status', label: 'Status', width: '140px',
+    { key: 'status', label: t('platformReferrals.colStatus'), width: '140px',
       render: (r) => (
         <Badge tone={r.status === 'converted' ? 'success' : 'warn'}>
-          {r.status.toUpperCase()}
+          {t(`platformReferrals.status.${r.status}`, r.status)}
         </Badge>
       ) },
-    { key: 'credit', label: 'Kredit', width: '140px',
+    { key: 'credit', label: t('platformReferrals.colCredit'), width: '140px',
       render: (r) => <span className="tabular-nums">{money(r.credit_amount)} UZS</span> },
-    { key: 'date', label: 'Sana', width: '140px', align: 'right',
+    { key: 'date', label: t('platformReferrals.colDate'), width: '140px', align: 'right',
       render: (r) => <span className="text-muted">{shortDate(r.created_at)}</span> },
   ];
 
@@ -59,7 +59,7 @@ export default function PlatformReferralsPage() {
         <PageHeader
           kicker={`PLATFORM · ${t('nav.referrals').toUpperCase()}`}
           title={t('nav.referrals')}
-          subtitle={`${rows.length} ta tavsiya`}
+          subtitle={t('platformReferrals.subtitle', { count: rows.length })}
           actions={
             <DesktopActionBar>
               <Button variant="primary" size="md" disabled={createRef.isPending} onClick={generate}>
@@ -73,7 +73,7 @@ export default function PlatformReferralsPage() {
       <div className="md:hidden">
         <MobileHeader
           title={t('nav.referrals')}
-          subtitle={`${rows.length} ta tavsiya`}
+          subtitle={t('platformReferrals.subtitle', { count: rows.length })}
           action={
             <button
               onClick={generate}
@@ -108,8 +108,8 @@ export default function PlatformReferralsPage() {
         isLoading={q.isLoading}
         isError={q.isError}
         rowKey={(r) => r.id}
-        emptyTitle="Hali referral yo'q"
-        emptyBody="Mavjud tenantlar yangi biznesni Muddato'ga jalb qilganlarida shu yerda ko'rinadi."
+        emptyTitle={t('platformReferrals.emptyTitle')}
+        emptyBody={t('platformReferrals.emptyBody')}
       />
     </>
   );

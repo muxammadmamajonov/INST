@@ -412,7 +412,63 @@
   },
   "platformPlans": {
     "subtitle": "Тарифы · Trial / Lite / Pro / Custom",
-    "activeCap": "активных рассрочек макс."
+    "activeCap": "активных рассрочек макс.",
+    "colPlan": "Тариф",
+    "colPrice": "Цена",
+    "colLimit": "Лимит активных",
+    "emptyTitle": "Пока нет тарифов",
+    "emptyBody": "Добавьте тариф кнопкой выше."
+  },
+  "platformAdmins": {
+    "subtitle": "{{count}} администраторов платформы",
+    "colUser": "Пользователь",
+    "colRole": "Роль",
+    "colStatus": "Статус",
+    "colSeen": "Активность",
+    "inviteLink": "По ссылке",
+    "invite": "Добавить админа",
+    "emptyTitle": "Пока нет админов",
+    "emptyBody": "Добавьте админа — по Telegram ID или одноразовой ссылке-приглашению."
+  },
+  "platformAds": {
+    "subtitle": "{{count}} кампаний",
+    "newCampaign": "Новая кампания",
+    "colCampaign": "Кампания",
+    "colStatus": "Статус",
+    "colBudget": "Бюджет",
+    "colLeads": "Лиды",
+    "colConv": "Конверсия",
+    "colStarted": "Начато",
+    "explainer": "Здесь отслеживаются рекламные кампании Muddato — по каждому каналу: бюджет, расходы, полученные лиды и зарегистрированные бизнесы (конверсия).",
+    "emptyTitle": "Пока нет кампаний",
+    "emptyBody": "Кампании в Telegram-канале / Instagram отслеживаются здесь.",
+    "deleteConfirm": "Удалить кампанию «{{name}}»?",
+    "status": { "active": "Активна", "paused": "Приостановлена", "draft": "Черновик", "ended": "Завершена" }
+  },
+  "platformPromos": {
+    "subtitle": "{{count}} промокодов",
+    "newPromo": "Новый промокод",
+    "colCode": "Код",
+    "colKind": "Тип",
+    "colUsed": "Использовано",
+    "colDesc": "Описание",
+    "colStatus": "Статус",
+    "emptyTitle": "Пока нет промокодов",
+    "emptyBody": "Добавьте коды скидок для маркетинговых кампаний.",
+    "deleteConfirm": "Удалить промокод «{{code}}»?"
+  },
+  "platformReferrals": {
+    "subtitle": "{{count}} рефералов",
+    "colReferrer": "Реферер",
+    "colReferee": "Бизнес",
+    "colStatus": "Статус",
+    "colCredit": "Кредит",
+    "colDate": "Дата",
+    "emptyTitle": "Пока нет рефералов",
+    "emptyBody": "Появятся здесь, когда существующий бизнес приведёт нового клиента в Muddato.",
+    "getLink": "Получить ссылку-приглашение",
+    "myLink": "Моя ссылка-приглашение",
+    "status": { "pending": "Ожидает", "converted": "Подтверждён" }
   },
   "risk": {
     "clean": "История чистая",
