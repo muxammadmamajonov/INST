@@ -328,6 +328,21 @@
       "employment_place": "Ish joyi"
     }
   },
+  "staffToday": {
+    "kicker": "BIZNES · BOSH SAHIFA",
+    "shift": "Sizning smenangiz · 09:00 – 21:00",
+    "planLabel": "Reja",
+    "planHint": "Kunlik reja",
+    "receivedLabel": "Olingan",
+    "receivedHint": "Bugun qabul qilingan",
+    "customersLabel": "Bugun mijozlar",
+    "customersHint": "Yangi mijozlar",
+    "received": "Bugun olingan",
+    "toApprove": "Tasdiqlash",
+    "recent": "So'nggi to'lovlar",
+    "pendingHint": "tasdiqlash kutmoqda",
+    "empty": "Bugun hali to'lov yo'q. Birinchi to'lov qabul qilinganda shu yerda ko'rinadi."
+  },
   "reports": {
     "kicker": "BUSINESS · HISOBOTLAR",
     "subtitle": "Biznesingizning to'liq moliyaviy ko'rinishi — eksport qiling, tahlil qiling.",
