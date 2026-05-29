@@ -71,7 +71,7 @@ function buildSidebar(locale: string, persona: string, items: Item[], t: (k: str
 function buildBottom(locale: string, persona: string, items: Item[], t: (k: string) => string): BottomNavItem[] {
   return items
     .filter((it) => !it.locked)
-    .slice(0, 5)
+    .slice(0, 4)
     .map((it) => ({
       key: it.key,
       label: t(it.label),
@@ -89,10 +89,10 @@ export function sidebarFor(persona: 'platform' | 'tenant' | 'staff' | 'client', 
 
 export function bottomNavFor(persona: 'platform' | 'tenant' | 'staff' | 'client', locale: string, t: (k: string) => string): BottomNavItem[] {
   if (persona === 'platform') {
-    return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[2]!, PLATFORM[3]!, PLATFORM[11]!], t);
+    return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[2]!, PLATFORM[3]!], t);
   }
   if (persona === 'tenant') {
-    return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[3]!, TENANT[4]!, TENANT[11]!], t);
+    return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[3]!, TENANT[4]!], t);
   }
   if (persona === 'staff') return buildBottom(locale, 'staff', STAFF_OPEN, t);
   return buildBottom(locale, 'me', CLIENT, t);

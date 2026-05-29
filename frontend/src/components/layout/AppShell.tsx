@@ -30,7 +30,7 @@ export function AppShell({ sidebarItems, bottomNavItems, contextCard, children }
         </main>
       </div>
 
-      <MobileBottomNav items={bottomNavItems} />
+      <MobileBottomNav items={bottomNavItems} allItems={sidebarItems} />
     </div>
   );
 }

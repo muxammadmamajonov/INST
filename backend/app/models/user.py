@@ -1,14 +1,14 @@
 """Users (Telegram-linked) + tenant memberships."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from decimal import Decimal
 
 from sqlalchemy import (
-    BigInteger, Boolean, DateTime, ForeignKey, Numeric, String, UniqueConstraint,
+    BigInteger, Boolean, Date, DateTime, ForeignKey, Numeric, String, UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -36,6 +36,10 @@ class User(Base, TimestampMixin):
     last_name: Mapped[str | None] = mapped_column(String(64))
     photo_url: Mapped[str | None] = mapped_column(String(500))
     phone: Mapped[phone_t]
+    email: Mapped[str | None] = mapped_column(String(255))
+    birthdate: Mapped[date | None] = mapped_column(Date)
+    # "male" | "female" | None
+    gender: Mapped[str | None] = mapped_column(String(8))
     locale: Mapped[str] = mapped_column(String(8), default="uz", nullable=False)
 
     # Global (platform-wide) role. NULL = regular tenant user.

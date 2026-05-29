@@ -10,9 +10,9 @@ import { cn } from '@/lib/cn';
 import { ArrowRight } from 'lucide-react';
 
 const NAV = [
-  { key: 'product',  href: '/uz#product'  },
+  { key: 'product',  href: '/uz/product'  },
+  { key: 'pricing',  href: '/uz/pricing'  },
   { key: 'audience', href: '/uz#audience' },
-  { key: 'pricing',  href: '/uz#pricing'  },
   { key: 'faq',      href: '/uz#faq'      },
   { key: 'contact',  href: '/uz/contact' },
 ] as const;
@@ -120,8 +120,8 @@ const FOOTER_GROUPS: Record<'uz' | 'ru', Array<{ title: string; items: Array<{ l
     {
       title: 'MAHSULOT',
       items: [
-        { label: 'Imkoniyatlar', href: '/uz#features' },
-        { label: 'Tariflar',     href: '/uz#pricing' },
+        { label: 'Imkoniyatlar', href: '/uz/features' },
+        { label: 'Tariflar',     href: '/uz/pricing' },
         { label: 'Yangiliklar',  href: `https://t.me/${CHANNEL_USERNAME}`, external: true },
         { label: 'Roadmap',      href: '/uz/roadmap' },
       ],
@@ -149,8 +149,8 @@ const FOOTER_GROUPS: Record<'uz' | 'ru', Array<{ title: string; items: Array<{ l
     {
       title: 'ПРОДУКТ',
       items: [
-        { label: 'Возможности', href: '/ru#features' },
-        { label: 'Тарифы',     href: '/ru#pricing' },
+        { label: 'Возможности', href: '/ru/features' },
+        { label: 'Тарифы',     href: '/ru/pricing' },
         { label: 'Новости',    href: `https://t.me/${CHANNEL_USERNAME}`, external: true },
         { label: 'Roadmap',    href: '/ru/roadmap' },
       ],

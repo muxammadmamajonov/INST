@@ -212,6 +212,19 @@ async def get_invitation_context(
         raise HTTPException(status.HTTP_410_GONE, "invitation_already_used")
     if inv.expires_at < datetime.now(timezone.utc):
         raise HTTPException(status.HTTP_410_GONE, "invitation_expired")
+
+    # Platform-admin invites have no tenant — render a platform-branded form.
+    if inv.kind == "platform_admin" or inv.tenant_id is None:
+        return InvitationContext(
+            kind="platform_admin",
+            tenant_name="Muddato",
+            tenant_slug="platform",
+            tenant_logo=None,
+            role=inv.role,
+            preset=inv.preset or {},
+            custom_fields=[],
+        )
+
     tenant = (await db.execute(select(Tenant).where(Tenant.id == inv.tenant_id))).scalar_one()
     s = (await db.execute(
         select(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
@@ -393,6 +406,15 @@ async def claim_invitation(
             user.first_name = body["first_name"]
         if body.get("last_name"):
             user.last_name = body["last_name"]
+    elif inv.kind == "platform_admin":
+        from app.models.enums import PlatformRole
+        role_value = inv.role if inv.role in {"super_admin", "support"} else "support"
+        user.platform_role = PlatformRole(role_value)
+        user.is_active = True
+        if body.get("first_name"):
+            user.first_name = body["first_name"]
+        if body.get("phone"):
+            user.phone = body["phone"]
     else:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown_invitation_kind")
 

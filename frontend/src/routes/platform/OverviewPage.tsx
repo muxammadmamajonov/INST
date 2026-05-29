@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ArrowUpRight, Download } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { Donut } from '@/components/ui/Donut';
@@ -42,11 +42,7 @@ export default function PlatformOverviewPage() {
           tenants: totalTenants,
           installments: o?.active_installments ?? 0,
         })}
-        actions={
-          <DesktopActionBar>
-            <Button variant="outline" size="md"><Download size={16} /> {t('common.export')}</Button>
-          </DesktopActionBar>
-        }
+        actions={<DesktopActionBar />}
       />
 
       {/* KPI row */}

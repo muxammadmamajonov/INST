@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus } from 'lucide-react';
+import { Link2, Plus } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -10,10 +10,12 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { usePlatformAdmins, type AdminRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
 import { InviteAdminModal } from './_modals/InviteAdminModal';
+import { AdminInviteLinkModal } from './_modals/AdminInviteLinkModal';
 
 export default function PlatformAdminsPage() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const q = usePlatformAdmins();
   const rows = q.data ?? [];
 
@@ -48,6 +50,9 @@ export default function PlatformAdminsPage() {
         subtitle={`${rows.length} ta platforma admini`}
         actions={
           <DesktopActionBar>
+            <Button variant="outline" size="md" onClick={() => setLinkOpen(true)}>
+              <Link2 size={16} /> Havola orqali
+            </Button>
             <Button variant="primary" size="md" onClick={() => setOpen(true)}>
               <Plus size={16} /> Admin qo'shish
             </Button>
@@ -61,9 +66,10 @@ export default function PlatformAdminsPage() {
         isError={q.isError}
         rowKey={(r) => r.id}
         emptyTitle="Hali admin yo'q"
-        emptyBody="Yangi admin qo'shish uchun ularning Telegram ID'sini bilishingiz kerak."
+        emptyBody="Yangi admin qo'shing — Telegram ID orqali yoki bir martalik taklif havolasi orqali."
       />
       <InviteAdminModal open={open} onClose={() => setOpen(false)} />
+      <AdminInviteLinkModal open={linkOpen} onClose={() => setLinkOpen(false)} />
     </>
   );
 }

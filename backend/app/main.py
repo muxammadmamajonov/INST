@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import ORJSONResponse
 
@@ -50,6 +50,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(request: Request, exc: Exception):
+    """Convert any uncaught exception into a structured JSON 500 instead of the
+    bare ``Internal Server Error`` plaintext, so the frontend can surface a real
+    message and the traceback lands in the logs for debugging."""
+    logger.exception("unhandled.error path=%s method=%s", request.url.path, request.method)
+    return ORJSONResponse(status_code=500, content={"detail": "internal_error"})
 
 
 @app.get("/health", tags=["meta"])

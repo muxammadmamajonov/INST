@@ -28,7 +28,10 @@
     "brands": "брендов",
     "models": "моделей",
     "saving": "Сохранение…",
-    "sum": "сум"
+    "sum": "сум",
+    "more": "Ещё",
+    "menu": "Меню",
+    "close": "Закрыть"
   },
   "auth": {
     "loginTitle": "Вход через Telegram",

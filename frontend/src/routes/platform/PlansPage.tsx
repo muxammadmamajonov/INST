@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pencil } from 'lucide-react';
+import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Badge } from '@/components/ui/Badge';
 import { usePlatformPlans, type PlanRow } from '@/lib/queries';
+import { useCreatePlan, useDeletePlan } from '@/lib/mutations';
 import { money } from '@/lib/format';
 import { useParams } from 'react-router-dom';
 import { EditPlanModal } from './_modals/EditPlanModal';
+
+const ALL_CODES = ['trial', 'lite', 'pro', 'custom'] as const;
 
 export default function PlatformPlansPage() {
   const { t, i18n } = useTranslation();
@@ -17,6 +20,38 @@ export default function PlatformPlansPage() {
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const query = usePlatformPlans();
   const plans = query.data ?? [];
+  const createPlan = useCreatePlan();
+  const deletePlan = useDeletePlan();
+
+  const existingCodes = new Set(plans.map((p) => p.code));
+  const missingCodes = ALL_CODES.filter((c) => !existingCodes.has(c));
+
+  const onAdd = async () => {
+    const code = missingCodes[0];
+    if (!code) {
+      alert(t('platformPlans.allExist', "Barcha to'rt tarif (trial/lite/pro/custom) allaqachon mavjud."));
+      return;
+    }
+    try {
+      await createPlan.mutateAsync({ code, name_uz: code.toUpperCase(), name_ru: code.toUpperCase(), price_monthly: 0 });
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+    }
+  };
+
+  const onDelete = async (code: string) => {
+    if (!confirm(t('platformPlans.deleteConfirm', "Bu tarifni o'chirishni istaysizmi?"))) return;
+    try {
+      await deletePlan.mutateAsync(code);
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      const detail = e.response?.data?.detail;
+      alert(detail === 'plan_in_use'
+        ? t('platformPlans.inUse', "Bu tarifdan foydalanayotgan bizneslar bor — avval ularni boshqa tarifga o'tkazing.")
+        : (detail ?? t('common.errorLoading')));
+    }
+  };
 
   return (
     <>
@@ -24,7 +59,14 @@ export default function PlatformPlansPage() {
         kicker={`PLATFORM · ${t('nav.plans').toUpperCase()}`}
         title={t('nav.plans')}
         subtitle="SaaS tariflari · Trial / Lite / Pro / Custom"
-        actions={<DesktopActionBar />}
+        actions={
+          <DesktopActionBar>
+            <Button variant="primary" size="md" disabled={createPlan.isPending || missingCodes.length === 0} onClick={onAdd}>
+              {createPlan.isPending ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+              {t('platformPlans.add', 'Yangi tarif')}
+            </Button>
+          </DesktopActionBar>
+        }
       />
 
       {query.isLoading && <div className="card p-10 text-center text-sm text-muted">Yuklanmoqda…</div>}
@@ -52,9 +94,20 @@ export default function PlatformPlansPage() {
               <p className="mt-2 text-sm text-ink-soft">{p.max_active_installments} ta faol installment'gacha</p>
             )}
             <p className="mt-3 text-sm text-ink-soft">{lng === 'ru' ? p.description_ru : p.description_uz}</p>
-            <Button variant="outline" size="sm" className="mt-auto" onClick={() => setEditing(p)}>
-              <Pencil size={14} /> Tahrirlash
-            </Button>
+            <div className="mt-auto flex gap-2 pt-4">
+              <Button variant="outline" size="sm" className="flex-1" onClick={() => setEditing(p)}>
+                <Pencil size={14} /> Tahrirlash
+              </Button>
+              <Button
+                variant="outline" size="sm"
+                className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]"
+                disabled={deletePlan.isPending}
+                onClick={() => onDelete(p.code)}
+                aria-label={t('common.delete', "O'chirish")}
+              >
+                <Trash2 size={14} />
+              </Button>
+            </div>
           </article>
         ))}
       </div>

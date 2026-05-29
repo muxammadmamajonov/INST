@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowRight, Bell, Calculator, Check, ChevronDown, CreditCard, MessageSquare, Play,
-  ShieldCheck, Smartphone, Wallet,
+  ArrowRight, Bell, Calculator, Check, ChevronDown, CreditCard, LayoutGrid, MessageSquare,
+  MoreHorizontal, Play, ShieldCheck, ShoppingBag, Smartphone, Users, Wallet,
 } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
 import { Container } from '@/components/ui/Container';
@@ -13,7 +13,7 @@ import { Spark } from '@/components/ui/Spark';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { PublicHeader, PublicFooter } from '@/components/marketing/PublicLayout';
 import { cn } from '@/lib/cn';
-import { usePublicPlans } from '@/lib/queries';
+import { usePublicPlans, type PublicPlan } from '@/lib/queries';
 import { money } from '@/lib/format';
 
 // Nav lives in <PublicHeader />.
@@ -27,13 +27,11 @@ export default function LandingPage() {
     <div className="min-h-screen bg-cream text-ink">
       <PublicHeader lng={lng} />
       <Hero lng={lng} />
-      <TrustBar lng={lng} />
       <HowItWorks lng={lng} />
-      <Features lng={lng} />
-      <ProductTour lng={lng} />
+      <Features lng={lng} variant="teaser" />
+      <ProductTour lng={lng} variant="teaser" />
       <Stats lng={lng} />
-      <Pricing lng={lng} />
-      <Testimonials lng={lng} />
+      <Pricing lng={lng} variant="teaser" />
       <Faq lng={lng} />
       <FinalCta lng={lng} />
       <PublicFooter lng={lng} />
@@ -72,13 +70,12 @@ function Hero({ lng }: { lng: 'uz' | 'ru' }) {
               <Play size={16} className="text-accent" /> {tCopy(lng, 'cta.watchVideo')}
             </button>
           </div>
-          <div className="mt-10 flex items-center gap-4">
-            <div className="flex -space-x-2">
-              {['#1c1f29', '#e07347', '#2f8a5b', '#c98b2e'].map((c, i) => (
-                <span key={i} className="h-8 w-8 rounded-full ring-2 ring-cream" style={{ background: c }} />
-              ))}
-            </div>
-            <p className="text-[13px] text-muted">{tCopy(lng, 'hero.socialProof')}</p>
+          <div className="mt-10 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
+            {(tCopy(lng, 'hero.socialProof') as string).split('·').map((chip, i) => (
+              <span key={i} className="inline-flex items-center gap-1.5">
+                <Check size={15} className="text-success" /> {chip.trim()}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -89,6 +86,16 @@ function Hero({ lng }: { lng: 'uz' | 'ru' }) {
 }
 
 function HeroIllustration() {
+  return (
+    <div className="relative isolate pb-24 sm:pb-28 lg:pb-0">
+      <WebPreview />
+      <PhonePreview />
+    </div>
+  );
+}
+
+/** Browser-framed web dashboard — mirrors the real AppShell (sidebar + KPIs + chart). */
+function WebPreview() {
   const slices = [
     { key: 'a', label: 'Active',  value: 184, color: '#2f8a5b' },
     { key: 'o', label: 'Overdue', value: 12,  color: '#e07347' },
@@ -98,33 +105,38 @@ function HeroIllustration() {
     { x: 'may', y: 4 }, { x: 'iyn', y: 6 }, { x: 'iyl', y: 5 },
     { x: 'avg', y: 8 }, { x: 'sen', y: 9 }, { x: 'okt', y: 11 }, { x: 'noy', y: 13 },
   ];
+  const navIcons = [LayoutGrid, Users, ShoppingBag, CreditCard, Wallet];
   return (
-    <div className="relative isolate pb-20 sm:pb-20 lg:pb-0">
-      <div className="card relative overflow-hidden p-4 sm:p-5 lg:translate-y-3 lg:-rotate-1">
-        <div className="grid grid-cols-2 gap-3 sm:gap-4">
-          <KpiCard label="MRR" value={'12 480'} unit="K UZS" delta={{ value: '+9.4%', positive: true }} tone="success" />
-          <KpiCard label="Approved" value={'48 720'} unit="K UZS" delta={{ value: '+17.9%', positive: true }} tone="success" />
-        </div>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:mt-4 sm:gap-4 md:grid-cols-2">
-          <div className="card p-4"><Spark data={series} /></div>
-          <div className="card p-4"><Donut slices={slices} total={210} totalLabel="total" /></div>
-        </div>
+    <div className="card relative overflow-hidden p-0 shadow-pop lg:translate-y-2 lg:-rotate-1">
+      {/* browser chrome */}
+      <div className="flex items-center gap-2 border-b border-line bg-cream px-4 py-2.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-danger/70" />
+        <span className="h-2.5 w-2.5 rounded-full bg-[#c98b2e]/70" />
+        <span className="h-2.5 w-2.5 rounded-full bg-success/70" />
+        <span className="ml-3 hidden rounded-pill bg-surface px-3 py-1 text-[11px] text-muted sm:inline">app.muddato.uz/overview</span>
       </div>
-      <PhonePreview />
-    </div>
-  );
-}
-
-function PhonePreview() {
-  return (
-    <div className="pointer-events-none absolute -bottom-4 right-2 w-[180px] sm:-bottom-8 sm:-right-6 sm:w-[260px] lg:-bottom-4 lg:-right-2">
-      <div className="rounded-[24px] border-[7px] border-ink bg-cream p-2 shadow-pop sm:rounded-[36px] sm:border-[10px] sm:p-3">
-        <div className="rounded-xl bg-accent p-3 text-accent-ink sm:rounded-2xl sm:p-4">
-          <div className="text-[10px] font-medium uppercase tracking-kicker text-white/70 sm:text-[11px]">KEYINGI TO'LOV</div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums leading-none sm:mt-2 sm:text-3xl">520 000</div>
-          <div className="mt-1 text-[10px] text-white/80 sm:text-[11px]">3 kun qoldi</div>
-          <div className="mt-3 rounded-pill bg-white px-3 py-1.5 text-center text-[11px] font-semibold text-accent sm:py-2 sm:text-[12px]">
-            Chek yuborish
+      <div className="flex">
+        {/* sidebar */}
+        <aside className="hidden w-[120px] shrink-0 flex-col gap-1 border-r border-line bg-surface p-3 sm:flex">
+          <div className="flex items-center gap-2 px-1 pb-2"><Logo size={18} /></div>
+          {navIcons.map((Icon, i) => (
+            <div key={i} className={cn(
+              'flex items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium',
+              i === 0 ? 'bg-ink text-white' : 'text-ink-soft',
+            )}>
+              <Icon size={13} /> <span className="h-1.5 w-10 rounded-full bg-current opacity-30" />
+            </div>
+          ))}
+        </aside>
+        {/* main */}
+        <div className="min-w-0 flex-1 p-4 sm:p-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <MiniKpi label="MRR" value="12 480" unit="K UZS" delta="+9.4%" />
+            <MiniKpi label="Approved" value="48 720" unit="K UZS" delta="+17.9%" />
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:mt-4 sm:gap-4 md:grid-cols-2">
+            <div className="card p-4"><Spark data={series} /></div>
+            <div className="card p-4"><Donut slices={slices} total={210} totalLabel="total" /></div>
           </div>
         </div>
       </div>
@@ -132,21 +144,68 @@ function PhonePreview() {
   );
 }
 
-// ── Trust bar ───────────────────────────────────────────────────────────────
-function TrustBar({ lng }: { lng: 'uz' | 'ru' }) {
-  const brands = ['BISMILLAH', 'OLMA', 'TEXNO BOZOR', 'TOSHKENT MOBILE', 'ANDIJON TELECOM'];
+/** Compact KPI tile sized for the in-hero web mockup (the full KpiCard is too large here). */
+function MiniKpi({ label, value, unit, delta }: { label: string; value: string; unit: string; delta: string }) {
   return (
-    <section className="border-b border-line py-10">
-      <Container>
-        <div className="kicker text-muted">{tCopy(lng, 'trust.kicker')}</div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-10 gap-y-4 text-sm font-semibold tracking-wider text-ink-soft">
-          {brands.map((b) => <span key={b}>{b}</span>)}
-        </div>
-      </Container>
-    </section>
+    <div className="card flex min-w-0 flex-col gap-1.5 p-3 sm:p-4">
+      <div className="flex items-center gap-1.5 text-[11px] text-ink-soft">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
+        <span className="truncate font-medium">{label}</span>
+      </div>
+      <div className="flex items-baseline gap-1 leading-none">
+        <span className="truncate text-[20px] font-semibold tabular-nums tracking-tight sm:text-[24px]">{value}</span>
+        <span className="shrink-0 text-[9px] uppercase tracking-wider text-muted">{unit}</span>
+      </div>
+      <span className="text-[11px] font-medium text-success">{delta}</span>
+    </div>
   );
 }
 
+/** Phone-framed mobile dashboard — mirrors the real mobile shell (header + KPIs + bottom nav). */
+function PhonePreview() {
+  const nav = [LayoutGrid, Users, CreditCard, Wallet, MoreHorizontal];
+  return (
+    <div className="pointer-events-none absolute -bottom-6 right-1 w-[150px] sm:-bottom-10 sm:-right-4 sm:w-[200px] lg:-bottom-6 lg:-right-2">
+      <div className="overflow-hidden rounded-[28px] border-[7px] border-ink bg-cream shadow-pop sm:rounded-[38px] sm:border-[9px]">
+        {/* status/header */}
+        <div className="flex items-center justify-between border-b border-line bg-cream/95 px-3 py-2">
+          <Logo size={16} />
+          <Bell size={12} className="text-ink-soft" />
+        </div>
+        <div className="space-y-2 p-2.5">
+          <div className="rounded-2xl bg-accent p-3 text-accent-ink">
+            <div className="text-[8px] font-medium uppercase tracking-kicker text-white/70">KEYINGI TO'LOV</div>
+            <div className="mt-1 text-lg font-semibold tabular-nums leading-none sm:text-xl">520 000</div>
+            <div className="mt-0.5 text-[8px] text-white/80">3 kun qoldi</div>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-2.5">
+            <div className="text-[8px] uppercase tracking-kicker text-muted">Qarzdorlik</div>
+            <div className="mt-0.5 text-sm font-semibold tabular-nums">48 720 000</div>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-2.5">
+            <div className="text-[8px] uppercase tracking-kicker text-muted">Bugun kutilmoqda</div>
+            <div className="mt-0.5 text-sm font-semibold tabular-nums">1 240 000</div>
+          </div>
+        </div>
+        {/* bottom nav */}
+        <div className="grid grid-cols-5 border-t border-line bg-surface px-1 py-1.5">
+          {nav.map((Icon, i) => (
+            <div key={i} className="flex items-center justify-center">
+              <span className={cn(
+                'grid h-6 w-7 place-items-center rounded-md',
+                i === 0 ? 'bg-[color:var(--c-accent-soft)] text-accent' : 'text-muted',
+              )}>
+                <Icon size={13} />
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Trust bar ───────────────────────────────────────────────────────────────
 // ── How it works ────────────────────────────────────────────────────────────
 function HowItWorks({ lng }: { lng: 'uz' | 'ru' }) {
   const steps = [1, 2, 3] as const;
@@ -172,8 +231,8 @@ function HowItWorks({ lng }: { lng: 'uz' | 'ru' }) {
 }
 
 // ── Features grid ───────────────────────────────────────────────────────────
-function Features({ lng }: { lng: 'uz' | 'ru' }) {
-  const items = [
+export function Features({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?: 'full' | 'teaser' }) {
+  const allItems = [
     { key: 'calc',     icon: Calculator    },
     { key: 'payment',  icon: Wallet        },
     { key: 'reminder', icon: Bell          },
@@ -181,6 +240,8 @@ function Features({ lng }: { lng: 'uz' | 'ru' }) {
     { key: 'reports',  icon: CreditCard    },
     { key: 'bot',      icon: MessageSquare },
   ] as const;
+  const teaser = variant === 'teaser';
+  const items = teaser ? allItems.slice(0, 3) : allItems;
   return (
     <section id="features" className="border-b border-line py-20">
       <Container>
@@ -201,13 +262,20 @@ function Features({ lng }: { lng: 'uz' | 'ru' }) {
             </div>
           ))}
         </div>
+
+        {teaser && (
+          <Link to={`/${lng}/features`}
+                className="mt-8 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:gap-2.5 transition-all">
+            {tCopy(lng, 'more.features')} <ArrowRight size={15} />
+          </Link>
+        )}
       </Container>
     </section>
   );
 }
 
 // ── Product tour — single dashboard snapshot (no tabs) ─────────────────────
-function ProductTour({ lng }: { lng: 'uz' | 'ru' }) {
+export function ProductTour({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?: 'full' | 'teaser' }) {
   const slices = [
     { key: 'active',    label: tCopy(lng, 'status.active'),    value: 184, color: '#2f8a5b' },
     { key: 'overdue',   label: tCopy(lng, 'status.overdue'),   value: 12,  color: '#e07347' },
@@ -217,6 +285,23 @@ function ProductTour({ lng }: { lng: 'uz' | 'ru' }) {
     { x: 'may', y: 4 }, { x: 'iyn', y: 6 }, { x: 'iyl', y: 5 },
     { x: 'avg', y: 8 }, { x: 'sen', y: 9 }, { x: 'okt', y: 11 }, { x: 'noy', y: 13 },
   ];
+  if (variant === 'teaser') {
+    return (
+      <section id="product" className="border-b border-line bg-surface py-20">
+        <Container>
+          <div className="kicker text-accent">{tCopy(lng, 'tour.kicker')}</div>
+          <h2 className="mt-2 max-w-2xl text-[36px] sm:text-[44px] font-semibold tracking-tight">
+            {tCopy(lng, 'tour.title')}
+          </h2>
+          <p className="mt-4 max-w-2xl text-ink-soft">{tCopy(lng, 'tour.overview.body')}</p>
+          <Link to={`/${lng}/product`}
+                className="mt-8 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:gap-2.5 transition-all">
+            {tCopy(lng, 'more.product')} <ArrowRight size={15} />
+          </Link>
+        </Container>
+      </section>
+    );
+  }
   return (
     <section id="product" className="border-b border-line bg-surface py-20">
       <Container>
@@ -277,10 +362,10 @@ function ProductTour({ lng }: { lng: 'uz' | 'ru' }) {
 // ── Stats ──────────────────────────────────────────────────────────────────
 function Stats({ lng }: { lng: 'uz' | 'ru' }) {
   const items = [
-    { val: '42',   key: 'businesses' },
-    { val: '2 416', key: 'customers' },
-    { val: '3.2B', key: 'turnover'   },
-    { val: '99.7%', key: 'uptime'    },
+    { val: '14',   key: 'freeDays'  },
+    { val: '3',    key: 'setupMin'  },
+    { val: '24/7', key: 'reminders' },
+    { val: '0%',   key: 'hiddenFee' },
   ];
   return (
     <section id="audience" className="border-b border-line py-20">
@@ -299,7 +384,7 @@ function Stats({ lng }: { lng: 'uz' | 'ru' }) {
 }
 
 // ── Pricing ────────────────────────────────────────────────────────────────
-function Pricing({ lng }: { lng: 'uz' | 'ru' }) {
+export function Pricing({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?: 'full' | 'teaser' }) {
   // Live prices from the DB (GET /plans/public); fall back to copy if offline.
   const { data: live } = usePublicPlans();
   const priceByCode = (code: string): string | null => {
@@ -379,32 +464,85 @@ function Pricing({ lng }: { lng: 'uz' | 'ru' }) {
           ))}
         </div>
 
-        <PricingMatrix lng={lng} />
+        {variant === 'teaser' ? (
+          <Link to={`/${lng}/pricing`}
+                className="mt-10 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:gap-2.5 transition-all">
+            {tCopy(lng, 'more.pricing')} <ArrowRight size={15} />
+          </Link>
+        ) : (
+          <PricingMatrix lng={lng} plans={live} />
+        )}
       </Container>
     </section>
   );
 }
 
 // ── Feature comparison matrix ───────────────────────────────────────────────
-function PricingMatrix({ lng }: { lng: 'uz' | 'ru' }) {
+// Driven by the live plan capabilities (GET /plans/public → caps). Every row
+// maps to a real backend capability — no aspirational claims. Falls back to a
+// small honest static set only when the API is unreachable.
+function PricingMatrix({ lng, plans }: { lng: 'uz' | 'ru'; plans?: PublicPlan[] }) {
   type Cell = boolean | string | number;
-  const rows: Array<{ key: string; label: string; lite: Cell; pro: Cell; scale: Cell }> = [
-    { key: 'branches',  label: lng === 'ru' ? 'Филиалы'             : 'Filiallar',                          lite: 1,        pro: 5,        scale: '∞' },
-    { key: 'staff',     label: lng === 'ru' ? 'Сотрудники'          : 'Xodimlar',                           lite: 2,        pro: 20,       scale: '∞' },
-    { key: 'inst',      label: lng === 'ru' ? 'Активных рассрочек'  : "Faol bo'lib to'lashlar",             lite: 50,       pro: 500,      scale: '∞' },
-    { key: 'bot',       label: lng === 'ru' ? 'Telegram-бот + WebApp': "Telegram bot + WebApp",              lite: true,     pro: true,     scale: true },
-    { key: 'brandbot',  label: lng === 'ru' ? 'Бот под брендом'     : "Brendlangan bot",                    lite: false,    pro: true,     scale: true },
-    { key: 'click',     label: 'Click + Payme',                                                              lite: true,     pro: true,     scale: true },
-    { key: 'reminder',  label: lng === 'ru' ? 'Авто-напоминания'    : 'Avto-eslatma',                        lite: true,     pro: true,     scale: true },
-    { key: 'reports',   label: lng === 'ru' ? 'Отчёты, PDF/CSV'     : 'Hisobotlar, PDF/CSV',                 lite: 'CSV',    pro: true,     scale: true },
-    { key: 'audit',     label: lng === 'ru' ? 'Аудит-журнал'        : 'Audit jurnali',                       lite: false,    pro: true,     scale: true },
-    { key: 'ads',       label: lng === 'ru' ? 'Реклама + Рефералы'  : 'Ad campaigns + Referrals',            lite: false,    pro: true,     scale: true },
-    { key: 'roles',     label: lng === 'ru' ? 'Роли сотрудников'    : 'Xodim rollari',                       lite: 'owner+1',pro: true,     scale: true },
-    { key: 'sso',       label: 'SSO / SAML',                                                                 lite: false,    pro: false,    scale: true },
-    { key: 'api',       label: 'REST API + webhooks',                                                        lite: false,    pro: false,    scale: true },
-    { key: 'wlabel',    label: lng === 'ru' ? 'White-label'         : 'White-label',                         lite: false,    pro: false,    scale: true },
-    { key: 'sla',       label: 'SLA',                                                                        lite: 'email',  pro: 'priority', scale: 'dedicated' },
-  ];
+  const ru = lng === 'ru';
+  const inf = '∞';
+
+  const byCode = (c: string) => plans?.find((p) => p.code === c);
+  const lite = byCode('lite');
+  const pro  = byCode('pro');
+  const cust = byCode('custom');
+
+  // Render a number, treating null/very-large as "unlimited".
+  const num = (n: number | null | undefined): Cell =>
+    n == null ? inf : n >= 100_000 ? inf : n;
+
+  type Row = { key: string; label: string; lite: Cell; pro: Cell; scale: Cell };
+  let rows: Row[];
+
+  if (lite && pro && cust) {
+    rows = [
+      { key: 'staff',    label: ru ? 'Сотрудники'          : 'Xodimlar',
+        lite: num(lite.max_staff),               pro: num(pro.max_staff),               scale: num(cust.max_staff) },
+      { key: 'inst',     label: ru ? 'Активных рассрочек'  : "Faol bo'lib to'lashlar",
+        lite: num(lite.max_active_installments), pro: num(pro.max_active_installments), scale: num(cust.max_active_installments) },
+      { key: 'branch',   label: ru ? 'Несколько филиалов'  : "Ko'p filial",
+        lite: lite.caps.multi_branch,            pro: pro.caps.multi_branch,            scale: cust.caps.multi_branch },
+      { key: 'bot',      label: ru ? 'Telegram-бот + WebApp' : 'Telegram bot + WebApp',
+        lite: true,                              pro: true,                             scale: true },
+      { key: 'pay',      label: ru ? 'Click + Payme + наличные' : "Click + Payme + naqd",
+        lite: true,                              pro: true,                             scale: true },
+      { key: 'reminder', label: ru ? 'Авто-напоминания'    : 'Avto-eslatma',
+        lite: true,                              pro: true,                             scale: true },
+      { key: 'reports',  label: ru ? 'Расширенные отчёты'  : 'Kengaytirilgan hisobotlar',
+        lite: lite.caps.reports_advanced,        pro: pro.caps.reports_advanced,        scale: cust.caps.reports_advanced },
+      { key: 'commis',   label: ru ? 'Учёт комиссий'       : 'Komissiya hisobi',
+        lite: lite.caps.commission_management,   pro: pro.caps.commission_management,   scale: cust.caps.commission_management },
+      { key: 'risk',     label: ru ? 'Сеть рисков'         : "Risk tarmog'i",
+        lite: lite.caps.risk_network_access,     pro: pro.caps.risk_network_access,     scale: cust.caps.risk_network_access },
+      { key: 'fields',   label: ru ? 'Доп. поля'           : "Qo'shimcha maydonlar",
+        lite: num(lite.caps.max_custom_fields),  pro: num(pro.caps.max_custom_fields),  scale: num(cust.caps.max_custom_fields) },
+      { key: 'sms',      label: ru ? 'SMS / месяц'         : 'SMS / oy',
+        lite: num(lite.caps.sms_included_per_month), pro: num(pro.caps.sms_included_per_month), scale: num(cust.caps.sms_included_per_month) },
+      { key: 'casts',    label: ru ? 'Рассылки / месяц'    : 'Reklama xabarlari / oy',
+        lite: num(lite.caps.broadcasts_per_month), pro: num(pro.caps.broadcasts_per_month), scale: num(cust.caps.broadcasts_per_month) },
+      { key: 'domain',   label: ru ? 'Свой домен'          : 'Shaxsiy domen',
+        lite: lite.caps.allow_custom_domain,     pro: pro.caps.allow_custom_domain,     scale: cust.caps.allow_custom_domain },
+      { key: 'pdf',      label: ru ? 'Свой PDF-шаблон'     : 'PDF shablon yuklash',
+        lite: lite.caps.allow_pdf_template_upload, pro: pro.caps.allow_pdf_template_upload, scale: cust.caps.allow_pdf_template_upload },
+      { key: 'api',      label: ru ? 'API-ключи'           : 'API kalitlar',
+        lite: lite.caps.allow_api_keys,          pro: pro.caps.allow_api_keys,          scale: cust.caps.allow_api_keys },
+      { key: 'hooks',    label: 'Webhooks',
+        lite: lite.caps.allow_outbound_webhooks, pro: pro.caps.allow_outbound_webhooks, scale: cust.caps.allow_outbound_webhooks },
+    ];
+  } else {
+    // Offline fallback — honest baseline only, no fabricated enterprise claims.
+    rows = [
+      { key: 'bot',      label: ru ? 'Telegram-бот + WebApp' : 'Telegram bot + WebApp',  lite: true,  pro: true,  scale: true },
+      { key: 'pay',      label: ru ? 'Click + Payme + наличные' : "Click + Payme + naqd", lite: true,  pro: true,  scale: true },
+      { key: 'reminder', label: ru ? 'Авто-напоминания'    : 'Avto-eslatma',             lite: true,  pro: true,  scale: true },
+      { key: 'reports',  label: ru ? 'Расширенные отчёты'  : 'Kengaytirilgan hisobotlar', lite: false, pro: true,  scale: true },
+      { key: 'branch',   label: ru ? 'Несколько филиалов'  : "Ko'p filial",              lite: false, pro: true,  scale: true },
+    ];
+  }
 
   const headers = [
     { key: 'lite',  label: 'Lite',  tone: 'border-line' },
@@ -451,41 +589,6 @@ function PricingMatrix({ lng }: { lng: 'uz' | 'ru' }) {
         </tbody>
       </table>
     </div>
-  );
-}
-
-// ── Testimonials ───────────────────────────────────────────────────────────
-function Testimonials({ lng }: { lng: 'uz' | 'ru' }) {
-  const items = [
-    { name: 'Sardor M.',  org: 'Bismillah Electronics', initial: 'S' },
-    { name: 'Aziza N.',   org: 'Olma Store',            initial: 'A' },
-  ];
-  return (
-    <section className="border-b border-line py-20">
-      <Container>
-        <div className="kicker text-accent">{tCopy(lng, 'voices.kicker')}</div>
-        <h2 className="mt-2 max-w-2xl text-[36px] sm:text-[44px] font-semibold tracking-tight">
-          {tCopy(lng, 'voices.title')}
-        </h2>
-        <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2">
-          {items.map((it, i) => (
-            <figure key={it.name} className="card flex flex-col gap-6 p-7">
-              <blockquote className="text-lg text-ink leading-snug">
-                <span className="mr-1 text-3xl text-accent leading-none">"</span>
-                {tCopy(lng, `voices.q${i + 1}`)}
-              </blockquote>
-              <figcaption className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-ink text-sm font-semibold text-white">{it.initial}</span>
-                <span>
-                  <div className="text-sm font-semibold">{it.name}</div>
-                  <div className="text-[12px] text-muted">{it.org}</div>
-                </span>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-      </Container>
-    </section>
   );
 }
 
@@ -574,8 +677,7 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'hero.title.accent': "Telegram'da",
     'hero.title.l2': 'boshqaring.',
     'hero.sub': "Mijoz, mahsulot, to'lov, eslatma — bitta botda. O'z brendingiz, o'z shartlaringiz. 3 daqiqada o'rnatasiz, 14 kun bepul sinab ko'rasiz.",
-    'hero.socialProof': "42 ta biznes · 2 416 ta mijoz · 3.2B UZS aylanma / oy",
-    'trust.kicker': "O'ZBEKISTONDAGI 42+ BIZNES ISHONADI",
+    'hero.socialProof': "Karta kerak emas · 14 kun bepul · 3 daqiqada o'rnatasiz",
 
     'how.kicker': 'QANDAY ISHLAYDI',
     'how.title': '3 daqiqada ishga tushadi',
@@ -585,6 +687,10 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'how.step2.body': "Apple, Samsung, Xiaomi — platforma katalogidan tanlang. Mijozni Telegram orqali taklif qiling. Shartni siz belgilaysiz.",
     'how.step3.title': "Sotuvni boshlang",
     'how.step3.body': "Birinchi savdo — bir necha tugmada. Telegram'da chek, panel'da hisobot. Eslatmalar avtomatik ishlaydi.",
+
+    'more.features': "Barcha imkoniyatlar",
+    'more.product': "Mahsulot bilan tanishish",
+    'more.pricing': "To'liq taqqoslash jadvali",
 
     'features.kicker': 'IMKONIYATLAR',
     'features.title': "Bir CRM, butun bo'lib to'lash biznesi.",
@@ -623,10 +729,10 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'tour.kpi.debtHint': '184 mijozda',
     'tour.kpi.overdue': "Muddati o'tgan",
 
-    'stats.businesses': "Biznes Muddato'da",
-    'stats.customers': 'Faol oxirgi mijozlar',
-    'stats.turnover': 'UZS aylanma / oy',
-    'stats.uptime': 'Up-time, oxirgi 90 kun',
+    'stats.freeDays': 'Kun bepul demo',
+    'stats.setupMin': "Daqiqada o'rnatish",
+    'stats.reminders': 'Avtomatik eslatma',
+    'stats.hiddenFee': "Yashirin to'lovsiz",
 
     'pricing.kicker': 'TARIFLAR',
     'pricing.title': 'Oddiy va halol narx',
@@ -654,14 +760,10 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'pricing.scale.kicker': 'SCALE',
     'pricing.scale.tagline': "Tarmoq do'konlar va banklar uchun",
     'pricing.scale.feat1': 'Cheksiz filial · cheksiz xodim',
-    'pricing.scale.feat2': 'SSO, audit, SOC 2',
-    'pricing.scale.feat3': 'Dedicated SLA + onboarding',
-    'pricing.scale.feat4': "API, webhooks, white-label",
+    'pricing.scale.feat2': 'API kalitlar + Webhooks',
+    'pricing.scale.feat3': "Shaxsiy domen + PDF shablon",
+    'pricing.scale.feat4': "Risk tarmog'i + komissiya hisobi",
 
-    'voices.kicker': 'MIJOZLAR FIKRI',
-    'voices.title': "Bo'lib to'lashni soddalashtirdik",
-    'voices.q1': "Birinchi oydan keyin qog'oz daftardan voz kechdik. Eslatma avtomatik ketadi, mijoz ham, men ham eslab yurmaymiz.",
-    'voices.q2': "Bizda 3 ta filial, har birida boshqa admin. Muddato'da hammasi bitta panelda. Hisobotni 1C'dan ko'ra tezroq olamiz.",
 
     'faq.kicker': 'SAVOL-JAVOB',
     'faq.title': 'Hali ham savollar bormi?',
@@ -709,8 +811,7 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'hero.title.accent': 'рассрочкой',
     'hero.title.l2': 'через Telegram.',
     'hero.sub': "Клиент, товар, оплата, напоминание — в одном боте. Под вашим брендом и на ваших условиях. Настройка за 3 минуты, 14 дней бесплатно.",
-    'hero.socialProof': "42 бизнеса · 2 416 клиентов · 3.2B UZS оборот / мес",
-    'trust.kicker': "42+ БИЗНЕСА УЗБЕКИСТАНА ДОВЕРЯЮТ",
+    'hero.socialProof': "Без карты · 14 дней бесплатно · настройка за 3 минуты",
 
     'how.kicker': 'КАК ЭТО РАБОТАЕТ',
     'how.title': 'Запуск за 3 минуты',
@@ -720,6 +821,10 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'how.step2.body': "Apple, Samsung, Xiaomi — из каталога платформы. Пригласите клиента через Telegram. Условия задаёте вы.",
     'how.step3.title': 'Начните продавать',
     'how.step3.body': "Первая продажа — в пару кликов. Чек в Telegram, отчёт в панели. Напоминания работают автоматически.",
+
+    'more.features': 'Все возможности',
+    'more.product': 'Знакомство с продуктом',
+    'more.pricing': 'Полная таблица сравнения',
 
     'features.kicker': 'ВОЗМОЖНОСТИ',
     'features.title': 'Одна CRM для всего бизнеса рассрочки.',
@@ -758,10 +863,10 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'tour.kpi.debtHint': 'у 184 клиентов',
     'tour.kpi.overdue': 'Просрочено',
 
-    'stats.businesses': 'Бизнесов в Muddato',
-    'stats.customers': 'Активных клиентов',
-    'stats.turnover': 'UZS оборот / мес',
-    'stats.uptime': 'Аптайм за 90 дней',
+    'stats.freeDays': 'Дней бесплатно',
+    'stats.setupMin': 'Минуты на настройку',
+    'stats.reminders': 'Автонапоминания',
+    'stats.hiddenFee': 'Скрытых комиссий',
 
     'pricing.kicker': 'ТАРИФЫ',
     'pricing.title': 'Простая и честная цена',
@@ -789,14 +894,10 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'pricing.scale.kicker': 'SCALE',
     'pricing.scale.tagline': 'Сетевые магазины и банки',
     'pricing.scale.feat1': 'Без лимитов на филиалы и сотрудников',
-    'pricing.scale.feat2': 'SSO, аудит, SOC 2',
-    'pricing.scale.feat3': 'Выделенный SLA и онбординг',
-    'pricing.scale.feat4': 'API, вебхуки, white-label',
+    'pricing.scale.feat2': 'API-ключи + вебхуки',
+    'pricing.scale.feat3': 'Свой домен + PDF-шаблон',
+    'pricing.scale.feat4': 'Сеть рисков + учёт комиссий',
 
-    'voices.kicker': 'ОТЗЫВЫ',
-    'voices.title': 'Мы упростили рассрочку',
-    'voices.q1': "С первого месяца отказались от бумажных тетрадей. Напоминания идут сами — клиент и я больше ничего не помним.",
-    'voices.q2': "У нас 3 филиала, в каждом свой админ. В Muddato всё в одной панели. Отчёт собираем быстрее, чем в 1С.",
 
     'faq.kicker': 'ВОПРОСЫ И ОТВЕТЫ',
     'faq.title': 'Остались вопросы?',

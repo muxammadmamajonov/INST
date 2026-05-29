@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete as sa_delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
@@ -24,6 +24,15 @@ router = APIRouter(prefix="/platform", tags=["platform"])
 def _require_platform(user: User) -> None:
     if user.platform_role not in (PlatformRole.super_admin, PlatformRole.support):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "platform_only")
+
+
+def _tenant_share_url(slug: str) -> str:
+    """Mini-App deep link that hands the opener ownership of this business.
+    Opening ``t.me/<bot>?startapp=business_<slug>`` routes the bot to the
+    business-claim flow for that tenant."""
+    from app.config import settings
+    bot = settings.telegram_bot_username
+    return f"https://t.me/{bot}?startapp=business_{slug}"
 
 
 @router.get("/overview")
@@ -115,7 +124,32 @@ async def create_tenant(
     )
     await db.commit()
     await db.refresh(tenant)
-    return {"id": str(tenant.id), "slug": tenant.slug, "name": tenant.name, "status": tenant.status.value}
+    return {
+        "id": str(tenant.id), "slug": tenant.slug, "name": tenant.name,
+        "status": tenant.status.value, "share_url": _tenant_share_url(tenant.slug),
+    }
+
+
+@router.delete("/tenants/{tenant_id}", status_code=status.HTTP_200_OK)
+async def delete_tenant(
+    tenant_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    tenant = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one_or_none()
+    if tenant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+    slug = tenant.slug
+    from app.services import audit
+    await audit.record(
+        db, action="tenant.delete", actor_user_id=user.id,
+        entity_type="tenant", entity_id=str(tenant.id),
+        before={"slug": slug, "name": tenant.name, "status": tenant.status.value},
+    )
+    await db.delete(tenant)
+    await db.commit()
+    return {"deleted": str(tenant_id), "slug": slug}
 
 
 class TenantStatusIn(BaseModel):
@@ -180,6 +214,62 @@ async def invite_admin(
             "role": target.platform_role.value, "action": action}
 
 
+class AdminInviteLinkIn(BaseModel):
+    role: str = Field(default="support", pattern="^(super_admin|support)$")
+    expires_hours: int = Field(default=72, ge=1, le=720)
+
+
+@router.post("/admin-invitations", status_code=status.HTTP_201_CREATED)
+async def create_admin_invitation(
+    body: AdminInviteLinkIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Mint a single-use, role-scoped link that promotes whoever claims it.
+
+    Security: only an existing platform admin can mint it, the role is baked
+    into the token row (not chosen by the claimer), it is single-use and
+    expires. The opener logs in via Telegram and is promoted on claim — no
+    open ``anyone-becomes-admin`` URL.
+    """
+    from datetime import timedelta, timezone
+
+    from app.api.invitations import _token
+    from app.config import settings
+    from app.models import Invitation
+
+    inv = Invitation(
+        token=_token(),
+        tenant_id=None,
+        kind="platform_admin",
+        role=body.role,
+        preset={},
+        created_by_user_id=user.id,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=body.expires_hours),
+    )
+    db.add(inv)
+    await db.flush()
+    from app.services import audit
+    await audit.record(
+        db, action="admin_invitation.create",
+        actor_user_id=user.id, entity_type="invitation", entity_id=str(inv.id),
+        after={"role": body.role},
+    )
+    await db.commit()
+    await db.refresh(inv)
+
+    base = settings.frontend_url.rstrip("/")
+    bot = settings.telegram_bot_username
+    return {
+        "id": str(inv.id),
+        "token": inv.token,
+        "role": inv.role,
+        "telegram_url": f"https://t.me/{bot}?startapp=inv_{inv.token}",
+        "web_url": f"{base}/i/{inv.token}",
+        "expires_at": inv.expires_at.isoformat(),
+    }
+
+
 # ── plan edit ──────────────────────────────────────────────────────────────
 
 from decimal import Decimal as _Decimal  # noqa: E402
@@ -238,6 +328,79 @@ async def update_plan(
     )
     await db.commit()
     return {"code": plan.code.value, "price_monthly": int(plan.price_monthly or 0)}
+
+
+class PlanCreateIn(BaseModel):
+    code: str = Field(pattern="^(trial|lite|pro|custom)$")
+    name_uz: str = Field(min_length=1, max_length=80)
+    name_ru: str = Field(min_length=1, max_length=80)
+    price_monthly: _Decimal = _Decimal("0")
+    max_active_installments: int | None = None
+    description_uz: str | None = None
+    description_ru: str | None = None
+    is_active: bool = True
+
+
+@router.post("/plans", status_code=status.HTTP_201_CREATED)
+async def create_plan(
+    body: PlanCreateIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Create the row for a plan code that has no row yet. The four codes are
+    fixed by the ``PlanCode`` enum, so this fills in a missing tier rather than
+    inventing arbitrary plans."""
+    _require_platform(user)
+    plan_code_enum = PlanCode(body.code)
+    existing = (await db.execute(select(Plan).where(Plan.code == plan_code_enum))).scalar_one_or_none()
+    if existing is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "plan_exists")
+    plan = Plan(
+        code=plan_code_enum,
+        name_uz=body.name_uz, name_ru=body.name_ru,
+        description_uz=body.description_uz, description_ru=body.description_ru,
+        price_monthly=body.price_monthly,
+        max_active_installments=body.max_active_installments,
+        is_active=body.is_active,
+    )
+    db.add(plan)
+    from app.services import audit
+    await audit.record(
+        db, action="plan.create", actor_user_id=user.id,
+        entity_type="plan", entity_id=plan_code_enum.value,
+    )
+    await db.commit()
+    await db.refresh(plan)
+    return {"id": str(plan.id), "code": plan.code.value}
+
+
+@router.delete("/plans/{code}", status_code=status.HTTP_200_OK)
+async def delete_plan(
+    code: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    try:
+        plan_code_enum = PlanCode(code)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_code") from None
+    plan = (await db.execute(select(Plan).where(Plan.code == plan_code_enum))).scalar_one_or_none()
+    if plan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "plan_not_found")
+    in_use = (await db.execute(
+        select(func.count(Tenant.id)).where(Tenant.plan_code == plan_code_enum)
+    )).scalar_one()
+    if in_use:
+        raise HTTPException(status.HTTP_409_CONFLICT, "plan_in_use")
+    from app.services import audit
+    await audit.record(
+        db, action="plan.delete", actor_user_id=user.id,
+        entity_type="plan", entity_id=plan_code_enum.value,
+    )
+    await db.delete(plan)
+    await db.commit()
+    return {"deleted": plan_code_enum.value}
 
 
 # ── platform setting upsert ────────────────────────────────────────────────
@@ -299,6 +462,7 @@ async def list_tenants(
                 "plan_code": t.plan_code.value,
                 "locale": t.locale,
                 "contact_phone": t.contact_phone,
+                "share_url": _tenant_share_url(t.slug),
                 "created_at": t.created_at.isoformat(),
             }
             for t in rows
@@ -412,6 +576,19 @@ async def list_audit(
     }
 
 
+@router.delete("/audit", status_code=status.HTTP_200_OK)
+async def clear_audit(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Wipe the audit log (platform-admin only). Like clearing notifications —
+    READ + this bulk delete are the only operations the audit page exposes."""
+    _require_platform(user)
+    deleted = (await db.execute(sa_delete(AuditLog))).rowcount or 0
+    await db.commit()
+    return {"deleted": int(deleted)}
+
+
 # ── promo codes ────────────────────────────────────────────────────────────
 
 from app.models import PromoCode  # noqa: E402
@@ -470,6 +647,48 @@ async def create_promo(
     return {"id": str(promo.id), "code": promo.code}
 
 
+class PromoPatchIn(BaseModel):
+    description: str | None = None
+    kind: str | None = Field(default=None, pattern="^(percent|fixed)$")
+    value: Decimal | None = None
+    max_uses: int | None = None
+    valid_from: datetime | None = None
+    valid_until: datetime | None = None
+    is_active: bool | None = None
+
+
+@router.patch("/promos/{promo_id}")
+async def update_promo(
+    promo_id: str,
+    body: PromoPatchIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    promo = (await db.execute(select(PromoCode).where(PromoCode.id == promo_id))).scalar_one_or_none()
+    if promo is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "promo_not_found")
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(promo, k, v)
+    await db.commit()
+    return {"id": str(promo.id), "code": promo.code, "is_active": promo.is_active}
+
+
+@router.delete("/promos/{promo_id}", status_code=status.HTTP_200_OK)
+async def delete_promo(
+    promo_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    promo = (await db.execute(select(PromoCode).where(PromoCode.id == promo_id))).scalar_one_or_none()
+    if promo is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "promo_not_found")
+    await db.delete(promo)
+    await db.commit()
+    return {"deleted": str(promo_id)}
+
+
 # ── ad campaigns ───────────────────────────────────────────────────────────
 
 from app.models import AdCampaign  # noqa: E402
@@ -497,10 +716,81 @@ async def list_ads(
                 "converted_tenants": a.converted_tenants,
                 "started_at": a.started_at.isoformat() if a.started_at else None,
                 "ended_at": a.ended_at.isoformat() if a.ended_at else None,
+                "notes": a.notes,
             }
             for a in rows
         ],
     }
+
+
+class AdCampaignIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    channel: str = Field(min_length=2, max_length=40)
+    status: str = Field(default="draft", pattern="^(draft|active|paused|ended)$")
+    budget: int = 0
+    spent: int = 0
+    notes: str | None = None
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+
+
+@router.post("/ads", status_code=status.HTTP_201_CREATED)
+async def create_ad(
+    body: AdCampaignIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    ad = AdCampaign(**body.model_dump(exclude_unset=True))
+    db.add(ad)
+    await db.commit()
+    await db.refresh(ad)
+    return {"id": str(ad.id), "name": ad.name}
+
+
+class AdCampaignPatchIn(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    channel: str | None = Field(default=None, max_length=40)
+    status: str | None = Field(default=None, pattern="^(draft|active|paused|ended)$")
+    budget: int | None = None
+    spent: int | None = None
+    leads_count: int | None = None
+    converted_tenants: int | None = None
+    notes: str | None = None
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+
+
+@router.patch("/ads/{ad_id}")
+async def update_ad(
+    ad_id: str,
+    body: AdCampaignPatchIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    ad = (await db.execute(select(AdCampaign).where(AdCampaign.id == ad_id))).scalar_one_or_none()
+    if ad is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "ad_not_found")
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(ad, k, v)
+    await db.commit()
+    return {"id": str(ad.id), "name": ad.name, "status": ad.status}
+
+
+@router.delete("/ads/{ad_id}", status_code=status.HTTP_200_OK)
+async def delete_ad(
+    ad_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform(user)
+    ad = (await db.execute(select(AdCampaign).where(AdCampaign.id == ad_id))).scalar_one_or_none()
+    if ad is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "ad_not_found")
+    await db.delete(ad)
+    await db.commit()
+    return {"deleted": str(ad_id)}
 
 
 # ── referrals ──────────────────────────────────────────────────────────────
@@ -531,6 +821,41 @@ async def list_referrals(
             for r in rows
         ],
     }
+
+
+def _referral_share_url(user_id) -> str:
+    from app.config import settings
+    return f"https://t.me/{settings.telegram_bot_username}?startapp=ref_{user_id}"
+
+
+@router.get("/referrals/my-link")
+async def my_referral_link(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Self-invite: the signed-in user's own shareable referral deep link."""
+    _require_platform(user)
+    return {"share_url": _referral_share_url(user.id)}
+
+
+class ReferralIn(BaseModel):
+    notes: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/referrals", status_code=status.HTTP_201_CREATED)
+async def create_referral(
+    body: ReferralIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Record a referral with the signed-in user as the referrer and return the
+    share link they can hand to the prospective tenant."""
+    _require_platform(user)
+    ref = Referral(referrer_user_id=user.id, status="pending", notes=body.notes)
+    db.add(ref)
+    await db.commit()
+    await db.refresh(ref)
+    return {"id": str(ref.id), "share_url": _referral_share_url(user.id)}
 
 
 # ── settings (singleton key/value) ─────────────────────────────────────────

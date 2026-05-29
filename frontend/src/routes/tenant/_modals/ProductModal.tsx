@@ -6,8 +6,12 @@ import { Button } from '@/components/ui/Button';
 import {
   useCreateProduct, useUpdateProduct, type ProductWrite,
 } from '@/lib/mutations';
-import type { ProductRow } from '@/lib/queries';
+import { useTenantSettings, type ProductRow, type CustomFieldDef } from '@/lib/queries';
 import { ProductPickerModal, type PickedProduct } from './ProductPickerModal';
+
+// Keys the catalog picker writes into attributes — never treated as
+// user-editable named fields, so they survive an edit untouched.
+const RESERVED_ATTR_KEYS = new Set(['variant', 'variant_label']);
 
 interface Props {
   open: boolean;
@@ -35,7 +39,10 @@ export function ProductModal({ open, onClose, existing }: Props) {
   const { t } = useTranslation();
   const create = useCreateProduct();
   const update = useUpdateProduct();
+  const settings = useTenantSettings();
+  const productFields: CustomFieldDef[] = settings.data?.product_form?.fields ?? [];
   const [form, setForm] = useState<ProductWrite>(EMPTY);
+  const [attrs, setAttrs] = useState<Record<string, string>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [variantLabel, setVariantLabel] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -56,11 +63,20 @@ export function ProductModal({ open, onClose, existing }: Props) {
         min_stock_level:  existing.min_stock_level ?? undefined,
         is_active:        existing.is_active,
       });
-      const v = (existing.attributes as { variant_label?: string } | null)?.variant_label;
+      const raw = (existing.attributes ?? {}) as Record<string, unknown>;
+      const v = raw.variant_label;
       setVariantLabel(typeof v === 'string' ? v : '');
+      // Hydrate named attribute values (everything except picker-reserved keys).
+      const hydrated: Record<string, string> = {};
+      for (const [k, val] of Object.entries(raw)) {
+        if (RESERVED_ATTR_KEYS.has(k)) continue;
+        if (val != null && typeof val !== 'object') hydrated[k] = String(val);
+      }
+      setAttrs(hydrated);
     } else {
       setForm(EMPTY);
       setVariantLabel('');
+      setAttrs({});
     }
     setErr(null);
   }, [open, existing]);
@@ -82,16 +98,51 @@ export function ProductModal({ open, onClose, existing }: Props) {
     setVariantLabel(p.variant_label);
   };
 
+  const setAttr = (key: string, value: string) =>
+    setAttrs((p) => ({ ...p, [key]: value }));
+
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
     if (!form.name_uz?.trim()) { setErr(t('products.errNameRequired')); return; }
     if (!form.base_price || form.base_price <= 0) { setErr(t('products.errPriceRequired')); return; }
+
+    // Validate named catalog fields against their per-field rules.
+    for (const f of productFields) {
+      const val = (attrs[f.key] ?? '').trim();
+      if (f.required && !val) {
+        setErr(t('products.errFieldRequired', { label: f.label, defaultValue: `"${f.label}" majburiy` }));
+        return;
+      }
+      if (val && f.type === 'imei') {
+        if (!/^\d+$/.test(val)) {
+          setErr(t('products.errImeiDigits', { label: f.label, defaultValue: `"${f.label}" faqat raqamlardan iborat bo'lishi kerak` }));
+          return;
+        }
+        const max = f.max_length ?? 14;
+        if (val.length > max) {
+          setErr(t('products.errImeiLen', { label: f.label, max, defaultValue: `"${f.label}" maksimal ${max} ta raqam` }));
+          return;
+        }
+      }
+    }
+
     const body: ProductWrite = { ...form };
     // strip empty optional strings so backend Pydantic doesn't blow up
     (['name_ru', 'sku', 'category', 'brand'] as const).forEach((k) => {
       if (body[k] === '' || body[k] === null) delete body[k];
     });
+
+    // Merge named attribute values onto any picker-supplied attributes
+    // (variant / variant_label), dropping empty entries.
+    const mergedAttrs: Record<string, unknown> = { ...(form.attributes ?? {}) };
+    for (const f of productFields) {
+      const val = (attrs[f.key] ?? '').trim();
+      if (val) mergedAttrs[f.key] = val;
+      else delete mergedAttrs[f.key];
+    }
+    if (Object.keys(mergedAttrs).length) body.attributes = mergedAttrs;
+
     try {
       if (existing) await update.mutateAsync({ id: existing.id, body });
       else await create.mutateAsync(body);
@@ -173,6 +224,40 @@ export function ProductModal({ open, onClose, existing }: Props) {
             <input type="number" min={0} className={inputCls} value={form.min_stock_level ?? ''}
                    onChange={(e) => setF('min_stock_level', e.target.value ? Number(e.target.value) : undefined)} />
           </Field>
+
+          {/* Tenant-defined named catalog fields (brand, model, storage,
+              colour, IMEI 1/2…) with per-field rules. */}
+          {productFields.length > 0 && (
+            <div className="md:col-span-2 mt-1 border-t border-line pt-3">
+              <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
+                {t('products.attrsTitle', 'Xususiyatlar')}
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                {productFields.map((f) => (
+                  <Field key={f.key} label={f.label} required={f.required}
+                         hint={f.type === 'imei' ? t('products.imeiHint', 'Faqat raqam, 14 tagacha') : undefined}>
+                    {f.type === 'select' ? (
+                      <select className={inputCls} required={f.required}
+                              value={attrs[f.key] ?? ''}
+                              onChange={(e) => setAttr(f.key, e.target.value)}>
+                        <option value="">—</option>
+                        {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                    ) : f.type === 'imei' ? (
+                      <input className={inputCls} inputMode="numeric" required={f.required}
+                             maxLength={f.max_length ?? 14} value={attrs[f.key] ?? ''}
+                             onChange={(e) => setAttr(f.key, e.target.value.replace(/\D/g, '').slice(0, f.max_length ?? 14))} />
+                    ) : (
+                      <input className={inputCls} required={f.required}
+                             type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : f.type === 'phone' ? 'tel' : 'text'}
+                             value={attrs[f.key] ?? ''}
+                             onChange={(e) => setAttr(f.key, e.target.value)} />
+                    )}
+                  </Field>
+                ))}
+              </div>
+            </div>
+          )}
 
           <label className="md:col-span-2 mt-1 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={!!form.is_active}

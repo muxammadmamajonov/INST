@@ -21,6 +21,9 @@ import ProfilePage from './shared/ProfilePage';
 
 // Marketing — fine to lazy-load (visitors are on Wi-Fi, not Telegram webview).
 const LandingPage          = lazy(() => import('./marketing/LandingPage'));
+const PricingPage          = lazy(() => import('./marketing/PricingPage'));
+const FeaturesPage         = lazy(() => import('./marketing/FeaturesPage'));
+const ProductPage          = lazy(() => import('./marketing/ProductPage'));
 const DemoPage             = lazy(() => import('./marketing/DemoPage'));
 const ContactPage          = lazy(() => import('./marketing/ContactPage'));
 const CareersPage          = lazy(() => import('./marketing/CareersPage'));
@@ -259,6 +262,9 @@ export function AppRouter() {
         <Route path="/ru" element={<LandingPage />} />
 
         {/* Per-locale marketing extras (English slugs) */}
+        <Route path="/:locale/pricing"  element={<PricingPage />} />
+        <Route path="/:locale/features" element={<FeaturesPage />} />
+        <Route path="/:locale/product"  element={<ProductPage />} />
         <Route path="/:locale/demo"     element={<DemoPage />} />
         <Route path="/:locale/contact"  element={<ContactPage />} />
         <Route path="/:locale/careers"  element={<CareersPage />} />
@@ -268,6 +274,9 @@ export function AppRouter() {
         <Route path="/:locale/refund"   element={<RefundPage />} />
         <Route path="/:locale/cookies"  element={<CookiesPage />} />
         {/* Backwards-compat for the old Uzbek slugs */}
+        <Route path="/:locale/tariflar"              element={<Navigate to="../pricing"  replace />} />
+        <Route path="/:locale/imkoniyatlar"          element={<Navigate to="../features" replace />} />
+        <Route path="/:locale/mahsulot"              element={<Navigate to="../product"  replace />} />
         <Route path="/:locale/bog-lanish"            element={<Navigate to="../contact" replace />} />
         <Route path="/:locale/vakansiyalar"          element={<Navigate to="../careers" replace />} />
         <Route path="/:locale/yo-l-xaritasi"         element={<Navigate to="../roadmap" replace />} />

@@ -28,7 +28,10 @@
     "brands": "brend",
     "models": "model",
     "saving": "Saqlanmoqda…",
-    "sum": "so'm"
+    "sum": "so'm",
+    "more": "Yana",
+    "menu": "Menyu",
+    "close": "Yopish"
   },
   "auth": {
     "loginTitle": "Telegram orqali kirish",

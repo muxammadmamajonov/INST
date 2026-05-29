@@ -17,6 +17,10 @@ export interface MeResponse {
   firstName: string | null;
   lastName: string | null;
   photoUrl: string | null;
+  phone: string | null;
+  email: string | null;
+  birthdate: string | null;
+  gender: 'male' | 'female' | null;
   locale: Locale;
   platformRole: PlatformRole | null;
   tenants: Array<{

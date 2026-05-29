@@ -29,6 +29,10 @@ class MeResponse(BaseModel):
     first_name: str | None = Field(default=None, serialization_alias="firstName")
     last_name: str | None = Field(default=None, serialization_alias="lastName")
     photo_url: str | None = Field(default=None, serialization_alias="photoUrl")
+    phone: str | None = None
+    email: str | None = None
+    birthdate: str | None = None
+    gender: str | None = None
     locale: str
     platform_role: str | None = Field(default=None, serialization_alias="platformRole")
     tenants: list[MeTenant] = Field(default_factory=list)

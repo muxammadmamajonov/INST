@@ -86,6 +86,13 @@ class TenantSettings(Base, TimestampMixin):
     customer_form_fields:   Mapped[list[dict]] = mapped_column(JSON, default=list, nullable=False)
     auto_approve_customers: Mapped[bool] = mapped_column(default=False, nullable=False)
 
+    # ── catalog product custom fields (Round 29) ───────────────────
+    # Named, typed attributes for products (brand, model, storage,
+    # colour, IMEI 1/2...) instead of raw {} JSON. Each entry:
+    # {"key","label","type","required","options"?,"max_length"?,"integer"?,"order"}
+    # An empty list means "use the seeded defaults" (see DEFAULT_PRODUCT_FIELDS).
+    product_form_fields:    Mapped[list[dict]] = mapped_column(JSON, default=list, nullable=False)
+
     # Optional custom domain (Pro+ plans only).
     custom_domain:        Mapped[str | None] = mapped_column(String(160))
 

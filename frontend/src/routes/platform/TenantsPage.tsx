@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, Filter, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
@@ -38,7 +38,6 @@ export default function PlatformTenantsPage() {
         subtitle={t('platformTenants.subtitle', { count: total })}
         actions={
           <DesktopActionBar>
-            <Button variant="outline" size="md"><Download size={16} /> {t('common.export')}</Button>
             <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
               <Plus size={16} /> {t('platformTenants.newTenant')}
             </Button>
@@ -60,9 +59,6 @@ export default function PlatformTenantsPage() {
             <span className="ml-2 text-[11px] tabular-nums opacity-70">{counts[s] ?? 0}</span>
           </button>
         ))}
-        <button className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-pill border border-line bg-surface px-3 text-sm text-ink-soft hover:text-ink">
-          <Filter size={14} /> {t('platformTenants.filter')}
-        </button>
       </div>
 
       <div className="card overflow-hidden p-0">

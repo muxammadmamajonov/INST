@@ -1,6 +1,34 @@
 /** Mutations + query invalidation helpers. */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
+import { useSession } from '@/store/session';
+import type { MeResponse } from '@/types';
+
+// ── profile (self) ───────────────────────────────────────────────────────────
+
+export interface ProfileUpdate {
+  first_name?: string | null;
+  last_name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  birthdate?: string | null;
+  gender?: string | null;
+  locale?: string;
+}
+
+/** Self-service profile edit — PATCH /auth/me, then sync the session store. */
+export function useUpdateProfile() {
+  const qc = useQueryClient();
+  const setMe = useSession((s) => s.setMe);
+  return useMutation({
+    mutationFn: (body: ProfileUpdate) =>
+      api.patch<MeResponse>('/auth/me', body).then((r) => r.data),
+    onSuccess: (data) => {
+      setMe(data);
+      qc.setQueryData(['me'], data);
+    },
+  });
+}
 
 // ── platform ───────────────────────────────────────────────────────────────
 
@@ -19,6 +47,23 @@ export function useSetTenantStatus() {
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       api.patch(`/platform/tenants/${id}/status`, { status }).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'tenants'] }),
+  });
+}
+
+export interface AdminInviteLink {
+  id: string;
+  token: string;
+  role: string;
+  telegram_url: string;
+  web_url: string;
+  expires_at: string;
+}
+
+/** Mint a single-use, role-scoped admin invite link. */
+export function useCreateAdminInvitation() {
+  return useMutation({
+    mutationFn: (body: { role: 'super_admin' | 'support'; expires_hours?: number }) =>
+      api.post<AdminInviteLink>('/platform/admin-invitations', body).then((r) => r.data),
   });
 }
 
@@ -46,6 +91,91 @@ export function useCreatePromo() {
     mutationFn: (body: { code: string; kind: 'percent' | 'fixed'; value: number; description?: string; max_uses?: number | null }) =>
       api.post('/platform/promos', body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'promos'] }),
+  });
+}
+
+export function useDeleteTenant() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/platform/tenants/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'tenants'] }),
+  });
+}
+
+export function useCreatePlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { code: string; name_uz: string; name_ru: string; price_monthly?: number; max_active_installments?: number | null; is_active?: boolean }) =>
+      api.post('/platform/plans', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'plans'] }),
+  });
+}
+
+export function useDeletePlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) => api.delete(`/platform/plans/${code}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'plans'] }),
+  });
+}
+
+export function useUpdatePromo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      api.patch(`/platform/promos/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'promos'] }),
+  });
+}
+
+export function useDeletePromo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/platform/promos/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'promos'] }),
+  });
+}
+
+export function useCreateAd() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string; channel: string; status?: string; budget?: number; spent?: number; notes?: string | null }) =>
+      api.post('/platform/ads', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'ads'] }),
+  });
+}
+
+export function useUpdateAd() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      api.patch(`/platform/ads/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'ads'] }),
+  });
+}
+
+export function useDeleteAd() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/platform/ads/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'ads'] }),
+  });
+}
+
+export function useCreateReferral() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { notes?: string | null }) =>
+      api.post('/platform/referrals', body).then((r) => r.data as { id: string; share_url: string }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'referrals'] }),
+  });
+}
+
+export function useClearAudit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.delete('/platform/audit').then((r) => r.data as { deleted: number }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'audit'] }),
   });
 }
 
