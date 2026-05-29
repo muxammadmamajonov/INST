@@ -7,16 +7,19 @@ import { isInsideTelegramClient } from '@/lib/telegram';
 /**
  * Mobile topbar — desktop sidebar already shows the logo & search.
  *
- * The logo is centered: inside the Telegram WebApp the client overlays its own
- * controls in the top corners (close on the left, minimize + ⋮ on the right),
- * so anything we put there would collide with them.
+ * Inside the Telegram WebApp we render NOTHING here: Telegram already provides
+ * its own header bar with the Close (top-left) and Minimize + ⋮ (top-right)
+ * controls, so our logo strip would just be a redundant second bar stealing the
+ * scarcest space. The required top clearance for those floating buttons is
+ * applied as padding on <main> in AppShell instead. Outside Telegram (plain
+ * browser) we show a centered logo so nothing sits in the corners.
  *
  * Notification bell removed deliberately: every alert in Muddato (payment
  * received, installment due, broadcast, etc.) is delivered straight into the
  * user's Telegram chat with @MuddatoBot — that's the platform's whole point.
- * A web bell would just be a second-class duplicate that goes stale.
  */
 export function TopBar() {
+  if (isInsideTelegramClient()) return null;
   return (
     <header
       className="sticky top-0 z-30 flex items-center justify-center border-b border-line bg-cream/95 px-4 backdrop-blur md:hidden"

@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { usePlatformSettings } from '@/lib/queries';
 import { usePutSetting } from '@/lib/mutations';
 
@@ -93,20 +94,37 @@ export default function PlatformSettingsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.settings').toUpperCase()}`}
-        title={t('nav.settings')}
-        subtitle={t('platformSettings.subtitle')}
-        actions={
-          <DesktopActionBar>
-            <Button variant="primary" size="md" onClick={saveAll} disabled={put.isPending}>
-              {put.isPending ? <Loader2 size={16} className="animate-spin" />
-                : saved ? <CheckCircle2 size={16} /> : <CheckCircle2 size={16} />}
-              {saved ? t('common.saved', 'Saqlandi') : t('common.save')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.settings').toUpperCase()}`}
+          title={t('nav.settings')}
+          subtitle={t('platformSettings.subtitle')}
+          actions={
+            <DesktopActionBar>
+              <Button variant="primary" size="md" onClick={saveAll} disabled={put.isPending}>
+                {put.isPending ? <Loader2 size={16} className="animate-spin" />
+                  : saved ? <CheckCircle2 size={16} /> : <CheckCircle2 size={16} />}
+                {saved ? t('common.saved', 'Saqlandi') : t('common.save')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader
+          title={t('nav.settings')}
+          action={
+            <button
+              onClick={saveAll}
+              disabled={put.isPending}
+              aria-label={t('common.save')}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-pop disabled:opacity-50"
+            >
+              {put.isPending ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
+            </button>
+          }
+        />
+      </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {/* ── Defaults ───────────────────────────────────────────── */}

@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { usePlatformReferrals, type ReferralRow } from '@/lib/queries';
 import { useCreateReferral } from '@/lib/mutations';
 import { money, shortDate } from '@/lib/format';
+import { MobileHeader } from '@/components/mobile/primitives';
 
 export default function PlatformReferralsPage() {
   const { t } = useTranslation();
@@ -54,19 +55,37 @@ export default function PlatformReferralsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.referrals').toUpperCase()}`}
-        title={t('nav.referrals')}
-        subtitle={`${rows.length} ta tavsiya`}
-        actions={
-          <DesktopActionBar>
-            <Button variant="primary" size="md" disabled={createRef.isPending} onClick={generate}>
-              {createRef.isPending ? <Loader2 size={16} className="animate-spin" /> : <Gift size={16} />}
-              {t('platformReferrals.getLink', 'Taklif havolasini olish')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.referrals').toUpperCase()}`}
+          title={t('nav.referrals')}
+          subtitle={`${rows.length} ta tavsiya`}
+          actions={
+            <DesktopActionBar>
+              <Button variant="primary" size="md" disabled={createRef.isPending} onClick={generate}>
+                {createRef.isPending ? <Loader2 size={16} className="animate-spin" /> : <Gift size={16} />}
+                {t('platformReferrals.getLink', 'Taklif havolasini olish')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader
+          title={t('nav.referrals')}
+          subtitle={`${rows.length} ta tavsiya`}
+          action={
+            <button
+              onClick={generate}
+              disabled={createRef.isPending}
+              aria-label={t('platformReferrals.getLink', 'Taklif havolasini olish')}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-pop disabled:opacity-50"
+            >
+              {createRef.isPending ? <Loader2 size={18} className="animate-spin" /> : <Gift size={18} />}
+            </button>
+          }
+        />
+      </div>
 
       {link && (
         <div className="card mb-5 p-4">

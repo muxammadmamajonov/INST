@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { cn } from '@/lib/cn';
 import {
   useCatalogCategories, useCatalogBrands, useCatalogModels,
@@ -48,12 +49,17 @@ export default function PlatformCatalogPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.catalog').toUpperCase()}`}
-        title={t('nav.catalog')}
-        subtitle={t('platformCatalog.subtitle')}
-        actions={<DesktopActionBar />}
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.catalog').toUpperCase()}`}
+          title={t('nav.catalog')}
+          subtitle={t('platformCatalog.subtitle')}
+          actions={<DesktopActionBar />}
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('nav.catalog')} />
+      </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* CATEGORIES */}
