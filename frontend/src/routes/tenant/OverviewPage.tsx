@@ -107,7 +107,7 @@ export default function TenantOverviewPage() {
         <ul>
           {payments.data?.items.slice(0, 5).map((p) => (
             <li key={p.id} className="grid grid-cols-[1fr_120px_100px_80px] gap-4 border-b border-line px-5 py-3 last:border-0 text-sm">
-              <span className="truncate font-medium">{p.method.toUpperCase()}</span>
+              <span className="truncate"><span className="font-medium">{p.customer_name ?? '—'}</span> <span className="text-muted">· {p.method.toUpperCase()}</span></span>
               <span className="tabular-nums text-right">{money(p.amount)} {t('billing.currency')}</span>
               <StatusBadge status={p.status} />
               <span className="text-muted text-right tabular-nums">{shortDate(p.created_at)}</span>

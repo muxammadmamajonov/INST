@@ -1033,11 +1033,12 @@ class PaymentIn(BaseModel):
     notes:             str | None = None
 
 
-def _payment_dict(p: Payment) -> dict:
+def _payment_dict(p: Payment, customer_name: str | None = None) -> dict:
     return {
         "id":                str(p.id),
         "installment_id":    str(p.installment_id),
         "customer_id":       str(p.customer_id),
+        "customer_name":     customer_name,
         "amount":            int(p.amount or 0),
         "method":            p.method.value,
         "status":            p.status.value,
@@ -1065,7 +1066,13 @@ async def list_payments(
     total = (await db.execute(
         select(func.count(Payment.id)).where(Payment.tenant_id == tenant.id)
     )).scalar_one()
-    return {"items": [_payment_dict(p) for p in rows], "total": total}
+    # Resolve customer names so the UI shows who paid, not a UUID.
+    names: dict = {}
+    cust_ids = {p.customer_id for p in rows if p.customer_id}
+    if cust_ids:
+        for c in (await db.execute(select(Customer).where(Customer.id.in_(cust_ids)))).scalars():
+            names[c.id] = c.full_name
+    return {"items": [_payment_dict(p, names.get(p.customer_id)) for p in rows], "total": total}
 
 
 @router.post("/payments", status_code=status.HTTP_201_CREATED)

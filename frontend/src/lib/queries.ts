@@ -356,6 +356,7 @@ export interface PaymentRow {
   id: string;
   installment_id: string;
   customer_id: string;
+  customer_name: string | null;
   amount: number;
   method: 'cash' | 'card' | 'click' | 'payme' | 'transfer';
   status: 'pending' | 'approved' | 'rejected' | 'refunded';
