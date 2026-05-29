@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
 export interface Column<T> {
@@ -17,15 +18,22 @@ interface Props<T> {
   emptyTitle?: string;
   emptyBody?: string;
   rowKey?: (row: T) => string;
+  /** Rows per page; pagination controls appear only when rows exceed it. */
+  pageSize?: number;
 }
 
 /** Compact, mobile-friendly admin list. Headers collapse on phones; rows
  *  become cards stacking column label + value. */
 export function DataTable<T>({
   columns, rows, isLoading, isError, emptyTitle = "Hozircha bo'sh",
-  emptyBody = "Birinchi yozuv kelganda shu yerda paydo bo'ladi.", rowKey,
+  emptyBody = "Birinchi yozuv kelganda shu yerda paydo bo'ladi.", rowKey, pageSize = 25,
 }: Props<T>) {
   const gridTemplate = columns.map((c) => c.width ?? '1fr').join(' ');
+  const total = rows?.length ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const [page, setPage] = useState(0);
+  // Clamp when the dataset shrinks (e.g. after a delete) or filters change.
+  useEffect(() => { if (page > pageCount - 1) setPage(0); }, [pageCount, page]);
 
   if (isLoading) {
     return <div className="card p-10 text-center text-sm text-muted">Yuklanmoqda…</div>;
@@ -46,6 +54,9 @@ export function DataTable<T>({
     );
   }
 
+  const start = page * pageSize;
+  const pageRows = total > pageSize ? rows.slice(start, start + pageSize) : rows;
+
   return (
     <div className="space-y-2.5 p-0 md:card md:space-y-0 md:overflow-hidden">
       <div
@@ -57,7 +68,7 @@ export function DataTable<T>({
         ))}
       </div>
       <ul className="space-y-2.5 md:space-y-0">
-        {rows.map((r, i) => (
+        {pageRows.map((r, i) => (
           <li
             key={rowKey?.(r) ?? i}
             className="grid grid-cols-1 gap-2 rounded-card border border-line bg-surface px-4 py-4 last:md:border-0 md:gap-4 md:rounded-none md:border-x-0 md:border-b md:border-t-0 md:bg-transparent md:px-5"
@@ -85,6 +96,30 @@ export function DataTable<T>({
           </li>
         ))}
       </ul>
+      {total > pageSize && (
+        <div className="flex items-center justify-between gap-3 px-2 py-3 text-sm text-muted md:px-5">
+          <span className="tabular-nums">{start + 1}–{Math.min(start + pageSize, total)} / {total}</span>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0}
+              className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:bg-ink/5 disabled:opacity-30"
+              aria-label="Prev"
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <span className="px-1 tabular-nums">{page + 1} / {pageCount}</span>
+            <button
+              onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+              disabled={page >= pageCount - 1}
+              className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:bg-ink/5 disabled:opacity-30"
+              aria-label="Next"
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
