@@ -39,9 +39,9 @@ export default function PlatformReferralsPage() {
 
   const columns: Column<ReferralRow>[] = [
     { key: 'referrer', label: t('platformReferrals.colReferrer'), width: '1fr',
-      render: (r) => <span className="font-mono text-xs">{r.referrer_user_id.slice(0, 12)}</span> },
+      render: (r) => <span className="truncate font-medium">{r.referrer_name ?? '—'}</span> },
     { key: 'referee', label: t('platformReferrals.colReferee'), width: '1fr',
-      render: (r) => <span className="font-mono text-xs">{r.referee_tenant_id?.slice(0, 12) ?? '—'}</span> },
+      render: (r) => <span className="truncate">{r.referee_name ?? '—'}</span> },
     { key: 'status', label: t('platformReferrals.colStatus'), width: '140px',
       render: (r) => (
         <Badge tone={r.status === 'converted' ? 'success' : 'warn'}>

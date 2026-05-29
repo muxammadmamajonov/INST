@@ -542,6 +542,67 @@ async def list_admins(
     }
 
 
+def _require_super(user: User) -> None:
+    if user.platform_role != PlatformRole.super_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "super_admin_only")
+
+
+class AdminUpdateIn(BaseModel):
+    role: str | None = Field(default=None, pattern="^(super_admin|support)$")
+    is_active: bool | None = None
+
+
+@router.patch("/admins/{user_id}")
+async def update_admin(
+    user_id: str,
+    body: AdminUpdateIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Change a platform admin's role or active flag. Super-admin only; you
+    cannot demote or deactivate yourself (prevents locking the platform out)."""
+    _require_super(user)
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if target is None or target.platform_role is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "admin_not_found")
+    is_self = str(target.id) == str(user.id)
+    if is_self and (body.is_active is False or (body.role is not None and body.role != PlatformRole.super_admin.value)):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "cannot_demote_self")
+    if body.role is not None:
+        target.platform_role = PlatformRole(body.role)
+    if body.is_active is not None:
+        target.is_active = body.is_active
+    await db.commit()
+    await db.refresh(target)
+    from app.services import audit
+    await audit.record(db, action="admin.update", actor_user_id=user.id,
+                       entity_type="user", entity_id=str(target.id))
+    return {"id": str(target.id), "platform_role": target.platform_role.value if target.platform_role else None,
+            "is_active": target.is_active}
+
+
+@router.delete("/admins/{user_id}", status_code=status.HTTP_200_OK)
+async def remove_admin(
+    user_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Revoke platform access (strips platform_role; the user record stays, since
+    they may also be a tenant member). Super-admin only; cannot remove yourself."""
+    _require_super(user)
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if target is None or target.platform_role is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "admin_not_found")
+    if str(target.id) == str(user.id):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "cannot_remove_self")
+    target.platform_role = None
+    await db.commit()
+    from app.services import audit
+    await audit.record(db, action="admin.revoke", actor_user_id=user.id,
+                       entity_type="user", entity_id=str(target.id))
+    return {"removed": str(target.id)}
+
+
 # ── audit log ──────────────────────────────────────────────────────────────
 
 from app.models import AuditLog  # noqa: E402
@@ -795,7 +856,14 @@ async def delete_ad(
 
 # ── referrals ──────────────────────────────────────────────────────────────
 
-from app.models import Referral  # noqa: E402
+from app.models import Referral, Tenant  # noqa: E402
+
+
+def _display_name(u: User | None) -> str | None:
+    if u is None:
+        return None
+    full = f"{u.first_name or ''} {u.last_name or ''}".strip()
+    return full or (f"@{u.telegram_username}" if u.telegram_username else None)
 
 
 @router.get("/referrals")
@@ -807,12 +875,27 @@ async def list_referrals(
     rows = (await db.execute(
         select(Referral).order_by(Referral.created_at.desc())
     )).scalars().all()
+
+    # Resolve human-readable names so the UI shows people/businesses, not UUIDs.
+    user_ids = {r.referrer_user_id for r in rows if r.referrer_user_id}
+    tenant_ids = {r.referee_tenant_id for r in rows if r.referee_tenant_id}
+    users: dict = {}
+    tenants: dict = {}
+    if user_ids:
+        for u in (await db.execute(select(User).where(User.id.in_(user_ids)))).scalars():
+            users[u.id] = u
+    if tenant_ids:
+        for tn in (await db.execute(select(Tenant).where(Tenant.id.in_(tenant_ids)))).scalars():
+            tenants[tn.id] = tn
+
     return {
         "items": [
             {
                 "id": str(r.id),
                 "referrer_user_id": str(r.referrer_user_id),
+                "referrer_name": _display_name(users.get(r.referrer_user_id)),
                 "referee_tenant_id": str(r.referee_tenant_id) if r.referee_tenant_id else None,
+                "referee_name": tenants[r.referee_tenant_id].name if (r.referee_tenant_id and r.referee_tenant_id in tenants) else None,
                 "status": r.status,
                 "credit_amount": float(r.credit_amount or 0),
                 "notes": r.notes,

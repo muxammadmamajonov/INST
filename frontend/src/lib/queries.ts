@@ -608,7 +608,8 @@ export function usePlatformAds() {
 }
 
 export interface ReferralRow {
-  id: string; referrer_user_id: string; referee_tenant_id: string | null;
+  id: string; referrer_user_id: string; referrer_name: string | null;
+  referee_tenant_id: string | null; referee_name: string | null;
   status: string; credit_amount: number; notes: string | null; created_at: string;
 }
 export function usePlatformReferrals() {

@@ -452,7 +452,8 @@
     "inviteLink": "По ссылке",
     "invite": "Добавить админа",
     "emptyTitle": "Пока нет админов",
-    "emptyBody": "Добавьте админа — по Telegram ID или одноразовой ссылке-приглашению."
+    "emptyBody": "Добавьте админа — по Telegram ID или одноразовой ссылке-приглашению.",
+    "removeConfirm": "Удалить администратора {{name}}?"
   },
   "platformAds": {
     "subtitle": "{{count}} кампаний",

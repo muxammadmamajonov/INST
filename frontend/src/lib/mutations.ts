@@ -162,6 +162,23 @@ export function useDeleteAd() {
   });
 }
 
+export function useUpdateAdmin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { role?: string; is_active?: boolean } }) =>
+      api.patch(`/platform/admins/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'admins'] }),
+  });
+}
+
+export function useRemoveAdmin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/platform/admins/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'admins'] }),
+  });
+}
+
 export function useCreateReferral() {
   const qc = useQueryClient();
   return useMutation({

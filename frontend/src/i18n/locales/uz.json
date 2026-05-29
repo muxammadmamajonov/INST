@@ -485,7 +485,8 @@
     "inviteLink": "Havola orqali",
     "invite": "Admin qo'shish",
     "emptyTitle": "Hali admin yo'q",
-    "emptyBody": "Yangi admin qo'shing — Telegram ID orqali yoki bir martalik taklif havolasi orqali."
+    "emptyBody": "Yangi admin qo'shing — Telegram ID orqali yoki bir martalik taklif havolasi orqali.",
+    "removeConfirm": "{{name}} adminini olib tashlashni istaysizmi?"
   },
   "platformAds": {
     "subtitle": "{{count}} ta kampaniya",
