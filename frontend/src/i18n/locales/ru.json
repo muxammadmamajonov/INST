@@ -31,7 +31,8 @@
     "sum": "сум",
     "more": "Ещё",
     "menu": "Меню",
-    "close": "Закрыть"
+    "close": "Закрыть",
+    "filter": "Фильтр"
   },
   "auth": {
     "loginTitle": "Вход через Telegram",
@@ -376,7 +377,7 @@
     "dec": "дек"
   },
   "platformOverview": {
-    "subtitle": "{{tenants}} тенантов · {{installments}} активных рассрочек · все системы в норме",
+    "subtitle": "{{tenants}} тенантов · {{installments}} активных рассрочек",
     "mrrEstimate": "MRR (оценка)",
     "mrrHint": "{{count}} платящих тенантов",
     "approvedMonth": "Подтверждено в этом месяце",
@@ -395,6 +396,19 @@
     "adReach": "Охват рекламы",
     "adSupportedTenants": "Тенанты с рекламой",
     "endClientsReached": "Конечные клиенты"
+  },
+  "platformPayments": {
+    "subtitle": "Ежемесячная оплата каждого магазина",
+    "collected": "Собрано в этом месяце",
+    "collectedHint": "{{count}} платящих магазинов",
+    "pending": "Ожидается",
+    "pendingHint": "{{count}} счетов",
+    "pastDue": "Просрочено",
+    "pastDueHint": "{{count}} магазинов",
+    "empty": "Пока нет платежей. Появятся здесь после первой оплаты магазином по окончании триала."
+  },
+  "platformPlans": {
+    "subtitle": "Тарифы · Trial / Lite / Pro / Custom"
   },
   "risk": {
     "clean": "История чистая",

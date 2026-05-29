@@ -31,7 +31,8 @@
     "sum": "so'm",
     "more": "Yana",
     "menu": "Menyu",
-    "close": "Yopish"
+    "close": "Yopish",
+    "filter": "Filtr"
   },
   "auth": {
     "loginTitle": "Telegram orqali kirish",
@@ -409,7 +410,7 @@
     "dec": "dek"
   },
   "platformOverview": {
-    "subtitle": "{{tenants}} ta tenant · {{installments}} ta faol bo'lib to'lash · barcha tizimlar normal",
+    "subtitle": "{{tenants}} ta tenant · {{installments}} ta faol bo'lib to'lash",
     "mrrEstimate": "MRR (taxminiy)",
     "mrrHint": "{{count}} ta to'lovchi tenant",
     "approvedMonth": "Shu oyda tasdiqlangan",
@@ -428,6 +429,19 @@
     "adReach": "Reklama qamrovi",
     "adSupportedTenants": "Reklama bilan ishlovchi tenantlar",
     "endClientsReached": "Yetib borgan mijozlar"
+  },
+  "platformPayments": {
+    "subtitle": "Har bir do'konning oylik to'lovi",
+    "collected": "Bu oy yig'ildi",
+    "collectedHint": "{{count}} ta to'lovchi do'kon",
+    "pending": "Kutilmoqda",
+    "pendingHint": "{{count}} ta hisob-faktura",
+    "pastDue": "Muddati o'tgan",
+    "pastDueHint": "{{count}} ta do'kon",
+    "empty": "Hozircha to'lov yo'q. Birinchi do'kon trialdan o'tib to'lov qilganida shu yerda ko'rinadi."
+  },
+  "platformPlans": {
+    "subtitle": "Tariflar · Trial / Lite / Pro / Custom"
   },
   "risk": {
     "clean": "Tarix toza",

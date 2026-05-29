@@ -1,13 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
 import { LocaleToggle } from '@/components/layout/LocaleToggle';
 import { Container } from '@/components/ui/Container';
-import { Button } from '@/components/ui/Button';
 import { BOT_USERNAME, CHANNEL_USERNAME, SUPPORT_USERNAME } from '@/lib/telegram';
 import { cn } from '@/lib/cn';
-import { ArrowRight } from 'lucide-react';
 
 const NAV = [
   { key: 'product',  href: '/uz/product'  },
@@ -24,8 +23,24 @@ const NAV_LABEL: Record<'uz' | 'ru', Record<string, string>> = {
 
 export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
   const [open, setOpen] = useState(false);
+  // The landing is cream-on-cream, so a faint bar reads as "no background".
+  // Give it a frosted surface + shadow that deepens once the page scrolls.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-cream/90 backdrop-blur">
+    <header
+      className={cn(
+        'sticky top-0 z-40 border-b backdrop-blur-md transition-colors duration-200',
+        scrolled
+          ? 'border-line bg-surface/85 shadow-[0_1px_0_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.18)]'
+          : 'border-line/60 bg-cream/80',
+      )}
+    >
       <Container className="flex h-16 items-center gap-3 sm:gap-6">
         <Link to={`/${lng}`} className="shrink-0" aria-label="Asosiy sahifa"><Logo /></Link>
         <nav className="hidden lg:flex items-center gap-6 text-sm text-ink-soft">
@@ -39,13 +54,6 @@ export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
           <LocaleToggle />
           <Link to="/auth/login" className="hidden md:inline-flex h-10 items-center px-3 text-sm text-ink-soft hover:text-ink">
             {lng === 'ru' ? 'Войти' : 'Kirish'}
-          </Link>
-          <Link to={`/${lng}/demo`}>
-            <Button variant="dark" size="md" className="px-3 sm:px-4">
-              <span className="hidden sm:inline">{lng === 'ru' ? 'Запустить демо' : 'Demo botni ishga tushiring'}</span>
-              <span className="sm:hidden">Demo</span>
-              <ArrowRight size={16} />
-            </Button>
           </Link>
           <button
             onClick={() => setOpen(true)}
@@ -69,7 +77,10 @@ function MobileDrawer({ lng, onClose }: { lng: 'uz' | 'ru'; onClose: () => void 
     return () => { document.body.style.overflow = prev; };
   }, []);
 
-  return (
+  // Portaled to <body> so the panel/backdrop are positioned against the
+  // viewport — the header's backdrop-blur establishes a containing block for
+  // fixed descendants, which would otherwise trap this drawer inside the bar.
+  return createPortal(
     <div className="fixed inset-0 z-[60] lg:hidden">
       {/* Backdrop: solid 75% ink with backdrop-blur so the landing content
           behind it stops competing for attention. */}
@@ -102,16 +113,10 @@ function MobileDrawer({ lng, onClose }: { lng: 'uz' | 'ru'; onClose: () => void 
           >
             {lng === 'ru' ? 'Войти' : 'Kirish'}
           </Link>
-          <Link
-            to={`/${lng}/demo`}
-            onClick={onClose}
-            className="mt-2 rounded-xl bg-ink px-3 py-3 text-center text-base font-semibold text-white hover:brightness-110"
-          >
-            {lng === 'ru' ? 'Запустить демо' : 'Demo botni ishga tushiring'}
-          </Link>
         </nav>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
