@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus } from 'lucide-react';
+import { Plus, SlidersHorizontal } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
@@ -19,6 +19,7 @@ type StatusTab = (typeof STATUS_TABS)[number];
 export default function PlatformTenantsPage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<StatusTab>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [drawerRow, setDrawerRow] = useState<TenantRow | null>(null);
   const query = usePlatformTenants({ status: tab === 'all' ? undefined : tab, limit: 100 });
@@ -51,26 +52,62 @@ export default function PlatformTenantsPage() {
       <div className="md:hidden">
         <MobileHeader
           title={t('nav.tenants')}
-          subtitle={t('platformTenants.subtitle', { count: total })}
           onAdd={() => setCreateOpen(true)}
           addLabel={t('platformTenants.newTenant')}
         />
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        {STATUS_TABS.map((s) => (
-          <button
-            key={s}
-            onClick={() => setTab(s)}
-            className={cn(
-              'h-9 rounded-pill border px-4 text-sm font-medium transition',
-              tab === s ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink-soft hover:text-ink',
-            )}
-          >
-            {s === 'all' ? t('common.all') : t(`status.${s}`)}
-            <span className="ml-2 text-[11px] tabular-nums opacity-70">{counts[s] ?? 0}</span>
-          </button>
-        ))}
+      {/* Status filter — collapsed behind a button so the list isn't crowded
+          by an always-open chip row. Opens an advanced status panel. */}
+      <div className="relative mb-5 w-fit">
+        <button
+          onClick={() => setFilterOpen((v) => !v)}
+          className={cn(
+            'inline-flex h-10 items-center gap-2 rounded-pill border px-4 text-sm font-medium transition',
+            tab !== 'all'
+              ? 'border-ink bg-ink text-white'
+              : 'border-line bg-surface text-ink-soft hover:text-ink',
+          )}
+        >
+          <SlidersHorizontal size={15} />
+          {t('common.filter')}
+          {tab !== 'all' && (
+            <span className="rounded-pill bg-white/20 px-2 py-0.5 text-[11px] font-semibold">
+              {t(`status.${tab}`)}
+            </span>
+          )}
+        </button>
+
+        {filterOpen && (
+          <>
+            <button
+              type="button"
+              aria-hidden
+              onClick={() => setFilterOpen(false)}
+              className="fixed inset-0 z-20 cursor-default"
+            />
+            <div className="absolute left-0 z-30 mt-2 w-60 rounded-card border border-line bg-surface p-2 shadow-pop">
+              <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-muted">
+                {t('platformTenants.colStatus')}
+              </div>
+              {STATUS_TABS.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => { setTab(s); setFilterOpen(false); }}
+                  className={cn(
+                    'flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm transition',
+                    tab === s ? 'bg-ink text-white' : 'text-ink-soft hover:bg-ink/5',
+                  )}
+                >
+                  <span>{s === 'all' ? t('common.all') : t(`status.${s}`)}</span>
+                  <span className={cn('text-[11px] tabular-nums', tab === s ? 'text-white/70' : 'text-muted')}>
+                    {counts[s] ?? 0}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       {/* ── Mobile card list ─────────────────────────────────────────── */}

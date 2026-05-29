@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowRight, Bell, Calculator, Check, ChevronDown, CreditCard, LayoutGrid, MessageSquare,
-  MoreHorizontal, Play, ShieldCheck, ShoppingBag, Smartphone, Users, Wallet,
+  ArrowRight, Bell, Calculator, Check, ChevronDown, CreditCard, MessageSquare,
+  Play, ShieldCheck, Smartphone, Wallet,
 } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
 import { Container } from '@/components/ui/Container';
@@ -79,128 +79,28 @@ function Hero({ lng }: { lng: 'uz' | 'ru' }) {
           </div>
         </div>
 
-        <HeroIllustration />
+        <HeroIllustration lng={lng} />
       </Container>
     </section>
   );
 }
 
-function HeroIllustration() {
+/** Real product screenshot (web dashboard + mobile companion) rendered as a
+ *  single responsive image so it scales cleanly on resize — no coded mockup. */
+function HeroIllustration({ lng }: { lng: 'uz' | 'ru' }) {
   return (
-    <div className="relative isolate pb-24 sm:pb-28 lg:pb-0">
-      <WebPreview />
-      <PhonePreview />
-    </div>
-  );
-}
-
-/** Browser-framed web dashboard — mirrors the real AppShell (sidebar + KPIs + chart). */
-function WebPreview() {
-  const slices = [
-    { key: 'a', label: 'Active',  value: 184, color: '#2f8a5b' },
-    { key: 'o', label: 'Overdue', value: 12,  color: '#e07347' },
-    { key: 'd', label: 'Done',    value: 14,  color: '#1c1f29' },
-  ];
-  const series = [
-    { x: 'may', y: 4 }, { x: 'iyn', y: 6 }, { x: 'iyl', y: 5 },
-    { x: 'avg', y: 8 }, { x: 'sen', y: 9 }, { x: 'okt', y: 11 }, { x: 'noy', y: 13 },
-  ];
-  const navIcons = [LayoutGrid, Users, ShoppingBag, CreditCard, Wallet];
-  return (
-    <div className="card relative overflow-hidden p-0 shadow-pop lg:translate-y-2 lg:-rotate-1">
-      {/* browser chrome */}
-      <div className="flex items-center gap-2 border-b border-line bg-cream px-4 py-2.5">
-        <span className="h-2.5 w-2.5 rounded-full bg-danger/70" />
-        <span className="h-2.5 w-2.5 rounded-full bg-[#c98b2e]/70" />
-        <span className="h-2.5 w-2.5 rounded-full bg-success/70" />
-        <span className="ml-3 hidden rounded-pill bg-surface px-3 py-1 text-[11px] text-muted sm:inline">app.muddato.uz/overview</span>
-      </div>
-      <div className="flex">
-        {/* sidebar */}
-        <aside className="hidden w-[120px] shrink-0 flex-col gap-1 border-r border-line bg-surface p-3 sm:flex">
-          <div className="flex items-center gap-2 px-1 pb-2"><Logo size={18} /></div>
-          {navIcons.map((Icon, i) => (
-            <div key={i} className={cn(
-              'flex items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium',
-              i === 0 ? 'bg-ink text-white' : 'text-ink-soft',
-            )}>
-              <Icon size={13} /> <span className="h-1.5 w-10 rounded-full bg-current opacity-30" />
-            </div>
-          ))}
-        </aside>
-        {/* main */}
-        <div className="min-w-0 flex-1 p-4 sm:p-5">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            <MiniKpi label="MRR" value="12 480" unit="K UZS" delta="+9.4%" />
-            <MiniKpi label="Approved" value="48 720" unit="K UZS" delta="+17.9%" />
-          </div>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:mt-4 sm:gap-4 md:grid-cols-2">
-            <div className="card p-4"><Spark data={series} /></div>
-            <div className="card p-4"><Donut slices={slices} total={210} totalLabel="total" /></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Compact KPI tile sized for the in-hero web mockup (the full KpiCard is too large here). */
-function MiniKpi({ label, value, unit, delta }: { label: string; value: string; unit: string; delta: string }) {
-  return (
-    <div className="card flex min-w-0 flex-col gap-1.5 p-3 sm:p-4">
-      <div className="flex items-center gap-1.5 text-[11px] text-ink-soft">
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
-        <span className="truncate font-medium">{label}</span>
-      </div>
-      <div className="flex items-baseline gap-1 leading-none">
-        <span className="truncate text-[20px] font-semibold tabular-nums tracking-tight sm:text-[24px]">{value}</span>
-        <span className="shrink-0 text-[9px] uppercase tracking-wider text-muted">{unit}</span>
-      </div>
-      <span className="text-[11px] font-medium text-success">{delta}</span>
-    </div>
-  );
-}
-
-/** Phone-framed mobile dashboard — mirrors the real mobile shell (header + KPIs + bottom nav). */
-function PhonePreview() {
-  const nav = [LayoutGrid, Users, CreditCard, Wallet, MoreHorizontal];
-  return (
-    <div className="pointer-events-none absolute -bottom-6 right-1 w-[150px] sm:-bottom-10 sm:-right-4 sm:w-[200px] lg:-bottom-6 lg:-right-2">
-      <div className="overflow-hidden rounded-[28px] border-[7px] border-ink bg-cream shadow-pop sm:rounded-[38px] sm:border-[9px]">
-        {/* status/header */}
-        <div className="flex items-center justify-between border-b border-line bg-cream/95 px-3 py-2">
-          <Logo size={16} />
-          <Bell size={12} className="text-ink-soft" />
-        </div>
-        <div className="space-y-2 p-2.5">
-          <div className="rounded-2xl bg-accent p-3 text-accent-ink">
-            <div className="text-[8px] font-medium uppercase tracking-kicker text-white/70">KEYINGI TO'LOV</div>
-            <div className="mt-1 text-lg font-semibold tabular-nums leading-none sm:text-xl">520 000</div>
-            <div className="mt-0.5 text-[8px] text-white/80">3 kun qoldi</div>
-          </div>
-          <div className="rounded-xl border border-line bg-surface p-2.5">
-            <div className="text-[8px] uppercase tracking-kicker text-muted">Qarzdorlik</div>
-            <div className="mt-0.5 text-sm font-semibold tabular-nums">48 720 000</div>
-          </div>
-          <div className="rounded-xl border border-line bg-surface p-2.5">
-            <div className="text-[8px] uppercase tracking-kicker text-muted">Bugun kutilmoqda</div>
-            <div className="mt-0.5 text-sm font-semibold tabular-nums">1 240 000</div>
-          </div>
-        </div>
-        {/* bottom nav */}
-        <div className="grid grid-cols-5 border-t border-line bg-surface px-1 py-1.5">
-          {nav.map((Icon, i) => (
-            <div key={i} className="flex items-center justify-center">
-              <span className={cn(
-                'grid h-6 w-7 place-items-center rounded-md',
-                i === 0 ? 'bg-[color:var(--c-accent-soft)] text-accent' : 'text-muted',
-              )}>
-                <Icon size={13} />
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+    <div className="flex items-center justify-center lg:justify-end">
+      <img
+        src="/hero-dashboard.png"
+        alt={lng === 'ru'
+          ? 'Панель Muddato — веб и мобильная версия'
+          : "Muddato paneli — web va mobil ko'rinish"}
+        width={1446}
+        height={1114}
+        loading="eager"
+        decoding="async"
+        className="h-auto w-full max-w-[560px]"
+      />
     </div>
   );
 }

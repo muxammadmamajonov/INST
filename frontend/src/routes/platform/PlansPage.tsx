@@ -60,7 +60,7 @@ export default function PlatformPlansPage() {
         <PageHeader
           kicker={`PLATFORM · ${t('nav.plans').toUpperCase()}`}
           title={t('nav.plans')}
-          subtitle="SaaS tariflari · Trial / Lite / Pro / Custom"
+          subtitle={t('platformPlans.subtitle')}
           actions={
             <DesktopActionBar>
               <Button variant="primary" size="md" disabled={createPlan.isPending || missingCodes.length === 0} onClick={onAdd}>

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { KpiCard } from '@/components/ui/KpiCard';
@@ -13,6 +14,9 @@ import { MobileHeader } from '@/components/mobile/primitives';
 /** Platforma admin · Overview. All visible strings go through t(). */
 export default function PlatformOverviewPage() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const { locale } = useParams();
+  const goReview = () => navigate(`/${locale ?? 'uz'}/platform/payments`);
   const overview = usePlatformOverview();
   const o = overview.data;
   const riskStats = usePlatformRiskStats();
@@ -53,7 +57,7 @@ export default function PlatformOverviewPage() {
 
       {/* ── Mobile dashboard (mockup-style) ─────────────────────────── */}
       <div className="md:hidden">
-        <MobileHeader title={t('nav.overview')} subtitle={t('platformOverview.subtitle', { tenants: totalTenants, installments: o?.active_installments ?? 0 })} />
+        <MobileHeader title={t('nav.overview')} />
 
         <div className="rounded-card border border-line bg-surface p-5">
           <div className="text-[11px] font-medium uppercase tracking-kicker text-muted">{t('platformOverview.mrrEstimate')}</div>
@@ -92,7 +96,7 @@ export default function PlatformOverviewPage() {
             <div className="text-[11px] font-medium uppercase tracking-kicker text-white/55">{t('platformOverview.awaitingApproval')}</div>
             <div className="mt-1 text-xl font-semibold">{t('platformOverview.receiptsCount', { count: o?.pending_receipts ?? 0 })}</div>
           </div>
-          <Button variant="primary" size="md" className="shrink-0 rounded-pill">
+          <Button variant="primary" size="md" className="shrink-0 rounded-pill" onClick={goReview}>
             {t('platformOverview.review')} <ArrowUpRight size={15} />
           </Button>
         </div>
@@ -166,7 +170,7 @@ export default function PlatformOverviewPage() {
               {t('platformOverview.acrossTenants', { count: 0 })}
             </p>
           </div>
-          <Button variant="primary" size="lg" className="rounded-pill shrink-0">
+          <Button variant="primary" size="lg" className="rounded-pill shrink-0" onClick={goReview}>
             {t('platformOverview.review')} <ArrowUpRight size={16} />
           </Button>
         </div>
