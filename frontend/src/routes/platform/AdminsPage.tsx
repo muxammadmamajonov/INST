@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { usePlatformAdmins, type AdminRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { InviteAdminModal } from './_modals/InviteAdminModal';
 import { AdminInviteLinkModal } from './_modals/AdminInviteLinkModal';
 
@@ -44,21 +45,26 @@ export default function PlatformAdminsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.admins').toUpperCase()}`}
-        title={t('nav.admins')}
-        subtitle={`${rows.length} ta platforma admini`}
-        actions={
-          <DesktopActionBar>
-            <Button variant="outline" size="md" onClick={() => setLinkOpen(true)}>
-              <Link2 size={16} /> Havola orqali
-            </Button>
-            <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-              <Plus size={16} /> Admin qo'shish
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.admins').toUpperCase()}`}
+          title={t('nav.admins')}
+          subtitle={`${rows.length} ta platforma admini`}
+          actions={
+            <DesktopActionBar>
+              <Button variant="outline" size="md" onClick={() => setLinkOpen(true)}>
+                <Link2 size={16} /> Havola orqali
+              </Button>
+              <Button variant="primary" size="md" onClick={() => setOpen(true)}>
+                <Plus size={16} /> Admin qo'shish
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('nav.admins')} subtitle={`${rows.length} ta platforma admini`} onAdd={() => setOpen(true)} addLabel="Admin qo'shish" />
+      </div>
       <DataTable
         columns={columns}
         rows={rows}

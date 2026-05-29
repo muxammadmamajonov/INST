@@ -47,7 +47,7 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="card overflow-hidden p-0">
+    <div className="space-y-2.5 p-0 md:card md:space-y-0 md:overflow-hidden">
       <div
         className="hidden gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid"
         style={{ gridTemplateColumns: gridTemplate }}
@@ -56,11 +56,11 @@ export function DataTable<T>({
           <span key={c.key} className={cn(c.align === 'right' && 'text-right')}>{c.label}</span>
         ))}
       </div>
-      <ul>
+      <ul className="space-y-2.5 md:space-y-0">
         {rows.map((r, i) => (
           <li
             key={rowKey?.(r) ?? i}
-            className="grid grid-cols-1 gap-2 border-b border-line px-5 py-4 last:border-0 md:gap-4"
+            className="grid grid-cols-1 gap-2 rounded-card border border-line bg-surface px-4 py-4 last:md:border-0 md:gap-4 md:rounded-none md:border-x-0 md:border-b md:border-t-0 md:bg-transparent md:px-5"
             style={{ gridTemplateColumns: undefined } as React.CSSProperties}
           >
             <div
