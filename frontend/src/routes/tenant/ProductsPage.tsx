@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { useTenantProducts, type ProductRow } from '@/lib/queries';
 import { useDeleteProduct } from '@/lib/mutations';
 import { money } from '@/lib/format';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { ProductModal } from './_modals/ProductModal';
 import { StockModal } from './_modals/StockModal';
 
@@ -37,21 +38,32 @@ export default function TenantProductsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`BUSINESS · ${t('nav.products').toUpperCase()}`}
-        title={t('nav.products')}
-        subtitle={t('products.subtitle', { count: query.data?.total ?? 0 })}
-        actions={
-          <DesktopActionBar>
-            <Button variant="outline" size="md" onClick={() => navigate(`/${locale}/tenant/import`)}>
-              <Upload size={16} /> {t('import.cta', 'Import')}
-            </Button>
-            <Button variant="primary" size="md" onClick={openCreate}>
-              <Plus size={16} /> {t('products.create')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`BUSINESS · ${t('nav.products').toUpperCase()}`}
+          title={t('nav.products')}
+          subtitle={t('products.subtitle', { count: query.data?.total ?? 0 })}
+          actions={
+            <DesktopActionBar>
+              <Button variant="outline" size="md" onClick={() => navigate(`/${locale}/tenant/import`)}>
+                <Upload size={16} /> {t('import.cta', 'Import')}
+              </Button>
+              <Button variant="primary" size="md" onClick={openCreate}>
+                <Plus size={16} /> {t('products.create')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+
+      <div className="md:hidden">
+        <MobileHeader
+          title={t('nav.products')}
+          subtitle={t('products.subtitle', { count: query.data?.total ?? 0 })}
+          onAdd={openCreate}
+          addLabel={t('products.create')}
+        />
+      </div>
 
       {!query.isLoading && rows.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
