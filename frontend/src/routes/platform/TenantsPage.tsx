@@ -9,6 +9,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { usePlatformTenants, type TenantRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { CreateTenantModal } from './_modals/CreateTenantModal';
 import { TenantDetailDrawer } from './_modals/TenantDetailDrawer';
 
@@ -32,18 +33,29 @@ export default function PlatformTenantsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.tenants').toUpperCase()}`}
-        title={t('nav.tenants')}
-        subtitle={t('platformTenants.subtitle', { count: total })}
-        actions={
-          <DesktopActionBar>
-            <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
-              <Plus size={16} /> {t('platformTenants.newTenant')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.tenants').toUpperCase()}`}
+          title={t('nav.tenants')}
+          subtitle={t('platformTenants.subtitle', { count: total })}
+          actions={
+            <DesktopActionBar>
+              <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
+                <Plus size={16} /> {t('platformTenants.newTenant')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+
+      <div className="md:hidden">
+        <MobileHeader
+          title={t('nav.tenants')}
+          subtitle={t('platformTenants.subtitle', { count: total })}
+          onAdd={() => setCreateOpen(true)}
+          addLabel={t('platformTenants.newTenant')}
+        />
+      </div>
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
         {STATUS_TABS.map((s) => (
@@ -61,7 +73,29 @@ export default function PlatformTenantsPage() {
         ))}
       </div>
 
-      <div className="card overflow-hidden p-0">
+      {/* ── Mobile card list ─────────────────────────────────────────── */}
+      <div className="md:hidden">
+        {query.isLoading && <div className="rounded-card border border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
+        {!query.isLoading && rows.length === 0 && (
+          <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('platformTenants.emptyTitle')}</div>
+        )}
+        <ul className="space-y-2.5">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <button onClick={() => setDrawerRow(r)} className="flex w-full items-center gap-3 rounded-card border border-line bg-surface p-4 text-left">
+                <Avatar name={r.name} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{r.name}</div>
+                  <div className="truncate text-[11px] text-muted">{r.slug} · {r.plan_code.toUpperCase()}</div>
+                </div>
+                <StatusBadge status={r.status} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="hidden md:block card overflow-hidden p-0">
         <div className="hidden grid-cols-[1.4fr_120px_100px_140px_140px_140px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
           <span>{t('platformTenants.colBusiness')}</span>
           <span>{t('platformTenants.colStatus')}</span>

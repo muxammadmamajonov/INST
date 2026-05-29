@@ -6,8 +6,9 @@ import { KpiCard } from '@/components/ui/KpiCard';
 import { Donut } from '@/components/ui/Donut';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
-import { useTenantOverview, useTenantPayments, useLowStock } from '@/lib/queries';
+import { useTenantOverview, useTenantPayments, useLowStock, type TenantOverview } from '@/lib/queries';
 import { money, shortDate } from '@/lib/format';
+import { cn } from '@/lib/cn';
 import { StatusBadge } from '@/components/ui/Badge';
 import { InstallmentModal } from './_modals/InstallmentModal';
 
@@ -28,28 +29,33 @@ export default function TenantOverviewPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`BUSINESS · ${(o?.tenant.name ?? t('nav.overview')).toUpperCase()}`}
-        title={t('nav.overview')}
-        subtitle={t('tenantOverview.subtitle', { count: total })}
-        actions={
-          <DesktopActionBar>
-            <Button variant="outline" size="md"><FileText size={16} /> {t('common.report')}</Button>
-            <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-              <Plus size={16} /> {t('common.newInstallment')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`BUSINESS · ${(o?.tenant.name ?? t('nav.overview')).toUpperCase()}`}
+          title={t('nav.overview')}
+          subtitle={t('tenantOverview.subtitle', { count: total })}
+          actions={
+            <DesktopActionBar>
+              <Button variant="outline" size="md"><FileText size={16} /> {t('common.report')}</Button>
+              <Button variant="primary" size="md" onClick={() => setOpen(true)}>
+                <Plus size={16} /> {t('common.newInstallment')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* ── Mobile hero (mockup-style) ──────────────────────────────── */}
+      <MobileOverview o={o} onAdd={() => setOpen(true)} />
+
+      <section className="hidden grid-cols-1 gap-4 sm:grid-cols-2 md:grid xl:grid-cols-4">
         <KpiCard label={t('tenantOverview.kpiDebt')}    value={o?.debt_total_uzs ?? 0}  unit={t('billing.currency')} hint={t('tenantOverview.kpiDebtHint')} />
         <KpiCard label={t('tenantOverview.kpiOverdue')} value={o?.overdue_uzs ?? 0}     unit={t('billing.currency')} tone="danger" />
         <KpiCard label={t('tenantOverview.kpiDueToday')} value={o?.due_today_uzs ?? 0}  unit={t('billing.currency')} tone="warn" />
         <KpiCard label={t('tenantOverview.kpiPending')} value={o?.pending_receipts ?? 0}                              tone="accent" />
       </section>
 
-      <section className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <section className="mt-6 hidden grid-cols-1 gap-4 md:grid xl:grid-cols-2">
         <div className="card p-5 min-h-[300px]">
           <h3 className="text-base font-semibold">{t('tenantOverview.incomeChart')}</h3>
           <p className="mt-2 text-sm text-muted">{t('tenantOverview.incomeChartNote')}</p>
@@ -60,7 +66,7 @@ export default function TenantOverviewPage() {
         </div>
       </section>
 
-      <section className="mt-6 card p-0 overflow-hidden">
+      <section className="mt-6 hidden md:block card p-0 overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
           <h3 className="text-base font-semibold">{t('tenantOverview.recentPayments')}</h3>
           <span className="text-[11px] uppercase tracking-wider text-muted">{t('tenantOverview.recentPaymentsHint')}</span>
@@ -82,7 +88,7 @@ export default function TenantOverviewPage() {
       </section>
 
       {(lowStock.data?.length ?? 0) > 0 && (
-        <section className="mt-6 card p-0 overflow-hidden border-danger/30">
+        <section className="mt-6 hidden md:block card p-0 overflow-hidden border-danger/30">
           <div className="flex items-center justify-between px-5 py-4 border-b border-line">
             <h3 className="text-base font-semibold text-danger">
               {t('stock.lowTitle', 'Past qoldiq')} · {lowStock.data!.length}
@@ -105,5 +111,69 @@ export default function TenantOverviewPage() {
 
       <InstallmentModal open={open} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+/** Phone-width overview — dark outstanding hero + 2×2 stat grid (mockup-style). */
+function MobileOverview({ o, onAdd }: { o?: TenantOverview; onAdd: () => void }) {
+  const { t } = useTranslation();
+  const byStatus = o?.installments_by_status ?? {};
+  return (
+    <div className="md:hidden">
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <div className="text-[12px] text-muted">{o?.tenant.name ?? '—'}</div>
+          <div className="text-2xl font-semibold tracking-tight">{t('tenantOverview.today', 'Bugun')}</div>
+        </div>
+        <button
+          onClick={onAdd}
+          className="grid h-11 w-11 place-items-center rounded-xl bg-accent text-white shadow-pop"
+          aria-label={t('common.newInstallment')}
+        >
+          <Plus size={20} />
+        </button>
+      </div>
+
+      <div className="rounded-card bg-ink p-6 text-white">
+        <div className="text-[11px] font-medium uppercase tracking-kicker text-white/55">
+          {t('tenantOverview.kpiDebt')}
+        </div>
+        <div className="mt-1.5 flex items-baseline gap-1.5 font-mono leading-none">
+          <span className="text-[32px] font-semibold tabular-nums tracking-tight">{money(o?.debt_total_uzs ?? 0)}</span>
+          <span className="text-[13px] text-white/55">{t('billing.currency')}</span>
+        </div>
+        <div className="mt-4 flex items-stretch gap-5 text-[11px]">
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-white/45">{t('tenantOverview.kpiDueToday')}</div>
+            <div className="mt-1 font-mono text-[14px] tabular-nums">{money(o?.due_today_uzs ?? 0)}</div>
+          </div>
+          <div className="w-px bg-white/12" />
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-white/45">{t('tenantOverview.kpiOverdue')}</div>
+            <div className="mt-1 font-mono text-[14px] tabular-nums text-[color:var(--c-accent)]">{money(o?.overdue_uzs ?? 0)}</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <MStat dot="bg-danger"  label={t('tenantOverview.kpiOverdue')}  value={money(o?.overdue_uzs ?? 0)} />
+        <MStat dot="bg-warn"    label={t('tenantOverview.kpiPending')}  value={String(o?.pending_receipts ?? 0)} sub={t('tenantOverview.kpiPendingHint', 'tekshirilmoqda')} />
+        <MStat dot="bg-ink"     label={t('status.active')}             value={String(byStatus.active ?? 0)} />
+        <MStat dot="bg-success" label={t('status.completed')}          value={String(byStatus.completed ?? 0)} />
+      </div>
+    </div>
+  );
+}
+
+function MStat({ dot, label, value, sub }: { dot: string; label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-card border border-line bg-surface p-4">
+      <div className="flex items-center gap-1.5">
+        <span className={cn('h-1.5 w-1.5 rounded-full', dot)} />
+        <span className="text-[11px] text-muted">{label}</span>
+      </div>
+      <div className="mt-1.5 font-mono text-[18px] font-semibold tabular-nums">{value}</div>
+      {sub && <div className="mt-1 text-[10.5px] text-muted">{sub}</div>}
+    </div>
   );
 }

@@ -8,6 +8,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { usePlatformAudit, type AuditRow } from '@/lib/queries';
 import { useClearAudit } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
+import { MobileHeader } from '@/components/mobile/primitives';
 
 export default function PlatformAuditPage() {
   const { t } = useTranslation();
@@ -52,21 +53,39 @@ export default function PlatformAuditPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.audit').toUpperCase()}`}
-        title={t('nav.audit')}
-        subtitle={`${q.data?.total ?? 0} ta yozuv · so'nggi 50 tasi`}
-        actions={
-          <DesktopActionBar>
-            <Button variant="outline" size="md"
-                    className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]"
-                    disabled={clear.isPending || rows.length === 0}
-                    onClick={onClear}>
-              <Trash2 size={16} /> {t('audit.clearAll', 'Hammasini tozalash')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.audit').toUpperCase()}`}
+          title={t('nav.audit')}
+          subtitle={`${q.data?.total ?? 0} ta yozuv · so'nggi 50 tasi`}
+          actions={
+            <DesktopActionBar>
+              <Button variant="outline" size="md"
+                      className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]"
+                      disabled={clear.isPending || rows.length === 0}
+                      onClick={onClear}>
+                <Trash2 size={16} /> {t('audit.clearAll', 'Hammasini tozalash')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader
+          title={t('nav.audit')}
+          subtitle={`${q.data?.total ?? 0} ta yozuv`}
+          action={
+            <button
+              disabled={clear.isPending || rows.length === 0}
+              onClick={onClear}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-danger/40 text-danger disabled:opacity-30"
+              aria-label={t('audit.clearAll', 'Hammasini tozalash')}
+            >
+              <Trash2 size={18} />
+            </button>
+          }
+        />
+      </div>
       <DataTable
         columns={columns}
         rows={rows}

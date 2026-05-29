@@ -9,15 +9,28 @@ import { useTenantInstallments, type InstallmentRow } from '@/lib/queries';
 import { useDeleteInstallment } from '@/lib/mutations';
 import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
+import { cn } from '@/lib/cn';
+import { SegmentBar } from '@/components/mobile/primitives';
 import { EmptyCard } from './CustomersPage';
 import { InstallmentModal } from './_modals/InstallmentModal';
+
+type StatusFilter = 'all' | 'active' | 'overdue' | 'completed';
 
 export default function TenantInstallmentsPage() {
   const { t } = useTranslation();
   const query = useTenantInstallments();
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState<StatusFilter>('all');
   const del = useDeleteInstallment();
+
+  const counts: Record<StatusFilter, number> = {
+    all: rows.length,
+    active: rows.filter((r) => r.status === 'active').length,
+    overdue: rows.filter((r) => r.status === 'overdue').length,
+    completed: rows.filter((r) => r.status === 'completed').length,
+  };
+  const mobileRows = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
 
   const onDelete = async (i: InstallmentRow) => {
     if (!confirm(t('installments.deleteConfirm', { ref: i.contract_number ?? i.id.slice(0, 8) }))) return;
@@ -30,20 +43,98 @@ export default function TenantInstallmentsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`BUSINESS · ${t('nav.installments').toUpperCase()}`}
-        title={t('nav.installments')}
-        subtitle={t('installments.subtitle', { count: query.data?.total ?? 0 })}
-        actions={
-          <DesktopActionBar>
-            <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-              <Plus size={16} /> {t('common.newInstallment')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`BUSINESS · ${t('nav.installments').toUpperCase()}`}
+          title={t('nav.installments')}
+          subtitle={t('installments.subtitle', { count: query.data?.total ?? 0 })}
+          actions={
+            <DesktopActionBar>
+              <Button variant="primary" size="md" onClick={() => setOpen(true)}>
+                <Plus size={16} /> {t('common.newInstallment')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
 
-      <div className="card overflow-hidden p-0">
+      {/* ── Mobile: header + filter chips + card list (mockup-style) ─── */}
+      <div className="md:hidden">
+        <div className="mb-3 flex items-center justify-between">
+          <div>
+            <div className="text-[12px] text-muted">
+              {t('installments.mobileSub', { active: counts.active, overdue: counts.overdue, defaultValue: '{{active}} faol · {{overdue}} o\'tgan' })}
+            </div>
+            <div className="text-2xl font-semibold tracking-tight">{t('nav.installments')}</div>
+          </div>
+          <button
+            onClick={() => setOpen(true)}
+            className="grid h-11 w-11 place-items-center rounded-xl bg-accent text-white shadow-pop"
+            aria-label={t('common.newInstallment')}
+          >
+            <Plus size={20} />
+          </button>
+        </div>
+
+        <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">
+          {([
+            ['all', t('common.all', 'Hammasi')],
+            ['active', t('status.active')],
+            ['overdue', t('status.overdue')],
+            ['completed', t('status.completed')],
+          ] as [StatusFilter, string][]).map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => setFilter(k)}
+              className={cn(
+                'shrink-0 rounded-pill px-3.5 py-1.5 text-[12px] font-semibold transition',
+                filter === k ? 'bg-ink text-white' : 'border border-line bg-surface text-ink-soft',
+              )}
+            >
+              {label} <span className={filter === k ? 'text-white/60' : 'text-muted'}>{counts[k]}</span>
+            </button>
+          ))}
+        </div>
+
+        {query.isLoading && <div className="rounded-card border border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
+        {!query.isLoading && mobileRows.length === 0 && (
+          <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center text-sm text-muted">
+            {t('installments.emptyTitle')}
+          </div>
+        )}
+        <ul className="space-y-2.5">
+          {mobileRows.map((i) => {
+            const overdue = i.status === 'overdue';
+            const remaining = Math.max(0, i.principal - i.paid_amount);
+            return (
+              <li key={i.id} className="rounded-card border border-line bg-surface p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold tracking-tight">
+                      {i.contract_number ?? i.reference ?? i.id.slice(0, 8)}
+                    </div>
+                    <div className="font-mono text-[11px] text-muted">{money(i.principal)} {t('billing.currency')}</div>
+                  </div>
+                  <StatusBadge status={i.status} />
+                </div>
+                <div className="mt-3">
+                  <SegmentBar paid={i.paid_count} total={i.months} tone={overdue ? 'danger' : 'ink'} />
+                </div>
+                <div className="mt-2.5 flex items-center justify-between text-[11.5px]">
+                  <span className="tabular-nums text-muted">
+                    {i.paid_count}/{i.months} · {t('installments.remainingShort', 'qoldi')} {money(remaining)} {t('billing.currency')}
+                  </span>
+                  <span className={cn('tabular-nums', overdue ? 'font-semibold text-danger' : 'text-muted')}>
+                    {shortDate(i.next_due_date)}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <div className="hidden md:block card overflow-hidden p-0">
         <div className="hidden grid-cols-[180px_140px_120px_180px_140px_120px_64px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
           <span>{t('installments.colContract')}</span>
           <span>{t('installments.colPrincipal')}</span>

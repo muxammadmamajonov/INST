@@ -1,17 +1,19 @@
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, CheckCircle2, Clock, CreditCard, FileText,
+  AlertTriangle, ArrowLeft, Check, CreditCard, FileText,
   Loader2, ShoppingBag, TrendingDown,
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
+import { cn } from '@/lib/cn';
+import { ProgressRing } from '@/components/mobile/primitives';
 
 /** Mijoz · bitta kredit batafsil sahifa.
  *
- *  Round 21.1 — read-only ko'rinish: items, schedule, payment history.
- *  Round 21.2 "Hozir to'lash" tugmasini qo'shadi.
+ *  Dark summary hero (qoldiq + term ring + to'langan/oylik/tugaydi) over a
+ *  status-dotted payment schedule — mirrors the design mockup.
  */
 export default function ClientInstallmentDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -29,7 +31,7 @@ export default function ClientInstallmentDetailPage() {
   }
   if (q.error || !q.data) {
     return (
-      <div className="mx-auto w-full max-w-[420px] py-12 text-center">
+      <div className="mx-auto w-full max-w-[440px] py-12 text-center">
         <AlertTriangle className="mx-auto text-danger" size={28} />
         <div className="mt-2 text-sm">{t('client.notFound', 'Kredit topilmadi')}</div>
         <button
@@ -43,45 +45,57 @@ export default function ClientInstallmentDetailPage() {
   }
 
   const inst = q.data;
+  const endsOn = inst.schedule[inst.schedule.length - 1]?.due_date;
 
   return (
-    <div className="mx-auto w-full max-w-[480px]">
-      <button
-        onClick={() => nav(-1)}
-        className="mb-3 inline-flex items-center gap-1 text-[12px] text-muted hover:text-ink"
-      >
-        <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
-      </button>
-
-      {/* Tenant header */}
-      <header className="flex items-start gap-3">
+    <div className="mx-auto w-full max-w-[440px]">
+      {/* header */}
+      <header className="flex items-center gap-3">
+        <button
+          onClick={() => nav(-1)}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"
+          aria-label={t('client.back', 'Orqaga')}
+        >
+          <ArrowLeft size={18} />
+        </button>
         {inst.tenant.logo
-          ? <img src={inst.tenant.logo} alt="" className="h-12 w-12 rounded-xl object-cover" />
-          : <div className="grid h-12 w-12 place-items-center rounded-xl bg-cream"><ShoppingBag size={20} className="text-ink-soft" /></div>}
-        <div className="min-w-0">
-          <div className="truncate text-base font-semibold">{inst.tenant.name}</div>
-          <div className="font-mono text-[11px] text-muted">{inst.contract_number ?? inst.reference ?? inst.id.slice(0, 8)}</div>
+          ? <img src={inst.tenant.logo} alt="" className="h-10 w-10 rounded-xl object-cover" />
+          : <div className="grid h-10 w-10 place-items-center rounded-xl bg-cream"><ShoppingBag size={18} className="text-ink-soft" /></div>}
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] text-muted">{inst.tenant.name}</div>
+          <div className="truncate text-base font-semibold tracking-tight">{inst.items[0]?.name ?? inst.reference ?? t('client.installment', 'Bo\'lib to\'lash')}</div>
         </div>
         <StatusPill status={inst.status} />
       </header>
 
-      {/* Headline */}
-      {inst.headline && (
-        <HeadlineCard headline={inst.headline} monthly={inst.monthly_amount} />
-      )}
+      {/* ── Dark summary hero ─────────────────────────────────────────── */}
+      <section className="mt-4 rounded-card bg-ink p-6 text-white">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="text-[11px] font-medium uppercase tracking-kicker text-white/55">
+              {t('client.remaining', 'Qarz qoldiq')}
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1.5 font-mono leading-none">
+              <span className="text-[30px] font-semibold tabular-nums tracking-tight">{money(inst.remaining)}</span>
+              <span className="text-[13px] text-white/55">{t('billing.currency')}</span>
+            </div>
+          </div>
+          <ProgressRing paid={inst.paid_count} total={inst.months} size={64} stroke={5} light />
+        </div>
 
-      {/* Balance */}
-      <section className="mt-4 grid grid-cols-2 gap-2">
-        <KV label={t('client.principal', 'Asosiy summa')} value={`${money(inst.principal)} ${t('billing.currency')}`} />
-        <KV label={t('client.paid', 'To\'langan')} value={`${money(inst.paid_amount)} ${t('billing.currency')}`} />
-        <KV label={t('client.remaining', 'Qarz qoldiq')} value={`${money(inst.remaining)} ${t('billing.currency')}`} tone="accent" />
-        <KV label={t('client.monthly', 'Oylik')} value={`${money(inst.monthly_amount)} ${t('billing.currency')}`} />
+        <div className="mt-5 h-px bg-white/10" />
+
+        <div className="mt-4 grid grid-cols-3 gap-3">
+          <HeroStat label={t('client.paid', 'To\'langan')} value={money(inst.paid_amount)} />
+          <HeroStat label={t('client.monthly', 'Oylik')} value={money(inst.monthly_amount)} />
+          <HeroStat label={t('client.endsOn', 'Tugaydi')} value={endsOn ?? '—'} mono={!!endsOn} />
+        </div>
       </section>
 
-      {/* Items */}
+      {/* ── Items ────────────────────────────────────────────────────── */}
       <section className="mt-5">
-        <h2 className="kicker mb-2">{t('client.items', 'Mahsulotlar')}</h2>
-        <ul className="rounded-card border border-line bg-surface divide-y divide-line">
+        <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-kicker text-muted">{t('client.items', 'Mahsulotlar')}</h2>
+        <ul className="divide-y divide-line rounded-card border border-line bg-surface">
           {inst.items.map((it, idx) => (
             <li key={idx} className="px-4 py-3">
               <div className="flex items-center justify-between gap-3">
@@ -101,32 +115,41 @@ export default function ClientInstallmentDetailPage() {
         </ul>
       </section>
 
-      {/* Schedule */}
+      {/* ── Schedule ─────────────────────────────────────────────────── */}
       <section className="mt-5">
-        <h2 className="kicker mb-2">{t('client.schedule', 'To\'lov jadvali')}</h2>
-        <ul className="rounded-card border border-line bg-surface divide-y divide-line">
-          {inst.schedule.map((row) => (
-            <li key={row.n} className="flex items-center justify-between px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                {row.status === 'paid' && <CheckCircle2 size={14} className="text-success" />}
-                {row.status === 'next' && <Clock size={14} className="text-accent" />}
-                {row.status === 'future' && <Clock size={14} className="text-muted/60" />}
-                <span className="font-mono text-[12px] text-muted">№{row.n}</span>
-                <span className="text-[12px]">{row.due_date}</span>
-              </div>
-              <span className={`tabular-nums text-sm ${row.status === 'paid' ? 'line-through text-muted' : 'font-medium'}`}>
-                {money(row.amount)}
-              </span>
-            </li>
-          ))}
+        <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-kicker text-muted">{t('client.schedule', 'To\'lov jadvali')}</h2>
+        <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+          {inst.schedule.map((row) => {
+            const isPaid = row.status === 'paid';
+            const isNext = row.status === 'next';
+            return (
+              <li key={row.n} className="flex items-center gap-3 px-4 py-3">
+                <span className={cn(
+                  'grid h-8 w-8 shrink-0 place-items-center rounded-full font-mono text-[12px] font-bold',
+                  isPaid ? 'bg-success text-white' : isNext ? 'bg-accent text-white' : 'bg-cream text-muted',
+                )}>
+                  {isPaid ? <Check size={15} /> : row.n}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12.5px] font-semibold">{row.due_date ?? '—'}</div>
+                  {isNext && inst.headline && (
+                    <div className="mt-0.5 text-[10.5px] font-semibold text-accent">{headlineLine(inst.headline, t)}</div>
+                  )}
+                </div>
+                <span className={cn('font-mono text-[12.5px] tabular-nums', isPaid ? 'text-muted' : 'text-ink')}>
+                  {money(row.amount)}<span className="ml-1 text-[9px] text-muted">{t('billing.currency')}</span>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       </section>
 
-      {/* Payment history */}
+      {/* ── Payment history ──────────────────────────────────────────── */}
       {inst.payments.length > 0 && (
         <section className="mt-5">
-          <h2 className="kicker mb-2">{t('client.paymentsHistory', 'To\'lov tarixi')}</h2>
-          <ul className="rounded-card border border-line bg-surface divide-y divide-line">
+          <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-kicker text-muted">{t('client.paymentsHistory', 'To\'lov tarixi')}</h2>
+          <ul className="divide-y divide-line rounded-card border border-line bg-surface">
             {inst.payments.map((p) => (
               <li key={p.id} className="flex items-center justify-between px-4 py-2.5">
                 <div className="text-[12px]">
@@ -143,15 +166,15 @@ export default function ClientInstallmentDetailPage() {
         </section>
       )}
 
-      {/* Actions */}
+      {/* ── Actions ──────────────────────────────────────────────────── */}
       <div className="mt-6 grid gap-2">
         {inst.status !== 'completed' && (
           <>
             <button
               onClick={() => nav(`/${locale}/me/installments/${inst.id}/pay`)}
-              className="inline-flex items-center justify-center gap-2 rounded-pill bg-accent px-4 py-3 text-sm font-semibold text-white"
+              className="inline-flex items-center justify-center gap-2 rounded-pill bg-accent px-4 py-3.5 text-sm font-semibold text-white"
             >
-              <CreditCard size={16} /> {t('client.payNow', 'Hozir to\'lash')}
+              <CreditCard size={16} /> {t('client.sendReceiptAmount', { amount: `${money(inst.monthly_amount)} ${t('billing.currency')}`, defaultValue: 'To\'lov chekni yuborish · {{amount}}' })}
             </button>
             <button
               onClick={() => nav(`/${locale}/me/installments/${inst.id}/payoff`)}
@@ -172,60 +195,36 @@ export default function ClientInstallmentDetailPage() {
   );
 }
 
-function HeadlineCard({ headline, monthly }: { headline: NonNullable<import('@/lib/queries').MyInstallmentHeadline>; monthly: string }) {
-  const { t } = useTranslation();
-  if (headline.kind === 'overdue') {
-    return (
-      <div className="mt-4 rounded-card bg-[color:var(--c-danger-soft)] border border-danger/30 p-4">
-        <div className="flex items-center gap-2 text-danger font-semibold">
-          <AlertTriangle size={16} /> {t('client.overdueTitle', 'Kechikkan to\'lov')}
-        </div>
-        <div className="mt-1 text-[12px] text-ink-soft">
-          {t('client.overdueDays', { n: headline.days ?? 0 })} · <b>{money(monthly)} {t('billing.currency')}</b>
-        </div>
-      </div>
-    );
-  }
-  if (headline.kind === 'due_today') {
-    return (
-      <div className="mt-4 rounded-card bg-[color:var(--c-warn-soft,#fff7e6)] border border-warn/30 p-4">
-        <div className="flex items-center gap-2 text-warn font-semibold">
-          <Clock size={16} /> {t('client.dueTodayMsg', 'Bugun to\'lash kerak')}
-        </div>
-        <div className="mt-1 text-[12px] text-ink-soft"><b>{money(monthly)} {t('billing.currency')}</b></div>
-      </div>
-    );
-  }
-  return (
-    <div className="mt-4 rounded-card bg-[color:var(--c-accent-soft)] border border-accent/30 p-4">
-      <div className="flex items-center gap-2 text-accent font-semibold">
-        <Clock size={16} /> {t('client.dueInDays', { n: headline.days ?? 0 })}
-      </div>
-      <div className="mt-1 text-[12px] text-ink-soft">{headline.due_date} · <b>{money(monthly)} {t('billing.currency')}</b></div>
-    </div>
-  );
+function headlineLine(
+  headline: NonNullable<import('@/lib/queries').MyInstallmentHeadline>,
+  t: (k: string, o?: Record<string, unknown>) => string,
+): string {
+  if (headline.kind === 'overdue') return t('client.overdueDays', { n: headline.days ?? 0 });
+  if (headline.kind === 'due_today') return t('client.dueTodayMsg', { defaultValue: 'Bugun to\'lash kerak' });
+  if (headline.kind === 'upcoming') return t('client.dueInDays', { n: headline.days ?? 0 });
+  return '';
 }
 
-function KV({ label, value, tone }: { label: string; value: string; tone?: 'accent' }) {
+function HeroStat({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className={`rounded-xl border border-line p-3 ${tone === 'accent' ? 'bg-[color:var(--c-accent-soft)]' : 'bg-surface'}`}>
-      <div className="text-[10px] uppercase tracking-wider text-muted">{label}</div>
-      <div className="mt-0.5 text-[13px] font-semibold tabular-nums">{value}</div>
+    <div>
+      <div className="text-[10px] uppercase tracking-wider text-white/50">{label}</div>
+      <div className={cn('mt-1 text-[13.5px] font-semibold', mono && 'font-mono tabular-nums')}>{value}</div>
     </div>
   );
 }
 
 function StatusPill({ status }: { status: string }) {
   const map: Record<string, { bg: string; label: string }> = {
-    active:    { bg: 'bg-success/15 text-success',     label: 'aktiv' },
-    overdue:   { bg: 'bg-danger/15 text-danger',       label: 'kechikkan' },
-    completed: { bg: 'bg-muted/15 text-muted',         label: 'yopilgan' },
-    cancelled: { bg: 'bg-muted/15 text-muted',         label: 'bekor' },
-    draft:     { bg: 'bg-ink-soft/15 text-ink-soft',   label: 'qoralama' },
+    active:    { bg: 'bg-success/15 text-success',   label: 'active' },
+    overdue:   { bg: 'bg-danger/15 text-danger',     label: 'overdue' },
+    completed: { bg: 'bg-ink/10 text-muted',         label: 'yopilgan' },
+    cancelled: { bg: 'bg-ink/10 text-muted',         label: 'bekor' },
+    draft:     { bg: 'bg-ink/10 text-ink-soft',      label: 'qoralama' },
   };
   const c = map[status] ?? map.draft;
   return (
-    <span className={`ml-auto rounded-pill px-2 py-0.5 text-[10px] uppercase tracking-wider ${c.bg}`}>
+    <span className={`shrink-0 rounded-pill px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${c.bg}`}>
       {c.label}
     </span>
   );

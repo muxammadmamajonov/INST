@@ -8,6 +8,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
 import { usePlatformPromos, type PromoRow } from '@/lib/queries';
 import { useDeletePromo } from '@/lib/mutations';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { CreatePromoModal } from './_modals/CreatePromoModal';
 
 export default function PlatformPromosPage() {
@@ -57,18 +58,23 @@ export default function PlatformPromosPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.promos').toUpperCase()}`}
-        title={t('nav.promos')}
-        subtitle={`${rows.length} ta promokod`}
-        actions={
-          <DesktopActionBar>
-            <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-              <Plus size={16} /> Yangi promo
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.promos').toUpperCase()}`}
+          title={t('nav.promos')}
+          subtitle={`${rows.length} ta promokod`}
+          actions={
+            <DesktopActionBar>
+              <Button variant="primary" size="md" onClick={() => setOpen(true)}>
+                <Plus size={16} /> Yangi promo
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('nav.promos')} subtitle={`${rows.length} ta promokod`} onAdd={() => setOpen(true)} addLabel="Yangi promo" />
+      </div>
       <DataTable
         columns={columns}
         rows={rows}

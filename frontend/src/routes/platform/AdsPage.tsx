@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { usePlatformAds, type AdRow } from '@/lib/queries';
 import { useDeleteAd } from '@/lib/mutations';
 import { money, shortDate } from '@/lib/format';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { CreateAdModal } from './_modals/CreateAdModal';
 
 export default function PlatformAdsPage() {
@@ -63,18 +64,23 @@ export default function PlatformAdsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.ads').toUpperCase()}`}
-        title={t('nav.ads')}
-        subtitle={`${rows.length} ta kampaniya`}
-        actions={
-          <DesktopActionBar>
-            <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-              <Plus size={16} /> Yangi kampaniya
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.ads').toUpperCase()}`}
+          title={t('nav.ads')}
+          subtitle={`${rows.length} ta kampaniya`}
+          actions={
+            <DesktopActionBar>
+              <Button variant="primary" size="md" onClick={() => setOpen(true)}>
+                <Plus size={16} /> Yangi kampaniya
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('nav.ads')} subtitle={`${rows.length} ta kampaniya`} onAdd={() => setOpen(true)} addLabel="Yangi kampaniya" />
+      </div>
 
       <div className="card mb-5 p-4 text-sm text-ink-soft">
         Bu yerda Muddato'ni reklama qilish kampaniyalari kuzatiladi — har bir

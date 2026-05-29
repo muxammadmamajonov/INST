@@ -7,6 +7,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { StatusBadge } from '@/components/ui/Badge';
 import { cn } from '@/lib/cn';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
 import {
   useApproveCustomer, useDeleteCustomer, useRejectCustomer,
@@ -64,21 +65,32 @@ export default function TenantCustomersPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`BUSINESS · ${t('nav.customers').toUpperCase()}`}
-        title={t('nav.customers')}
-        subtitle={t('customers.subtitle', { count: query.data?.total ?? 0 })}
-        actions={
-          <DesktopActionBar>
-            <Button variant="outline" size="md" onClick={() => setInviteOpen(true)}>
-              <Link2 size={16} /> {t('customers.inviteLink')}
-            </Button>
-            <Button variant="primary" size="md" onClick={openCreate}>
-              <Plus size={16} /> {t('customers.create')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`BUSINESS · ${t('nav.customers').toUpperCase()}`}
+          title={t('nav.customers')}
+          subtitle={t('customers.subtitle', { count: query.data?.total ?? 0 })}
+          actions={
+            <DesktopActionBar>
+              <Button variant="outline" size="md" onClick={() => setInviteOpen(true)}>
+                <Link2 size={16} /> {t('customers.inviteLink')}
+              </Button>
+              <Button variant="primary" size="md" onClick={openCreate}>
+                <Plus size={16} /> {t('customers.create')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+
+      <div className="md:hidden">
+        <MobileHeader
+          title={t('nav.customers')}
+          subtitle={t('customers.subtitle', { count: query.data?.total ?? 0 })}
+          onAdd={openCreate}
+          addLabel={t('customers.create')}
+        />
+      </div>
 
       {/* Status filter chips — pending gets a count badge when non-zero,
           since approving new sign-ups is a daily-touch surface. */}
@@ -107,7 +119,41 @@ export default function TenantCustomersPage() {
         ))}
       </div>
 
-      <div className="card overflow-hidden p-0">
+      {/* ── Mobile card list ─────────────────────────────────────────── */}
+      <div className="md:hidden">
+        {query.isLoading && <div className="rounded-card border border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
+        {!query.isLoading && rows.length === 0 && (
+          <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('customers.emptyTitle')}</div>
+        )}
+        <ul className="space-y-2.5">
+          {rows.map((c) => (
+            <li key={c.id} className="rounded-card border border-line bg-surface p-4">
+              <div className="flex items-center gap-3">
+                <Avatar name={c.full_name} size="sm" />
+                <button onClick={() => openEdit(c)} className="min-w-0 flex-1 text-left">
+                  <div className="truncate text-sm font-semibold">{c.full_name}</div>
+                  <div className="truncate text-[11px] text-muted">{c.phone}{c.address ? ` · ${c.address}` : ''}</div>
+                </button>
+                <StatusBadge status={c.status} />
+              </div>
+              {c.status === 'pending' && (
+                <div className="mt-3 flex gap-2">
+                  <button onClick={() => onApprove(c)} disabled={approve.isPending}
+                          className="flex-1 rounded-pill border border-success/30 bg-success/10 py-2 text-[12px] font-semibold text-success disabled:opacity-40">
+                    <Check size={13} className="-mt-0.5 mr-1 inline" />{t('customers.approve', { defaultValue: 'Tasdiqlash' })}
+                  </button>
+                  <button onClick={() => onReject(c)} disabled={reject.isPending}
+                          className="flex-1 rounded-pill border border-line py-2 text-[12px] font-semibold text-danger disabled:opacity-40">
+                    {t('customers.reject', { defaultValue: 'Rad etish' })}
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="hidden md:block card overflow-hidden p-0">
         <div className="hidden grid-cols-[1.4fr_180px_140px_140px_120px_120px_64px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
           <span>{t('customers.colCustomer')}</span>
           <span>{t('customers.colPhone')}</span>
