@@ -1,22 +1,27 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import {
   useCatalogCategories, useCatalogBrands, useCatalogModels,
 } from '@/lib/queries';
 import {
   useCreateCategory, useCreateBrand, useCreateCatalogModel,
+  useUpdateCategory, useUpdateBrand, useUpdateCatalogModel,
   useDeleteCatalogCategory, useDeleteCatalogBrand, useDeleteCatalogModel,
 } from '@/lib/mutations';
 
 type Pane = 'category' | 'brand' | 'model';
+type CatItem = { id: string; slug: string; name_uz: string; name_ru: string };
+type BrandItem = { id: string; slug: string; name: string };
+type ModelItem = { id: string; slug: string; name: string; release_year: number | null; suggested_price: number | null };
 
 /**
  * 3-column catalog manager:
@@ -32,6 +37,9 @@ export default function PlatformCatalogPage() {
   const [catId,    setCatId]    = useState<string | null>(null);
   const [brandId,  setBrandId]  = useState<string | null>(null);
   const [modalFor, setModalFor] = useState<Pane | null>(null);
+  const [editCat,   setEditCat]   = useState<CatItem | null>(null);
+  const [editBrand, setEditBrand] = useState<BrandItem | null>(null);
+  const [editModel, setEditModel] = useState<ModelItem | null>(null);
 
   const brands = useCatalogBrands(catSlug);
   const models = useCatalogModels(brandId);
@@ -75,6 +83,7 @@ export default function PlatformCatalogPage() {
             secondary: `${c.brand_count} ${t('common.brands')}`,
             selected: catId === c.id,
             onSelect: () => { setCatId(c.id); setCatSlug(c.slug); setBrandId(null); },
+            onEdit: () => setEditCat({ id: c.id, slug: c.slug, name_uz: c.name_uz, name_ru: c.name_ru }),
           }))}
           deleteHook={useDeleteCatalogCategory}
         />
@@ -92,6 +101,7 @@ export default function PlatformCatalogPage() {
               secondary: `${b.model_count} ${t('common.models')}`,
               selected: brandId === b.id,
               onSelect: () => setBrandId(b.id),
+              onEdit: () => setEditBrand({ id: b.id, slug: b.slug, name: b.name }),
             }))}
             deleteHook={useDeleteCatalogBrand}
           />
@@ -108,20 +118,21 @@ export default function PlatformCatalogPage() {
               id: m.id,
               primary: m.name,
               secondary: `${m.release_year ?? '—'} · ${m.suggested_price ? new Intl.NumberFormat('uz').format(m.suggested_price) + ' UZS' : '—'}`,
+              onEdit: () => setEditModel({ id: m.id, slug: m.slug, name: m.name, release_year: m.release_year ?? null, suggested_price: m.suggested_price ?? null }),
             }))}
             deleteHook={useDeleteCatalogModel}
           />
         ) : <DimPane label={t('platformCatalog.selectBrand')} />}
       </div>
 
-      <CreateCategoryModal open={modalFor === 'category'} onClose={() => setModalFor(null)} />
-      <CreateBrandModal open={modalFor === 'brand'} onClose={() => setModalFor(null)} categoryId={catId} />
-      <CreateModelModal open={modalFor === 'model'} onClose={() => setModalFor(null)} brandId={brandId} />
+      <CreateCategoryModal open={modalFor === 'category' || !!editCat} editing={editCat} onClose={() => { setModalFor(null); setEditCat(null); }} />
+      <CreateBrandModal open={modalFor === 'brand' || !!editBrand} editing={editBrand} onClose={() => { setModalFor(null); setEditBrand(null); }} categoryId={catId} />
+      <CreateModelModal open={modalFor === 'model' || !!editModel} editing={editModel} onClose={() => { setModalFor(null); setEditModel(null); }} brandId={brandId} />
     </>
   );
 }
 
-interface PaneItem { id: string; primary: string; secondary: string; selected?: boolean; onSelect?: () => void }
+interface PaneItem { id: string; primary: string; secondary: string; selected?: boolean; onSelect?: () => void; onEdit?: () => void }
 interface PaneProps {
   title: string;
   onAdd: () => void;
@@ -157,6 +168,12 @@ function Pane({ title, onAdd, empty, isLoading, items, deleteHook }: PaneProps) 
                 </div>
                 {it.onSelect && <ChevronRight size={14} className="ml-auto shrink-0 text-muted" />}
               </button>
+              {it.onEdit && (
+                <button onClick={it.onEdit} title={t('common.edit')}
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink-soft hover:bg-ink/5">
+                  <Pencil size={12} />
+                </button>
+              )}
               <button
                 onClick={async () => {
                   if (!(await confirmDialog({ message: t('platformCatalog.deleteConfirm'), danger: true, confirmLabel: t('common.delete') }))) return;
@@ -189,20 +206,29 @@ function DimPane({ label }: { label: string }) {
 
 // ── Create modals ─────────────────────────────────────────────────────────
 
-function CreateCategoryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+function CreateCategoryModal({ open, onClose, editing }: { open: boolean; onClose: () => void; editing?: CatItem | null }) {
   const { t } = useTranslation();
-  const m = useCreateCategory();
+  const create = useCreateCategory();
+  const update = useUpdateCategory();
+  const busy = create.isPending || update.isPending;
   const [slug, setSlug] = useState('');
   const [uz, setUz] = useState('');
   const [ru, setRu] = useState('');
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => { if (!open) { setSlug(''); setUz(''); setRu(''); setErr(null); } }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    if (editing) { setSlug(editing.slug); setUz(editing.name_uz); setRu(editing.name_ru); }
+    else { setSlug(''); setUz(''); setRu(''); }
+    setErr(null);
+  }, [open, editing]);
 
   const submit = async () => {
     setErr(null);
     try {
-      await m.mutateAsync({ slug: slug.trim(), name_uz: uz.trim(), name_ru: ru.trim() });
+      const body = { slug: slug.trim(), name_uz: uz.trim(), name_ru: ru.trim() };
+      if (editing) await update.mutateAsync({ id: editing.id, body });
+      else await create.mutateAsync(body);
       onClose();
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
@@ -211,11 +237,11 @@ function CreateCategoryModal({ open, onClose }: { open: boolean; onClose: () => 
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={t('platformCatalog.newCategory')}
+    <Modal open={open} onClose={onClose} title={editing ? t('common.edit') : t('platformCatalog.newCategory')}
            footer={
              <>
                <Button variant="outline" size="md" onClick={onClose}>{t('common.cancel')}</Button>
-               <Button variant="primary" size="md" onClick={submit} disabled={m.isPending}>{t('common.save')}</Button>
+               <Button variant="primary" size="md" onClick={submit} disabled={busy}>{t('common.save')}</Button>
              </>
            }>
       <div className="grid gap-3">
@@ -234,30 +260,43 @@ function CreateCategoryModal({ open, onClose }: { open: boolean; onClose: () => 
   );
 }
 
-function CreateBrandModal({ open, onClose, categoryId }: { open: boolean; onClose: () => void; categoryId: string | null }) {
+function CreateBrandModal({ open, onClose, categoryId, editing }: { open: boolean; onClose: () => void; categoryId: string | null; editing?: BrandItem | null }) {
   const { t } = useTranslation();
-  const m = useCreateBrand();
+  const create = useCreateBrand();
+  const update = useUpdateBrand();
+  const busy = create.isPending || update.isPending;
   const [slug, setSlug] = useState('');
   const [name, setName] = useState('');
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (!open) { setSlug(''); setName(''); setErr(null); } }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    if (editing) { setSlug(editing.slug); setName(editing.name); }
+    else { setSlug(''); setName(''); }
+    setErr(null);
+  }, [open, editing]);
 
   const submit = async () => {
-    if (!categoryId) return;
     setErr(null);
-    try { await m.mutateAsync({ category_id: categoryId, slug: slug.trim(), name: name.trim() }); onClose(); }
-    catch (ex) {
+    try {
+      if (editing) {
+        await update.mutateAsync({ id: editing.id, body: { category_id: categoryId ?? '', slug: slug.trim(), name: name.trim() } });
+      } else {
+        if (!categoryId) return;
+        await create.mutateAsync({ category_id: categoryId, slug: slug.trim(), name: name.trim() });
+      }
+      onClose();
+    } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
       setErr(e.response?.data?.detail ?? 'failed');
     }
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={t('platformCatalog.newBrand')}
+    <Modal open={open} onClose={onClose} title={editing ? t('common.edit') : t('platformCatalog.newBrand')}
            footer={
              <>
                <Button variant="outline" size="md" onClick={onClose}>{t('common.cancel')}</Button>
-               <Button variant="primary" size="md" onClick={submit} disabled={m.isPending}>{t('common.save')}</Button>
+               <Button variant="primary" size="md" onClick={submit} disabled={busy}>{t('common.save')}</Button>
              </>
            }>
       <div className="grid gap-3">
@@ -273,30 +312,48 @@ function CreateBrandModal({ open, onClose, categoryId }: { open: boolean; onClos
   );
 }
 
-function CreateModelModal({ open, onClose, brandId }: { open: boolean; onClose: () => void; brandId: string | null }) {
+function CreateModelModal({ open, onClose, brandId, editing }: { open: boolean; onClose: () => void; brandId: string | null; editing?: ModelItem | null }) {
   const { t } = useTranslation();
-  const m = useCreateCatalogModel();
+  const create = useCreateCatalogModel();
+  const update = useUpdateCatalogModel();
+  const busy = create.isPending || update.isPending;
   const [slug, setSlug] = useState('');
   const [name, setName] = useState('');
   const [year, setYear] = useState<number | ''>('');
   const [price, setPrice] = useState<number | ''>('');
   const [tplJson, setTplJson] = useState('{"color":["Black","White"],"storage":["128GB","256GB"]}');
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (!open) { setSlug(''); setName(''); setYear(''); setPrice(''); setErr(null); } }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setErr(null);
+    if (editing) {
+      setSlug(editing.slug); setName(editing.name);
+      setYear(editing.release_year ?? ''); setPrice(editing.suggested_price ?? '');
+      // Preserve attributes_template — the list payload omits it, so fetch the full model.
+      api.get(`/catalog/models/${editing.id}`)
+        .then((r) => setTplJson(JSON.stringify((r.data as { attributes_template?: unknown }).attributes_template ?? {})))
+        .catch(() => setTplJson('{}'));
+    } else {
+      setSlug(''); setName(''); setYear(''); setPrice('');
+      setTplJson('{"color":["Black","White"],"storage":["128GB","256GB"]}');
+    }
+  }, [open, editing]);
 
   const submit = async () => {
-    if (!brandId) return;
     setErr(null);
     let tpl: Record<string, string[]> = {};
     try { tpl = JSON.parse(tplJson || '{}'); }
     catch { setErr(t('platformCatalog.badJson')); return; }
     try {
-      await m.mutateAsync({
-        brand_id: brandId, slug: slug.trim(), name: name.trim(),
+      const body = {
+        brand_id: brandId ?? '', slug: slug.trim(), name: name.trim(),
         release_year: year === '' ? null : Number(year),
         suggested_price: price === '' ? null : Number(price),
         attributes_template: tpl,
-      });
+      };
+      if (editing) await update.mutateAsync({ id: editing.id, body });
+      else { if (!brandId) return; await create.mutateAsync(body); }
       onClose();
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
@@ -305,11 +362,11 @@ function CreateModelModal({ open, onClose, brandId }: { open: boolean; onClose: 
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={t('platformCatalog.newModel')} size="lg"
+    <Modal open={open} onClose={onClose} title={editing ? t('common.edit') : t('platformCatalog.newModel')} size="lg"
            footer={
              <>
                <Button variant="outline" size="md" onClick={onClose}>{t('common.cancel')}</Button>
-               <Button variant="primary" size="md" onClick={submit} disabled={m.isPending}>{t('common.save')}</Button>
+               <Button variant="primary" size="md" onClick={submit} disabled={busy}>{t('common.save')}</Button>
              </>
            }>
       <div className="grid gap-3 md:grid-cols-2">

@@ -162,6 +162,33 @@ export function useDeleteAd() {
   });
 }
 
+export function useUpdateCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { slug: string; name_uz: string; name_ru: string } }) =>
+      api.patch(`/catalog/categories/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useUpdateBrand() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { category_id: string; slug: string; name: string } }) =>
+      api.patch(`/catalog/brands/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useUpdateCatalogModel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      api.patch(`/catalog/models/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
 export function useUpdateAdmin() {
   const qc = useQueryClient();
   return useMutation({
