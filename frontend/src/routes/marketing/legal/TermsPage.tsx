@@ -26,7 +26,7 @@ export default function TermsPage() {
           },
           {
             heading: "5. Ma'lumotlar egaligi",
-            body: "Tenant tomonidan yuklangan barcha mijoz va to'lov ma'lumotlari tenant egaligida qoladi. Eksport istalgan vaqtda CSV / PDF formatda olinadi.",
+            body: "Siz yuklagan barcha mijoz va to'lov ma'lumotlari sizning egaligingizda qoladi. Eksport istalgan vaqtda CSV / PDF formatda olinadi.",
           },
           {
             heading: "6. Mas'uliyat chegarasi",
@@ -47,7 +47,7 @@ export default function TermsPage() {
           { heading: '2. Аккаунт', body: 'Безопасность учётных данных — ваша ответственность. Все действия, выполненные через ваш аккаунт Telegram, фиксируются на вас.' },
           { heading: '3. Оплата и отмена', body: 'Демо — 14 дней бесплатно. После демо тариф не активируется автоматически. Отменить подписку можно в любой момент.' },
           { heading: '4. Лимиты использования', body: 'Спам, незаконные товары/услуги или нарушения прав третьих лиц приводят к блокировке. Лимиты указаны на странице тарифов.' },
-          { heading: '5. Право собственности на данные', body: 'Все данные клиентов и платежей остаются собственностью тенанта. Экспорт CSV/PDF доступен в любой момент.' },
+          { heading: '5. Право собственности на данные', body: 'Все загруженные вами данные клиентов и платежей остаются вашей собственностью. Экспорт CSV/PDF доступен в любой момент.' },
           { heading: '6. Ограничение ответственности', body: 'Сервис предоставляется «как есть». Maximum ответственности не превышает суммы, уплаченной за последние 12 месяцев.' },
           { heading: '7. Изменения', body: 'О существенных изменениях уведомим минимум за 30 дней. Продолжение использования после изменений = согласие.' },
         ],

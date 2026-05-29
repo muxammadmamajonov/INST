@@ -160,7 +160,7 @@ export default function DemoPage() {
                 </Button>
 
                 <div className="text-[12px] text-muted">
-                  {t.disclaimer.replace('{{days}}', '7')}
+                  {t.disclaimer.replace('{{days}}', '14')}
                 </div>
               </form>
 
@@ -350,7 +350,7 @@ interface PlanCopy { name: string; price: string; priceUnit: string; tagline: st
 const COPY = {
   uz: {
     kicker: 'DEMO',
-    title: '7 kunlik bepul demo',
+    title: '14 kunlik bepul demo',
     sub: "Formani to'ldiring — Telegram'da bir tugmada sizning brendingiz ostida ishlaydigan bot va panel ochiladi.",
     fields: {
       businessName: 'Biznes nomi',
@@ -372,7 +372,7 @@ const COPY = {
   },
   ru: {
     kicker: 'ДЕМО',
-    title: '7-дневное бесплатное демо',
+    title: '14-дневное бесплатное демо',
     sub: 'Заполните форму — в Telegram одним нажатием откроется бот и панель под вашим брендом.',
     fields: {
       businessName: 'Название бизнеса',

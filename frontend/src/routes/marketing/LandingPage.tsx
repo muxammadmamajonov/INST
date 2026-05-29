@@ -235,7 +235,7 @@ export function ProductTour({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; varia
               <div className="kicker">BUSINESS · BOSH SAHIFA</div>
               <h3 className="mt-2 text-[28px] font-semibold tracking-tight">Bugun nima sodir bo'lyapti — bir qarashda</h3>
               <p className="mt-2 text-sm text-ink-soft">Bugungi reja, tushum, kutilayotgan to'lovlar va tasdiqlash kerak bo'lganlar — hammasi yuqorida.</p>
-              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <KpiCard label="Qarzdorlik (jami)" value={'48 720 000'} unit="UZS" hint="184 mijozda" />
                 <KpiCard label="Muddati o'tgan"   value={'3 280 000'}   unit="UZS" tone="danger" delta={{value:'-4.1%',positive:false}} />
                 <KpiCard label="Bugun kutilmoqda" value={'1 240 000'}   unit="UZS" tone="warn"   hint="14 ta to'lov" />
@@ -629,6 +629,10 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'tour.kpi.debtHint': '184 mijozda',
     'tour.kpi.overdue': "Muddati o'tgan",
 
+    'status.active': 'Faol',
+    'status.overdue': "Muddati o'tgan",
+    'status.completed': 'Yakunlangan',
+
     'stats.freeDays': 'Kun bepul demo',
     'stats.setupMin': "Daqiqada o'rnatish",
     'stats.reminders': 'Avtomatik eslatma',
@@ -762,6 +766,10 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'tour.kpi.debt': 'Задолженность (всего)',
     'tour.kpi.debtHint': 'у 184 клиентов',
     'tour.kpi.overdue': 'Просрочено',
+
+    'status.active': 'Активные',
+    'status.overdue': 'Просрочено',
+    'status.completed': 'Завершено',
 
     'stats.freeDays': 'Дней бесплатно',
     'stats.setupMin': 'Минуты на настройку',
