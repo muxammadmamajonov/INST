@@ -271,13 +271,32 @@
     "again": "Импортировать ещё",
     "summary": "Создано: {{created}} · Пропущено: {{skipped}}",
     "errRequired": "Обязательные поля: {{fields}}",
+    "rowLabel": "строка",
     "target": {
       "products": "Товары",
       "customers": "Клиенты"
+    },
+    "field": {
+      "name_uz": "Название (uz)",
+      "name_ru": "Название (ru)",
+      "sku": "SKU",
+      "category": "Категория",
+      "brand": "Бренд",
+      "base_price": "Цена",
+      "cost_price": "Себестоимость",
+      "stock": "Остаток",
+      "min_stock_level": "Мин. остаток",
+      "full_name": "ФИО",
+      "phone": "Телефон",
+      "secondary_phone": "Доп. телефон",
+      "passport_series": "Серия паспорта",
+      "passport_number": "Номер паспорта",
+      "address": "Адрес",
+      "employment_place": "Место работы"
     }
   },
   "reports": {
-    "kicker": "OWNER · ОТЧЁТЫ",
+    "kicker": "BUSINESS · ОТЧЁТЫ",
     "subtitle": "Полная финансовая картина вашего бизнеса — экспортируйте и анализируйте.",
     "from": "Начало",
     "to": "Конец",
@@ -333,7 +352,12 @@
     "approved": "Подтверждён",
     "rejected": "Отклонён",
     "completed": "Завершён",
-    "overdue": "Просрочен"
+    "overdue": "Просрочен",
+    "paid": "Оплачен",
+    "open": "Открыт",
+    "void": "Аннулирован",
+    "grace": "Льготный период",
+    "expired": "Истёк"
   },
   "billing": {
     "currency": "сум",

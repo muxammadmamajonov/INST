@@ -77,7 +77,7 @@ export default function ImportPage() {
     if (!file) return;
     const missing = fields.filter((f) => f.required && !mapping[f.key]);
     if (missing.length) {
-      setErr(t('import.errRequired', { fields: missing.map((f) => f.key).join(', ') }));
+      setErr(t('import.errRequired', { fields: missing.map((f) => t(`import.field.${f.key}`, f.key)).join(', ') }));
       return;
     }
     setErr(null); setBusy(true);
@@ -151,7 +151,7 @@ export default function ImportPage() {
             </h3>
             <div className="grid gap-3 sm:grid-cols-2">
               {fields.map((f) => (
-                <Field key={f.key} label={`${f.key}${f.required ? ' *' : ''}`}>
+                <Field key={f.key} label={`${t(`import.field.${f.key}`, f.key)}${f.required ? ' *' : ''}`}>
                   <select className={inputCls} value={mapping[f.key] ?? ''}
                           onChange={(e) => setMapping((p) => ({ ...p, [f.key]: e.target.value }))}>
                     {colChoices.map((c) => (
@@ -205,7 +205,7 @@ export default function ImportPage() {
           </p>
           {result.errors.length > 0 && (
             <ul className="mx-auto mt-2 max-w-xl text-left text-[12px] text-danger">
-              {result.errors.map((e, i) => <li key={i}>row {e.row}: {e.error}</li>)}
+              {result.errors.map((e, i) => <li key={i}>{t('import.rowLabel', 'qator')} {e.row}: {e.error}</li>)}
             </ul>
           )}
           <div className="mt-2 flex gap-2">

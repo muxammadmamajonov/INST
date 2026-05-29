@@ -6,8 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { StatusBadge } from '@/components/ui/Badge';
-import { cn } from '@/lib/cn';
-import { MobileHeader } from '@/components/mobile/primitives';
+import { MobileHeader, FilterMenu } from '@/components/mobile/primitives';
 import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
 import {
   useApproveCustomer, useDeleteCustomer, useRejectCustomer,
@@ -92,32 +91,19 @@ export default function TenantCustomersPage() {
         />
       </div>
 
-      {/* Status filter chips — pending gets a count badge when non-zero,
-          since approving new sign-ups is a daily-touch surface. */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {(['', 'pending', 'active', 'blocked'] as const).map((s) => (
-          <button
-            key={s || 'all'}
-            onClick={() => setStatusFilter(s)}
-            className={cn(
-              'inline-flex h-9 items-center gap-2 rounded-pill border px-4 text-[13px] font-medium transition',
-              statusFilter === s
-                ? 'border-ink bg-ink text-white'
-                : 'border-line bg-surface text-ink-soft hover:text-ink',
-            )}
-          >
-            {s === ''        && t('customers.filterAll',     { defaultValue: 'Hammasi' })}
-            {s === 'pending' && t('customers.filterPending', { defaultValue: 'Tasdiqlash kutilmoqda' })}
-            {s === 'active'  && t('customers.filterActive',  { defaultValue: 'Faol' })}
-            {s === 'blocked' && t('customers.filterBlocked', { defaultValue: 'Bloklangan' })}
-            {s === 'pending' && pendingCount > 0 && (
-              <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-warn px-1.5 text-[11px] font-bold text-white">
-                {pendingCount}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      {/* Status filter behind a button (consistent with platform Tenants).
+          Pending count is surfaced inside the panel so new sign-ups stay visible. */}
+      <FilterMenu
+        value={statusFilter}
+        onChange={setStatusFilter}
+        label={t('common.filter')}
+        options={[
+          { key: '',        label: t('customers.filterAll',     { defaultValue: 'Hammasi' }) },
+          { key: 'pending', label: t('customers.filterPending', { defaultValue: 'Tasdiqlash kutilmoqda' }), count: pendingCount || undefined },
+          { key: 'active',  label: t('customers.filterActive',  { defaultValue: 'Faol' }) },
+          { key: 'blocked', label: t('customers.filterBlocked', { defaultValue: 'Bloklangan' }) },
+        ]}
+      />
 
       {/* ── Mobile card list ─────────────────────────────────────────── */}
       <div className="md:hidden">
