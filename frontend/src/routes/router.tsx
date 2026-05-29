@@ -57,6 +57,9 @@ const TenantImportPage      = lazy(() => import('./tenant/ImportPage'));
 const JoinPage              = lazy(() => import('./m/JoinPage'));
 const ClientWelcomePage     = lazy(() => import('./client/WelcomePage'));
 const StaffTodayPage        = lazy(() => import('./staff/TodayPage'));
+const StaffCustomersPage    = lazy(() => import('./staff/CustomersPage'));
+const StaffSalesPage        = lazy(() => import('./staff/SalesPage'));
+const StaffPaymentsPage     = lazy(() => import('./staff/PaymentsPage'));
 const ClientHomePage        = lazy(() => import('./client/HomePage'));
 const ClientInstallmentDetailPage = lazy(() => import('./client/InstallmentDetailPage'));
 const ClientPayPage         = lazy(() => import('./client/PayPage'));
@@ -208,9 +211,9 @@ function StaffShell() {
         <Routes>
           <Route index element={<Navigate to="today" replace />} />
           <Route path="today"        element={<StaffTodayPage />} />
-          <Route path="customers"    element={<Placeholder title={t('nav.customers')} />} />
-          <Route path="installments" element={<Placeholder title={t('nav.installments')} />} />
-          <Route path="payments"     element={<Placeholder title={t('nav.payments')} />} />
+          <Route path="customers"    element={<StaffCustomersPage />} />
+          <Route path="installments" element={<StaffSalesPage />} />
+          <Route path="payments"     element={<StaffPaymentsPage />} />
         </Routes>
       </Suspense>
     </AppShell>

@@ -343,6 +343,17 @@
     "pendingHint": "tasdiqlash kutmoqda",
     "empty": "Bugun hali to'lov yo'q. Birinchi to'lov qabul qilinganda shu yerda ko'rinadi."
   },
+  "staffPayments": {
+    "subtitle": "{{count}} ta to'lov",
+    "record": "To'lov qabul qilish",
+    "recordSub": "To'lov tasdiqlash uchun egaga yuboriladi.",
+    "empty": "Hali to'lov yo'q.",
+    "recorded": "To'lov qabul qilindi — tasdiqlash kutilmoqda.",
+    "needFields": "Shartnoma va summani tanlang.",
+    "contract": "Shartnoma",
+    "amount": "Summa",
+    "method": "To'lov usuli"
+  },
   "reports": {
     "kicker": "BUSINESS · HISOBOTLAR",
     "subtitle": "Biznesingizning to'liq moliyaviy ko'rinishi — eksport qiling, tahlil qiling.",
