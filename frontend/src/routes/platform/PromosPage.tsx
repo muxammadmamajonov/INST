@@ -1,19 +1,31 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
 import { usePlatformPromos, type PromoRow } from '@/lib/queries';
+import { useDeletePromo } from '@/lib/mutations';
 import { CreatePromoModal } from './_modals/CreatePromoModal';
 
 export default function PlatformPromosPage() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<PromoRow | null>(null);
   const q = usePlatformPromos();
   const rows = q.data ?? [];
+  const del = useDeletePromo();
+
+  const onDelete = async (p: PromoRow) => {
+    if (!confirm(t('platformPromos.deleteConfirm', `"${p.code}" promokodini o'chirishni istaysizmi?`))) return;
+    try { await del.mutateAsync(p.id); }
+    catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+    }
+  };
 
   const columns: Column<PromoRow>[] = [
     { key: 'code', label: 'Kod', width: '160px',
@@ -26,8 +38,21 @@ export default function PlatformPromosPage() {
       render: (p) => <span className="tabular-nums">{p.used_count}{p.max_uses ? ` / ${p.max_uses}` : ''}</span> },
     { key: 'desc', label: 'Tavsif', width: '1fr',
       render: (p) => <span className="text-sm text-ink-soft">{p.description ?? '—'}</span> },
-    { key: 'state', label: 'Holat', width: '100px', align: 'right',
+    { key: 'state', label: 'Holat', width: '100px',
       render: (p) => p.is_active ? <Badge tone="success">Faol</Badge> : <Badge tone="neutral">Off</Badge> },
+    { key: 'actions', label: '', width: '110px', align: 'right',
+      render: (p) => (
+        <div className="flex justify-end gap-1.5">
+          <button onClick={() => setEditing(p)} title={t('common.edit', 'Tahrirlash')}
+                  className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:text-ink hover:bg-ink/5">
+            <Pencil size={14} />
+          </button>
+          <button onClick={() => onDelete(p)} title={t('common.delete', "O'chirish")} disabled={del.isPending}
+                  className="grid h-8 w-8 place-items-center rounded-lg border border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]">
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ) },
   ];
 
   return (
@@ -54,6 +79,7 @@ export default function PlatformPromosPage() {
         emptyBody="Marketing kampaniyalari uchun chegirma kodlari qo'shing."
       />
       <CreatePromoModal open={open} onClose={() => setOpen(false)} />
+      <CreatePromoModal open={!!editing} onClose={() => setEditing(null)} editing={editing} />
     </>
   );
 }

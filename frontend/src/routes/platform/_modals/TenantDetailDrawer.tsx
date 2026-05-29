@@ -1,9 +1,11 @@
-import { Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Check, Copy, Loader2, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
-import { useSetTenantStatus } from '@/lib/mutations';
+import { useSetTenantStatus, useDeleteTenant } from '@/lib/mutations';
 import type { TenantRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
 
@@ -12,8 +14,29 @@ interface Props { tenant: TenantRow | null; onClose: () => void }
 const ALL_STATUSES = ['active', 'demo', 'suspended', 'blocked'] as const;
 
 export function TenantDetailDrawer({ tenant, onClose }: Props) {
+  const { t } = useTranslation();
   const m = useSetTenantStatus();
+  const del = useDeleteTenant();
+  const [copied, setCopied] = useState(false);
   if (!tenant) return null;
+
+  const copyShare = async () => {
+    if (!tenant.share_url) return;
+    await navigator.clipboard.writeText(tenant.share_url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  const onDelete = async () => {
+    if (!confirm(t('platformTenants.deleteConfirm', "Bu biznesni butunlay o'chirishni istaysizmi? Bu amalni qaytarib bo'lmaydi."))) return;
+    try {
+      await del.mutateAsync(tenant.id);
+      onClose();
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+    }
+  };
   return (
     <Modal
       open={!!tenant} onClose={onClose}
@@ -78,6 +101,39 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
             {(m.error as Error)?.message}
           </div>
         )}
+      </div>
+
+      {tenant.share_url && (
+        <div className="mt-8">
+          <div className="text-[12px] uppercase tracking-wider text-muted mb-2">
+            {t('platformTenants.shareLink', 'Boshqaruv havolasi')}
+          </div>
+          <p className="text-[12px] text-muted mb-3">
+            {t('platformTenants.shareHint', "Bu havolani biznes egasiga yuboring — ochgan kishi shu biznesni boshqaradi.")}
+          </p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 truncate rounded-xl border border-line bg-cream px-3 py-2 font-mono text-[12px]">
+              {tenant.share_url}
+            </code>
+            <Button size="sm" variant="outline" onClick={copyShare}>
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              {copied ? t('common.copied', 'Nusxalandi') : t('common.copy', 'Nusxa olish')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-8 border-t border-line pt-5">
+        <Button
+          size="sm"
+          variant="outline"
+          className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]"
+          disabled={del.isPending}
+          onClick={onDelete}
+        >
+          {del.isPending ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+          {t('platformTenants.delete', "Biznesni o'chirish")}
+        </Button>
       </div>
     </Modal>
   );

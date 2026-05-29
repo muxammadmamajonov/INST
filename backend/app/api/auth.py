@@ -1,7 +1,7 @@
 """Telegram-based authentication."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -374,7 +374,63 @@ async def me(
         first_name=user.first_name,
         last_name=user.last_name,
         photo_url=user.photo_url,
+        phone=user.phone,
+        email=user.email,
+        birthdate=user.birthdate.isoformat() if user.birthdate else None,
+        gender=user.gender,
         locale=user.locale,
         platform_role=user.platform_role.value if user.platform_role else None,
         tenants=tenants,
     )
+
+
+class ProfileUpdateIn(BaseModel):
+    first_name: str | None = Field(default=None, max_length=64)
+    last_name: str | None = Field(default=None, max_length=64)
+    phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=255)
+    birthdate: str | None = None  # ISO date "YYYY-MM-DD" or "" to clear
+    gender: str | None = None     # "male" | "female" | "" to clear
+    locale: str | None = Field(default=None, max_length=8)
+
+
+@router.patch("/me", response_model=MeResponse, response_model_by_alias=True)
+async def update_me(
+    body: ProfileUpdateIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> MeResponse:
+    """Self-service profile update — the signed-in user edits their own fields."""
+    data = body.model_dump(exclude_unset=True)
+
+    if "first_name" in data:
+        user.first_name = (data["first_name"] or "").strip() or None
+    if "last_name" in data:
+        user.last_name = (data["last_name"] or "").strip() or None
+    if "phone" in data:
+        user.phone = (data["phone"] or "").strip() or None
+    if "email" in data:
+        user.email = (data["email"] or "").strip() or None
+    if "locale" in data and data["locale"] in {"uz", "ru"}:
+        user.locale = data["locale"]
+    if "gender" in data:
+        g = (data["gender"] or "").strip().lower()
+        if g in {"male", "female"}:
+            user.gender = g
+        elif g == "":
+            user.gender = None
+        else:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid_gender")
+    if "birthdate" in data:
+        raw = (data["birthdate"] or "").strip()
+        if raw == "":
+            user.birthdate = None
+        else:
+            try:
+                user.birthdate = date.fromisoformat(raw)
+            except ValueError:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid_birthdate")
+
+    await db.flush()
+    await db.commit()
+    return await me(user=user, db=db)

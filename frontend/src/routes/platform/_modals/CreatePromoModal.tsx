@@ -1,42 +1,72 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { useCreatePromo } from '@/lib/mutations';
+import { useCreatePromo, useUpdatePromo } from '@/lib/mutations';
+import type { PromoRow } from '@/lib/queries';
 
-interface Props { open: boolean; onClose: () => void }
+interface Props { open: boolean; onClose: () => void; editing?: PromoRow | null }
 
-export function CreatePromoModal({ open, onClose }: Props) {
+export function CreatePromoModal({ open, onClose, editing }: Props) {
+  const isEdit = !!editing;
   const [code, setCode] = useState('');
   const [kind, setKind] = useState<'percent' | 'fixed'>('percent');
   const [value, setValue] = useState('10');
   const [desc, setDesc] = useState('');
   const [maxUses, setMaxUses] = useState('');
-  const m = useCreatePromo();
+  const [active, setActive] = useState(true);
+  const create = useCreatePromo();
+  const update = useUpdatePromo();
+  const m = isEdit ? update : create;
+
+  useEffect(() => {
+    if (editing) {
+      setCode(editing.code);
+      setKind(editing.kind);
+      setValue(String(editing.value));
+      setDesc(editing.description ?? '');
+      setMaxUses(editing.max_uses != null ? String(editing.max_uses) : '');
+      setActive(editing.is_active);
+    } else {
+      setCode(''); setKind('percent'); setValue('10'); setDesc(''); setMaxUses(''); setActive(true);
+    }
+  }, [editing, open]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await m.mutateAsync({
-      code: code.toUpperCase(),
-      kind,
-      value: Number(value),
-      description: desc || undefined,
-      max_uses: maxUses ? Number(maxUses) : null,
-    });
-    setCode(''); setValue('10'); setDesc(''); setMaxUses('');
+    if (isEdit && editing) {
+      await update.mutateAsync({
+        id: editing.id,
+        body: {
+          kind,
+          value: Number(value),
+          description: desc || null,
+          max_uses: maxUses ? Number(maxUses) : null,
+          is_active: active,
+        },
+      });
+    } else {
+      await create.mutateAsync({
+        code: code.toUpperCase(),
+        kind,
+        value: Number(value),
+        description: desc || undefined,
+        max_uses: maxUses ? Number(maxUses) : null,
+      });
+    }
     onClose();
   };
 
   return (
     <Modal
       open={open} onClose={onClose}
-      title="Yangi promo kod"
+      title={isEdit ? 'Promo kodni tahrirlash' : 'Yangi promo kod'}
       subtitle="Chegirma kodi — chiqim foiz yoki UZS miqdori"
       footer={
         <>
           <Button variant="ghost" type="button" onClick={onClose}>Bekor qilish</Button>
           <Button variant="primary" type="submit" form="create-promo-form" disabled={m.isPending || code.length < 2}>
-            {m.isPending ? (<><Loader2 size={16} className="animate-spin" /> Saqlanmoqda…</>) : 'Yaratish'}
+            {m.isPending ? (<><Loader2 size={16} className="animate-spin" /> Saqlanmoqda…</>) : (isEdit ? 'Saqlash' : 'Yaratish')}
           </Button>
         </>
       }
@@ -44,9 +74,9 @@ export function CreatePromoModal({ open, onClose }: Props) {
       <form id="create-promo-form" onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Kod" required>
           <input
-            required minLength={2} maxLength={32}
+            required minLength={2} maxLength={32} disabled={isEdit}
             value={code} onChange={(e) => setCode(e.target.value.toUpperCase())}
-            className={`${inputCls} font-mono`} placeholder="LAUNCH25"
+            className={`${inputCls} font-mono ${isEdit ? 'opacity-60' : ''}`} placeholder="LAUNCH25"
           />
         </Field>
 
@@ -75,6 +105,14 @@ export function CreatePromoModal({ open, onClose }: Props) {
         <Field label="Tavsif">
           <input value={desc} onChange={(e) => setDesc(e.target.value)} className={inputCls} placeholder="Birinchi 100 ta uchun chegirma" />
         </Field>
+
+        {isEdit && (
+          <label className="flex items-center gap-3 text-sm">
+            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)}
+              className="h-4 w-4 rounded border-line text-accent focus:ring-accent" />
+            <span>Faol (foydalanuvchilarga ko'rinadi)</span>
+          </label>
+        )}
 
         {m.isError && (
           <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">

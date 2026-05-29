@@ -1,7 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Download } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { KpiCard } from '@/components/ui/KpiCard';
 
@@ -13,11 +11,7 @@ export default function PlatformPaymentsPage() {
         kicker={`PLATFORM · ${t('nav.payments').toUpperCase()}`}
         title={t('nav.payments')}
         subtitle="SaaS billing — har bir tenant'ning oylik to'lovi."
-        actions={
-          <DesktopActionBar>
-            <Button variant="outline" size="md"><Download size={16} /> {t('common.export')}</Button>
-          </DesktopActionBar>
-        }
+        actions={<DesktopActionBar />}
       />
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">

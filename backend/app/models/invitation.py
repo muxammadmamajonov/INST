@@ -32,10 +32,12 @@ class Invitation(Base):
 
     id: Mapped[uuid_pk]
     token: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
-    tenant_id: Mapped[UUID] = mapped_column(
-        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
+    # NULL for platform-level invites (kind == "platform_admin"); otherwise the
+    # tenant the recipient is being onboarded into.
+    tenant_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True,
     )
-    kind: Mapped[str] = mapped_column(String(24), nullable=False)  # "customer" | "staff"
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)  # "customer" | "staff" | "guarantor" | "platform_admin"
     role: Mapped[str | None] = mapped_column(String(24))
 
     # Pre-filled form data the tenant supplied when creating the invite

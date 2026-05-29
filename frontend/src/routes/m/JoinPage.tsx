@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 
 interface InviteContext {
-  kind: 'customer' | 'staff';
+  kind: 'customer' | 'staff' | 'platform_admin';
   tenant_name: string;
   tenant_slug: string;
   tenant_logo: string | null;
@@ -140,7 +140,11 @@ export default function JoinPage() {
           <CheckCircle2 size={36} className="mx-auto text-success" />
           <h1 className="mt-3 text-xl font-semibold">{t('join.doneTitle')}</h1>
           <p className="mt-2 text-sm text-ink-soft">
-            {ctx?.kind === 'customer' ? t('join.doneCustomer') : t('join.doneStaff')}
+            {ctx?.kind === 'customer'
+              ? t('join.doneCustomer')
+              : ctx?.kind === 'platform_admin'
+                ? t('join.doneAdmin', 'Siz platforma admini sifatida qo‘shildingiz.')
+                : t('join.doneStaff')}
           </p>
         </div>
       </main>
@@ -158,7 +162,11 @@ export default function JoinPage() {
           <div className="min-w-0">
             <div className="truncate font-semibold">{ctx?.tenant_name}</div>
             <div className="text-[11px] uppercase tracking-wider text-muted">
-              {ctx?.kind === 'customer' ? t('join.kindCustomer') : t('join.kindStaff')}
+              {ctx?.kind === 'customer'
+                ? t('join.kindCustomer')
+                : ctx?.kind === 'platform_admin'
+                  ? t('join.kindAdmin', 'Platforma admini')
+                  : t('join.kindStaff')}
               {ctx?.role && ` · ${ctx.role}`}
             </div>
           </div>

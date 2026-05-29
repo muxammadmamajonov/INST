@@ -26,6 +26,7 @@ export interface TenantRow {
   plan_code: 'trial' | 'lite' | 'pro' | 'custom';
   locale: string;
   contact_phone: string | null;
+  share_url?: string;
   created_at: string;
 }
 
@@ -376,10 +377,12 @@ export function useTenantPayments() {
 export interface CustomFieldDef {
   key:      string;
   label:    string;
-  type:     'text' | 'phone' | 'date' | 'file' | 'select' | 'number';
+  type:     'text' | 'phone' | 'date' | 'file' | 'select' | 'number' | 'imei';
   required: boolean;
-  options?: string[];        // for `select`
-  order?:   number;
+  options?:    string[];     // for `select`
+  max_length?: number;       // cap input length (e.g. IMEI = 14)
+  integer?:    boolean;      // digits only
+  order?:      number;
 }
 
 export interface TenantSettingsBundle {
@@ -428,6 +431,9 @@ export interface TenantSettingsBundle {
   customer_form?: {
     fields: CustomFieldDef[];
     auto_approve: boolean;
+  };
+  product_form?: {
+    fields: CustomFieldDef[];
   };
   risk?: {
     risk_network_opt_in: boolean;
@@ -591,7 +597,7 @@ export function usePlatformPromos() {
 export interface AdRow {
   id: string; name: string; channel: string; status: string;
   budget: number; spent: number; leads_count: number; converted_tenants: number;
-  started_at: string | null; ended_at: string | null;
+  started_at: string | null; ended_at: string | null; notes?: string | null;
 }
 export function usePlatformAds() {
   return useQuery({

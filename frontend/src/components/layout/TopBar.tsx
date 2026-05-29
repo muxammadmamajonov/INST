@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { HelpCircle, LogOut, Search } from 'lucide-react';
+import { HelpCircle, LogOut } from 'lucide-react';
 import { Logo } from './Logo';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { IconBtn } from '@/components/ui/IconBtn';
 import { setSessionToken } from '@/lib/api';
-import { isInsideTelegramClient } from '@/lib/telegram';
+import { isInsideTelegramClient, SUPPORT_USERNAME } from '@/lib/telegram';
 
 /**
  * Mobile topbar — desktop sidebar already shows the logo & search.
@@ -25,9 +24,15 @@ export function TopBar() {
       }}
     >
       <Logo size={24} />
-      <div className="ml-auto flex items-center gap-1.5">
-        <IconBtn aria-label={t('common.search')}><Search size={16} /></IconBtn>
-      </div>
+      <a
+        href={`https://t.me/${SUPPORT_USERNAME}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={t('common.help')}
+        className="ml-auto grid h-9 w-9 place-items-center rounded-xl border border-line bg-surface text-ink-soft hover:text-ink"
+      >
+        <HelpCircle size={16} />
+      </a>
     </header>
   );
 }
@@ -48,8 +53,16 @@ export function DesktopActionBar({ children }: { children?: React.ReactNode }) {
   const insideTg = isInsideTelegramClient();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <SearchInput className="w-[280px] lg:w-[360px]" placeholder={t('common.search')} />
-      <IconBtn aria-label={t('common.help')}><HelpCircle size={16} /></IconBtn>
+      <SearchInput className="hidden w-[280px] md:flex lg:w-[360px]" placeholder={t('common.search')} />
+      <a
+        href={`https://t.me/${SUPPORT_USERNAME}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={t('common.help')}
+        className="hidden h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-ink-soft hover:bg-ink/5 md:grid"
+      >
+        <HelpCircle size={16} />
+      </a>
       {children}
       {!insideTg && (
         <button

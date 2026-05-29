@@ -2,12 +2,11 @@ import { Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
 export function SearchInput({
-  placeholder, value, onChange, shortcut = '⌘K', className,
+  placeholder, value, onChange, className,
 }: {
   placeholder?: string;
   value?: string;
   onChange?: (v: string) => void;
-  shortcut?: string;
   className?: string;
 }) {
   return (
@@ -23,9 +22,6 @@ export function SearchInput({
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
       />
-      <span className="hidden sm:inline rounded-md border border-line px-1.5 py-0.5 text-[10px] font-mono text-muted">
-        {shortcut}
-      </span>
     </label>
   );
 }

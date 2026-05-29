@@ -1,29 +1,28 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, CheckCircle2, Coins, Megaphone, Plus, Settings as SettingsIcon, ShieldAlert } from 'lucide-react';
+import { Bell, CheckCircle2, Coins, Loader2, Megaphone, Settings as SettingsIcon } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
-import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Field, inputCls } from '@/components/ui/Modal';
 import { usePlatformSettings } from '@/lib/queries';
 import { usePutSetting } from '@/lib/mutations';
 
 /**
  * Platforma admin · Sozlamalar.
  *
- * Avval bu sahifa dev-info dump edi. Endi haqiqiy boshqaruv:
+ * Haqiqiy boshqaruv:
  *   - Default plan/locale/timezone
  *   - Trial period uzunligi
  *   - Reminder offsetlari (kun)
  *   - Aloqa kanali (support / channel ID)
- *   - Reklama kvotalari
- *   - Custom KV
+ * Bitta "Saqlash" tugmasi barcha bo'limlarni birga saqlaydi.
  */
 export default function PlatformSettingsPage() {
   const { t } = useTranslation();
   const q = usePlatformSettings();
   const put = usePutSetting();
-  const [openKv, setOpenKv] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   // Resolve a setting by key with a fallback
   const get = (key: string, fallback: unknown = '') => {
@@ -77,9 +76,16 @@ export default function PlatformSettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q.data]);
 
-  const saveGroup = async (key: string, value: unknown) => {
-    try { await put.mutateAsync({ key, value }); }
-    catch (ex) {
+  const saveAll = async () => {
+    try {
+      await Promise.all([
+        put.mutateAsync({ key: 'defaults', value: defaults }),
+        put.mutateAsync({ key: 'reminders', value: reminders }),
+        put.mutateAsync({ key: 'support', value: support }),
+      ]);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
       alert(e.response?.data?.detail ?? 'failed');
     }
@@ -93,8 +99,10 @@ export default function PlatformSettingsPage() {
         subtitle={t('platformSettings.subtitle')}
         actions={
           <DesktopActionBar>
-            <Button variant="primary" size="md" onClick={() => setOpenKv(true)}>
-              <Plus size={16} /> {t('platformSettings.addCustomKv')}
+            <Button variant="primary" size="md" onClick={saveAll} disabled={put.isPending}>
+              {put.isPending ? <Loader2 size={16} className="animate-spin" />
+                : saved ? <CheckCircle2 size={16} /> : <CheckCircle2 size={16} />}
+              {saved ? t('common.saved', 'Saqlandi') : t('common.save')}
             </Button>
           </DesktopActionBar>
         }
@@ -127,7 +135,6 @@ export default function PlatformSettingsPage() {
                      onChange={(e) => setDefaults((p) => ({ ...p, trial_days: Number(e.target.value || 0) }))} />
             </Field>
           </div>
-          <SaveBar onSave={() => saveGroup('defaults', defaults)} pending={put.isPending} />
         </SectionCard>
 
         {/* ── Reminders ──────────────────────────────────────────── */}
@@ -152,7 +159,6 @@ export default function PlatformSettingsPage() {
             <input type="number" min={1} className={inputCls} value={reminders.receipt_review_sla_hours}
                    onChange={(e) => setReminders((p) => ({ ...p, receipt_review_sla_hours: Number(e.target.value || 0) }))} />
           </Field>
-          <SaveBar onSave={() => saveGroup('reminders', reminders)} pending={put.isPending} />
         </SectionCard>
 
         {/* ── Support contact ───────────────────────────────────── */}
@@ -169,7 +175,6 @@ export default function PlatformSettingsPage() {
             <input type="email" className={inputCls} value={support.company_email}
                    onChange={(e) => setSupport((p) => ({ ...p, company_email: e.target.value }))} />
           </Field>
-          <SaveBar onSave={() => saveGroup('support', support)} pending={put.isPending} />
         </SectionCard>
 
         {/* ── Billing currency / fees ───────────────────────────── */}
@@ -179,25 +184,15 @@ export default function PlatformSettingsPage() {
           <KV k={t('platformSettings.taxIncluded')} v={t('platformSettings.yes')} />
           <p className="mt-3 text-[12px] text-muted">{t('platformSettings.billingNote')}</p>
         </SectionCard>
-
-        {/* ── Custom KV store ───────────────────────────────────── */}
-        <SectionCard icon={<ShieldAlert size={18} />} title={t('platformSettings.customKvTitle')} hint={t('platformSettings.customKvHint')}>
-          {q.isLoading && <div className="text-sm text-muted">{t('common.loading')}</div>}
-          {!q.isLoading && (q.data?.length ?? 0) === 0 && (
-            <div className="text-sm text-muted">{t('platformSettings.noCustomKv')}</div>
-          )}
-          <ul className="space-y-1.5">
-            {q.data?.map((s) => (
-              <li key={s.key} className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="font-mono text-[12px] text-ink-soft">{s.key}</span>
-                <span className="truncate font-mono text-[12px] text-muted">{JSON.stringify(s.value).slice(0, 80)}</span>
-              </li>
-            ))}
-          </ul>
-        </SectionCard>
       </div>
 
-      <CustomKvModal open={openKv} onClose={() => setOpenKv(false)} />
+      {/* Single save for the whole page — also sticky on mobile. */}
+      <div className="mt-6 flex justify-end">
+        <Button variant="primary" size="md" onClick={saveAll} disabled={put.isPending}>
+          {put.isPending ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+          {saved ? t('common.saved', 'Saqlandi') : t('common.save')}
+        </Button>
+      </div>
     </>
   );
 }
@@ -228,54 +223,3 @@ function KV({ k, v }: { k: string; v: string }) {
   );
 }
 
-function SaveBar({ onSave, pending }: { onSave: () => void | Promise<void>; pending: boolean }) {
-  const { t } = useTranslation();
-  return (
-    <div className="mt-3 flex items-center justify-end gap-2">
-      <Button variant="primary" size="sm" onClick={onSave} disabled={pending}>
-        {pending ? '…' : <><CheckCircle2 size={14} /> {t('common.save')}</>}
-      </Button>
-    </div>
-  );
-}
-
-function CustomKvModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useTranslation();
-  const put = usePutSetting();
-  const [k, setK] = useState('');
-  const [v, setV] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (!open) { setK(''); setV(''); setErr(null); } }, [open]);
-
-  const submit = async () => {
-    setErr(null);
-    let parsed: unknown = v;
-    try { parsed = JSON.parse(v); } catch { /* keep as string */ }
-    try { await put.mutateAsync({ key: k.trim(), value: parsed }); onClose(); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      setErr(e.response?.data?.detail ?? 'failed');
-    }
-  };
-
-  return (
-    <Modal open={open} onClose={onClose} title={t('platformSettings.addCustomKv')}
-           footer={
-             <>
-               <Button variant="outline" size="md" onClick={onClose}>{t('common.cancel')}</Button>
-               <Button variant="primary" size="md" onClick={submit} disabled={put.isPending}>{t('common.save')}</Button>
-             </>
-           }>
-      <div className="grid gap-3">
-        <Field label={t('platformSettings.kvKey')} required hint="snake_case">
-          <input className={inputCls} value={k} onChange={(e) => setK(e.target.value)} placeholder="ads_enabled" />
-        </Field>
-        <Field label={t('platformSettings.kvValue')} hint={t('platformSettings.kvValueHint')}>
-          <textarea className={inputCls + ' min-h-[80px] resize-y py-2 font-mono text-xs'}
-                    value={v} onChange={(e) => setV(e.target.value)} placeholder='true' />
-        </Field>
-        {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
-      </div>
-    </Modal>
-  );
-}

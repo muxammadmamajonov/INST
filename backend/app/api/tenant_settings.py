@@ -90,6 +90,7 @@ class TenantSettingsPatch(BaseModel):
     calc:          CalcDefaultsIn | None = None
     payments:      PaymentsIn | None = None
     customer_form: CustomerFormIn | None = None
+    product_form:  ProductFormIn | None = None
     risk:          RiskNetworkIn | None = None
     sms:           SmsConfigIn | None = None
 
@@ -119,6 +120,23 @@ class CustomerFormIn(BaseModel):
     """Custom field definitions controlled by the tenant."""
     fields:       list[dict] | None = None
     auto_approve: bool | None = None
+
+
+class ProductFormIn(BaseModel):
+    """Named, typed catalog attribute definitions controlled by the tenant."""
+    fields: list[dict] | None = None
+
+
+# Sensible out-of-the-box catalog fields for a phone shop. Returned whenever
+# the tenant hasn't customised their own — so the product form is never blank.
+DEFAULT_PRODUCT_FIELDS: list[dict] = [
+    {"key": "brand",   "label": "Brend",      "type": "text",   "required": True,  "order": 0},
+    {"key": "model",   "label": "Model",      "type": "text",   "required": True,  "order": 1},
+    {"key": "storage", "label": "Xotira",     "type": "text",   "required": False, "order": 2},
+    {"key": "color",   "label": "Rang",       "type": "text",   "required": False, "order": 3},
+    {"key": "imei1",   "label": "IMEI 1",     "type": "imei",   "required": True,  "max_length": 14, "order": 4},
+    {"key": "imei2",   "label": "IMEI 2",     "type": "imei",   "required": False, "max_length": 14, "order": 5},
+]
 
 
 class BotConfigIn(BaseModel):
@@ -177,6 +195,9 @@ def _serialize(s: TenantSettings) -> dict:
         "customer_form": {
             "fields":       s.customer_form_fields or [],
             "auto_approve": s.auto_approve_customers,
+        },
+        "product_form": {
+            "fields": s.product_form_fields or DEFAULT_PRODUCT_FIELDS,
         },
         "risk": {
             "risk_network_opt_in": bool(getattr(s, "risk_network_opt_in", False)),
@@ -249,6 +270,20 @@ async def patch_settings(
             s.customer_form_fields = body.customer_form.fields
         if body.customer_form.auto_approve is not None:
             s.auto_approve_customers = body.customer_form.auto_approve
+
+    if body.product_form and body.product_form.fields is not None:
+        # Same plan cap as customer fields — Trial/Lite get the built-in
+        # defaults only (cap 0), Pro 20, Custom ~999.
+        plan = (await db.execute(
+            select(Plan).where(Plan.code == tenant.plan_code)
+        )).scalar_one_or_none()
+        cap = plan.max_custom_fields if plan else 0
+        if len(body.product_form.fields) > cap:
+            raise HTTPException(
+                status.HTTP_402_PAYMENT_REQUIRED,
+                f"plan_custom_fields_limit:{cap}",
+            )
+        s.product_form_fields = body.product_form.fields
 
     await db.commit()
     await db.refresh(s)

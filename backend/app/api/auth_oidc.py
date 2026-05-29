@@ -93,11 +93,15 @@ async def telegram_start() -> StartResponse:
     # Park the verifier server-side keyed by state. Telegram echoes back state
     # so we can recover the verifier without trusting the client.
     rds = get_redis()
-    await rds.setex(
-        f"oidc:state:{state}",
-        STATE_TTL_SECONDS,
-        f"{verifier}|{redirect_uri}|{nonce}",
-    )
+    try:
+        await rds.setex(
+            f"oidc:state:{state}",
+            STATE_TTL_SECONDS,
+            f"{verifier}|{redirect_uri}|{nonce}",
+        )
+    except Exception as e:  # transient Upstash/Redis outage — fail clean, not 500
+        log.warning("oidc.start_redis_unavailable err=%s", e)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "auth_store_unavailable") from e
 
     params = {
         "client_id":             settings.telegram_login_client_id,
@@ -131,7 +135,11 @@ async def telegram_callback(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "oidc_credentials_unset")
 
     rds = get_redis()
-    stashed = await rds.get(f"oidc:state:{payload.state}")
+    try:
+        stashed = await rds.get(f"oidc:state:{payload.state}")
+    except Exception as e:
+        log.warning("oidc.callback_redis_unavailable err=%s", e)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "auth_store_unavailable") from e
     if not stashed:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "state_expired_or_unknown")
     await rds.delete(f"oidc:state:{payload.state}")  # one-shot
@@ -163,7 +171,13 @@ async def telegram_callback(
             status.HTTP_401_UNAUTHORIZED,
             f"token_exchange_failed: {r.status_code} {r.text[:300]}",
         )
-    tokens = r.json()
+    try:
+        tokens = r.json()
+    except Exception as e:
+        log.warning("oidc.token_response_not_json body=%s", r.text[:300])
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "token_response_not_json") from e
+    if not isinstance(tokens, dict):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "token_response_unexpected")
     log.info("oidc.token_response keys=%s", list(tokens.keys()))
 
     id_token = tokens.get("id_token")
