@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { cn } from '@/lib/cn';
 import {
   useCatalogCategories, useCatalogBrands, useCatalogModels,
@@ -158,11 +159,11 @@ function Pane({ title, onAdd, empty, isLoading, items, deleteHook }: PaneProps) 
               </button>
               <button
                 onClick={async () => {
-                  if (!confirm(t('platformCatalog.deleteConfirm'))) return;
+                  if (!(await confirmDialog({ message: t('platformCatalog.deleteConfirm'), danger: true, confirmLabel: t('common.delete') }))) return;
                   try { await del.mutateAsync(it.id); }
                   catch (ex) {
                     const e = ex as { response?: { data?: { detail?: string } } };
-                    alert(e.response?.data?.detail ?? 'failed');
+                    toast.error(e.response?.data?.detail ?? 'failed');
                   }
                 }}
                 disabled={del.isPending}

@@ -7,6 +7,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { StatusBadge } from '@/components/ui/Badge';
 import { MobileHeader, FilterMenu } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
 import {
   useApproveCustomer, useDeleteCustomer, useRejectCustomer,
@@ -38,11 +39,11 @@ export default function TenantCustomersPage() {
   const openEdit = (c: CustomerRow) => { setEditing(c); setOpen(true); };
 
   const onDelete = async (c: CustomerRow) => {
-    if (!confirm(t('customers.deleteConfirm', { name: c.full_name }))) return;
+    if (!(await confirmDialog({ message: t('customers.deleteConfirm', { name: c.full_name }), danger: true, confirmLabel: t('common.delete') }))) return;
     try { await del.mutateAsync(c.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 
@@ -50,15 +51,15 @@ export default function TenantCustomersPage() {
     try { await approve.mutateAsync(c.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
   const onReject = async (c: CustomerRow) => {
-    if (!confirm(t('customers.rejectConfirm', { name: c.full_name, defaultValue: `Reject ${c.full_name}?` }))) return;
+    if (!(await confirmDialog({ message: t('customers.rejectConfirm', { name: c.full_name, defaultValue: `Reject ${c.full_name}?` }), danger: true, confirmLabel: t('customers.reject', { defaultValue: 'Rad etish' }) }))) return;
     try { await reject.mutateAsync(c.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 

@@ -10,6 +10,7 @@ import { usePlatformReferrals, type ReferralRow } from '@/lib/queries';
 import { useCreateReferral } from '@/lib/mutations';
 import { money, shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { toast } from '@/lib/feedback';
 
 export default function PlatformReferralsPage() {
   const { t } = useTranslation();
@@ -25,7 +26,7 @@ export default function PlatformReferralsPage() {
       setLink(res.share_url);
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 

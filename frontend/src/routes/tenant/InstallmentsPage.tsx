@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { SegmentBar, FilterMenu } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { EmptyCard } from './CustomersPage';
 import { InstallmentModal } from './_modals/InstallmentModal';
 
@@ -39,11 +40,11 @@ export default function TenantInstallmentsPage() {
   ];
 
   const onDelete = async (i: InstallmentRow) => {
-    if (!confirm(t('installments.deleteConfirm', { ref: i.contract_number ?? i.id.slice(0, 8) }))) return;
+    if (!(await confirmDialog({ message: t('installments.deleteConfirm', { ref: i.contract_number ?? i.id.slice(0, 8) }), danger: true, confirmLabel: t('common.delete') }))) return;
     try { await del.mutateAsync(i.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 
@@ -195,6 +196,6 @@ async function openContractPdf(installmentId: string): Promise<void> {
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   } catch (err) {
     const e = err as { response?: { data?: { detail?: string } }; message?: string };
-    alert(e.response?.data?.detail ?? e.message ?? 'PDF render failed');
+    toast.error(e.response?.data?.detail ?? e.message ?? 'PDF render failed');
   }
 }

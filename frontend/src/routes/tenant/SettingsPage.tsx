@@ -10,6 +10,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
+import { confirmDialog } from '@/lib/feedback';
 import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
 import {
@@ -463,7 +464,7 @@ function BotTab({ data }: { data: TenantSettingsBundle }) {
   };
 
   const deactivateClick = async () => {
-    if (!confirm(t('tenantSettings.bot_deactivateConfirm'))) return;
+    if (!(await confirmDialog({ message: t('tenantSettings.bot_deactivateConfirm'), danger: true }))) return;
     try { await deactivate.mutateAsync(); setOk(t('tenantSettings.bot_deactivated')); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };

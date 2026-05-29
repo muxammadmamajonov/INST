@@ -6,6 +6,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { toast } from '@/lib/feedback';
 import { usePlatformSettings } from '@/lib/queries';
 import { usePutSetting } from '@/lib/mutations';
 
@@ -88,7 +89,7 @@ export default function PlatformSettingsPage() {
       setTimeout(() => setSaved(false), 2000);
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? 'failed');
+      toast.error(e.response?.data?.detail ?? 'failed');
     }
   };
 

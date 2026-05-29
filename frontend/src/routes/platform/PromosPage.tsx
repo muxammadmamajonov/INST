@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { usePlatformPromos, type PromoRow } from '@/lib/queries';
 import { useDeletePromo } from '@/lib/mutations';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { CreatePromoModal } from './_modals/CreatePromoModal';
 
 export default function PlatformPromosPage() {
@@ -20,11 +21,11 @@ export default function PlatformPromosPage() {
   const del = useDeletePromo();
 
   const onDelete = async (p: PromoRow) => {
-    if (!confirm(t('platformPromos.deleteConfirm', { code: p.code }))) return;
+    if (!(await confirmDialog({ message: t('platformPromos.deleteConfirm', { code: p.code }), danger: true, confirmLabel: t('common.delete') }))) return;
     try { await del.mutateAsync(p.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 

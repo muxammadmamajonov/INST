@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { money } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { ProgressRing } from '@/components/mobile/primitives';
+import { toast } from '@/lib/feedback';
 
 /** Mijoz · bitta kredit batafsil sahifa.
  *
@@ -250,6 +251,6 @@ async function openCustomerContractPdf(installmentId: string): Promise<void> {
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   } catch (err) {
     const e = err as { response?: { data?: { detail?: string } }; message?: string };
-    alert(e.response?.data?.detail ?? e.message ?? 'PDF failed');
+    toast.error(e.response?.data?.detail ?? e.message ?? 'PDF failed');
   }
 }

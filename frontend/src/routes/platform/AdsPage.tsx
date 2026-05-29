@@ -10,6 +10,7 @@ import { usePlatformAds, type AdRow } from '@/lib/queries';
 import { useDeleteAd } from '@/lib/mutations';
 import { money, shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { CreateAdModal } from './_modals/CreateAdModal';
 
 export default function PlatformAdsPage() {
@@ -21,11 +22,11 @@ export default function PlatformAdsPage() {
   const del = useDeleteAd();
 
   const onDelete = async (a: AdRow) => {
-    if (!confirm(t('platformAds.deleteConfirm', { name: a.name }))) return;
+    if (!(await confirmDialog({ message: t('platformAds.deleteConfirm', { name: a.name }), danger: true, confirmLabel: t('common.delete') }))) return;
     try { await del.mutateAsync(a.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 

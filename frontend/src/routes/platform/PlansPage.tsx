@@ -11,6 +11,7 @@ import { usePlatformPlans, type PlanRow } from '@/lib/queries';
 import { useCreatePlan, useDeletePlan } from '@/lib/mutations';
 import { money } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { EditPlanModal } from './_modals/EditPlanModal';
 
 const ALL_CODES = ['trial', 'lite', 'pro', 'custom'] as const;
@@ -36,25 +37,25 @@ export default function PlatformPlansPage() {
   const onAdd = async () => {
     const code = missingCodes[0];
     if (!code) {
-      alert(t('platformPlans.allExist', "Barcha to'rt tarif (trial/lite/pro/custom) allaqachon mavjud."));
+      toast.info(t('platformPlans.allExist', "Barcha to'rt tarif (trial/lite/pro/custom) allaqachon mavjud."));
       return;
     }
     try {
       await createPlan.mutateAsync({ code, name_uz: code.toUpperCase(), name_ru: code.toUpperCase(), price_monthly: 0 });
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 
   const onDelete = async (code: string) => {
-    if (!confirm(t('platformPlans.deleteConfirm', "Bu tarifni o'chirishni istaysizmi?"))) return;
+    if (!(await confirmDialog({ message: t('platformPlans.deleteConfirm', "Bu tarifni o'chirishni istaysizmi?"), danger: true, confirmLabel: t('common.delete') }))) return;
     try {
       await deletePlan.mutateAsync(code);
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
       const detail = e.response?.data?.detail;
-      alert(detail === 'plan_in_use'
+      toast.error(detail === 'plan_in_use'
         ? t('platformPlans.inUse', "Bu tarifdan foydalanayotgan bizneslar bor — avval ularni boshqa tarifga o'tkazing.")
         : (detail ?? t('common.errorLoading')));
     }

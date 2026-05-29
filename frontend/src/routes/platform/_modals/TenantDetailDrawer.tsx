@@ -8,6 +8,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { useSetTenantStatus, useDeleteTenant } from '@/lib/mutations';
 import type { TenantRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
+import { confirmDialog, toast } from '@/lib/feedback';
 
 interface Props { tenant: TenantRow | null; onClose: () => void }
 
@@ -28,13 +29,13 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
   };
 
   const onDelete = async () => {
-    if (!confirm(t('platformTenants.deleteConfirm', "Bu biznesni butunlay o'chirishni istaysizmi? Bu amalni qaytarib bo'lmaydi."))) return;
+    if (!(await confirmDialog({ message: t('platformTenants.deleteConfirm', "Bu biznesni butunlay o'chirishni istaysizmi? Bu amalni qaytarib bo'lmaydi."), danger: true, confirmLabel: t('common.delete') }))) return;
     try {
       await del.mutateAsync(tenant.id);
       onClose();
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
   return (

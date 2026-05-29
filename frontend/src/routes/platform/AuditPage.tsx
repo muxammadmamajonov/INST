@@ -9,6 +9,7 @@ import { usePlatformAudit, type AuditRow } from '@/lib/queries';
 import { useClearAudit } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 
 export default function PlatformAuditPage() {
   const { t } = useTranslation();
@@ -18,11 +19,11 @@ export default function PlatformAuditPage() {
   const [detail, setDetail] = useState<AuditRow | null>(null);
 
   const onClear = async () => {
-    if (!confirm(t('audit.clearConfirm', "Butun audit jurnalini tozalashni istaysizmi? Bu amalni qaytarib bo'lmaydi."))) return;
+    if (!(await confirmDialog({ message: t('audit.clearConfirm', "Butun audit jurnalini tozalashni istaysizmi? Bu amalni qaytarib bo'lmaydi."), danger: true, confirmLabel: t('audit.clearAll', 'Hammasini tozalash') }))) return;
     try { await clear.mutateAsync(); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 
