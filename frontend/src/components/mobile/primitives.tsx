@@ -1,4 +1,78 @@
+import type { ReactNode } from 'react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { cn } from '@/lib/cn';
+
+/**
+ * Compact mobile page header — optional back button, subtitle kicker + title,
+ * and an optional accent "+" action (or any custom action node).
+ */
+export function MobileHeader({
+  title, subtitle, onAdd, onBack, action, addLabel,
+}: {
+  title: string; subtitle?: string; onAdd?: () => void; onBack?: () => void;
+  action?: ReactNode; addLabel?: string;
+}) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {onBack && (
+          <button onClick={onBack} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5" aria-label={addLabel ?? 'back'}>
+            <ArrowLeft size={18} />
+          </button>
+        )}
+        <div className="min-w-0">
+          {subtitle && <div className="truncate text-[12px] text-muted">{subtitle}</div>}
+          <div className="truncate text-2xl font-semibold tracking-tight">{title}</div>
+        </div>
+      </div>
+      {action}
+      {!action && onAdd && (
+        <button onClick={onAdd} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-pop" aria-label={addLabel ?? 'add'}>
+          <Plus size={20} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Horizontally-scrollable pill filter chips with optional counts. */
+export function FilterChips<T extends string>({
+  value, onChange, options,
+}: { value: T; onChange: (v: T) => void; options: { key: T; label: string; count?: number }[] }) {
+  return (
+    <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">
+      {options.map((o) => (
+        <button
+          key={o.key}
+          onClick={() => onChange(o.key)}
+          className={cn(
+            'shrink-0 rounded-pill px-3.5 py-1.5 text-[12px] font-semibold transition',
+            value === o.key ? 'bg-ink text-white' : 'border border-line bg-surface text-ink-soft',
+          )}
+        >
+          {o.label}
+          {o.count != null && <span className={value === o.key ? ' text-white/60' : ' text-muted'}> {o.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Small stat tile with a colored status dot — used in mobile dashboard grids. */
+export function StatTile({
+  dot, label, value, sub,
+}: { dot: string; label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-card border border-line bg-surface p-4">
+      <div className="flex items-center gap-1.5">
+        <span className={cn('h-1.5 w-1.5 rounded-full', dot)} />
+        <span className="text-[11px] text-muted">{label}</span>
+      </div>
+      <div className="mt-1.5 font-mono text-[18px] font-semibold tabular-nums">{value}</div>
+      {sub && <div className="mt-1 text-[10.5px] text-muted">{sub}</div>}
+    </div>
+  );
+}
 
 /**
  * Circular term-progress dial (paid / total). Matches the mockup's payment ring.

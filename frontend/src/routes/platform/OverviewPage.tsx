@@ -7,6 +7,8 @@ import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { usePlatformOverview, usePlatformRiskStats } from '@/lib/queries';
+import { money } from '@/lib/format';
+import { MobileHeader } from '@/components/mobile/primitives';
 
 /** Platforma admin · Overview. All visible strings go through t(). */
 export default function PlatformOverviewPage() {
@@ -33,20 +35,71 @@ export default function PlatformOverviewPage() {
   ];
   const totalTenants = o?.tenants_total ?? 0;
 
+  const tenantSegs = statusSlices.filter((s) => s.value > 0);
+
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.overview').toUpperCase()}`}
-        title={t('nav.overview')}
-        subtitle={t('platformOverview.subtitle', {
-          tenants: totalTenants,
-          installments: o?.active_installments ?? 0,
-        })}
-        actions={<DesktopActionBar />}
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.overview').toUpperCase()}`}
+          title={t('nav.overview')}
+          subtitle={t('platformOverview.subtitle', {
+            tenants: totalTenants,
+            installments: o?.active_installments ?? 0,
+          })}
+          actions={<DesktopActionBar />}
+        />
+      </div>
+
+      {/* ── Mobile dashboard (mockup-style) ─────────────────────────── */}
+      <div className="md:hidden">
+        <MobileHeader title={t('nav.overview')} subtitle={t('platformOverview.subtitle', { tenants: totalTenants, installments: o?.active_installments ?? 0 })} />
+
+        <div className="rounded-card border border-line bg-surface p-5">
+          <div className="text-[11px] font-medium uppercase tracking-kicker text-muted">{t('platformOverview.mrrEstimate')}</div>
+          <div className="mt-1.5 flex items-baseline gap-1.5 font-mono leading-none">
+            <span className="text-[32px] font-semibold tabular-nums tracking-tight">{money(o?.mrr_estimate_uzs ?? 0)}</span>
+            <span className="text-[13px] text-muted">{t('billing.currency')}</span>
+          </div>
+          <div className="mt-3"><Spark data={revenueSeries} /></div>
+        </div>
+
+        <div className="mt-3 rounded-card border border-line bg-surface p-5">
+          <div className="flex items-baseline justify-between">
+            <h3 className="text-[13px] font-semibold">{t('platformOverview.tenantsByStatus')}</h3>
+            <span className="text-[11px] text-muted">{totalTenants} {t('common.all').toLowerCase()}</span>
+          </div>
+          <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-cream">
+            {tenantSegs.map((s) => (
+              <div key={s.key} style={{ width: `${totalTenants ? (s.value / totalTenants) * 100 : 0}%`, background: s.color }} />
+            ))}
+          </div>
+          <div className="mt-3 grid grid-cols-4 gap-2">
+            {statusSlices.map((s) => (
+              <div key={s.key}>
+                <div className="flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.color }} />
+                  <span className="text-[10.5px] text-muted">{s.label}</span>
+                </div>
+                <div className="mt-1 font-mono text-[15px] font-semibold tabular-nums">{s.value}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-card bg-ink p-5 text-white">
+          <div>
+            <div className="text-[11px] font-medium uppercase tracking-kicker text-white/55">{t('platformOverview.awaitingApproval')}</div>
+            <div className="mt-1 text-xl font-semibold">{t('platformOverview.receiptsCount', { count: o?.pending_receipts ?? 0 })}</div>
+          </div>
+          <Button variant="primary" size="md" className="shrink-0 rounded-pill">
+            {t('platformOverview.review')} <ArrowUpRight size={15} />
+          </Button>
+        </div>
+      </div>
 
       {/* KPI row */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="hidden grid-cols-1 gap-4 sm:grid-cols-2 md:grid xl:grid-cols-4">
         <KpiCard
           label={t('platformOverview.mrrEstimate')}
           value={o?.mrr_estimate_uzs ?? 0}
@@ -76,7 +129,7 @@ export default function PlatformOverviewPage() {
       </section>
 
       {/* Charts row */}
-      <section className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <section className="mt-6 hidden grid-cols-1 gap-4 md:grid xl:grid-cols-2">
         <div className="card p-5">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-base font-semibold">{t('platformOverview.revenueChart')}</h3>
@@ -102,7 +155,7 @@ export default function PlatformOverviewPage() {
       </section>
 
       {/* Awaiting approval + ad reach */}
-      <section className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <section className="mt-6 hidden grid-cols-1 gap-4 md:grid xl:grid-cols-2">
         <div className="rounded-card bg-ink text-white p-6 flex items-center justify-between gap-4">
           <div>
             <div className="kicker text-white/55 mb-2">{t('platformOverview.awaitingApproval')}</div>
