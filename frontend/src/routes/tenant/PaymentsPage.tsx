@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Receipt, Wallet, X } from 'lucide-react';
+import { Check, CheckCheck, Loader2, Receipt, Wallet, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/Badge';
 import { MobileHeader, FilterMenu } from '@/components/mobile/primitives';
@@ -39,6 +39,23 @@ export default function TenantPaymentsPage() {
       toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const onApproveAll = async () => {
+    const pend = allRows.filter((p) => p.status === 'pending');
+    if (pend.length === 0) return;
+    if (!(await confirmDialog({
+      message: t('tenantPayments.approveAllConfirm', { count: pend.length, defaultValue: `{{count}} ta to'lovni tasdiqlaysizmi?` }),
+      confirmLabel: t('tenantPayments.approve', { defaultValue: 'Tasdiqlash' }),
+    }))) return;
+    setBulkBusy(true);
+    let ok = 0;
+    for (const p of pend) {
+      try { await approve.mutateAsync(p.id); ok += 1; } catch { /* keep going */ }
+    }
+    setBulkBusy(false);
+    toast.success(t('tenantPayments.approvedN', { count: ok, defaultValue: `{{count}} ta tasdiqlandi` }));
+  };
+
   const onReject = async (p: PaymentRow) => {
     if (!(await confirmDialog({
       message: t('tenantPayments.rejectConfirm', { name: p.customer_name ?? '', amount: money(p.amount), defaultValue: "Bu to'lovni rad etasizmi?" }),
@@ -66,18 +83,30 @@ export default function TenantPaymentsPage() {
         <MobileHeader title={t('nav.payments')} subtitle={subtitle} />
       </div>
 
-      <FilterMenu
-        value={statusFilter}
-        onChange={setStatusFilter}
-        label={t('common.filter')}
-        options={[
-          { key: '',         label: t('tenantPayments.filterAll',      { defaultValue: 'Hammasi' }) },
-          { key: 'pending',  label: t('tenantPayments.filterPending',  { defaultValue: 'Tasdiqlash kutilmoqda' }), count: pendingCount || undefined },
-          { key: 'approved', label: t('tenantPayments.filterApproved', { defaultValue: 'Tasdiqlangan' }) },
-          { key: 'rejected', label: t('tenantPayments.filterRejected', { defaultValue: 'Rad etilgan' }) },
-          { key: 'refunded', label: t('tenantPayments.filterRefunded', { defaultValue: 'Qaytarilgan' }) },
-        ]}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterMenu
+          value={statusFilter}
+          onChange={setStatusFilter}
+          label={t('common.filter')}
+          options={[
+            { key: '',         label: t('tenantPayments.filterAll',      { defaultValue: 'Hammasi' }) },
+            { key: 'pending',  label: t('tenantPayments.filterPending',  { defaultValue: 'Tasdiqlash kutilmoqda' }), count: pendingCount || undefined },
+            { key: 'approved', label: t('tenantPayments.filterApproved', { defaultValue: 'Tasdiqlangan' }) },
+            { key: 'rejected', label: t('tenantPayments.filterRejected', { defaultValue: 'Rad etilgan' }) },
+            { key: 'refunded', label: t('tenantPayments.filterRefunded', { defaultValue: 'Qaytarilgan' }) },
+          ]}
+        />
+        {pendingCount > 0 && (
+          <button
+            onClick={onApproveAll}
+            disabled={bulkBusy}
+            className="mb-4 inline-flex h-10 items-center gap-1.5 rounded-pill bg-success px-4 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
+          >
+            {bulkBusy ? <Loader2 size={15} className="animate-spin" /> : <CheckCheck size={15} />}
+            {t('tenantPayments.approveAll', { count: pendingCount, defaultValue: `Hammasini tasdiqlash ({{count}})` })}
+          </button>
+        )}
+      </div>
 
       {/* ── Mobile card list ─────────────────────────────────────────── */}
       <div className="md:hidden">

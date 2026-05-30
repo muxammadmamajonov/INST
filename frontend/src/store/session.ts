@@ -17,6 +17,9 @@ interface SessionState {
   resolvePersona: () => Persona;
   /** Role inside the currently active tenant, if any. */
   activeRole: () => TenantRole | null;
+  /** True only for a platform super-admin. Support is read-only: the backend
+   *  enforces this (403 on mutations); the UI hides destructive controls. */
+  canManagePlatform: () => boolean;
   reset: () => void;
 }
 
@@ -48,6 +51,7 @@ export const useSession = create<SessionState>()(
         if (!me || !id) return null;
         return me.tenants.find((t) => t.id === id)?.role ?? null;
       },
+      canManagePlatform: () => get().me?.platformRole === 'super_admin',
       reset: () => set({ me: null, activeTenantId: null, impersonating: false, impersonatingName: null }),
     }),
     {

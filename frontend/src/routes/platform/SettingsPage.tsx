@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, Bell, CheckCircle2, ChevronRight, Coins, Loader2, Megaphone, Settings as SettingsIcon,
+  ArrowLeft, Bell, CheckCircle2, ChevronRight, Coins, ListChecks, Loader2, Megaphone, Plus,
+  Settings as SettingsIcon, Trash2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -11,10 +12,11 @@ import { Select } from '@/components/ui/Select';
 import { TelegramInput } from '@/components/ui/FormFields';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { toast } from '@/lib/feedback';
-import { usePlatformSettings } from '@/lib/queries';
+import { usePlatformSettings, useOnboardingOptions, type BizType, type HowFoundOption } from '@/lib/queries';
 import { usePutSetting } from '@/lib/mutations';
+import { slugify } from '@/lib/catalogSchema';
 
-type TabKey = 'defaults' | 'reminders' | 'support' | 'billing';
+type TabKey = 'defaults' | 'reminders' | 'support' | 'billing' | 'onboarding';
 
 /**
  * Platforma admin · Sozlamalar — menu-list → sub-page (Profile pattern).
@@ -91,6 +93,7 @@ export default function PlatformSettingsPage() {
     { key: 'defaults',  label: t('platformSettings.defaultsTitle'),  sub: t('platformSettings.defaultsHint'),  icon: SettingsIcon },
     { key: 'reminders', label: t('platformSettings.remindersTitle'), sub: t('platformSettings.remindersHint'), icon: Bell },
     { key: 'support',   label: t('platformSettings.supportTitle'),   sub: t('platformSettings.supportHint'),   icon: Megaphone },
+    { key: 'onboarding',label: t('platformSettings.onboardingTitle', 'Onboarding'), sub: t('platformSettings.onboardingHint', 'Biznes turlari va manbalar'), icon: ListChecks },
     { key: 'billing',   label: t('platformSettings.billingTitle'),   sub: t('platformSettings.billingHint'),   icon: Coins },
   ];
   const current = tabs.find((tt) => tt.key === tab);
@@ -222,6 +225,8 @@ export default function PlatformSettingsPage() {
             </SectionCard>
           )}
 
+          {tab === 'onboarding' && <OnboardingTab />}
+
           {tab === 'billing' && (
             <SectionCard icon={<Coins size={18} />} title={t('platformSettings.billingTitle')} hint={t('platformSettings.billingHint')}>
               <KV k={t('platformSettings.baseCurrency')} v="UZS" />
@@ -233,6 +238,96 @@ export default function PlatformSettingsPage() {
         </div>
       )}
     </>
+  );
+}
+
+// ── Onboarding taxonomies (business types + acquisition channels) ─────────────
+
+function OnboardingTab() {
+  const { t } = useTranslation();
+  const options = useOnboardingOptions();
+  const put = usePutSetting();
+  const [types, setTypes] = useState<BizType[]>([]);
+  const [channels, setChannels] = useState<HowFoundOption[]>([]);
+  const [ok, setOk] = useState(false);
+
+  useEffect(() => {
+    if (options.data) {
+      setTypes(options.data.business_types);
+      setChannels(options.data.how_found_options);
+    }
+  }, [options.data]);
+
+  const save = async () => {
+    setOk(false);
+    // Normalise: derive a slug/value from the name when missing; drop blanks.
+    const cleanTypes = types
+      .filter((x) => x.name_uz.trim() || x.name_ru.trim())
+      .map((x) => ({ ...x, slug: x.slug || slugify(x.name_uz || x.name_ru) }));
+    const cleanChannels = channels
+      .filter((x) => x.label_uz.trim() || x.label_ru.trim())
+      .map((x) => ({ ...x, value: x.value || slugify(x.label_uz || x.label_ru).replace(/-/g, '_') }));
+    try {
+      await put.mutateAsync({ key: 'business_types', value: cleanTypes });
+      await put.mutateAsync({ key: 'how_found_options', value: cleanChannels });
+      setTypes(cleanTypes); setChannels(cleanChannels);
+      setOk(true); setTimeout(() => setOk(false), 2500);
+      options.refetch();
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      toast.error(e.response?.data?.detail ?? 'failed');
+    }
+  };
+
+  const setType = (i: number, p: Partial<BizType>) => setTypes((a) => a.map((x, idx) => idx === i ? { ...x, ...p } : x));
+  const setChan = (i: number, p: Partial<HowFoundOption>) => setChannels((a) => a.map((x, idx) => idx === i ? { ...x, ...p } : x));
+
+  return (
+    <div className="space-y-5">
+      <SectionCard icon={<ListChecks size={18} />} title={t('platformSettings.bizTypesTitle', 'Biznes turlari')}
+                   hint={t('platformSettings.bizTypesHint', 'Onboarding sehrgarida ko‘rsatiladi. Emoji + ikki tildagi nom.')}>
+        <ul className="space-y-2">
+          {types.map((bt, i) => (
+            <li key={i} className="flex items-center gap-2">
+              <input className={inputCls + ' w-14 text-center'} value={bt.emoji ?? ''} maxLength={4}
+                     onChange={(e) => setType(i, { emoji: e.target.value })} placeholder="📦" />
+              <input className={inputCls} value={bt.name_uz} onChange={(e) => setType(i, { name_uz: e.target.value })} placeholder="UZ" />
+              <input className={inputCls} value={bt.name_ru} onChange={(e) => setType(i, { name_ru: e.target.value })} placeholder="RU" />
+              <button type="button" onClick={() => setTypes((a) => a.filter((_, idx) => idx !== i))}
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line text-danger hover:bg-[color:var(--c-danger-soft)]">
+                <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <Button variant="outline" size="sm" className="mt-3"
+                onClick={() => setTypes((a) => [...a, { slug: '', name_uz: '', name_ru: '', emoji: '' }])}>
+          <Plus size={14} /> {t('common.add', 'Qo‘shish')}
+        </Button>
+      </SectionCard>
+
+      <SectionCard icon={<Megaphone size={18} />} title={t('platformSettings.howFoundTitle', 'Bizni qanday topdingiz?')}
+                   hint={t('platformSettings.howFoundHint', 'Onboardingdagi javob variantlari.')}>
+        <ul className="space-y-2">
+          {channels.map((c, i) => (
+            <li key={i} className="flex items-center gap-2">
+              <input className={inputCls} value={c.label_uz} onChange={(e) => setChan(i, { label_uz: e.target.value })} placeholder="UZ" />
+              <input className={inputCls} value={c.label_ru} onChange={(e) => setChan(i, { label_ru: e.target.value })} placeholder="RU" />
+              <button type="button" onClick={() => setChannels((a) => a.filter((_, idx) => idx !== i))}
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line text-danger hover:bg-[color:var(--c-danger-soft)]">
+                <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <Button variant="outline" size="sm" className="mt-3"
+                onClick={() => setChannels((a) => [...a, { value: '', label_uz: '', label_ru: '' }])}>
+          <Plus size={14} /> {t('common.add', 'Qo‘shish')}
+        </Button>
+      </SectionCard>
+
+      <SaveBar onSave={save} pending={put.isPending} ok={ok} />
+    </div>
   );
 }
 

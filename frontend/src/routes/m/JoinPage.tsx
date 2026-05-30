@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Loader2 } from 'lucide-react';
 import { api, setSessionToken } from '@/lib/api';
 import { getTelegramWebApp, isInsideTelegramClient } from '@/lib/telegram';
 import { Logo } from '@/components/layout/Logo';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { PassportInput } from '@/components/ui/FormFields';
 import { Select } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
 
@@ -34,9 +35,9 @@ interface InviteContext {
  *   4. Submit → backend creates the record and ties it to the user
  */
 export default function JoinPage() {
-  // `slug` only appears on the legacy /m/:slug/i/:token URL; the canonical
-  // /i/:token form has none — the backend resolves tenant from the token.
-  const { slug, token } = useParams<{ slug?: string; token: string }>();
+  // The canonical /i/:token form carries no slug — the backend resolves the
+  // tenant from the token. (Legacy /m/:slug/i/:token still routes here.)
+  const { token } = useParams<{ slug?: string; token: string }>();
   const { t } = useTranslation();
   const [ctx, setCtx]     = useState<InviteContext | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,12 +50,12 @@ export default function JoinPage() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone]   = useState('');
-  const [passSeries, setPassSeries] = useState('');
-  const [passNumber, setPassNumber] = useState('');
+  const [passport, setPassport] = useState('');
   const [jshshir, setJshshir] = useState('');
   const [birthdate, setBirthdate] = useState('');
   const [address, setAddress] = useState('');
   const [extra, setExtra] = useState<Record<string, string>>({});
+  const [showMore, setShowMore] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -93,7 +94,7 @@ export default function JoinPage() {
       const payload = ctx?.kind === 'customer'
         ? {
             init_data: initData, full_name: fullName, phone,
-            passport_series: passSeries || null, passport_number: passNumber || null,
+            passport_series: passport.slice(0, 2) || null, passport_number: passport.slice(2) || null,
             jshshir: jshshir || null, birthdate: birthdate || null,
             address: address || null, locale: 'uz', extra,
           }
@@ -189,29 +190,36 @@ export default function JoinPage() {
                 <input className={inputCls} value={phone} required inputMode="tel"
                        onChange={(e) => setPhone(e.target.value)} placeholder="+998901234567" />
               </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t('join.passSeries')}>
-                  <input className={inputCls} maxLength={3} value={passSeries}
-                         onChange={(e) => setPassSeries(e.target.value.toUpperCase())} placeholder="AA" />
-                </Field>
-                <Field label={t('join.passNumber')}>
-                  <input className={inputCls} maxLength={9} value={passNumber} inputMode="numeric"
-                         onChange={(e) => setPassNumber(e.target.value.replace(/\D/g, ''))} placeholder="1234567" />
-                </Field>
-              </div>
-              <Field label={t('join.jshshir')} hint="14 digit">
-                <input className={inputCls} maxLength={14} value={jshshir} inputMode="numeric"
-                       onChange={(e) => setJshshir(e.target.value.replace(/\D/g, '').slice(0, 14))} />
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t('join.birthdate')}>
-                  <DatePicker value={birthdate} onChange={(iso) => setBirthdate(iso)} />
-                </Field>
-                <Field label={t('join.address')}>
-                  <input className={inputCls} value={address}
-                         onChange={(e) => setAddress(e.target.value)} />
-                </Field>
-              </div>
+
+              {/* Passport / JSHSHIR / birthdate / address are not needed to join —
+                  the shop collects them later at sale time. Keep onboarding to
+                  name + phone; surface the rest behind an opt-in disclosure so a
+                  customer can still pre-fill them if they want. */}
+              <button type="button" onClick={() => setShowMore((v) => !v)}
+                      className="flex items-center justify-between rounded-xl border border-line bg-cream px-4 py-3 text-sm font-medium text-ink-soft hover:bg-ink/5">
+                <span>{t('join.moreDetails', "Qo'shimcha ma'lumotlar (ixtiyoriy)")}</span>
+                <ChevronDown size={16} className={showMore ? 'rotate-180 transition' : 'transition'} />
+              </button>
+              {showMore && (
+                <div className="grid gap-4">
+                  <Field label={t('join.passport', 'Pasport (AA1234567)')}>
+                    <PassportInput value={passport} onChange={setPassport} />
+                  </Field>
+                  <Field label={t('join.jshshir')} hint="14 digit">
+                    <input className={inputCls} maxLength={14} value={jshshir} inputMode="numeric"
+                           onChange={(e) => setJshshir(e.target.value.replace(/\D/g, '').slice(0, 14))} />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label={t('join.birthdate')}>
+                      <DatePicker value={birthdate} onChange={(iso) => setBirthdate(iso)} />
+                    </Field>
+                    <Field label={t('join.address')}>
+                      <input className={inputCls} value={address}
+                             onChange={(e) => setAddress(e.target.value)} />
+                    </Field>
+                  </div>
+                </div>
+              )}
 
               {/* Tenant-defined extra fields */}
               {(ctx?.custom_fields ?? []).map((f) => (
@@ -265,16 +273,6 @@ export default function JoinPage() {
             {submitting && <Loader2 size={16} className="animate-spin" />}
             {t('join.submit')}
           </Button>
-
-          {/* The slug only exists on the legacy /m/<slug>/i/<token> URL; on
-              the canonical /i/<token> form we fall back to the tenant slug
-              returned with the invitation context. Hidden entirely when
-              neither is available — empty foot rather than "Slug: undefined". */}
-          {(slug ?? ctx?.tenant_slug) && (
-            <p className="text-center text-[11px] text-muted">
-              Slug: <span className="font-mono">{slug ?? ctx?.tenant_slug}</span>
-            </p>
-          )}
         </form>
       </div>
     </main>

@@ -259,6 +259,11 @@ class ProvisionTrialRequest(BaseModel):
     # trial itself is always a 14-day trial regardless.
     plan_code: str | None = Field(default=None, pattern="^(lite|pro|custom|scale)$")
     locale: str = Field(default="uz", pattern="^(uz|ru)$")
+    # Onboarding wizard — segment + acquisition attribution.
+    business_type: str | None = Field(default=None, max_length=48)
+    business_type_other: str | None = Field(default=None, max_length=120)
+    how_found: str | None = Field(default=None, max_length=48)
+    how_found_other: str | None = Field(default=None, max_length=120)
 
 
 class ProvisionTrialResponse(BaseModel):
@@ -302,6 +307,10 @@ async def provision_trial(
             "locale": payload.locale,
             "interested_plan": payload.plan_code,
             "contact_phone": payload.phone,
+            "business_type": payload.business_type,
+            "business_type_other": payload.business_type_other,
+            "how_found": payload.how_found,
+            "how_found_other": payload.how_found_other,
         },
         trial_days=14,
     )

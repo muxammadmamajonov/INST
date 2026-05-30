@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { ProductThumb } from '@/components/ui/ProductThumb';
 import { cn } from '@/lib/cn';
 import {
-  useCatalogBrands, useCatalogCategories, useCatalogModels,
+  useCatalogBrands, useCatalogCategories, useCatalogModels, useTenantSettings,
   type CatalogModelRow,
 } from '@/lib/queries';
 
@@ -49,8 +49,14 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
   const [model, setModel]       = useState<CatalogModelRow | null>(null);
   const [variant, setVariant]   = useState<Record<string, string>>({});
   const [search, setSearch]     = useState('');
+  const [showAll, setShowAll]   = useState(false);
 
-  const cats     = useCatalogCategories();
+  // Filter the catalog to the tenant's segment so a furniture shop doesn't
+  // wade through phones. "general"/"other" or the toggle → show everything.
+  const settings = useTenantSettings();
+  const bizType  = settings.data?.profile.business_type ?? null;
+  const segmented = !!bizType && bizType !== 'general' && bizType !== 'other';
+  const cats     = useCatalogCategories(segmented && !showAll ? bizType : null);
   const brands   = useCatalogBrands(catSlug);
   const models   = useCatalogModels(brandId);
 
@@ -161,6 +167,14 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
 
       {step === 'category' && (
         <>
+          {segmented && (
+            <button type="button" onClick={() => setShowAll((v) => !v)}
+                    className="mb-3 inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5 text-[12px] font-medium text-ink-soft hover:bg-ink/5">
+              {showAll
+                ? t('catalog.showSegment', 'Faqat mening sohamni ko‘rsatish')
+                : t('catalog.showAll', 'Barcha toifalarni ko‘rsatish')}
+            </button>
+          )}
           {cats.isLoading && <CenterLoader />}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {filteredCats.map((c) => (

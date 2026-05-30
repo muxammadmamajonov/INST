@@ -828,13 +828,15 @@ class InstallmentPatch(BaseModel):
     notes:         str | None = None
 
 
-def _installment_dict(ins: Installment, customer_name: str | None = None) -> dict:
+def _installment_dict(ins: Installment, customer_name: str | None = None,
+                      customer_phone: str | None = None) -> dict:
     return {
         "id":              str(ins.id),
         "reference":       ins.reference,
         "contract_number": ins.contract_number,
         "customer_id":     str(ins.customer_id),
         "customer_name":   customer_name,
+        "customer_phone":  customer_phone,
         "status":          ins.status.value,
         "total_amount":    int(ins.total_amount or 0),
         "down_payment":    int(ins.down_payment or 0),
@@ -880,11 +882,85 @@ async def list_installments(
         select(func.count(Installment.id)).where(Installment.tenant_id == tenant.id)
     )).scalar_one()
     names: dict = {}
+    phones: dict = {}
     cust_ids = {i.customer_id for i in rows if i.customer_id}
     if cust_ids:
         for c in (await db.execute(select(Customer).where(Customer.id.in_(cust_ids)))).scalars():
             names[c.id] = c.full_name
-    return {"items": [_installment_dict(i, names.get(i.customer_id)) for i in rows], "total": total}
+            phones[c.id] = c.phone
+    return {
+        "items": [_installment_dict(i, names.get(i.customer_id), phones.get(i.customer_id)) for i in rows],
+        "total": total,
+    }
+
+
+@router.post("/installments/{iid}/remind")
+async def remind_installment(
+    iid: str,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Manually send the appropriate payment reminder to a single customer now.
+
+    Reuses the same templates + placeholders as the automated reminder cron;
+    only sends over Telegram if the customer is linked. Returns the phone so
+    the UI can offer a `tel:` call fallback when no Telegram send happened.
+    """
+    from app.models import TenantSettings
+    from app.services.notifications import render, notify_user
+    from app.services.scheduler import default_reminder_templates
+
+    tenant, _ = ctx
+    try:
+        iid_u = UUID(iid)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_id") from None
+    ins = (await db.execute(
+        select(Installment).where(Installment.id == iid_u, Installment.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if ins is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    customer = (await db.execute(
+        select(Customer).where(Customer.id == ins.customer_id)
+    )).scalar_one_or_none()
+    if customer is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+
+    today = date.today()
+    offset = (ins.next_due_date - today).days if ins.next_due_date else 0
+    tpl_key = "before_due" if offset > 0 else "due_today" if offset == 0 else "overdue"
+
+    s = (await db.execute(
+        select(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    templates = (s.reminder_templates if s else {}) or {}
+    remaining = (ins.principal or Decimal("0")) - (ins.paid_amount or Decimal("0"))
+    ctxv = {
+        "customer_name": customer.full_name or "",
+        "amount": str(ins.monthly_amount or 0),
+        "due_date": ins.next_due_date.isoformat() if ins.next_due_date else "",
+        "contract_number": ins.contract_number or "",
+        "remaining": str(remaining),
+        "days_overdue": str(max(0, -offset)),
+    }
+    tpl = templates.get(tpl_key) or default_reminder_templates().get(tpl_key, "")
+    body = render(tpl, **ctxv)
+
+    sent = False
+    if customer.telegram_id:
+        recipient = (await db.execute(
+            select(User).where(User.telegram_id == customer.telegram_id)
+        )).scalar_one_or_none()
+        if recipient is not None:
+            sent = await notify_user(
+                db,
+                user_id=recipient.id,
+                tenant_id=tenant.id,
+                kind=f"reminder.manual.{tpl_key}",
+                title="To'lov eslatmasi",
+                body=f"{body}\n\n<sub>installment={ins.id}</sub>",
+            )
+    return {"sent": sent, "channel": "telegram" if sent else None, "phone": customer.phone}
 
 
 @router.get("/installments/{iid}")

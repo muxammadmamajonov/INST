@@ -22,14 +22,13 @@ export default function PlatformOverviewPage() {
   const riskStats = usePlatformRiskStats();
   const rs = riskStats.data;
 
-  // Recharts series — month abbreviations come from i18n so the chart
-  // ticks switch language with the rest of the page.
+  // Real monthly approved-payment volume (GMV processed) from the API; month
+  // abbreviations come from i18n so the chart ticks localize.
   const monthKey = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-  const now = new Date();
-  const revenueSeries = Array.from({ length: 7 }).map((_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - (6 - i), 1);
-    return { x: t(`months.${monthKey[d.getMonth()]}`), y: 0 };
-  });
+  const revenueSeries = (o?.revenue_series ?? []).map((p) => ({
+    x: t(`months.${monthKey[p.month - 1]}`),
+    y: p.amount,
+  }));
 
   const statusSlices = [
     { key: 'active',    label: t('status.active'),    value: o?.tenants_by_status?.active    ?? 0, color: '#2f8a5b' },
@@ -116,7 +115,7 @@ export default function PlatformOverviewPage() {
         />
         <KpiCard
           label={t('platformOverview.approvedMonth')}
-          value={0}
+          value={o?.approved_this_month_uzs ?? 0}
           unit={t('billing.currency')}
           hint={t('platformOverview.approvedHint')}
           tone="success"
@@ -124,7 +123,7 @@ export default function PlatformOverviewPage() {
         <KpiCard
           label={t('platformOverview.pendingReceipts')}
           value={o?.pending_receipts ?? 0}
-          hint={t('platformOverview.pendingHint', { count: 0 })}
+          hint={t('platformOverview.pendingHint', { count: o?.pending_tenant_count ?? 0 })}
           tone="warn"
         />
         <KpiCard
@@ -160,7 +159,7 @@ export default function PlatformOverviewPage() {
               {t('platformOverview.receiptsCount', { count: o?.pending_receipts ?? 0 })}
             </div>
             <p className="mt-1 text-white/55 text-[13px]">
-              {t('platformOverview.acrossTenants', { count: 0 })}
+              {t('platformOverview.acrossTenants', { count: o?.pending_tenant_count ?? 0 })}
             </p>
           </div>
           <Button variant="primary" size="lg" className="rounded-pill shrink-0" onClick={goReview}>
@@ -169,15 +168,15 @@ export default function PlatformOverviewPage() {
         </div>
 
         <div className="card p-5">
-          <h3 className="text-base font-semibold mb-4">{t('platformOverview.adReach')}</h3>
+          <h3 className="text-base font-semibold mb-4">{t('platformOverview.reachTitle', 'Qamrov')}</h3>
           <div className="grid grid-cols-2 gap-6">
             <div>
-              <div className="text-[12px] text-muted">{t('platformOverview.adSupportedTenants')}</div>
-              <div className="text-3xl font-semibold tabular-nums">0</div>
+              <div className="text-[12px] text-muted">{t('platformOverview.activeTenants', 'Faol do‘konlar')}</div>
+              <div className="text-3xl font-semibold tabular-nums">{o?.tenants_by_status?.active ?? 0}</div>
             </div>
             <div>
-              <div className="text-[12px] text-muted">{t('platformOverview.endClientsReached')}</div>
-              <div className="text-3xl font-semibold tabular-nums">0</div>
+              <div className="text-[12px] text-muted">{t('platformOverview.endClients', 'Yakuniy mijozlar')}</div>
+              <div className="text-3xl font-semibold tabular-nums">{(o?.customers_total ?? 0).toLocaleString('en-US').replace(/,/g, ' ')}</div>
             </div>
           </div>
         </div>

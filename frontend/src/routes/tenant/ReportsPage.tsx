@@ -8,7 +8,7 @@ import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import { DatePicker } from '@/components/ui/DatePicker';
+import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { money, pct, shortDate } from '@/lib/format';
 import {
   downloadReport,
@@ -107,12 +107,11 @@ export default function TenantReportsPage() {
       {/* Filter bar */}
       <section className="card mb-6 flex flex-wrap items-end gap-4 p-4">
         <label className="flex flex-col gap-1 text-[12px] text-ink-soft">
-          {t('reports.from', 'Boshlanish')}
-          <DatePicker value={from} max={to} onChange={(iso) => setFrom(iso)} />
-        </label>
-        <label className="flex flex-col gap-1 text-[12px] text-ink-soft">
-          {t('reports.to', 'Tugash')}
-          <DatePicker value={to} min={from} max={fmtDate(today)} onChange={(iso) => setTo(iso)} />
+          {t('reports.period', 'Davr (dan – gacha)')}
+          <DateRangePicker
+            from={from} to={to} max={fmtDate(today)}
+            onChange={({ from: f, to: tt }) => { setFrom(f); setTo(tt); }}
+          />
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-ink-soft">
           {t('reports.granularity', 'Davr')}

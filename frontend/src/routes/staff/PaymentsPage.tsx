@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { ImageUploadField } from '@/components/ui/ImageUploadField';
 import { Select } from '@/components/ui/Select';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { useTenantPayments, useTenantInstallments } from '@/lib/queries';
@@ -76,11 +77,12 @@ function RecordPaymentModal({ open, onClose }: { open: boolean; onClose: () => v
   const [insId, setInsId] = useState('');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<(typeof METHODS)[number]>('cash');
+  const [receipt, setReceipt] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) { setInsId(''); setAmount(''); setMethod('cash'); setErr(null); }
+    if (!open) { setInsId(''); setAmount(''); setMethod('cash'); setReceipt(''); setErr(null); }
   }, [open]);
 
   // Default the amount to the selected contract's monthly payment.
@@ -93,7 +95,10 @@ function RecordPaymentModal({ open, onClose }: { open: boolean; onClose: () => v
     if (!insId || !amount) { setErr(t('staffPayments.needFields', "Shartnoma va summani tanlang.")); return; }
     setBusy(true); setErr(null);
     try {
-      await api.post('/tenant/payments', { installment_id: insId, amount: Number(amount), method });
+      await api.post('/tenant/payments', {
+        installment_id: insId, amount: Number(amount), method,
+        receipt_image_url: receipt.trim() || null,
+      });
       await qc.invalidateQueries({ queryKey: ['tenant', 'payments'] });
       await qc.invalidateQueries({ queryKey: ['tenant', 'installments'] });
       toast.success(t('staffPayments.recorded', "To'lov qabul qilindi — tasdiqlash kutilmoqda."));
@@ -137,6 +142,10 @@ function RecordPaymentModal({ open, onClose }: { open: boolean; onClose: () => v
             onChange={(v) => setMethod(v as (typeof METHODS)[number])}
             options={METHODS.map((m) => ({ value: m, label: m.toUpperCase() }))}
           />
+        </Field>
+        <Field label={t('staffPayments.receipt', 'Chek surati (ixtiyoriy)')}
+               hint={t('staffPayments.receiptHint', 'Naqd/karta to‘lov uchun chek rasmini biriktiring — ega ko‘r-ko‘rona tasdiqlamasin')}>
+          <ImageUploadField value={receipt} onChange={setReceipt} />
         </Field>
         {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
       </div>

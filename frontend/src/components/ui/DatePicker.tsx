@@ -36,7 +36,9 @@ export function DatePicker({
 
   const selected = value ? new Date(value + 'T00:00:00') : null;
   const today = new Date();
-  const [cursor, setCursor] = useState(() => selected ?? new Date(today.getFullYear() - 20, today.getMonth(), 1));
+  // Open on the selected date if there is one, otherwise the current month —
+  // not an arbitrary 20-years-ago default.
+  const [cursor, setCursor] = useState(() => selected ?? new Date(today.getFullYear(), today.getMonth(), 1));
 
   useEffect(() => {
     if (!open) return;

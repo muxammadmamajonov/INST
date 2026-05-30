@@ -53,6 +53,7 @@ def _category_dict(c: CatalogCategory, brand_count: int = 0) -> dict:
         "icon_url":   c.icon_url,
         "attribute_schema":  c.attribute_schema or [],
         "identifier_schema": c.identifier_schema or [],
+        "business_types":    c.business_types or [],
         "sort_order": c.sort_order,
         "is_active":  c.is_active,
         "brand_count": brand_count,
@@ -90,8 +91,16 @@ def _model_dict(m: CatalogModel) -> dict:
 
 
 @router.get("/categories")
-async def list_categories(db: Annotated[AsyncSession, Depends(get_db)]) -> list[dict]:
-    """Categories + their brand counts in a single round-trip."""
+async def list_categories(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    business_type: str | None = None,
+) -> list[dict]:
+    """Categories + their brand counts in a single round-trip.
+
+    When ``business_type`` is given (and not the reserved ``general``/``other``),
+    only categories tagged with that segment — plus untagged "universal"
+    categories — are returned, so a furniture shop doesn't wade through phones.
+    """
     rows = (await db.execute(
         select(
             CatalogCategory,
@@ -102,7 +111,13 @@ async def list_categories(db: Annotated[AsyncSession, Depends(get_db)]) -> list[
         .group_by(CatalogCategory.id)
         .order_by(CatalogCategory.sort_order, CatalogCategory.name_uz)
     )).all()
-    return [_category_dict(c, brand_count=int(cnt or 0)) for (c, cnt) in rows]
+    out = [_category_dict(c, brand_count=int(cnt or 0)) for (c, cnt) in rows]
+    if business_type and business_type not in ("general", "other"):
+        out = [
+            c for c in out
+            if not c["business_types"] or business_type in c["business_types"]
+        ]
+    return out
 
 
 @router.get("/categories/{slug}/brands")
@@ -162,6 +177,7 @@ class CategoryIn(BaseModel):
     icon_url:   str | None = Field(default=None, max_length=500)
     attribute_schema:  list = Field(default_factory=list)
     identifier_schema: list = Field(default_factory=list)
+    business_types:    list = Field(default_factory=list)
     sort_order: int = 100
     is_active:  bool = True
 

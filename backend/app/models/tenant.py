@@ -89,6 +89,15 @@ class Tenant(Base, TimestampMixin):
     bot_username: Mapped[str | None] = mapped_column(String(64))
     onboarding_state: Mapped[dict] = mapped_column(JSON, default=dict)
 
+    # Segment + attribution captured by the onboarding wizard. ``business_type``
+    # is a taxonomy slug (or "general"/"other"); ``*_other`` holds the free-text
+    # when the user picked "other". Used to filter the catalog to the tenant's
+    # segment and to analyse the customer base / acquisition channels.
+    business_type:       Mapped[str | None] = mapped_column(String(48), index=True)
+    business_type_other: Mapped[str | None] = mapped_column(String(120))
+    how_found:           Mapped[str | None] = mapped_column(String(48), index=True)
+    how_found_other:     Mapped[str | None] = mapped_column(String(120))
+
     # Round 26 — self-service trial lifecycle. ``trial_ends_at`` is set on
     # signup (now + 14d). When it passes, a daily cron flips status→suspended
     # and stamps ``suspended_at``; 14 days later → blocked. NULL means the

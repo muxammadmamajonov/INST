@@ -136,6 +136,7 @@ export default function PlatformCatalogPage() {
                 id: c.id, slug: c.slug, name_uz: c.name_uz, name_ru: c.name_ru,
                 icon_emoji: c.icon_emoji, icon_url: c.icon_url,
                 attribute_schema: c.attribute_schema ?? [], identifier_schema: c.identifier_schema ?? [],
+                business_types: c.business_types ?? [],
               })}
               onDelete={() => confirmDelete(() => delCat.mutateAsync(c.id))}
             />

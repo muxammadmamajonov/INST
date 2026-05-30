@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Link2, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -7,6 +7,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { StatusBadge } from '@/components/ui/Badge';
 import { MobileHeader, FilterMenu } from '@/components/mobile/primitives';
+import { SearchInput } from '@/components/ui/SearchInput';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
 import {
@@ -21,7 +22,16 @@ type StatusFilter = '' | 'pending' | 'active' | 'blocked';
 export default function TenantCustomersPage() {
   const { t } = useTranslation();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
-  const query = useTenantCustomers(statusFilter ? { status_filter: statusFilter } : undefined);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(id);
+  }, [search]);
+  const query = useTenantCustomers({
+    ...(statusFilter ? { status_filter: statusFilter } : {}),
+    ...(debouncedSearch ? { q: debouncedSearch } : {}),
+  });
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<CustomerRow | null>(null);
@@ -94,17 +104,24 @@ export default function TenantCustomersPage() {
 
       {/* Status filter behind a button (consistent with platform Tenants).
           Pending count is surfaced inside the panel so new sign-ups stay visible. */}
-      <FilterMenu
-        value={statusFilter}
-        onChange={setStatusFilter}
-        label={t('common.filter')}
-        options={[
-          { key: '',        label: t('customers.filterAll',     { defaultValue: 'Hammasi' }) },
-          { key: 'pending', label: t('customers.filterPending', { defaultValue: 'Tasdiqlash kutilmoqda' }), count: pendingCount || undefined },
-          { key: 'active',  label: t('customers.filterActive',  { defaultValue: 'Faol' }) },
-          { key: 'blocked', label: t('customers.filterBlocked', { defaultValue: 'Bloklangan' }) },
-        ]}
-      />
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder={t('customers.searchPh', { defaultValue: 'Ism yoki telefon bo‘yicha qidirish…' })}
+        />
+        <FilterMenu
+          value={statusFilter}
+          onChange={setStatusFilter}
+          label={t('common.filter')}
+          options={[
+            { key: '',        label: t('customers.filterAll',     { defaultValue: 'Hammasi' }) },
+            { key: 'pending', label: t('customers.filterPending', { defaultValue: 'Tasdiqlash kutilmoqda' }), count: pendingCount || undefined },
+            { key: 'active',  label: t('customers.filterActive',  { defaultValue: 'Faol' }) },
+            { key: 'blocked', label: t('customers.filterBlocked', { defaultValue: 'Bloklangan' }) },
+          ]}
+        />
+      </div>
 
       {/* ── Mobile card list ─────────────────────────────────────────── */}
       <div className="md:hidden">

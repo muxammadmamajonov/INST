@@ -51,8 +51,12 @@ async def provision_tenant_from_intent(
         name=intent.get("business_name") or "Demo biznes",
         status=TenantStatus.demo,
         plan_code=plan_code,
-        contact_phone=intent.get("phone"),
+        contact_phone=intent.get("phone") or intent.get("contact_phone"),
         locale=intent.get("locale", "uz"),
+        business_type=intent.get("business_type"),
+        business_type_other=intent.get("business_type_other"),
+        how_found=intent.get("how_found"),
+        how_found_other=intent.get("how_found_other"),
         trial_ends_at=now + timedelta(days=trial_days),
     )
     db.add(tenant)

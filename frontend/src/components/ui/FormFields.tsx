@@ -117,6 +117,89 @@ export function EmailInput({ value, onChange, id = 'email', disabled, className,
   );
 }
 
+// ── MoneyInput ────────────────────────────────────────────────────────────────
+// Numeric amount field that renders grouped thousands ("1 000 000") as you type,
+// strips non-digits, and hard-caps the value (default 999,999,999 — the largest
+// realistic single-deal sum in UZS, ~$80k). Emits a plain number.
+
+export const MONEY_MAX = 999_999_999;
+
+export function formatMoney(n: number): string {
+  return n ? n.toLocaleString('en-US').replace(/,/g, ' ') : '';
+}
+
+interface MoneyProps {
+  value: number;
+  onChange: (n: number) => void;
+  max?: number;
+  id?: string;
+  placeholder?: string;
+  className?: string;
+  disabled?: boolean;
+}
+
+export function MoneyInput({ value, onChange, max = MONEY_MAX, id, placeholder, className, disabled }: MoneyProps) {
+  return (
+    <input
+      id={id}
+      type="text"
+      inputMode="numeric"
+      disabled={disabled}
+      value={formatMoney(value)}
+      onChange={(e) => {
+        const digits = e.target.value.replace(/\D/g, '').slice(0, 12);
+        let n = digits ? Number(digits) : 0;
+        if (n > max) n = max;
+        onChange(n);
+      }}
+      placeholder={placeholder}
+      className={cn(inputCls, 'tabular-nums', className)}
+    />
+  );
+}
+
+// ── PassportInput ─────────────────────────────────────────────────────────────
+// One field for an Uzbek passport: 2 letters + 7 digits ("AA1234567"). Letters
+// come first (auto-uppercased); once two letters are in, only digits follow,
+// capped at 7. We store the combined string and split for the API.
+
+export function sanitizePassport(raw: string): string {
+  const up = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let out = '';
+  let i = 0;
+  while (i < up.length && out.length < 2 && up[i] >= 'A' && up[i] <= 'Z') { out += up[i]; i++; }
+  let digits = '';
+  for (; i < up.length && digits.length < 7; i++) {
+    if (up[i] >= '0' && up[i] <= '9') digits += up[i];
+  }
+  return out + digits;
+}
+export function passportSeries(v: string): string { return v.slice(0, 2); }
+export function passportNumber(v: string): string { return v.slice(2); }
+export function joinPassport(series?: string | null, number?: string | null): string {
+  return sanitizePassport(`${series ?? ''}${number ?? ''}`);
+}
+
+export function PassportInput({ value, onChange, id = 'passport', className }: {
+  value: string; onChange: (v: string) => void; id?: string; className?: string;
+}) {
+  return (
+    <input
+      id={id}
+      type="text"
+      inputMode="text"
+      autoCapitalize="characters"
+      autoCorrect="off"
+      spellCheck={false}
+      maxLength={9}
+      value={value}
+      onChange={(e) => onChange(sanitizePassport(e.target.value))}
+      placeholder="AA1234567"
+      className={cn(inputCls, 'font-mono uppercase tracking-wider', className)}
+    />
+  );
+}
+
 // ── TelegramInput ─────────────────────────────────────────────────────────────
 // Fixed, non-editable "@" prefix so users never type "@" twice or paste a full
 // https://t.me/… link. We strip "@", URL noise and whitespace, keeping only the

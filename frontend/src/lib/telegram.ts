@@ -22,6 +22,8 @@ export interface TelegramWebApp {
   ready: () => void;
   expand: () => void;
   close: () => void;
+  openLink?: (url: string, options?: { try_instant_view?: boolean }) => void;
+  openInvoice?: (url: string, callback?: (status: string) => void) => void;
   HapticFeedback?: { impactOccurred: (style: string) => void };
   MainButton?: { setText: (s: string) => void; show: () => void; hide: () => void; onClick: (cb: () => void) => void };
   BackButton?: { show: () => void; hide: () => void; onClick: (cb: () => void) => void };
@@ -31,6 +33,9 @@ export interface TelegramWebApp {
     callback?: (data: string) => boolean | void,
   ) => void;
   closeScanQrPopup?: () => void;
+  // Some clients deliver the scan result via events instead of the callback.
+  onEvent?: (event: string, handler: (payload?: { data?: string }) => void) => void;
+  offEvent?: (event: string, handler: (payload?: { data?: string }) => void) => void;
 }
 
 declare global {
@@ -117,6 +122,18 @@ export function openInTelegramUrl(startParam = 'login'): string {
 }
 export const botDeepLink = openInTelegramUrl;
 
+/**
+ * Open an external URL (e.g. a Click/Payme checkout) the right way for the
+ * environment. Inside a Mini-App, `window.open(_blank)` is unreliable — it can
+ * spawn an orphan tab and break our polling. Telegram's `WebApp.openLink`
+ * opens the provider in the in-app browser and returns the user to us.
+ */
+export function openExternalLink(url: string): void {
+  const wa = typeof window === 'undefined' ? undefined : window.Telegram?.WebApp;
+  if (wa?.openLink) { wa.openLink(url); return; }
+  window.open(url, '_blank', 'noopener');
+}
+
 /** True if the Telegram client exposes the native QR scanner. */
 export function canScanQr(): boolean {
   return typeof window !== 'undefined' && !!window.Telegram?.WebApp?.showScanQrPopup;
@@ -132,11 +149,25 @@ export function scanQr(prompt?: string): Promise<string | null> {
   if (!wa?.showScanQrPopup) return Promise.resolve(null);
   return new Promise((resolve) => {
     let done = false;
-    wa.showScanQrPopup!({ text: prompt }, (data: string) => {
-      if (done) return true;
+    const finish = (val: string | null) => {
+      if (done) return;
       done = true;
-      wa.closeScanQrPopup?.();
-      resolve((data || '').trim());
+      try { wa.closeScanQrPopup?.(); } catch { /* ignore */ }
+      if (wa.offEvent) {
+        wa.offEvent('qrTextReceived', onText);
+        wa.offEvent('scanQrPopupClosed', onClosed);
+      }
+      resolve(val);
+    };
+    // Newer clients deliver the result via an event, not the callback.
+    const onText = (p?: { data?: string }) => finish((p?.data || '').trim() || null);
+    const onClosed = () => finish(null);
+    if (wa.onEvent) {
+      wa.onEvent('qrTextReceived', onText);
+      wa.onEvent('scanQrPopupClosed', onClosed);
+    }
+    wa.showScanQrPopup!({ text: prompt }, (data: string) => {
+      finish((data || '').trim() || null);
       return true; // close popup
     });
   });

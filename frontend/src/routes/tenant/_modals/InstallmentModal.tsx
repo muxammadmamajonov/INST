@@ -11,9 +11,11 @@ import {
 } from '@/lib/queries';
 import { RiskBadgeView } from '@/components/RiskBadge';
 import {
-  useCreateInstallment, useCreateGuarantor,
+  useCreateInstallment, useCreateGuarantor, useCreateCustomer,
   type InstallmentItemWrite, type GuarantorWrite,
 } from '@/lib/mutations';
+import { PhoneInput, MoneyInput } from '@/components/ui/FormFields';
+import { phoneOrEmpty } from '@/lib/phone';
 import { money } from '@/lib/format';
 import { canScanQr, scanQr } from '@/lib/telegram';
 import { ProductPickerModal, type PickedProduct } from './ProductPickerModal';
@@ -54,13 +56,16 @@ const newRow = (): DraftItem => ({
  */
 export function InstallmentModal({ open, onClose }: Props) {
   const { t } = useTranslation();
-  const customers  = useTenantCustomers();
+  const [customerDebouncedQ, setCustomerDebouncedQ] = useState('');
+  const customers  = useTenantCustomers(customerDebouncedQ ? { q: customerDebouncedQ } : undefined);
   const products   = useTenantProducts();
   const guarantors = useTenantGuarantors();
   const create     = useCreateInstallment();
   const createGuarantor = useCreateGuarantor();
+  const createCustomer  = useCreateCustomer();
 
   const [customerId,  setCustomerId]  = useState('');
+  const [newC,        setNewC]        = useState<{ full_name: string; phone: string } | null>(null);
   const [months,      setMonths]      = useState(6);
   const [down,        setDown]        = useState(0);
   const [interest,    setInterest]    = useState<string>('');     // empty → unset
@@ -88,6 +93,7 @@ export function InstallmentModal({ open, onClose }: Props) {
     // reset on close
     setCustomerId(''); setMonths(6); setDown(0); setInterest(''); setStartDate('');
     setItems([newRow()]); setNotes(''); setErr(null); setPickerFor(null); setCustomerQ('');
+    setCustomerDebouncedQ(''); setNewC(null);
     setGuarantorIds([]); setGuarantorQ(''); setNewG(null);
     setImeiWarn({}); setImeiModal(null);
   }, [open]);
@@ -138,14 +144,30 @@ export function InstallmentModal({ open, onClose }: Props) {
     }
   };
 
-  const visibleCustomers = useMemo(() => {
-    const all = customers.data?.items ?? [];
-    if (!customerQ) return all.slice(0, 50);
-    const q = customerQ.toLowerCase();
-    return all.filter((c) =>
-      c.full_name.toLowerCase().includes(q) || c.phone.includes(q),
-    ).slice(0, 50);
-  }, [customers.data, customerQ]);
+  const addNewCustomer = async () => {
+    if (!newC || !newC.full_name.trim() || !newC.phone.trim()) return;
+    try {
+      const created = await createCustomer.mutateAsync({
+        full_name: newC.full_name.trim(),
+        phone: phoneOrEmpty(newC.phone),
+      });
+      const id = (created as { id: string }).id;
+      setCustomerId(id);
+      setNewC(null);
+      setCustomerQ('');
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } }; message?: string };
+      setErr(e.response?.data?.detail ?? e.message ?? 'failed');
+    }
+  };
+
+  // Debounce the typeahead into a server-side search (`q`) so the picker works
+  // past the old 50-row client cap.
+  useEffect(() => {
+    const id = setTimeout(() => setCustomerDebouncedQ(customerQ.trim()), 250);
+    return () => clearTimeout(id);
+  }, [customerQ]);
+  const visibleCustomers = customers.data?.items ?? [];
 
   const total     = items.reduce((s, it) => s + it.qty * it.unit_price, 0);
   const principal = Math.max(0, total - down);
@@ -238,9 +260,38 @@ export function InstallmentModal({ open, onClose }: Props) {
         <form onSubmit={onSubmit} className="space-y-6">
           {/* CUSTOMER */}
           <section>
-            <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
-              1. {t('installments.customer')}
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="text-[11px] uppercase tracking-wider text-muted">
+                1. {t('installments.customer')}
+              </div>
+              <button type="button"
+                      className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
+                      onClick={() => setNewC(newC ? null : { full_name: '', phone: '' })}>
+                <UserPlus size={14} /> {t('installments.addCustomer', 'Yangi mijoz')}
+              </button>
             </div>
+
+            {/* Inline new-customer (walk-in) — name + phone is enough to sell. */}
+            {newC && (
+              <div className="mb-3 grid gap-2 rounded-xl border border-line bg-cream p-3 sm:grid-cols-2">
+                <input className={inputCls} placeholder={t('join.fullName', 'F.I.Sh')}
+                       value={newC.full_name}
+                       onChange={(e) => setNewC({ ...newC, full_name: e.target.value })} />
+                <PhoneInput value={newC.phone} onChange={(v) => setNewC({ ...newC, phone: v })} />
+                <div className="flex gap-2 sm:col-span-2">
+                  <Button variant="primary" size="sm" type="button"
+                          onClick={() => void addNewCustomer()}
+                          disabled={createCustomer.isPending || !newC.full_name.trim() || !newC.phone.trim()}>
+                    {createCustomer.isPending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                    {t('installments.createAndSelect', 'Qo‘shish va tanlash')}
+                  </Button>
+                  <Button variant="outline" size="sm" type="button" onClick={() => setNewC(null)}>
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <input
               value={customerQ}
               onChange={(e) => setCustomerQ(e.target.value)}
@@ -350,9 +401,8 @@ export function InstallmentModal({ open, onClose }: Props) {
 
                   <div className="mt-2 grid gap-2 md:grid-cols-2">
                     <Field label={t('installments.unitPrice')} hint="UZS">
-                      <input type="number" min={0} className={inputCls}
-                             value={it.unit_price || ''}
-                             onChange={(e) => patchItem(it.key, { unit_price: Number(e.target.value || 0) })} />
+                      <MoneyInput value={it.unit_price}
+                                  onChange={(n) => patchItem(it.key, { unit_price: n })} />
                     </Field>
                     <Field label={t('installments.serial')} hint="IMEI / contract #">
                       <div className="flex gap-1.5">
@@ -469,14 +519,16 @@ export function InstallmentModal({ open, onClose }: Props) {
                        onChange={(e) => setMonths(Math.max(1, Math.min(60, Number(e.target.value || 6))))} />
               </Field>
               <Field label={t('installments.downPayment')} hint="UZS">
-                <input type="number" min={0} className={inputCls}
-                       value={down || ''}
-                       onChange={(e) => setDown(Number(e.target.value || 0))} />
+                <MoneyInput value={down} onChange={setDown} />
               </Field>
               <Field label={t('installments.interestPct')} hint="%">
-                <input type="number" min={0} step={0.1} className={inputCls}
+                <input type="number" min={0} max={1000} step={0.1} className={inputCls}
                        value={interest}
-                       onChange={(e) => setInterest(e.target.value)} />
+                       onChange={(e) => {
+                         const n = Number(e.target.value);
+                         if (e.target.value === '') setInterest('');
+                         else if (!isNaN(n)) setInterest(String(Math.max(0, Math.min(1000, n))));
+                       }} />
               </Field>
               <Field label={t('installments.startDate')}>
                 <DatePicker value={startDate} onChange={(iso) => setStartDate(iso)} />

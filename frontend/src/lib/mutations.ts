@@ -471,6 +471,14 @@ export function useDeleteInstallment() {
   });
 }
 
+export interface RemindResult { sent: boolean; channel: 'telegram' | null; phone: string }
+export function useRemindInstallment() {
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<RemindResult>(`/tenant/installments/${id}/remind`).then((r) => r.data),
+  });
+}
+
 export function useApprovePayment() {
   const qc = useQueryClient();
   return useMutation({
