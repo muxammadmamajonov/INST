@@ -6,6 +6,12 @@ import App from './App';
 import './i18n';
 import './styles/globals.css';
 
+// Canonical-domain redirect: the Cloudflare Pages preview host (*.pages.dev)
+// forwards visitors to the real domain, preserving the path.
+if (typeof window !== 'undefined' && window.location.hostname.endsWith('.pages.dev')) {
+  window.location.replace(`https://muddato.uz${window.location.pathname}${window.location.search}${window.location.hash}`);
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

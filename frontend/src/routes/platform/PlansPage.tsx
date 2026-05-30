@@ -13,6 +13,7 @@ import { toast } from '@/lib/feedback';
 import { EditPlanModal } from './_modals/EditPlanModal';
 import { CreatePlanModal } from './_modals/CreatePlanModal';
 import { PlanDetailModal } from './_modals/PlanDetailModal';
+import { DemoPlanModal } from './_modals/DemoPlanModal';
 
 // Mirror of the backend MAX_PLANS cap (app/api/platform.py).
 const MAX_PLANS = 5;
@@ -28,6 +29,7 @@ export default function PlatformPlansPage() {
   const [detail, setDetail] = useState<PlanRow | null>(null);
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
   const query = usePlatformPlans();
   const plans = query.data ?? [];
 
@@ -64,6 +66,17 @@ export default function PlatformPlansPage() {
       </div>
 
       {query.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
+
+      {/* Demo plan — special, distinct from the 5 owner-defined plans */}
+      <button type="button" onClick={() => setDemoOpen(true)}
+              className="mb-4 flex w-full items-center justify-between gap-3 rounded-card border border-dashed border-accent/50 bg-[color:var(--c-accent-soft)] p-5 text-left transition hover:border-accent">
+        <div>
+          <div className="text-[11px] font-medium uppercase tracking-kicker text-accent">{t('demoPlan.badge', 'Demo / sinov')}</div>
+          <div className="mt-0.5 text-base font-semibold">{t('demoPlan.title', 'Demo (sinov) tarifi')}</div>
+          <div className="mt-1 text-[12px] text-ink-soft">{t('demoPlan.cardHint', 'Sinov muddati, cheklovlar va tugash xatti-harakatini boshqaring')}</div>
+        </div>
+        <ChevronRight size={18} className="shrink-0 text-accent" />
+      </button>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {plans.map((p) => (
@@ -104,6 +117,7 @@ export default function PlatformPlansPage() {
       />
       <EditPlanModal open={!!editing} onClose={() => setEditing(null)} plan={editing} />
       <CreatePlanModal open={creating} onClose={() => setCreating(false)} />
+      <DemoPlanModal open={demoOpen} onClose={() => setDemoOpen(false)} />
     </>
   );
 }

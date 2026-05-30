@@ -8,7 +8,7 @@ from __future__ import annotations
 from .audit import AuditLog
 from .billing import Invoice
 from .broadcast import Broadcast, BroadcastRecipient
-from .catalog import CatalogBrand, CatalogCategory, CatalogModel
+from .catalog import CatalogBrand, CatalogCategory, CatalogColor, CatalogModel
 from .customer import Customer
 from .guarantor import Guarantor, InstallmentGuarantor
 from .holiday import Holiday
@@ -29,7 +29,7 @@ __all__ = (
     "AuditLog",
     "Invoice",
     "Broadcast", "BroadcastRecipient",
-    "CatalogBrand", "CatalogCategory", "CatalogModel",
+    "CatalogBrand", "CatalogCategory", "CatalogColor", "CatalogModel",
     "Customer",
     "Guarantor", "InstallmentGuarantor",
     "Holiday",

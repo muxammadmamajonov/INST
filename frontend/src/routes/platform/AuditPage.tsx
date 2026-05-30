@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Eye, Lock, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, type Column } from '@/components/ui/DataTable';
-import { Select } from '@/components/ui/Select';
+import { MultiSelect } from '@/components/ui/MultiSelect';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { Button } from '@/components/ui/Button';
 import { usePlatformAudit, usePlatformTenants, type AuditRow } from '@/lib/queries';
@@ -15,45 +15,45 @@ const todayISO = () => new Date().toISOString().slice(0, 10);
 
 export default function PlatformAuditPage() {
   const { t } = useTranslation();
-  const [action, setAction] = useState('');
-  const [tenantId, setTenantId] = useState('');
+  const [actions, setActions] = useState<string[]>([]);
+  const [tenantIds, setTenantIds] = useState<string[]>([]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
-  const q = usePlatformAudit({ action, tenant_id: tenantId, date_from: from, date_to: to });
+  const q = usePlatformAudit({ action: actions.join(','), tenant_id: tenantIds.join(','), date_from: from, date_to: to });
   const tenants = usePlatformTenants({ limit: 200 });
   const rows = q.data?.items ?? [];
   const [detail, setDetail] = useState<AuditRow | null>(null);
 
-  // Action dropdown: distinct actions from the server, plus category prefixes
+  // Action options: distinct actions from the server, plus category prefixes
   // (e.g. "tenant." matches every tenant.* action) derived from those actions.
   const actionOptions = useMemo(() => {
     const list = q.data?.actions ?? [];
     const cats = Array.from(new Set(list.map((a) => a.split('.')[0]))).sort();
     return [
-      { value: '', label: t('audit.allActions', 'Barcha amallar') },
       ...cats.map((c) => ({ value: `${c}.`, label: `${c}.* (${t('audit.category', 'kategoriya')})` })),
       ...list.map((a) => ({ value: a, label: a })),
     ];
   }, [q.data?.actions, t]);
 
-  const tenantOptions = useMemo(() => [
-    { value: '', label: t('audit.allTenants', 'Barcha bizneslar') },
-    ...(tenants.data?.items ?? []).map((tn) => ({ value: tn.id, label: tn.name })),
-  ], [tenants.data, t]);
+  const tenantOptions = useMemo(() =>
+    (tenants.data?.items ?? []).map((tn) => ({ value: tn.id, label: tn.name })),
+  [tenants.data]);
 
-  const hasFilters = !!(action || tenantId || from || to);
-  const clearFilters = () => { setAction(''); setTenantId(''); setFrom(''); setTo(''); };
+  const hasFilters = actions.length > 0 || tenantIds.length > 0 || !!from || !!to;
+  const clearFilters = () => { setActions([]); setTenantIds([]); setFrom(''); setTo(''); };
 
   const filterBar = (
     <div className="flex flex-wrap items-end gap-2">
       <div className="min-w-[180px] flex-1">
         <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('audit.colAction', 'Amal')}</div>
-        <Select value={action} onChange={setAction} options={actionOptions} />
+        <MultiSelect value={actions} onChange={setActions} options={actionOptions}
+                     placeholder={t('audit.allActions', 'Barcha amallar') ?? ''} />
       </div>
       <div className="min-w-[160px] flex-1">
         <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('audit.tenant', 'Tenant')}</div>
-        <Select value={tenantId} onChange={setTenantId} options={tenantOptions} />
+        <MultiSelect value={tenantIds} onChange={setTenantIds} options={tenantOptions}
+                     placeholder={t('audit.allTenants', 'Barcha bizneslar') ?? ''} />
       </div>
       <div className="min-w-[200px] flex-1">
         <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('audit.period', 'Davr')}</div>

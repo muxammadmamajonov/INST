@@ -5,12 +5,12 @@ import { Plus, Trash2, X } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import { ImageUploadField } from '@/components/ui/ImageUploadField';
+import { EmojiPicker } from '@/components/ui/EmojiPicker';
 import { cn } from '@/lib/cn';
 import { useCreateCategory, useUpdateCategory } from '@/lib/mutations';
 import { useOnboardingOptions } from '@/lib/queries';
 import {
-  ATTR_PRESETS, CATEGORY_EMOJIS, COLOR_POOL, FIELD_TYPES, ID_PRESETS, slugify,
+  ATTR_PRESETS, COLOR_POOL, FIELD_TYPES, ID_PRESETS, slugify,
   type AttrField, type FieldType, type IdField,
 } from '@/lib/catalogSchema';
 
@@ -148,22 +148,9 @@ export function CategorySchemaModal({ open, onClose, editing }: {
           <Field label={t('platformCatalog.nameRu')} required>
             <input className={inputCls} value={nameRu} onChange={(e) => setNameRu(e.target.value)} placeholder="Телефон" />
           </Field>
-          <Field label={t('platformCatalog.iconImage', 'Rasm (emoji o‘rniga, ixtiyoriy)')}>
-            <ImageUploadField value={iconUrl} onChange={setIconUrl} placeholder="https://…" />
+          <Field label={t('platformCatalog.icon', 'Belgi (emoji)')}>
+            <EmojiPicker value={emoji || null} onChange={setEmoji} />
           </Field>
-        </div>
-
-        <div>
-          <div className="mb-1.5 text-[12px] uppercase tracking-wider text-muted">{t('platformCatalog.icon', 'Belgi (emoji)')}</div>
-          <div className="flex flex-wrap gap-1.5">
-            {CATEGORY_EMOJIS.map((em) => (
-              <button key={em} type="button" onClick={() => setEmoji(emoji === em ? '' : em)}
-                      className={cn('grid h-9 w-9 place-items-center rounded-lg border text-lg',
-                        emoji === em ? 'border-ink bg-ink/5' : 'border-line hover:bg-ink/5')}>
-                {em}
-              </button>
-            ))}
-          </div>
         </div>
 
         {/* ── Business types (segment tags) ───────────────────────────── */}
@@ -276,6 +263,18 @@ function AttrEditor({ field, lng, onChange, onRemove, t }: {
           <input type="checkbox" checked={field.required} onChange={(e) => onChange({ required: e.target.checked })} />
           {t('platformCatalog.required', 'Majburiy')}
         </label>
+        <Select
+          className="w-40"
+          value={field.filled_by ?? 'tenant'}
+          onChange={(v) => onChange({ filled_by: v as 'platform' | 'tenant' })}
+          options={[
+            { value: 'tenant', label: t('platformCatalog.byTenant', 'Tenant to‘ldiradi') },
+            { value: 'platform', label: t('platformCatalog.byPlatform', 'Platforma belgilaydi') },
+          ]}
+        />
+        <input className={cn(inputCls, 'h-9 w-24')} inputMode="numeric" value={field.max ?? ''}
+               onChange={(e) => onChange({ max: e.target.value ? Number(e.target.value.replace(/\D/g, '')) : null })}
+               placeholder={t('platformCatalog.maxSelect', 'Maks. son')} />
         {isNum && (
           <>
             <input className={cn(inputCls, 'h-9 w-24')} value={field.unit ?? ''}

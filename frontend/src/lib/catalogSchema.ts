@@ -22,6 +22,11 @@ export interface AttrField {
   unit?: string | null;        // display suffix for number/decimal, e.g. "GB"
   max_len?: number | null;     // max digits (number) or chars (text)
   values?: EnumValue[];        // for type 'enum' (custom list); 'color' uses COLOR_POOL
+  /** Who supplies the value: the platform pre-defines it on the catalog model,
+   *  or the tenant fills it in their own product. Defaults to "tenant". */
+  filled_by?: 'platform' | 'tenant';
+  /** Max number of values a tenant may select for this field (e.g. 10). */
+  max?: number | null;
 }
 
 /** A per-unit unique identifier captured at sale time (IMEI, VIN, …). */

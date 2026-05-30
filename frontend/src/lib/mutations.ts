@@ -220,7 +220,7 @@ export function useUpdateCategory() {
 export function useUpdateBrand() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: { category_id: string; slug: string; name: string; logo_url?: string | null } }) =>
+    mutationFn: ({ id, body }: { id: string; body: { category_ids: string[]; slug: string; name: string; logo_url?: string | null } }) =>
       api.patch(`/catalog/brands/${id}`, body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });
@@ -709,24 +709,27 @@ export function useCreateCategory() {
   });
 }
 
+type BrandWrite = { category_ids: string[]; slug: string; name: string; logo_url?: string | null; sort_order?: number; is_active?: boolean };
+
 export function useCreateBrand() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { category_id: string; slug: string; name: string; logo_url?: string | null; sort_order?: number; is_active?: boolean }) =>
-      api.post('/catalog/brands', body).then((r) => r.data),
+    mutationFn: (body: BrandWrite) => api.post('/catalog/brands', body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });
 }
 
+type ModelWrite = {
+  brand_id: string; category_id: string; slug: string; name: string;
+  release_year?: number | null; image_url?: string | null;
+  attributes_template?: Record<string, string[]>;
+  sort_order?: number; is_active?: boolean;
+};
+
 export function useCreateCatalogModel() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: {
-      brand_id: string; slug: string; name: string;
-      release_year?: number | null; image_url?: string | null;
-      attributes_template?: Record<string, string[]>; suggested_price?: number | null;
-      sort_order?: number; is_active?: boolean;
-    }) => api.post('/catalog/models', body).then((r) => r.data),
+    mutationFn: (body: ModelWrite) => api.post('/catalog/models', body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });
 }
@@ -752,5 +755,32 @@ export function useDeleteCatalogModel() {
   return useMutation({
     mutationFn: (id: string) => api.delete(`/catalog/models/${id}`).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+type ColorWrite = { slug: string; name_uz: string; name_ru: string; hex?: string | null; sort_order?: number; is_active?: boolean };
+
+export function useCreateColor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ColorWrite) => api.post('/catalog/colors', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog', 'colors'] }),
+  });
+}
+
+export function useUpdateColor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: ColorWrite }) =>
+      api.patch(`/catalog/colors/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog', 'colors'] }),
+  });
+}
+
+export function useDeleteColor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/catalog/colors/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog', 'colors'] }),
   });
 }

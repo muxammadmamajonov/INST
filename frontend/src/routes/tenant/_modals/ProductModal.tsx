@@ -100,7 +100,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
       category:         p.category_slug,
       name_uz:          prev.name_uz || `${p.brand_name} ${p.model_name}`.trim(),
       name_ru:          prev.name_ru || `${p.brand_name} ${p.model_name}`.trim(),
-      base_price:       prev.base_price || (p.suggested_price ?? 0),
+      base_price:       prev.base_price || 0,
       attributes:       { ...(prev.attributes ?? {}), variant: p.attributes, variant_label: p.variant_label },
     }));
     setVariantLabel(p.variant_label);

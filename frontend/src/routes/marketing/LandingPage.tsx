@@ -57,9 +57,14 @@ function Hero({ lng }: { lng: 'uz' | 'ru' }) {
             {tCopy(lng, 'hero.sub')}
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link to={`/${lng}/demo`}>
+            <Link to={`/${lng}/signup`}>
               <Button variant="dark" size="lg">
-                {tCopy(lng, 'cta.startDemo')} <ArrowRight size={18} />
+                {tCopy(lng, 'cta.tryDemo')} <ArrowRight size={18} />
+              </Button>
+            </Link>
+            <Link to={`/${lng}/demo`}>
+              <Button variant="outline" size="lg">
+                {tCopy(lng, 'cta.talkToSales')}
               </Button>
             </Link>
           </div>
@@ -519,9 +524,14 @@ function FinalCta({ lng }: { lng: 'uz' | 'ru' }) {
         </h2>
         <p className="mx-auto mt-4 max-w-xl text-white/70">{tCopy(lng, 'finalCta.sub')}</p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <Link to={`/${lng}/demo`}>
+          <Link to={`/${lng}/signup`}>
             <Button variant="primary" size="lg">
-              {tCopy(lng, 'cta.startDemo')} <ArrowRight size={18} />
+              {tCopy(lng, 'cta.tryDemo')} <ArrowRight size={18} />
+            </Button>
+          </Link>
+          <Link to={`/${lng}/demo`}>
+            <Button variant="outline" size="lg" className="border-white/20 bg-transparent text-white hover:bg-white/5">
+              {tCopy(lng, 'cta.talkToSales')}
             </Button>
           </Link>
           <Link to="/auth/login">
@@ -548,6 +558,8 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'nav.faq': 'FAQ',
     'nav.contact': "Bog'lanish",
     'cta.startDemo': 'Demo botni ishga tushiring',
+    'cta.tryDemo': 'Demoni sinab ko‘rish',
+    'cta.talkToSales': 'Savdo bilan bog‘lanish',
     'cta.signIn': 'Kirish',
     'cta.watchVideo': "Video ko'rish (1:42)",
     'hero.tag': 'v0.4 chiqdi · Demo bot 14 kun bepul',
@@ -686,6 +698,8 @@ const COPY: Record<'uz' | 'ru', Record<string, string>> = {
     'nav.faq': 'FAQ',
     'nav.contact': 'Контакты',
     'cta.startDemo': 'Запустить демо-бота',
+    'cta.tryDemo': 'Попробовать демо',
+    'cta.talkToSales': 'Связаться с отделом продаж',
     'cta.signIn': 'Войти',
     'cta.watchVideo': 'Видео (1:42)',
     'hero.tag': 'v0.4 · демо-бот бесплатно 14 дней',

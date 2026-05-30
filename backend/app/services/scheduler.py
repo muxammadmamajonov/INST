@@ -721,7 +721,12 @@ async def enforce_trials_job() -> dict[str, Any]:
     today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
 
     async with SessionLocal() as db:
-        # 1) demo → suspended (trial elapsed)
+        # The platform owner picks what an expired demo does: suspend (default,
+        # read-only), block (locked immediately) or keep (leave it running).
+        from app.services.demo_plan import get_config
+        on_expiry = str((await get_config(db)).get("on_expiry") or "suspend")
+
+        # 1) demo → suspended/blocked (trial elapsed). "keep" skips this step.
         expired = (await db.execute(
             select(Tenant).where(
                 Tenant.status == TenantStatus.demo,
@@ -730,10 +735,11 @@ async def enforce_trials_job() -> dict[str, Any]:
             )
         )).scalars().all()
         suspended = 0
-        for t in expired:
-            t.status = TenantStatus.suspended
-            t.suspended_at = now
-            suspended += 1
+        if on_expiry != "keep":
+            for t in expired:
+                t.status = TenantStatus.blocked if on_expiry == "block" else TenantStatus.suspended
+                t.suspended_at = now
+                suspended += 1
 
         # 2) suspended → blocked (grace elapsed)
         grace_cutoff = now - timedelta(days=SUSPEND_GRACE_DAYS)
