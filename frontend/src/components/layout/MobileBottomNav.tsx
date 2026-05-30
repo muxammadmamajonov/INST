@@ -17,6 +17,9 @@ interface Props {
   items: BottomNavItem[];
   /** The full persona nav — surfaced through the "More" sheet so no page is unreachable on mobile. */
   allItems?: SidebarItem[];
+  /** Show on all widths (not just mobile) — used by the client mini-app frame,
+   *  which has no desktop sidebar. Bar is centered on wide screens. */
+  alwaysShow?: boolean;
 }
 
 /**
@@ -24,7 +27,7 @@ interface Props {
  * sheet with every nav item. Without the sheet the personas with >5 pages
  * (platform/tenant each have 12) would leave most pages unreachable on phones.
  */
-export function MobileBottomNav({ items, allItems }: Props) {
+export function MobileBottomNav({ items, allItems, alwaysShow }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
@@ -36,7 +39,10 @@ export function MobileBottomNav({ items, allItems }: Props) {
   return (
     <>
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid gap-1 border-t border-line bg-surface/95 backdrop-blur pb-[max(8px,env(safe-area-inset-bottom))] pt-2 md:hidden"
+        className={cn(
+          'fixed inset-x-0 bottom-0 z-40 mx-auto grid max-w-md gap-1 border-t border-line bg-surface/95 backdrop-blur pb-[max(8px,env(safe-area-inset-bottom))] pt-2',
+          !alwaysShow && 'md:hidden',
+        )}
         style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
       >
         {quick.map(({ key, to, label, icon: Icon }) => (

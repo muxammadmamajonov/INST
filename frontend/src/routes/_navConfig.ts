@@ -51,11 +51,11 @@ const STAFF_LOCKED: Item[] = [
   { key: 'settings',   label: 'nav.businessSettings', icon: Settings,    slug: 'settings',   locked: true },
 ];
 
+// Products/Plans browsing isn't part of the customer model (the shop creates
+// sales) — so the customer app is just their installments + profile.
 const CLIENT: Item[] = [
-  { key: 'home',     label: 'nav.overview',     icon: Home,        slug: 'home'     },
-  { key: 'products', label: 'nav.products',     icon: ShoppingBag, slug: 'products' },
-  { key: 'plans',    label: 'nav.installments', icon: CreditCard,  slug: 'plans'    },
-  { key: 'profile',  label: 'nav.profile',      icon: CircleUser,  slug: 'profile'  },
+  { key: 'home',     label: 'nav.overview', icon: Home,       slug: 'home'    },
+  { key: 'profile',  label: 'nav.profile',  icon: CircleUser, slug: 'profile' },
 ];
 
 function buildSidebar(locale: string, persona: string, items: Item[], t: (k: string) => string): SidebarItem[] {

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Suspense, lazy } from 'react';
 
 import { AppShell } from '@/components/layout/AppShell';
+import { ClientShell as ClientFrame } from '@/components/layout/ClientShell';
 import { TrialBanner, BlockedGate } from '@/components/layout/TrialBanner';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { useMe } from '@/hooks/useMe';
@@ -224,10 +225,7 @@ function ClientShell() {
   const { t, i18n } = useTranslation();
   const locale = (useParams<{ locale: Locale }>().locale ?? i18n.language) as Locale;
   return (
-    <AppShell
-      sidebarItems={sidebarFor('client', locale, t)}
-      bottomNavItems={bottomNavFor('client', locale, t)}
-    >
+    <ClientFrame navItems={bottomNavFor('client', locale, t)}>
       <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route index element={<Navigate to="home" replace />} />
@@ -239,12 +237,10 @@ function ClientShell() {
           <Route path="installments/:id/pay" element={<ClientPayPage />} />
           <Route path="installments/:id/receipt" element={<ClientReceiptUploadPage />} />
           <Route path="installments/:id/payoff" element={<ClientPayoffPage />} />
-          <Route path="products" element={<Placeholder title={t('nav.products')} />} />
-          <Route path="plans"    element={<Placeholder title={t('nav.installments')} />} />
           <Route path="profile"  element={<ProfilePage />} />
         </Routes>
       </Suspense>
-    </AppShell>
+    </ClientFrame>
   );
 }
 
