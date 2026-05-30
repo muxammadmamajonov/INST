@@ -21,8 +21,8 @@ import { CategorySchemaModal, type CategoryFull } from './_modals/CategorySchema
 
 type Pane = 'category' | 'brand' | 'model';
 type CatItem = CategoryFull;
-type BrandItem = { id: string; slug: string; name: string };
-type ModelItem = { id: string; slug: string; name: string; release_year: number | null; suggested_price: number | null };
+type BrandItem = { id: string; slug: string; name: string; logo_url: string | null };
+type ModelItem = { id: string; slug: string; name: string; release_year: number | null; suggested_price: number | null; image_url: string | null };
 
 /**
  * 3-column catalog manager:
@@ -119,7 +119,7 @@ export default function PlatformCatalogPage() {
               secondary: `${b.model_count} ${t('common.models')}`,
               selected: brandId === b.id,
               onSelect: () => setBrandId(b.id),
-              onEdit: () => setEditBrand({ id: b.id, slug: b.slug, name: b.name }),
+              onEdit: () => setEditBrand({ id: b.id, slug: b.slug, name: b.name, logo_url: b.logo_url }),
             }))}
             deleteHook={useDeleteCatalogBrand}
           />
@@ -138,7 +138,7 @@ export default function PlatformCatalogPage() {
               id: m.id,
               primary: m.name,
               secondary: `${m.release_year ?? '—'} · ${m.suggested_price ? new Intl.NumberFormat('uz').format(m.suggested_price) + ' UZS' : '—'}`,
-              onEdit: () => setEditModel({ id: m.id, slug: m.slug, name: m.name, release_year: m.release_year ?? null, suggested_price: m.suggested_price ?? null }),
+              onEdit: () => setEditModel({ id: m.id, slug: m.slug, name: m.name, release_year: m.release_year ?? null, suggested_price: m.suggested_price ?? null, image_url: m.image_url ?? null }),
             }))}
             deleteHook={useDeleteCatalogModel}
           />
@@ -234,11 +234,12 @@ function CreateBrandModal({ open, onClose, categoryId, editing }: { open: boolea
   const busy = create.isPending || update.isPending;
   const [slug, setSlug] = useState('');
   const [name, setName] = useState('');
+  const [logo, setLogo] = useState('');
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
-    if (editing) { setSlug(editing.slug); setName(editing.name); }
-    else { setSlug(''); setName(''); }
+    if (editing) { setSlug(editing.slug); setName(editing.name); setLogo(editing.logo_url ?? ''); }
+    else { setSlug(''); setName(''); setLogo(''); }
     setErr(null);
   }, [open, editing]);
 
@@ -246,10 +247,10 @@ function CreateBrandModal({ open, onClose, categoryId, editing }: { open: boolea
     setErr(null);
     try {
       if (editing) {
-        await update.mutateAsync({ id: editing.id, body: { category_id: categoryId ?? '', slug: slug.trim(), name: name.trim() } });
+        await update.mutateAsync({ id: editing.id, body: { category_id: categoryId ?? '', slug: slug.trim(), name: name.trim(), logo_url: logo.trim() || null } });
       } else {
         if (!categoryId) return;
-        await create.mutateAsync({ category_id: categoryId, slug: slug.trim(), name: name.trim() });
+        await create.mutateAsync({ category_id: categoryId, slug: slug.trim(), name: name.trim(), logo_url: logo.trim() || null });
       }
       onClose();
     } catch (ex) {
@@ -270,9 +271,18 @@ function CreateBrandModal({ open, onClose, categoryId, editing }: { open: boolea
         <Field label={t('platformCatalog.slug')} required hint="lowercase, dashes only">
           <input className={inputCls} value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="apple" />
         </Field>
-        <Field label={t('platformCatalog.brandName')} required>
+        <Field label={t('platformCatalog.brandName')} required hint={t('platformCatalog.brandNameHint', 'Bitta nom (masalan Apple) — tarjima shart emas')}>
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Apple" />
         </Field>
+        <Field label={t('platformCatalog.logoUrl', 'Logo (PNG havolasi)')} hint="https://…">
+          <input className={inputCls} value={logo} onChange={(e) => setLogo(e.target.value)} placeholder="https://archive.org/download/…/apple.png" inputMode="url" />
+        </Field>
+        {logo.trim() && (
+          <div className="flex items-center gap-2 rounded-xl border border-line bg-cream px-3 py-2">
+            <img src={logo} alt="logo" className="h-8 w-8 rounded object-contain" onError={(e) => { (e.currentTarget.style.display = 'none'); }} />
+            <span className="truncate text-[12px] text-muted">{t('platformCatalog.logoPreview', 'Logo ko‘rinishi')}</span>
+          </div>
+        )}
         {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
       </div>
     </Modal>
@@ -288,6 +298,7 @@ function CreateModelModal({ open, onClose, brandId, editing }: { open: boolean; 
   const [name, setName] = useState('');
   const [year, setYear] = useState<number | ''>('');
   const [price, setPrice] = useState<number | ''>('');
+  const [image, setImage] = useState('');
   const [attrs, setAttrs] = useState<AttrRow[]>(DEFAULT_ATTRS);
   const [err, setErr] = useState<string | null>(null);
 
@@ -297,12 +308,13 @@ function CreateModelModal({ open, onClose, brandId, editing }: { open: boolean; 
     if (editing) {
       setSlug(editing.slug); setName(editing.name);
       setYear(editing.release_year ?? ''); setPrice(editing.suggested_price ?? '');
+      setImage(editing.image_url ?? '');
       // Preserve attributes_template — the list payload omits it, so fetch the full model.
       api.get(`/catalog/models/${editing.id}`)
         .then((r) => setAttrs(tplToAttrs((r.data as { attributes_template?: unknown }).attributes_template)))
         .catch(() => setAttrs([]));
     } else {
-      setSlug(''); setName(''); setYear(''); setPrice('');
+      setSlug(''); setName(''); setYear(''); setPrice(''); setImage('');
       setAttrs(DEFAULT_ATTRS);
     }
   }, [open, editing]);
@@ -315,6 +327,7 @@ function CreateModelModal({ open, onClose, brandId, editing }: { open: boolean; 
         brand_id: brandId ?? '', slug: slug.trim(), name: name.trim(),
         release_year: year === '' ? null : Number(year),
         suggested_price: price === '' ? null : Number(price),
+        image_url: image.trim() || null,
         attributes_template: tpl,
       };
       if (editing) await update.mutateAsync({ id: editing.id, body });
@@ -347,6 +360,17 @@ function CreateModelModal({ open, onClose, brandId, editing }: { open: boolean; 
         <Field label={t('platformCatalog.suggestedPrice')} hint="UZS">
           <input type="number" className={inputCls} value={price} onChange={(e) => setPrice(e.target.value === '' ? '' : Number(e.target.value))} placeholder="11500000" />
         </Field>
+        <div className="md:col-span-2">
+          <Field label={t('platformCatalog.imageUrl', 'Rasm (havola)')} hint="https://…">
+            <input className={inputCls} value={image} onChange={(e) => setImage(e.target.value)} placeholder="https://archive.org/download/…/iphone-15-pro.png" inputMode="url" />
+          </Field>
+          {image.trim() && (
+            <div className="mt-2 flex items-center gap-2 rounded-xl border border-line bg-cream px-3 py-2">
+              <img src={image} alt="model" className="h-10 w-10 rounded object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+              <span className="truncate text-[12px] text-muted">{t('platformCatalog.imagePreview', 'Rasm ko‘rinishi')}</span>
+            </div>
+          )}
+        </div>
         <div className="md:col-span-2">
           <Field label={t('platformCatalog.attributesTemplate')}
                  hint={t('platformCatalog.attributesHint', { defaultValue: "Variantlar: masalan rang, xotira. Tenantlar sotuvda shulardan tanlaydi." })}>

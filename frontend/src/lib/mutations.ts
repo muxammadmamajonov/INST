@@ -196,7 +196,7 @@ export function useUpdateCategory() {
 export function useUpdateBrand() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: { category_id: string; slug: string; name: string } }) =>
+    mutationFn: ({ id, body }: { id: string; body: { category_id: string; slug: string; name: string; logo_url?: string | null } }) =>
       api.patch(`/catalog/brands/${id}`, body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });
