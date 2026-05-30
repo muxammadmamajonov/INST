@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
-  Check, Copy, CreditCard, Link2, Loader2, LogIn, Plus, Trash2, Wallet,
+  Check, Copy, CreditCard, Link2, Loader2, LogIn, Plus, SlidersHorizontal, Trash2, Wallet,
 } from 'lucide-react';
 import { Modal, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +14,7 @@ import {
   useTopupBalance, useSetTenantPlan,
 } from '@/lib/mutations';
 import { useTenantDetail, usePlatformPlans, type TenantRow } from '@/lib/queries';
+import { PlanOverridesModal } from './PlanOverridesModal';
 import { useSession } from '@/store/session';
 import { money, shortDate } from '@/lib/format';
 import { confirmDialog, toast } from '@/lib/feedback';
@@ -47,6 +48,7 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
   const [copied, setCopied] = useState(false);
   const [link, setLink] = useState<string | null>(null);
   const [topupAmt, setTopupAmt] = useState('');
+  const [overridesOpen, setOverridesOpen] = useState(false);
 
   useEffect(() => { setLink(null); setCopied(false); setTopupAmt(''); }, [tenant?.id]);
   if (!tenant) return null;
@@ -174,6 +176,13 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
         </label>
       </div>
 
+      {/* Per-customer custom plan terms */}
+      {d && (
+        <Button variant="outline" size="md" className="mt-3 w-full" onClick={() => setOverridesOpen(true)}>
+          <SlidersHorizontal size={15} /> {t('platformTenants.customPlan', 'Maxsus shartlar (narx / limit / overage)')}
+        </Button>
+      )}
+
       {/* Owner invite link */}
       <div className="mt-5">
         <div className="mb-2 text-[12px] uppercase tracking-wider text-muted">{t('platformTenants.shareLink', 'Boshqaruv havolasi')}</div>
@@ -208,6 +217,8 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
           {t('platform.supportReadOnly', 'Support rejimida — ko‘rish mumkin, o‘zgartirish faqat super-admin uchun.')}
         </div>
       )}
+
+      {overridesOpen && <PlanOverridesModal tenant={d ?? null} onClose={() => setOverridesOpen(false)} />}
     </Modal>
   );
 }

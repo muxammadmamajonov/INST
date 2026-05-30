@@ -392,6 +392,7 @@ async def tenant_detail(
         "status": t.status.value, "plan_code": t.plan_code, "locale": t.locale,
         "contact_phone": t.contact_phone, "billing_email": t.billing_email,
         "balance": t.balance or 0,
+        "plan_overrides": t.plan_overrides or {},
         "created_at": t.created_at.isoformat(),
         "trial_ends_at": t.trial_ends_at.isoformat() if t.trial_ends_at else None,
         "stats": {
@@ -557,6 +558,42 @@ async def set_tenant_plan(
     return {"plan_code": t.plan_code, "status": t.status.value}
 
 
+class PlanOverridesIn(BaseModel):
+    # Any subset; null clears that override.
+    price_monthly: int | None = None
+    limits:        dict | None = None     # {limit_key: int|null}
+    overage:       dict | None = None     # {limit_key: {price, enabled, mode}}
+
+
+@router.put("/tenants/{tenant_id}/plan-overrides")
+async def set_plan_overrides(
+    tenant_id: str,
+    body: PlanOverridesIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Per-customer plan overrides — custom subscription price, limits, and
+    overage prices for one business (Round 39)."""
+    _require_super(user)
+    try:
+        tid = UUID(tenant_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    t = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+    if t is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+    ov: dict = {}
+    if body.price_monthly is not None:
+        ov["price_monthly"] = body.price_monthly
+    if body.limits is not None:
+        ov["limits"] = body.limits
+    if body.overage is not None:
+        ov["overage"] = body.overage
+    t.plan_overrides = ov
+    await db.commit()
+    return {"plan_overrides": t.plan_overrides}
+
+
 class TenantStatusIn(BaseModel):
     status: str = Field(pattern="^(active|demo|suspended|blocked)$")
 
@@ -706,6 +743,13 @@ class PlanPatchIn(BaseModel):
     badge:                     Literal["limited", "most_popular", "full", "custom"] | None = None
     price_per_installment:     _Decimal | None = None
     sort_order:                int | None = None
+    # Round 39 — subscription + overage model
+    max_branches:              int | None = None
+    overage:                   dict | None = None
+    features:                  dict | None = None
+    is_popular:                bool | None = None
+    is_public:                 bool | None = None
+    is_contact_sales:          bool | None = None
 
 
 @router.patch("/plans/{code}")
@@ -917,6 +961,11 @@ async def list_plans(
                 "badge": p.badge,
                 "price_per_installment": int(p.price_per_installment) if p.price_per_installment is not None else None,
                 "sort_order": p.sort_order,
+                "max_branches": p.max_branches,
+                "overage": p.overage or {},
+                "is_popular": p.is_popular,
+                "is_public": p.is_public,
+                "is_contact_sales": p.is_contact_sales,
             }
             for p in rows
         ],

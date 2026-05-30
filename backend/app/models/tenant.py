@@ -45,9 +45,10 @@ class Plan(Base, TimestampMixin):
     # "tenant" → tenant must paste their own @BotFather-issued token.
     bot_mode: Mapped[str] = mapped_column(String(16), default="shared", nullable=False)
     allow_custom_domain: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    max_custom_fields:    Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    max_staff:            Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    broadcasts_per_month: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Limits: NULL = unlimited (Enterprise). 0 = none allowed.
+    max_custom_fields:    Mapped[int | None] = mapped_column(Integer, default=0)
+    max_staff:            Mapped[int | None] = mapped_column(Integer, default=1)
+    broadcasts_per_month: Mapped[int | None] = mapped_column(Integer, default=0)
 
     # Round 26 — capability flags (admin can rebalance plans without code change)
     allow_pdf_template_upload: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -63,6 +64,19 @@ class Plan(Base, TimestampMixin):
     # Per-active-installment price for the Custom plan (NULL for fixed plans).
     price_per_installment: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
 
+    # ── Round 39: subscription + overage model ───────────────────────────
+    max_branches: Mapped[int | None] = mapped_column(Integer, default=1)
+    # Per-limit overage config. Shape (each key optional):
+    #   {"contract": {"price": int, "enabled": bool, "mode": "soft"|"hard"}, ...}
+    # keys: contract | staff | branch | custom_field | broadcast
+    # mode "hard" = block when the included limit is reached; "soft" = allow and
+    # bill the overage (only when ``enabled``). ``enabled`` false + "hard" = the
+    # "not allowed" case.
+    overage: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    is_popular:       Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_public:        Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_contact_sales: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
 
 class Tenant(Base, TimestampMixin):
     __tablename__ = "tenants"
@@ -77,6 +91,11 @@ class Tenant(Base, TimestampMixin):
         index=True,
     )
     plan_code: Mapped[str] = mapped_column(String(32), default="trial", nullable=False)
+    # Per-customer plan overrides (Round 39). Any subset of:
+    #   {"price_monthly": int, "limits": {<limit_key>: int|null},
+    #    "overage": {<limit_key>: {"price": int, "enabled": bool, "mode": ...}}}
+    # Empty = use the plan's defaults.
+    plan_overrides: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     billing_email: Mapped[str | None] = mapped_column(String(254))
     contact_phone: Mapped[str | None] = mapped_column(String(32))
     # Prepaid subscription balance in so'm. The platform tops it up (after the

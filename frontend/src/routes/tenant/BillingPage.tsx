@@ -134,28 +134,44 @@ export default function BillingPage() {
         </Button>
       </section>
 
-      {/* upsell nudge */}
+      {/* Overage / Flex estimate breakdown */}
+      {b?.projected && (b.projected.contract_overage_price != null || (b.projected.included_contracts ?? 0) === 0) && (
+        <section className="card mt-4 p-5">
+          <div className="kicker mb-2">{t('billing.estimate', 'Joriy oy taxminiy hisobi')}</div>
+          <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-ink-soft">
+            <span className="font-mono">{money(b.base_price)} {t('billing.currency')}</span>
+            {b.projected.contract_overage_price != null && (b.projected.included_contracts ?? 0) === 0 ? (
+              <span>
+                + {b.projected.active_count} × {money(b.projected.contract_overage_price)} {t('billing.currency')}
+              </span>
+            ) : b.projected.contract_overage_price != null && b.projected.active_count > (b.projected.included_contracts ?? 0) ? (
+              <span>
+                + {b.projected.active_count - (b.projected.included_contracts ?? 0)} {t('billing.overContracts', 'qoʻshimcha shartnoma')} × {money(b.projected.contract_overage_price)}
+              </span>
+            ) : null}
+            <span className="font-semibold text-ink">= {money(b.projected.amount)} {t('billing.currency')}</span>
+          </div>
+        </section>
+      )}
+
+      {/* Upgrade recommendation */}
       {b?.suggestion && (
         <section className="card mt-4 flex flex-wrap items-center justify-between gap-3 border-accent/30 bg-[color:var(--c-accent-soft)] p-5">
           <div className="flex items-start gap-3">
             <Sparkles className="mt-0.5 text-accent" size={18} />
             <div>
-              <p className="font-semibold">
-                {t('billing.suggestTitle', 'Custom tarifga o’ting va tejang')}
-              </p>
+              <p className="font-semibold">{b.suggestion.message}</p>
               <p className="mt-0.5 text-[13px] text-ink-soft">
-                {t('billing.suggestBody', '{{count}} ta faol bo’lib-to’lov bilan oyiga ~{{save}} so’m tejaysiz.', {
-                  count: b.suggestion.active_count,
-                  save: money(b.suggestion.savings),
+                {t('billing.suggestCompare', 'Hozirgi taxмин: {{cur}} → {{plan}}: {{price}}', {
+                  cur: `${money(b.suggestion.current_projected)} ${t('billing.currency')}`,
+                  plan: b.suggestion.to_plan_name,
+                  price: `${money(b.suggestion.plan_price)} ${t('billing.currency')}`,
                 })}
               </p>
             </div>
           </div>
-          <Button
-            size="sm"
-            onClick={() => setPicking(selectable.find((p) => p.code === 'custom') ?? null)}
-          >
-            {t('billing.switchCustom', 'Custom tanlash')} <ArrowUpRight size={14} />
+          <Button size="sm" onClick={() => setPicking(selectable.find((p) => p.code === b.suggestion!.to_plan) ?? null)}>
+            {b.suggestion.to_plan_name} <ArrowUpRight size={14} />
           </Button>
         </section>
       )}

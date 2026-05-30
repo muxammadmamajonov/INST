@@ -1051,6 +1051,28 @@ async def create_installment(
     if customer.status == CustomerStatus.blocked:
         raise HTTPException(status.HTTP_409_CONFLICT, "customer_blocked")
 
+    # Plan limit: a new contract counts toward the active-contract quota. A hard
+    # limit blocks; a soft limit with overage is allowed and flagged so the UI
+    # can warn that it will be billed as overage.
+    from app.services import billing, plan_limits
+    active_now = await billing.active_installment_count(db, tenant.id)
+    decision = await plan_limits.check_limit(db, tenant, "contract", active_now, 1)
+    if not decision.allowed:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            detail={"error": "plan_limit_reached", "limit_key": "contract", "message": decision.message},
+        )
+    overage_note = None
+    if decision.over:
+        overage_note = {
+            "message": decision.message,
+            "extra_message": (
+                f"Bu shartnoma tarif limitidan tashqari hisoblanadi. "
+                f"Qo'shimcha narx: {decision.overage_price} so'm / oy."
+            ),
+            "overage_price": decision.overage_price,
+        }
+
     total = sum((it.unit_price * it.qty for it in body.items), Decimal("0"))
     principal = total - body.down_payment
     if principal <= 0:
@@ -1108,7 +1130,10 @@ async def create_installment(
             ))
     await db.commit()
     await db.refresh(ins)
-    return _installment_dict(ins)
+    result = _installment_dict(ins)
+    if overage_note:
+        result["overage"] = overage_note
+    return result
 
 
 @router.patch("/installments/{iid}")
@@ -1550,19 +1575,16 @@ async def tenant_billing(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     """Current plan, live usage, projected charge, and any upsell nudge."""
-    from app.models import Invoice, Plan
+    from app.models import Invoice
     from app.services import billing
 
-    tenant, _ = ctx
-    plan = (await db.execute(
-        select(Plan).where(Plan.code == tenant.plan_code)
-    )).scalar_one_or_none()
-    active_count = await billing.active_installment_count(db, tenant.id)
+    from app.services.plan_limits import effective_config
 
-    projected = None
-    if plan is not None and tenant.plan_code != "trial":
-        amount, line_items = billing.compute_amount(plan, active_count)
-        projected = {"amount": str(amount), "line_items": line_items}
+    tenant, _ = ctx
+    active_count = await billing.active_installment_count(db, tenant.id)
+    cfg = await effective_config(db, tenant)
+
+    projected = await billing.projected_monthly(db, tenant)
 
     last_invoice = (await db.execute(
         select(Invoice).where(Invoice.tenant_id == tenant.id)
@@ -1574,8 +1596,11 @@ async def tenant_billing(
         "status": tenant.status.value,
         "trial_ends_at": tenant.trial_ends_at.isoformat() if tenant.trial_ends_at else None,
         "active_installments": active_count,
+        "limits": cfg.limits,
+        "overage": cfg.overage,
+        "base_price": cfg.price_monthly,
         "projected": projected,
-        "suggestion": await billing.suggest_custom_switch(db, tenant),
+        "suggestion": await billing.suggest_upgrade(db, tenant),
         "last_invoice": _invoice_dict(last_invoice) if last_invoice else None,
     }
 

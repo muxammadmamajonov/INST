@@ -268,19 +268,14 @@ function Stats({ lng }: { lng: 'uz' | 'ru' }) {
 
 // ── Pricing ────────────────────────────────────────────────────────────────
 export function Pricing({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?: 'full' | 'teaser' }) {
-  // Live prices from the DB (GET /plans/public); fall back to copy if offline.
+  // Fully data-driven from the DB (GET /plans/public → only is_public plans).
   const { data: live } = usePublicPlans();
-  const priceByCode = (code: string): string | null => {
-    const p = live?.find((x) => x.code === code);
-    if (!p) return null;
-    if (p.code === 'custom') return tCopy(lng, 'pricing.scale.priceCustom');
-    return money(p.price_monthly);
-  };
-  const tiers = [
-    { code: 'lite', planCode: 'lite',   fallback: '240 000', highlight: false },
-    { code: 'pro',  planCode: 'pro',    fallback: '480 000', highlight: true  },
-    { code: 'scale', planCode: 'custom', fallback: tCopy(lng, 'pricing.scale.priceCustom'), highlight: false },
-  ].map((t) => ({ code: t.code, price: priceByCode(t.planCode) ?? t.fallback, highlight: t.highlight }));
+  const plans = live ?? [];
+  const planName = (p: PublicPlan) => (lng === 'ru' ? p.name_ru : p.name_uz);
+  const fmt = (n: number | null | undefined) => (n == null ? '∞' : new Intl.NumberFormat('uz').format(n));
+  const isFlex = (p: PublicPlan) => p.max_active_installments === 0 && !!p.overage?.contract?.enabled;
+  const notes = lng === 'ru' ? PRICING_NOTES_RU : PRICING_NOTES_UZ;
+
   return (
     <section id="pricing" className="border-b border-line bg-surface py-20">
       <Container>
@@ -290,60 +285,90 @@ export function Pricing({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?:
         </h2>
         <p className="mt-4 max-w-2xl text-ink-soft">{tCopy(lng, 'pricing.sub')}</p>
 
-        <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
-          {tiers.map(({ code, price, highlight }) => (
-            <article
-              key={code}
-              className={cn(
-                'flex flex-col rounded-card border p-7 shadow-card',
-                highlight
-                  ? 'border-ink bg-ink text-white'
-                  : 'border-line bg-surface text-ink',
-              )}
-            >
-              <div
-                className={cn(
-                  'text-[11px] font-medium uppercase tracking-kicker',
-                  highlight ? 'text-white/70' : 'text-accent',
+        <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {plans.map((p) => {
+            const popular = p.is_popular;
+            const cov = p.overage?.contract;
+            return (
+              <article key={p.code} className={cn(
+                'flex flex-col rounded-card border p-6 shadow-card',
+                popular ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink',
+              )}>
+                {popular && (
+                  <div className="mb-2 inline-flex w-fit rounded-pill bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                    {lng === 'ru' ? 'Самый популярный' : 'Eng ommabop'}
+                  </div>
                 )}
-              >
-                {tCopy(lng, `pricing.${code}.kicker`)}
-              </div>
-              <div className="mt-4 flex items-baseline gap-2">
-                <span className="text-[40px] font-semibold tracking-tight">{price}</span>
-                <span className={cn('text-sm', highlight ? 'text-white/70' : 'text-muted')}>
-                  {tCopy(lng, code === 'scale' ? 'pricing.contactLabel' : 'pricing.perMonth')}
-                </span>
-              </div>
-              <p className={cn('mt-3 text-sm', highlight ? 'text-white/85' : 'text-ink-soft')}>
-                {tCopy(lng, `pricing.${code}.tagline`)}
-              </p>
-              <ul className={cn('mt-6 space-y-3 text-sm', highlight ? 'text-white' : 'text-ink-soft')}>
-                {[1, 2, 3, 4].map((i) => (
-                  <li key={i} className="flex items-start gap-2.5">
-                    <Check
-                      size={14}
-                      className={cn('mt-0.5 shrink-0', highlight ? 'text-accent' : 'text-success')}
-                    />
-                    <span>{tCopy(lng, `pricing.${code}.feat${i}`)}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-auto pt-7">
-                <Link
-                  to={code === 'scale' ? `/${lng}/contact` : `/${lng}/signup?plan=${code}`}
-                  className="block"
-                >
-                  <Button
-                    variant={highlight ? 'primary' : 'dark'}
-                    block
-                    size="md"
-                  >
-                    {tCopy(lng, code === 'scale' ? 'pricing.contactCta' : 'pricing.demoCta')}
-                  </Button>
-                </Link>
-              </div>
-            </article>
+                <div className={cn('text-[11px] font-medium uppercase tracking-kicker', popular ? 'text-white/70' : 'text-accent')}>
+                  {planName(p)}
+                </div>
+                <div className="mt-3 flex items-baseline gap-1.5">
+                  {p.is_contact_sales ? (
+                    <span className="text-[30px] font-semibold tracking-tight">{lng === 'ru' ? 'Договорная' : 'Kelishiladi'}</span>
+                  ) : (
+                    <>
+                      <span className="text-[34px] font-semibold tracking-tight">{money(p.price_monthly)}</span>
+                      <span className={cn('text-sm', popular ? 'text-white/70' : 'text-muted')}>{lng === 'ru' ? 'сум/мес' : 'soʻm/oy'}</span>
+                    </>
+                  )}
+                </div>
+                {isFlex(p) && cov ? (
+                  <div className={cn('mt-1 text-[12px]', popular ? 'text-white/85' : 'text-ink-soft')}>
+                    {lng === 'ru'
+                      ? `+ ${money(cov.price)} сум за каждый активный договор`
+                      : `+ har bir aktiv shartnoma uchun ${money(cov.price)} soʻm`}
+                  </div>
+                ) : (!p.is_contact_sales && cov?.enabled ? (
+                  <div className={cn('mt-1 text-[12px]', popular ? 'text-white/70' : 'text-muted')}>
+                    {lng === 'ru'
+                      ? `Сверх лимита: ${money(cov.price)} сум / договор`
+                      : `Limitdan oshsa: ${money(cov.price)} soʻm / shartnoma`}
+                  </div>
+                ) : null)}
+
+                <ul className={cn('mt-5 space-y-2 text-sm', popular ? 'text-white' : 'text-ink-soft')}>
+                  {([
+                    [lng === 'ru' ? 'Активные договоры' : 'Faol shartnomalar', fmt(p.max_active_installments)],
+                    [lng === 'ru' ? 'Сотрудники' : 'Xodimlar', fmt(p.max_staff)],
+                    [lng === 'ru' ? 'Филиалы' : 'Filiallar', fmt(p.max_branches)],
+                    [lng === 'ru' ? 'Рассылки / мес' : 'Broadcast / oy', fmt(p.caps.broadcasts_per_month)],
+                  ] as const).map(([label, val]) => (
+                    <li key={label} className="flex items-center justify-between gap-2">
+                      <span className={cn(popular ? 'text-white/80' : 'text-muted')}>{label}</span>
+                      <span className="font-medium tabular-nums">{val}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                {isFlex(p) && (
+                  <div className={cn('mt-3 rounded-xl px-3 py-2 text-[12px]', popular ? 'bg-white/10 text-white/90' : 'bg-[color:var(--c-accent-soft)] text-ink-soft')}>
+                    {lng === 'ru'
+                      ? 'Для бизнеса с малым числом клиентов и длинными рассрочками'
+                      : 'Kam mijozli, uzoq muddatli savdolar uchun'}
+                  </div>
+                )}
+
+                <div className="mt-auto pt-6">
+                  <Link to={p.is_contact_sales ? `/${lng}/demo` : `/${lng}/signup?plan=${p.code}`} className="block">
+                    <Button variant={popular ? 'primary' : 'dark'} block size="md">
+                      {p.is_contact_sales
+                        ? (lng === 'ru' ? 'Связаться' : 'Bogʻlanish')
+                        : (lng === 'ru' ? 'Попробовать' : 'Sinab koʻrish')}
+                    </Button>
+                  </Link>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {/* Subscription + overage explanation */}
+        <div className="mt-8 grid gap-2 text-sm text-ink-soft sm:grid-cols-2">
+          {notes.map((n, i) => (
+            <div key={i} className="flex items-start gap-2">
+              <Check size={15} className="mt-0.5 shrink-0 text-success" />
+              <span>{n}</span>
+            </div>
           ))}
         </div>
 
@@ -353,120 +378,99 @@ export function Pricing({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?:
             {tCopy(lng, 'more.pricing')} <ArrowRight size={15} />
           </Link>
         ) : (
-          <PricingMatrix lng={lng} plans={live} />
+          <PricingMatrix lng={lng} plans={plans} />
         )}
       </Container>
     </section>
   );
 }
 
-// ── Feature comparison matrix ───────────────────────────────────────────────
-// Driven by the live plan capabilities (GET /plans/public → caps). Every row
-// maps to a real backend capability — no aspirational claims. Falls back to a
-// small honest static set only when the API is unreachable.
-function PricingMatrix({ lng, plans }: { lng: 'uz' | 'ru'; plans?: PublicPlan[] }) {
+const PRICING_NOTES_UZ = [
+  'Har bir tarifda oylik obuna bor.',
+  'Tarif limitidan oshsangiz, qoʻshimcha foydalanish alohida hisoblanadi.',
+  'Kichik bizneslar kam toʻlab boshlashi mumkin.',
+  'Biznes oʻsgani sari tarifni yangilash mumkin.',
+  'Flex — kam mijozli, lekin uzoq muddatli shartnomalar bilan ishlaydigan bizneslar uchun.',
+];
+const PRICING_NOTES_RU = [
+  'В каждом тарифе есть месячная подписка.',
+  'При превышении лимита тарифа доппользование считается отдельно.',
+  'Малый бизнес может начать с небольшой оплаты.',
+  'По мере роста бизнеса тариф можно повысить.',
+  'Flex — для бизнеса с малым числом клиентов, но длинными договорами.',
+];
+
+// ── Feature comparison matrix (data-driven from the live plans) ─────────────
+function PricingMatrix({ lng, plans }: { lng: 'uz' | 'ru'; plans: PublicPlan[] }) {
   type Cell = boolean | string | number;
   const ru = lng === 'ru';
-  const inf = '∞';
+  if (!plans.length) return null;
+  const num = (n: number | null | undefined): Cell => (n == null ? '∞' : new Intl.NumberFormat('uz').format(n));
+  const feat = (p: PublicPlan, k: string): Cell => !!p.features?.[k];
 
-  const byCode = (c: string) => plans?.find((p) => p.code === c);
-  const lite = byCode('lite');
-  const pro  = byCode('pro');
-  const cust = byCode('custom');
-
-  // Render a number, treating null/very-large as "unlimited".
-  const num = (n: number | null | undefined): Cell =>
-    n == null ? inf : n >= 100_000 ? inf : n;
-
-  type Row = { key: string; label: string; lite: Cell; pro: Cell; scale: Cell };
-  let rows: Row[];
-
-  if (lite && pro && cust) {
-    rows = [
-      { key: 'staff',    label: ru ? 'Сотрудники'          : 'Xodimlar',
-        lite: num(lite.max_staff),               pro: num(pro.max_staff),               scale: num(cust.max_staff) },
-      { key: 'inst',     label: ru ? 'Активных рассрочек'  : "Faol bo'lib to'lashlar",
-        lite: num(lite.max_active_installments), pro: num(pro.max_active_installments), scale: num(cust.max_active_installments) },
-      { key: 'branch',   label: ru ? 'Несколько филиалов'  : "Ko'p filial",
-        lite: lite.caps.multi_branch,            pro: pro.caps.multi_branch,            scale: cust.caps.multi_branch },
-      { key: 'bot',      label: ru ? 'Telegram-бот + WebApp' : 'Telegram bot + WebApp',
-        lite: true,                              pro: true,                             scale: true },
-      { key: 'pay',      label: ru ? 'Click + Payme + наличные' : "Click + Payme + naqd",
-        lite: true,                              pro: true,                             scale: true },
-      { key: 'reminder', label: ru ? 'Авто-напоминания'    : 'Avto-eslatma',
-        lite: true,                              pro: true,                             scale: true },
-      { key: 'reports',  label: ru ? 'Расширенные отчёты'  : 'Kengaytirilgan hisobotlar',
-        lite: lite.caps.reports_advanced,        pro: pro.caps.reports_advanced,        scale: cust.caps.reports_advanced },
-      { key: 'commis',   label: ru ? 'Учёт комиссий'       : 'Komissiya hisobi',
-        lite: lite.caps.commission_management,   pro: pro.caps.commission_management,   scale: cust.caps.commission_management },
-      { key: 'risk',     label: ru ? 'Сеть рисков'         : "Risk tarmog'i",
-        lite: lite.caps.risk_network_access,     pro: pro.caps.risk_network_access,     scale: cust.caps.risk_network_access },
-      { key: 'fields',   label: ru ? 'Доп. поля'           : "Qo'shimcha maydonlar",
-        lite: num(lite.caps.max_custom_fields),  pro: num(pro.caps.max_custom_fields),  scale: num(cust.caps.max_custom_fields) },
-      { key: 'sms',      label: ru ? 'SMS / месяц'         : 'SMS / oy',
-        lite: num(lite.caps.sms_included_per_month), pro: num(pro.caps.sms_included_per_month), scale: num(cust.caps.sms_included_per_month) },
-      { key: 'casts',    label: ru ? 'Рассылки / месяц'    : 'Reklama xabarlari / oy',
-        lite: num(lite.caps.broadcasts_per_month), pro: num(pro.caps.broadcasts_per_month), scale: num(cust.caps.broadcasts_per_month) },
-      { key: 'domain',   label: ru ? 'Свой домен'          : 'Shaxsiy domen',
-        lite: lite.caps.allow_custom_domain,     pro: pro.caps.allow_custom_domain,     scale: cust.caps.allow_custom_domain },
-      { key: 'pdf',      label: ru ? 'Свой PDF-шаблон'     : 'PDF shablon yuklash',
-        lite: lite.caps.allow_pdf_template_upload, pro: pro.caps.allow_pdf_template_upload, scale: cust.caps.allow_pdf_template_upload },
-      { key: 'api',      label: ru ? 'API-ключи'           : 'API kalitlar',
-        lite: lite.caps.allow_api_keys,          pro: pro.caps.allow_api_keys,          scale: cust.caps.allow_api_keys },
-      { key: 'hooks',    label: 'Webhooks',
-        lite: lite.caps.allow_outbound_webhooks, pro: pro.caps.allow_outbound_webhooks, scale: cust.caps.allow_outbound_webhooks },
-    ];
-  } else {
-    // Offline fallback — honest baseline only, no fabricated enterprise claims.
-    rows = [
-      { key: 'bot',      label: ru ? 'Telegram-бот + WebApp' : 'Telegram bot + WebApp',  lite: true,  pro: true,  scale: true },
-      { key: 'pay',      label: ru ? 'Click + Payme + наличные' : "Click + Payme + naqd", lite: true,  pro: true,  scale: true },
-      { key: 'reminder', label: ru ? 'Авто-напоминания'    : 'Avto-eslatma',             lite: true,  pro: true,  scale: true },
-      { key: 'reports',  label: ru ? 'Расширенные отчёты'  : 'Kengaytirilgan hisobotlar', lite: false, pro: true,  scale: true },
-      { key: 'branch',   label: ru ? 'Несколько филиалов'  : "Ko'p filial",              lite: false, pro: true,  scale: true },
-    ];
-  }
-
-  const headers = [
-    { key: 'lite',  label: 'Lite',  tone: 'border-line' },
-    { key: 'pro',   label: 'Pro',   tone: 'border-ink bg-ink/[0.02]' },
-    { key: 'scale', label: 'Scale', tone: 'border-line' },
+  const rows: { label: string; val: (p: PublicPlan) => Cell }[] = [
+    { label: ru ? 'Сотрудники' : 'Xodimlar', val: (p) => num(p.max_staff) },
+    { label: ru ? 'Активные договоры' : 'Faol shartnomalar', val: (p) => num(p.max_active_installments) },
+    { label: ru ? 'Филиалы' : 'Filiallar', val: (p) => num(p.max_branches) },
+    { label: ru ? 'Кастомные поля' : 'Maxsus maydonlar', val: (p) => num(p.caps.max_custom_fields) },
+    { label: ru ? 'Рассылки / мес' : 'Broadcast / oy', val: (p) => num(p.caps.broadcasts_per_month) },
+    { label: ru ? 'Telegram-бот + WebApp' : 'Telegram bot + WebApp', val: (p) => feat(p, 'telegram_bot') },
+    { label: ru ? 'Click + Payme + наличные' : 'Click + Payme + naqd', val: (p) => feat(p, 'click') },
+    { label: ru ? 'Автонапоминания' : 'Avtomatik eslatmalar', val: (p) => feat(p, 'reminders') },
+    { label: ru ? 'Управление клиентами' : 'Mijozlar boshqaruvi', val: (p) => feat(p, 'customer_management') },
+    { label: ru ? 'История платежей' : "Toʻlovlar tarixi", val: (p) => feat(p, 'payment_history') },
+    { label: ru ? 'Экспорт в Excel' : 'Excel eksport', val: (p) => feat(p, 'excel_export') },
+    { label: ru ? 'Журнал аудита' : 'Audit jurnali', val: (p) => feat(p, 'audit_logs') },
+    { label: ru ? 'Базовые отчёты' : 'Asosiy hisobotlar', val: (p) => feat(p, 'basic_reports') },
+    { label: ru ? 'Расширенные отчёты' : 'Kengaytirilgan hisobotlar', val: (p) => feat(p, 'advanced_reports') },
+    { label: ru ? 'Мультифилиальность' : "Koʻp filial", val: (p) => feat(p, 'multi_branch') },
+    { label: ru ? 'Расчёт комиссии' : 'Komissiya hisoblash', val: (p) => feat(p, 'commission') },
+    { label: ru ? 'Мониторинг рисков' : 'Risk monitoringi', val: (p) => feat(p, 'risk_monitoring') },
+    { label: ru ? 'Загрузка PDF-шаблонов' : 'PDF shablon yuklash', val: (p) => feat(p, 'pdf_template_upload') },
+    { label: ru ? 'API-ключи' : 'API kalitlar', val: (p) => feat(p, 'api_keys') },
+    { label: 'Webhooks', val: (p) => feat(p, 'webhooks') },
+    { label: ru ? 'Свой домен' : 'Maxsus domen', val: (p) => feat(p, 'custom_domain') },
+    { label: 'White label', val: (p) => feat(p, 'white_label') },
+    { label: ru ? 'Приоритетная поддержка' : 'Prioritet qoʻllab-quvvatlash', val: (p) => feat(p, 'support_high') || feat(p, 'support_standard') },
+    { label: ru ? 'Персональный менеджер' : 'Shaxsiy menejer', val: (p) => feat(p, 'account_manager') },
+    { label: ru ? 'Овередж разрешён' : 'Overage ruxsat', val: (p) => !!p.overage?.contract?.enabled },
+    { label: ru ? 'Цена доп. договора' : 'Qoʻshimcha shartnoma narxi',
+      val: (p) => (p.overage?.contract?.enabled ? `${money(p.overage.contract.price)}` : '—') },
   ];
 
   const renderCell = (v: Cell) => {
-    if (v === true)  return <Check size={16} className="mx-auto text-success" />;
+    if (v === true) return <Check size={16} className="mx-auto text-success" />;
     if (v === false) return <span className="mx-auto inline-block h-px w-4 bg-line align-middle" />;
     return <span className="text-sm tabular-nums">{v}</span>;
   };
 
   return (
-    <div className="mt-12 card overflow-hidden p-0">
-      <table className="w-full">
+    <div className="mt-12 card overflow-x-auto p-0">
+      <table className="w-full min-w-[640px]">
         <thead>
           <tr className="border-b border-line">
             <th className="px-5 py-4 text-left text-[11px] font-medium uppercase tracking-kicker text-muted">
-              {lng === 'ru' ? 'Сравнение возможностей' : 'Imkoniyatlar taqqoslash'}
+              {ru ? 'Сравнение возможностей' : 'Imkoniyatlar taqqoslash'}
             </th>
-            {headers.map((h) => (
-              <th
-                key={h.key}
-                className={cn(
-                  'border-l px-5 py-4 text-center text-[11px] font-medium uppercase tracking-kicker text-ink-soft',
-                  h.tone,
-                )}
-              >
-                {h.label}
+            {plans.map((p) => (
+              <th key={p.code} className={cn(
+                'border-l px-4 py-4 text-center text-[11px] font-medium uppercase tracking-kicker',
+                p.is_popular ? 'border-ink bg-ink/[0.03] text-ink' : 'border-line text-ink-soft',
+              )}>
+                {lng === 'ru' ? p.name_ru : p.name_uz}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key} className="border-b border-line last:border-0">
+            <tr key={r.label} className="border-b border-line last:border-0">
               <td className="px-5 py-3 text-sm">{r.label}</td>
-              <td className="border-l border-line px-5 py-3 text-center">{renderCell(r.lite)}</td>
-              <td className="border-l border-line bg-ink/[0.015] px-5 py-3 text-center">{renderCell(r.pro)}</td>
-              <td className="border-l border-line px-5 py-3 text-center">{renderCell(r.scale)}</td>
+              {plans.map((p) => (
+                <td key={p.code} className={cn('border-l border-line px-4 py-3 text-center', p.is_popular && 'bg-ink/[0.015]')}>
+                  {renderCell(r.val(p))}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>
