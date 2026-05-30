@@ -1,31 +1,17 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Eye, Trash2, X } from 'lucide-react';
+import { Eye, Lock, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Button } from '@/components/ui/Button';
-import { DesktopActionBar } from '@/components/layout/TopBar';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { usePlatformAudit, type AuditRow } from '@/lib/queries';
-import { useClearAudit } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
-import { confirmDialog, toast } from '@/lib/feedback';
 
 export default function PlatformAuditPage() {
   const { t } = useTranslation();
   const q = usePlatformAudit();
   const rows = q.data?.items ?? [];
-  const clear = useClearAudit();
   const [detail, setDetail] = useState<AuditRow | null>(null);
-
-  const onClear = async () => {
-    if (!(await confirmDialog({ message: t('audit.clearConfirm', "Butun audit jurnalini tozalashni istaysizmi? Bu amalni qaytarib bo'lmaydi."), danger: true, confirmLabel: t('audit.clearAll', 'Hammasini tozalash') }))) return;
-    try { await clear.mutateAsync(); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
-    }
-  };
 
   const columns: Column<AuditRow>[] = [
     { key: 'time',  label: t('audit.colTime', 'Vaqt'),    width: '140px', sortValue: (a) => a.created_at,
@@ -60,14 +46,9 @@ export default function PlatformAuditPage() {
           title={t('nav.audit')}
           subtitle={`${q.data?.total ?? 0} ta yozuv · so'nggi 50 tasi`}
           actions={
-            <DesktopActionBar>
-              <Button variant="outline" size="md"
-                      className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]"
-                      disabled={clear.isPending || rows.length === 0}
-                      onClick={onClear}>
-                <Trash2 size={16} /> {t('audit.clearAll', 'Hammasini tozalash')}
-              </Button>
-            </DesktopActionBar>
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-muted">
+              <Lock size={13} /> {t('audit.appendOnly', "Faqat qo'shiladi · o'zgartirib bo'lmaydi")}
+            </span>
           }
         />
       </div>
@@ -75,16 +56,6 @@ export default function PlatformAuditPage() {
         <MobileHeader
           title={t('nav.audit')}
           subtitle={`${q.data?.total ?? 0} ta yozuv`}
-          action={
-            <button
-              disabled={clear.isPending || rows.length === 0}
-              onClick={onClear}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-danger/40 text-danger disabled:opacity-30"
-              aria-label={t('audit.clearAll', 'Hammasini tozalash')}
-            >
-              <Trash2 size={18} />
-            </button>
-          }
         />
       </div>
       <DataTable

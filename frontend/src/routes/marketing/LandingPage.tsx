@@ -3,14 +3,10 @@ import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowRight, Bell, Calculator, Check, ChevronDown, CreditCard, MessageSquare,
-  Play, ShieldCheck, Smartphone, Wallet,
+  ShieldCheck, Smartphone, Wallet,
 } from 'lucide-react';
-import { Logo } from '@/components/layout/Logo';
 import { Container } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
-import { Donut } from '@/components/ui/Donut';
-import { Spark } from '@/components/ui/Spark';
-import { KpiCard } from '@/components/ui/KpiCard';
 import { PublicHeader, PublicFooter } from '@/components/marketing/PublicLayout';
 import { cn } from '@/lib/cn';
 import { usePublicPlans, type PublicPlan } from '@/lib/queries';
@@ -66,9 +62,6 @@ function Hero({ lng }: { lng: 'uz' | 'ru' }) {
                 {tCopy(lng, 'cta.startDemo')} <ArrowRight size={18} />
               </Button>
             </Link>
-            <button className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-ink-soft hover:text-ink">
-              <Play size={16} className="text-accent" /> {tCopy(lng, 'cta.watchVideo')}
-            </button>
           </div>
           <div className="mt-10 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
             {(tCopy(lng, 'hero.socialProof') as string).split('·').map((chip, i) => (
@@ -176,15 +169,6 @@ export function Features({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?
 
 // ── Product tour — single dashboard snapshot (no tabs) ─────────────────────
 export function ProductTour({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?: 'full' | 'teaser' }) {
-  const slices = [
-    { key: 'active',    label: tCopy(lng, 'status.active'),    value: 184, color: '#2f8a5b' },
-    { key: 'overdue',   label: tCopy(lng, 'status.overdue'),   value: 12,  color: '#e07347' },
-    { key: 'completed', label: tCopy(lng, 'status.completed'), value: 14,  color: '#1c1f29' },
-  ];
-  const series = [
-    { x: 'may', y: 4 }, { x: 'iyn', y: 6 }, { x: 'iyl', y: 5 },
-    { x: 'avg', y: 8 }, { x: 'sen', y: 9 }, { x: 'okt', y: 11 }, { x: 'noy', y: 13 },
-  ];
   if (variant === 'teaser') {
     return (
       <section id="product" className="border-b border-line bg-surface py-20">
@@ -211,48 +195,15 @@ export function ProductTour({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; varia
         </h2>
         <p className="mt-4 max-w-2xl text-ink-soft">{tCopy(lng, 'tour.overview.body')}</p>
 
-        <div className="mt-10 card overflow-hidden p-0">
-          <div className="grid grid-cols-1 gap-0 md:grid-cols-[260px_1fr]">
-            <aside className="hidden border-r border-line bg-cream p-5 md:block">
-              <Logo />
-              <div className="mt-4 rounded-card border border-line bg-surface p-3 text-sm">
-                <div className="font-semibold">Bismillah Electronics</div>
-                <div className="text-[11px] text-muted">Business</div>
-              </div>
-              <ul className="mt-4 space-y-0.5 text-sm">
-                <li className="rounded-lg bg-ink px-3 py-2 text-white">Bosh sahifa</li>
-                <li className="rounded-lg px-3 py-2 text-ink-soft">Mijozlar</li>
-                <li className="rounded-lg px-3 py-2 text-ink-soft">Mahsulotlar</li>
-                <li className="rounded-lg px-3 py-2 text-ink-soft">Bo'lib to'lashlar</li>
-                <li className="rounded-lg px-3 py-2 text-ink-soft">To'lovlar</li>
-                <li className="rounded-lg px-3 py-2 text-ink-soft">Xabarnomalar</li>
-                <li className="rounded-lg px-3 py-2 text-ink-soft">Xodimlar</li>
-                <li className="rounded-lg px-3 py-2 text-ink-soft">Biznes sozlamasi</li>
-              </ul>
-            </aside>
-
-            <div className="p-6 md:p-8">
-              <div className="kicker">BUSINESS · BOSH SAHIFA</div>
-              <h3 className="mt-2 text-[28px] font-semibold tracking-tight">Bugun nima sodir bo'lyapti — bir qarashda</h3>
-              <p className="mt-2 text-sm text-ink-soft">Bugungi reja, tushum, kutilayotgan to'lovlar va tasdiqlash kerak bo'lganlar — hammasi yuqorida.</p>
-              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <KpiCard label="Qarzdorlik (jami)" value={'48 720 000'} unit="UZS" hint="184 mijozda" />
-                <KpiCard label="Muddati o'tgan"   value={'3 280 000'}   unit="UZS" tone="danger" delta={{value:'-4.1%',positive:false}} />
-                <KpiCard label="Bugun kutilmoqda" value={'1 240 000'}   unit="UZS" tone="warn"   hint="14 ta to'lov" />
-                <KpiCard label="Tasdiqlash kerak" value={'7'}                       tone="accent" hint="o'rtacha 2s kutadi" />
-              </div>
-              <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <div className="card p-4">
-                  <h4 className="text-sm font-semibold mb-2">Tushum, oxirgi 6 oy</h4>
-                  <Spark data={series} />
-                </div>
-                <div className="card p-4">
-                  <h4 className="text-sm font-semibold mb-4">Bo'lib to'lashlar holati</h4>
-                  <Donut slices={slices} total={210} totalLabel="total" />
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="mt-10 overflow-hidden rounded-card border border-line bg-cream p-3 shadow-pop sm:p-5">
+          <img
+            src="/hero-dashboard.png"
+            alt={tCopy(lng, 'tour.title')}
+            width={1456}
+            height={1114}
+            loading="lazy"
+            className="w-full rounded-xl"
+          />
         </div>
       </Container>
     </section>

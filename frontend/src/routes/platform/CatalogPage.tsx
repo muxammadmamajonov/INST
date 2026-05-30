@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -337,7 +337,7 @@ function CreateModelModal({ open, onClose, brandId, editing }: { open: boolean; 
   const [name, setName] = useState('');
   const [year, setYear] = useState<number | ''>('');
   const [price, setPrice] = useState<number | ''>('');
-  const [tplJson, setTplJson] = useState('{"color":["Black","White"],"storage":["128GB","256GB"]}');
+  const [attrs, setAttrs] = useState<AttrRow[]>(DEFAULT_ATTRS);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -348,19 +348,17 @@ function CreateModelModal({ open, onClose, brandId, editing }: { open: boolean; 
       setYear(editing.release_year ?? ''); setPrice(editing.suggested_price ?? '');
       // Preserve attributes_template — the list payload omits it, so fetch the full model.
       api.get(`/catalog/models/${editing.id}`)
-        .then((r) => setTplJson(JSON.stringify((r.data as { attributes_template?: unknown }).attributes_template ?? {})))
-        .catch(() => setTplJson('{}'));
+        .then((r) => setAttrs(tplToAttrs((r.data as { attributes_template?: unknown }).attributes_template)))
+        .catch(() => setAttrs([]));
     } else {
       setSlug(''); setName(''); setYear(''); setPrice('');
-      setTplJson('{"color":["Black","White"],"storage":["128GB","256GB"]}');
+      setAttrs(DEFAULT_ATTRS);
     }
   }, [open, editing]);
 
   const submit = async () => {
     setErr(null);
-    let tpl: Record<string, string[]> = {};
-    try { tpl = JSON.parse(tplJson || '{}'); }
-    catch { setErr(t('platformCatalog.badJson')); return; }
+    const tpl = attrsToTpl(attrs);
     try {
       const body = {
         brand_id: brandId ?? '', slug: slug.trim(), name: name.trim(),
@@ -399,13 +397,109 @@ function CreateModelModal({ open, onClose, brandId, editing }: { open: boolean; 
           <input type="number" className={inputCls} value={price} onChange={(e) => setPrice(e.target.value === '' ? '' : Number(e.target.value))} placeholder="11500000" />
         </Field>
         <div className="md:col-span-2">
-          <Field label={t('platformCatalog.attributesTemplate')} hint='JSON: {"color":["Black"],"storage":["128GB"]}'>
-            <textarea className={inputCls + ' min-h-[110px] resize-y py-2 font-mono text-xs'}
-                      value={tplJson} onChange={(e) => setTplJson(e.target.value)} />
+          <Field label={t('platformCatalog.attributesTemplate')}
+                 hint={t('platformCatalog.attributesHint', { defaultValue: "Variantlar: masalan rang, xotira. Tenantlar sotuvda shulardan tanlaydi." })}>
+            <AttributeBuilder attrs={attrs} onChange={setAttrs} />
           </Field>
         </div>
         {err && <div className="md:col-span-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
       </div>
     </Modal>
+  );
+}
+
+// ── Attribute template builder ───────────────────────────────────────────────
+// Catalog models carry an `attributes_template` of variant axes a tenant picks
+// from at sale time, e.g. { color: ["Black","White"], storage: ["128GB"] }.
+// We edit it as a structured key→chips builder instead of raw JSON so platform
+// staff never has to hand-write (or break) JSON.
+type AttrRow = { key: string; values: string[] };
+const DEFAULT_ATTRS: AttrRow[] = [
+  { key: 'color', values: ['Black', 'White'] },
+  { key: 'storage', values: ['128GB', '256GB'] },
+];
+
+function tplToAttrs(tpl: unknown): AttrRow[] {
+  if (!tpl || typeof tpl !== 'object') return [];
+  return Object.entries(tpl as Record<string, unknown>).map(([key, v]) => ({
+    key,
+    values: Array.isArray(v) ? v.map(String) : [],
+  }));
+}
+function attrsToTpl(attrs: AttrRow[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const a of attrs) {
+    const k = a.key.trim();
+    if (!k) continue;
+    const vals = a.values.map((v) => v.trim()).filter(Boolean);
+    out[k] = Array.from(new Set(vals));
+  }
+  return out;
+}
+
+function AttributeBuilder({ attrs, onChange }: { attrs: AttrRow[]; onChange: (next: AttrRow[]) => void }) {
+  const { t } = useTranslation();
+  const setRow = (i: number, patch: Partial<AttrRow>) =>
+    onChange(attrs.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
+  const removeRow = (i: number) => onChange(attrs.filter((_, idx) => idx !== i));
+  const addRow = () => onChange([...attrs, { key: '', values: [] }]);
+
+  return (
+    <div className="grid gap-2.5">
+      {attrs.map((row, i) => (
+        <div key={i} className="rounded-xl border border-line bg-cream p-2.5">
+          <div className="flex items-center gap-2">
+            <input
+              className={inputCls}
+              value={row.key}
+              onChange={(e) => setRow(i, { key: e.target.value })}
+              placeholder={t('platformCatalog.attrKeyPlaceholder', { defaultValue: 'Xususiyat (rang, xotira…)' })}
+            />
+            <button type="button" onClick={() => removeRow(i)}
+                    title={t('common.delete')}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line text-danger hover:bg-[color:var(--c-danger-soft)]">
+              <Trash2 size={14} />
+            </button>
+          </div>
+          <ChipInput values={row.values} onChange={(values) => setRow(i, { values })} />
+        </div>
+      ))}
+      <button type="button" onClick={addRow}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-line py-2 text-[13px] font-medium text-ink-soft hover:border-accent hover:text-accent">
+        <Plus size={14} /> {t('platformCatalog.addAttribute', { defaultValue: "Xususiyat qo'shish" })}
+      </button>
+    </div>
+  );
+}
+
+function ChipInput({ values, onChange }: { values: string[]; onChange: (next: string[]) => void }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState('');
+  const commit = () => {
+    const v = draft.trim();
+    if (v && !values.includes(v)) onChange([...values, v]);
+    setDraft('');
+  };
+  const remove = (v: string) => onChange(values.filter((x) => x !== v));
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {values.map((v) => (
+        <span key={v} className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2.5 py-1 text-[12px]">
+          {v}
+          <button type="button" onClick={() => remove(v)} className="text-muted hover:text-danger"><X size={12} /></button>
+        </span>
+      ))}
+      <input
+        className="min-w-[120px] flex-1 bg-transparent px-1 py-1 text-[13px] outline-none"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commit(); }
+          else if (e.key === 'Backspace' && !draft && values.length) remove(values[values.length - 1]!);
+        }}
+        onBlur={commit}
+        placeholder={t('platformCatalog.attrValuePlaceholder', { defaultValue: "Qiymat — Enter bilan qo'shing" })}
+      />
+    </div>
   );
 }

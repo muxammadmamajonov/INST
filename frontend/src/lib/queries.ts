@@ -374,6 +374,30 @@ export function useTenantPayments() {
   });
 }
 
+export interface BroadcastRow {
+  id: string;
+  title: string;
+  body_uz: string;
+  body_ru: string | null;
+  media_url: string | null;
+  button_label: string | null;
+  button_url: string | null;
+  target: 'all' | 'active' | 'overdue' | 'custom';
+  status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';
+  sent_count: number;
+  failed_count: number;
+  created_at: string | null;
+  finished_at: string | null;
+}
+
+export function useTenantBroadcasts() {
+  return useQuery({
+    queryKey: ['tenant', 'broadcasts'],
+    queryFn: async () => (await api.get<{ items: BroadcastRow[]; total: number }>('/tenant/broadcasts')).data,
+    staleTime: 15_000,
+  });
+}
+
 export interface StaffTodaySummary {
   received_today: number;
   pending_count: number;

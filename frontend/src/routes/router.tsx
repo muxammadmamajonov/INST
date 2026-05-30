@@ -49,6 +49,8 @@ const PlatformCatalogPage   = lazy(() => import('./platform/CatalogPage'));
 const TenantOverviewPage    = lazy(() => import('./tenant/OverviewPage'));
 const TenantCustomersPage   = lazy(() => import('./tenant/CustomersPage'));
 const TenantInstallmentsPage= lazy(() => import('./tenant/InstallmentsPage'));
+const TenantPaymentsPage    = lazy(() => import('./tenant/PaymentsPage'));
+const TenantBroadcastsPage  = lazy(() => import('./tenant/BroadcastsPage'));
 const TenantProductsPage    = lazy(() => import('./tenant/ProductsPage'));
 const TenantSettingsPage    = lazy(() => import('./tenant/SettingsPage'));
 const TenantStaffPage       = lazy(() => import('./tenant/StaffPage'));
@@ -77,16 +79,6 @@ const PageLoading = ({ label }: { label?: string } = {}) => (
     </span>
   </div>
 );
-
-const Placeholder = ({ title }: { title: string }) => {
-  const { t } = useTranslation();
-  return (
-    <div className="card p-10 text-center">
-      <h2 className="text-xl font-semibold">{title}</h2>
-      <p className="mt-2 text-sm text-muted">{t('common.comingSoon')}</p>
-    </div>
-  );
-};
 
 // ── Auth guard (no global bootstrap — never blocks the router) ─────────────
 
@@ -185,8 +177,8 @@ function TenantShell() {
           <Route path="customers"    element={<TenantCustomersPage />} />
           <Route path="products"     element={<TenantProductsPage />} />
           <Route path="installments" element={<TenantInstallmentsPage />} />
-          <Route path="payments"     element={<Placeholder title={t('nav.payments')} />} />
-          <Route path="broadcasts"   element={<Placeholder title={t('nav.broadcasts')} />} />
+          <Route path="payments"     element={<TenantPaymentsPage />} />
+          <Route path="broadcasts"   element={<TenantBroadcastsPage />} />
           <Route path="staff"        element={<TenantStaffPage />} />
           <Route path="reports"      element={<TenantReportsPage />} />
           <Route path="billing"      element={<TenantBillingPage />} />

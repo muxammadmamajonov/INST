@@ -444,6 +444,24 @@ export function useRejectPayment() {
   });
 }
 
+export interface BroadcastCreateIn {
+  title: string;
+  body_uz: string;
+  body_ru?: string | null;
+  media_url?: string | null;
+  button_label?: string | null;
+  button_url?: string | null;
+  target?: 'all' | 'active';
+}
+
+export function useCreateBroadcast() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BroadcastCreateIn) => api.post('/tenant/broadcasts', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'broadcasts'] }),
+  });
+}
+
 // ── tenant: settings + staff ───────────────────────────────────────────────
 
 import type { TenantSettingsBundle } from './queries';
