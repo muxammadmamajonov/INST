@@ -10,6 +10,7 @@ import { MobileHeader } from '@/components/mobile/primitives';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { PhoneInput, EmailInput } from '@/components/ui/FormFields';
 import { cn } from '@/lib/cn';
 import { confirmDialog } from '@/lib/feedback';
 import { api } from '@/lib/api';
@@ -857,10 +858,10 @@ function ProfileTab({ data }: { data: TenantSettingsBundle }) {
           </Field>
         </div>
         <Field label={t('tenantSettings.fldContactPhone')}>
-          <input className={inputCls} value={f.contact_phone ?? ''} onChange={(e) => setF({ ...f, contact_phone: e.target.value })} placeholder="+998901234567" />
+          <PhoneInput value={f.contact_phone ?? ''} onChange={(v) => setF({ ...f, contact_phone: v })} />
         </Field>
         <Field label={t('tenantSettings.fldContactEmail')}>
-          <input type="email" className={inputCls} value={f.contact_email ?? ''} onChange={(e) => setF({ ...f, contact_email: e.target.value })} placeholder="info@…" />
+          <EmailInput value={f.contact_email ?? ''} onChange={(v) => setF({ ...f, contact_email: v })} placeholder="info@gmail.com" />
         </Field>
         <Field label={t('tenantSettings.fldContactTelegram')} hint="@username">
           <input className={inputCls} value={f.contact_telegram ?? ''} onChange={(e) => setF({ ...f, contact_telegram: e.target.value.replace(/^@/, '') })} placeholder="manager" />

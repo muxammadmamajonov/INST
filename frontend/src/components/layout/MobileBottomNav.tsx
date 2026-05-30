@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Lock, MoreHorizontal, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Lock, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
+import { isInsideTelegramClient } from '@/lib/telegram';
 import type { SidebarItem } from './Sidebar';
 
 export interface BottomNavItem {
@@ -33,7 +34,9 @@ export function MobileBottomNav({ items, allItems, alwaysShow }: Props) {
 
   const quick = items.slice(0, 4);
   const quickKeys = new Set(quick.map((i) => i.key));
-  const hasMore = (allItems ?? []).some((i) => !quickKeys.has(i.key));
+  // The "More" page only lists pages NOT already in the quick bar — no dupes.
+  const moreItems = (allItems ?? []).filter((i) => !quickKeys.has(i.key));
+  const hasMore = moreItems.length > 0;
   const cols = quick.length + (hasMore ? 1 : 0);
 
   return (
@@ -83,13 +86,15 @@ export function MobileBottomNav({ items, allItems, alwaysShow }: Props) {
       </nav>
 
       {open && hasMore && (
-        <MoreSheet items={allItems ?? []} onClose={() => setOpen(false)} />
+        <MorePage items={moreItems} onClose={() => setOpen(false)} />
       )}
     </>
   );
 }
 
-function MoreSheet({ items, onClose }: { items: SidebarItem[]; onClose: () => void }) {
+/** Full-screen "More" page (not a bottom sheet) — feels like a real page with a
+ *  back button. Reserves top clearance for Telegram's floating controls. */
+function MorePage({ items, onClose }: { items: SidebarItem[]; onClose: () => void }) {
   const { t } = useTranslation();
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -97,20 +102,25 @@ function MoreSheet({ items, onClose }: { items: SidebarItem[]; onClose: () => vo
     return () => { document.body.style.overflow = prev; };
   }, []);
 
+  const insideTg = isInsideTelegramClient();
+  const headerPad = insideTg
+    ? 'calc(env(safe-area-inset-top) + 3.5rem)'
+    : 'max(0.75rem, env(safe-area-inset-top))';
+
   return (
-    <div className="fixed inset-0 z-[60] md:hidden">
-      <button
-        type="button"
-        aria-label={t('common.close', 'Yopish')}
-        onClick={onClose}
-        className="absolute inset-0 bg-ink/60 backdrop-blur-sm"
-      />
-      <div className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl bg-surface pb-[max(16px,env(safe-area-inset-bottom))] shadow-pop animate-in slide-in-from-bottom">
-        <div className="sticky top-0 flex items-center justify-between border-b border-line bg-surface px-5 py-4">
-          <span className="text-base font-semibold">{t('common.menu', 'Menyu')}</span>
-          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"><X size={18} /></button>
-        </div>
-        <div className="grid grid-cols-3 gap-2 p-4">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-cream md:hidden">
+      <div
+        className="flex items-center gap-2 border-b border-line bg-surface px-4 pb-3"
+        style={{ paddingTop: headerPad }}
+      >
+        <button onClick={onClose} aria-label={t('common.back', 'Orqaga')}
+                className="grid h-9 w-9 place-items-center rounded-xl text-ink-soft hover:bg-ink/5">
+          <ArrowLeft size={18} />
+        </button>
+        <span className="text-base font-semibold">{t('common.menu', 'Menyu')}</span>
+      </div>
+      <div className="flex-1 overflow-y-auto p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        <div className="grid grid-cols-3 gap-2">
           {items.map(({ key, to, label, icon: Icon, locked }) => (
             locked ? (
               <div key={key} className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-cream px-2 py-4 text-center text-muted">

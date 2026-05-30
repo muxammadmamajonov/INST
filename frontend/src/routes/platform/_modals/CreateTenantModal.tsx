@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { PhoneInput, EmailInput } from '@/components/ui/FormFields';
+import { phoneOrEmpty } from '@/lib/phone';
 import { useCreateTenant } from '@/lib/mutations';
 
 interface Props { open: boolean; onClose: () => void; onCreated?: (id: string) => void }
@@ -9,7 +11,7 @@ interface Props { open: boolean; onClose: () => void; onCreated?: (id: string) =
 export function CreateTenantModal({ open, onClose, onCreated }: Props) {
   const [name, setName] = useState('');
   const [plan, setPlan] = useState<'lite' | 'pro' | 'trial' | 'custom'>('lite');
-  const [phone, setPhone] = useState('+998 ');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const m = useCreateTenant();
 
@@ -18,11 +20,11 @@ export function CreateTenantModal({ open, onClose, onCreated }: Props) {
     const r = await m.mutateAsync({
       name,
       plan_code: plan,
-      contact_phone: phone.trim() || undefined,
+      contact_phone: phoneOrEmpty(phone) || undefined,
       billing_email: email.trim() || undefined,
     });
     onCreated?.(r.id);
-    setName(''); setPhone('+998 '); setEmail(''); setPlan('lite');
+    setName(''); setPhone(''); setEmail(''); setPlan('lite');
     onClose();
   };
 
@@ -70,11 +72,11 @@ export function CreateTenantModal({ open, onClose, onCreated }: Props) {
         </Field>
 
         <Field label="Telefon" hint="Ixtiyoriy">
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} placeholder="+998 90 123 45 67" />
+          <PhoneInput value={phone} onChange={setPhone} />
         </Field>
 
         <Field label="Billing e-pochta" hint="Ixtiyoriy">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} placeholder="billing@example.uz" />
+          <EmailInput value={email} onChange={setEmail} placeholder="billing@gmail.com" />
         </Field>
 
         {m.isError && (

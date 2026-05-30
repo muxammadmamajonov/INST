@@ -106,15 +106,59 @@ export default function PlatformAdminsPage() {
       <div className="md:hidden">
         <MobileHeader title={t('nav.admins')} subtitle={t('platformAdmins.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('platformAdmins.invite')} />
       </div>
-      <DataTable
-        columns={columns}
-        rows={rows}
-        isLoading={q.isLoading}
-        isError={q.isError}
-        rowKey={(r) => r.id}
-        emptyTitle={t('platformAdmins.emptyTitle')}
-        emptyBody={t('platformAdmins.emptyBody')}
-      />
+
+      {/* ── Mobile card list ─────────────────────────────────────────── */}
+      <div className="md:hidden">
+        {q.isLoading && <div className="rounded-card border border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
+        {!q.isLoading && rows.length === 0 && (
+          <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('platformAdmins.emptyTitle')}</div>
+        )}
+        <ul className="space-y-2.5">
+          {rows.map((a) => (
+            <li key={a.id} className="rounded-card border border-line bg-surface p-4">
+              <div className="flex items-center gap-3">
+                <Avatar name={a.first_name ?? a.telegram_username ?? '?'} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{a.first_name} {a.last_name ?? ''}</div>
+                  <div className="truncate text-[12px] text-muted">
+                    {a.telegram_username ? `@${a.telegram_username}` : `tg ${a.telegram_id}`} · {t('platformAdmins.colSeen')}: {shortDate(a.last_seen_at)}
+                  </div>
+                </div>
+                <button onClick={() => onToggle(a)} disabled={upd.isPending}>
+                  {a.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
+                </button>
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <select
+                  value={a.platform_role}
+                  disabled={upd.isPending}
+                  onChange={(e) => onRole(a, e.target.value)}
+                  className="h-9 flex-1 rounded-xl border border-line bg-cream px-3 text-[13px]"
+                >
+                  <option value="super_admin">SUPER ADMIN</option>
+                  <option value="support">SUPPORT</option>
+                </select>
+                <button onClick={() => onRemove(a)} disabled={del.isPending} title={t('common.delete')}
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="hidden md:block">
+        <DataTable
+          columns={columns}
+          rows={rows}
+          isLoading={q.isLoading}
+          isError={q.isError}
+          rowKey={(r) => r.id}
+          emptyTitle={t('platformAdmins.emptyTitle')}
+          emptyBody={t('platformAdmins.emptyBody')}
+        />
+      </div>
       <InviteAdminModal open={open} onClose={() => setOpen(false)} />
       <AdminInviteLinkModal open={linkOpen} onClose={() => setLinkOpen(false)} />
     </>

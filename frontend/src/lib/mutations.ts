@@ -102,6 +102,16 @@ export function useDeleteTenant() {
   });
 }
 
+/** Mint a fresh single-use owner-claim link for an existing tenant. */
+export function useTenantOwnerInvite() {
+  return useMutation({
+    mutationFn: (tenantId: string) =>
+      api.post(`/platform/tenants/${tenantId}/owner-invite`).then(
+        (r) => r.data as { share_url: string; expires_hours: number },
+      ),
+  });
+}
+
 export function useCreatePlan() {
   const qc = useQueryClient();
   return useMutation({

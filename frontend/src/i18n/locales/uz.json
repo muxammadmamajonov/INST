@@ -35,7 +35,8 @@
     "filter": "Filtr",
     "active": "Faol",
     "inactive": "Nofaol",
-    "back": "Orqaga"
+    "back": "Orqaga",
+    "reset": "Tozalash"
   },
   "auth": {
     "loginTitle": "Telegram orqali kirish",
@@ -648,7 +649,12 @@
     "colCreated": "Yaratilgan",
     "emptyKicker": "HALI BO'SH",
     "emptyTitle": "Birinchi tenantni qo'shing",
-    "emptyBody": "Demo botni ishga tushirgan biznes egalari shu yerda paydo bo'ladi. Yoki \"Yangi tenant\" tugmasi orqali qo'lda qo'shing."
+    "emptyBody": "Demo botni ishga tushirgan biznes egalari shu yerda paydo bo'ladi. Yoki \"Yangi tenant\" tugmasi orqali qo'lda qo'shing.",
+    "filterDate": "Qo'shilgan sana",
+    "lastDays": "{{count}} kun",
+    "shareLink": "Boshqaruv havolasi",
+    "shareHintToken": "Bir martalik havola — biznes egasiga yuboring. Ochib tasdiqlagan birinchi kishi egasi bo'ladi, so'ng havola kuchini yo'qotadi (72 soat ichida).",
+    "genOwnerLink": "Egasi uchun havola yaratish"
   },
   "platformSettings": {
     "subtitle": "Platforma darajasidagi global sozlamalar — barcha tenantlarga ta'sir qiladi",
@@ -881,7 +887,24 @@
     "viaTelegram": "Telegram orqali",
     "supportSection": "YORDAM",
     "supportTg": "Telegram'da yordam",
-    "openBot": "Botni ochish"
+    "openBot": "Botni ochish",
+    "menuDetails": "Shaxsiy maʼlumotlar",
+    "menuDetailsSub": "Ism, telefon, sana",
+    "menuLanguage": "Til",
+    "menuHelp": "Yordam",
+    "menuHelpSub": "Qoʻllab-quvvatlash bilan bogʻlanish",
+    "channel": "Rasmiy kanal · yangiliklar",
+    "supportEmail": "E-pochta orqali yozing",
+    "myPhone": "Mening telefonim",
+    "firstName": "Ism",
+    "lastName": "Familiya",
+    "phone": "Telefon",
+    "email": "E-pochta",
+    "birthdate": "Tugʻilgan sana",
+    "gender": "Jins",
+    "genderUnset": "Tanlanmagan",
+    "male": "Erkak",
+    "female": "Ayol"
   },
   "trial": {
     "daysLeft": "Sinov muddati: {{count}} kun qoldi",
