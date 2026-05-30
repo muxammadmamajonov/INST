@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, CreditCard,
+  ArrowLeft, Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, ChevronRight, CreditCard,
   ExternalLink, FileText, Loader2, MessageSquare, Package, Plus, Send, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -37,67 +37,79 @@ type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerF
 export default function TenantSettingsPage() {
   const { t } = useTranslation();
   const q = useTenantSettings();
-  const [tab, setTab] = useState<TabKey>('profile');
+  // null = the menu list; a key = that sub-page (with a back button).
+  const [tab, setTab] = useState<TabKey | null>(null);
 
-  const tabs: { key: TabKey; label: string; icon: typeof Building2 }[] = [
-    { key: 'profile',      label: t('tenantSettings.tabProfile'),      icon: Building2 },
-    { key: 'bot',          label: t('tenantSettings.tabBot'),          icon: Bot },
-    { key: 'customerForm', label: t('tenantSettings.tabCustomerForm'), icon: UserPlus },
-    { key: 'productForm',  label: t('tenantSettings.tabProductForm', 'Katalog maydonlari'), icon: Package },
-    { key: 'calc',         label: t('tenantSettings.tabCalc'),         icon: Calculator },
-    { key: 'payments',     label: t('tenantSettings.tabPayments'),     icon: CreditCard },
-    { key: 'reminders',    label: t('tenantSettings.tabReminders'),    icon: Bell },
-    { key: 'sms',          label: t('tenantSettings.tabSms', 'SMS'),    icon: MessageSquare },
-    { key: 'contract',     label: t('tenantSettings.tabContract', 'Shartnoma'), icon: FileText },
-    { key: 'risk',         label: t('tenantSettings.tabRisk', 'Risk tarmog\'i'), icon: ShieldCheck },
+  const tabs: { key: TabKey; label: string; sub: string; icon: typeof Building2 }[] = [
+    { key: 'profile',      label: t('tenantSettings.tabProfile'),      sub: t('tenantSettings.subProfile', 'Nom, logo, aloqa'), icon: Building2 },
+    { key: 'bot',          label: t('tenantSettings.tabBot'),          sub: t('tenantSettings.subBot', 'Telegram bot'), icon: Bot },
+    { key: 'customerForm', label: t('tenantSettings.tabCustomerForm'), sub: t('tenantSettings.subCustomerForm', 'Mijoz formasi maydonlari'), icon: UserPlus },
+    { key: 'productForm',  label: t('tenantSettings.tabProductForm', 'Katalog maydonlari'), sub: t('tenantSettings.subProductForm', 'Mahsulot maydonlari'), icon: Package },
+    { key: 'calc',         label: t('tenantSettings.tabCalc'),         sub: t('tenantSettings.subCalc', "Bo'lib to'lash sozlamalari"), icon: Calculator },
+    { key: 'payments',     label: t('tenantSettings.tabPayments'),     sub: t('tenantSettings.subPayments', "To'lov usullari"), icon: CreditCard },
+    { key: 'reminders',    label: t('tenantSettings.tabReminders'),    sub: t('tenantSettings.subReminders', 'Eslatma jadvali'), icon: Bell },
+    { key: 'sms',          label: t('tenantSettings.tabSms', 'SMS'),    sub: t('tenantSettings.subSms', 'SMS byudjeti'), icon: MessageSquare },
+    { key: 'contract',     label: t('tenantSettings.tabContract', 'Shartnoma'), sub: t('tenantSettings.subContract', 'Shartnoma shabloni'), icon: FileText },
+    { key: 'risk',         label: t('tenantSettings.tabRisk', 'Risk tarmog\'i'), sub: t('tenantSettings.subRisk', 'Risk tarmog\'i'), icon: ShieldCheck },
   ];
+  const current = tabs.find((tt) => tt.key === tab);
 
   return (
     <>
       <div className="hidden md:block">
         <PageHeader
           kicker={`BUSINESS · ${t('nav.businessSettings').toUpperCase()}`}
-          title={t('nav.businessSettings')}
-          subtitle={t('tenantSettings.subtitle')}
+          title={current ? current.label : t('nav.businessSettings')}
+          subtitle={current ? current.sub : t('tenantSettings.subtitle')}
           actions={<DesktopActionBar />}
         />
       </div>
       <div className="md:hidden">
-        <MobileHeader title={t('nav.businessSettings')} />
-      </div>
-
-      {/* Tab strip */}
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        {tabs.map((tt) => (
-          <button
-            key={tt.key}
-            onClick={() => setTab(tt.key)}
-            className={cn(
-              'inline-flex h-10 items-center gap-2 rounded-pill border px-4 text-sm font-medium transition',
-              tab === tt.key
-                ? 'border-ink bg-ink text-white'
-                : 'border-line bg-surface text-ink-soft hover:text-ink',
-            )}
-          >
-            <tt.icon size={14} /> {tt.label}
-          </button>
-        ))}
+        <MobileHeader title={current ? current.label : t('nav.businessSettings')} />
       </div>
 
       {q.isLoading && (
         <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>
       )}
 
-      {q.data && tab === 'profile'      && <ProfileTab data={q.data} />}
-      {q.data && tab === 'bot'          && <BotTab data={q.data} />}
-      {q.data && tab === 'customerForm' && <CustomerFormTab data={q.data} />}
-      {q.data && tab === 'productForm'  && <ProductFormTab data={q.data} />}
-      {q.data && tab === 'calc'         && <CalcTab data={q.data} />}
-      {q.data && tab === 'payments'     && <PaymentsTab data={q.data} />}
-      {q.data && tab === 'reminders'    && <RemindersTab data={q.data} />}
-      {q.data && tab === 'sms'          && <SmsTab data={q.data} />}
-      {q.data && tab === 'contract'     && <ContractTab data={q.data} />}
-      {q.data && tab === 'risk'         && <RiskTab data={q.data} />}
+      {/* Menu list (no sub-page selected) */}
+      {!tab && q.data && (
+        <section className="mx-auto w-full max-w-lg card overflow-hidden p-0">
+          <ul className="divide-y divide-line">
+            {tabs.map((tt) => (
+              <li key={tt.key}>
+                <button onClick={() => setTab(tt.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><tt.icon size={17} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{tt.label}</span>
+                    <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
+                  </span>
+                  <ChevronRight size={16} className="text-muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Sub-page with a back button */}
+      {tab && q.data && (
+        <div className="mx-auto w-full max-w-3xl">
+          <button onClick={() => setTab(null)} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
+            <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
+          </button>
+          {tab === 'profile'      && <ProfileTab data={q.data} />}
+          {tab === 'bot'          && <BotTab data={q.data} />}
+          {tab === 'customerForm' && <CustomerFormTab data={q.data} />}
+          {tab === 'productForm'  && <ProductFormTab data={q.data} />}
+          {tab === 'calc'         && <CalcTab data={q.data} />}
+          {tab === 'payments'     && <PaymentsTab data={q.data} />}
+          {tab === 'reminders'    && <RemindersTab data={q.data} />}
+          {tab === 'sms'          && <SmsTab data={q.data} />}
+          {tab === 'contract'     && <ContractTab data={q.data} />}
+          {tab === 'risk'         && <RiskTab data={q.data} />}
+        </div>
+      )}
     </>
   );
 }
