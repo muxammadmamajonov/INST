@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Link2, Loader2, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { ChevronRight, Link2, Loader2, ShieldCheck, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -13,14 +13,12 @@ import { confirmDialog, toast } from '@/lib/feedback';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { useSession } from '@/store/session';
-import { InviteAdminModal } from './_modals/InviteAdminModal';
 import { AdminInviteLinkModal } from './_modals/AdminInviteLinkModal';
 
 const ROLE_LABEL: Record<string, string> = { super_admin: 'SUPER ADMIN', support: 'SUPPORT' };
 
 export default function PlatformAdminsPage() {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [detail, setDetail] = useState<AdminRow | null>(null);
   const q = usePlatformAdmins();
@@ -39,18 +37,15 @@ export default function PlatformAdminsPage() {
           subtitle={t('platformAdmins.subtitle', { count: rows.length })}
           actions={canManage ? (
             <DesktopActionBar>
-              <Button variant="outline" size="md" onClick={() => setLinkOpen(true)}>
-                <Link2 size={16} /> {t('platformAdmins.inviteLink')}
-              </Button>
-              <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-                <Plus size={16} /> {t('platformAdmins.invite')}
+              <Button variant="primary" size="md" onClick={() => setLinkOpen(true)}>
+                <Link2 size={16} /> {t('platformAdmins.inviteLink', 'Havola yaratish')}
               </Button>
             </DesktopActionBar>
           ) : undefined}
         />
       </div>
       <div className="md:hidden">
-        <MobileHeader title={t('nav.admins')} subtitle={t('platformAdmins.subtitle', { count: rows.length })} onAdd={canManage ? () => setOpen(true) : undefined} addLabel={t('platformAdmins.invite')} />
+        <MobileHeader title={t('nav.admins')} subtitle={t('platformAdmins.subtitle', { count: rows.length })} onAdd={canManage ? () => setLinkOpen(true) : undefined} addLabel={t('platformAdmins.inviteLink', 'Havola yaratish')} />
       </div>
 
       {q.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
@@ -86,7 +81,6 @@ export default function PlatformAdminsPage() {
         </ul>
       )}
 
-      <InviteAdminModal open={open} onClose={() => setOpen(false)} />
       <AdminInviteLinkModal open={linkOpen} onClose={() => setLinkOpen(false)} />
       <AdminDetailModal admin={detail} onClose={() => setDetail(null)} name={detail ? adminName(detail) : ''} />
     </>
@@ -98,6 +92,7 @@ function AdminDetailModal({ admin, onClose, name }: { admin: AdminRow | null; on
   const upd = useUpdateAdmin();
   const del = useRemoveAdmin();
   const canManage = useSession((s) => s.canManagePlatform());
+  const meId = useSession((s) => s.me?.id);
   const [role, setRole] = useState('support');
   const [active, setActive] = useState(true);
 
@@ -106,6 +101,9 @@ function AdminDetailModal({ admin, onClose, name }: { admin: AdminRow | null; on
   }, [admin]);
 
   if (!admin) return null;
+  // You can't change your own role / disable / remove yourself (the backend
+  // rejects it with cannot_demote_self) — so don't show those controls.
+  const isSelf = admin.id === meId;
 
   const fail = (ex: unknown) => {
     const e = ex as { response?: { data?: { detail?: string } } };
@@ -148,7 +146,12 @@ function AdminDetailModal({ admin, onClose, name }: { admin: AdminRow | null; on
         {active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
       </div>
 
-      {canManage && (<>
+      {canManage && isSelf && (
+        <div className="mt-5 rounded-xl border border-line bg-cream px-4 py-3 text-[12px] text-muted">
+          {t('platformAdmins.selfNote', 'Bu sizning hisobingiz — o‘zingizning rolingizni o‘zgartirib yoki o‘chirib bo‘lmaydi.')}
+        </div>
+      )}
+      {canManage && !isSelf && (<>
       {/* Edit role */}
       <div className="mt-5">
         <div className="mb-1.5 text-[11px] uppercase tracking-wider text-muted">{t('platformAdmins.colRole')}</div>

@@ -7,7 +7,7 @@ from . import (
     auth, auth_oidc, bot, catalog, contact, cron, demo, invitations, me, onboarding, pdf, plans,
     platform, reports, sms, tenant, tenant_settings,
 )
-from .webhooks import click, payme
+from .webhooks import click, payme, subscription
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
@@ -29,6 +29,7 @@ api_router.include_router(tenant.router)
 api_router.include_router(tenant_settings.router)
 api_router.include_router(click.router, prefix="/webhooks")
 api_router.include_router(payme.router, prefix="/webhooks")
+api_router.include_router(subscription.router, prefix="/webhooks")
 
 
 @api_router.get("/ping", tags=["meta"])

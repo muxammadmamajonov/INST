@@ -2,7 +2,7 @@
 import {
   Activity, BarChart3, BookText, Boxes, Building2, CircleUser, ClipboardList,
   CreditCard, Gift, Home, LayoutGrid, Megaphone, Receipt, Settings, ShieldCheck,
-  Tag, Upload, Users, Wallet, type LucideIcon,
+  Upload, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { SidebarItem } from '@/components/layout/Sidebar';
 import type { BottomNavItem } from '@/components/layout/MobileBottomNav';
@@ -16,7 +16,7 @@ const PLATFORM: Item[] = [
   { key: 'catalog',   label: 'nav.catalog',   icon: Boxes,         slug: 'catalog'   },
   { key: 'plans',     label: 'nav.plans',     icon: CreditCard,    slug: 'plans'     },
   { key: 'ads',       label: 'nav.ads',       icon: Megaphone,     slug: 'ads'       },
-  { key: 'promos',    label: 'nav.promos',    icon: Tag,           slug: 'promos'    },
+  // Promos hidden from nav until there's a customer-facing redemption surface.
   { key: 'referrals', label: 'nav.referrals', icon: Gift,          slug: 'referrals' },
   { key: 'admins',    label: 'nav.admins',    icon: ShieldCheck,   slug: 'admins'    },
   { key: 'audit',     label: 'nav.audit',     icon: ClipboardList, slug: 'audit'     },

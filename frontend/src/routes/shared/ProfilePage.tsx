@@ -4,12 +4,11 @@ import type { TFunction } from 'i18next';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2, ChevronRight, Globe, HelpCircle, Loader2, LogOut, Mail, Phone,
-  Send, ShieldCheck, User as UserIcon, ArrowLeft, Check,
+  Send, User as UserIcon, ArrowLeft, Check,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { PhoneInput, EmailInput } from '@/components/ui/FormFields';
 import { Select } from '@/components/ui/Select';
@@ -152,13 +151,6 @@ function Menu({ me, onPick, onSignOut, t }: {
             )}
           </div>
         </div>
-        {me?.platformRole && (
-          <div className="mt-5 flex items-center gap-2 rounded-xl border border-line bg-cream px-4 py-3 text-sm">
-            <ShieldCheck size={16} className="text-accent" />
-            <span className="font-medium">{t('profile.platformRole')}:</span>
-            <Badge tone="accent">{me.platformRole.replace('_', ' ').toUpperCase()}</Badge>
-          </div>
-        )}
       </section>
 
       <section className="card overflow-hidden p-0">

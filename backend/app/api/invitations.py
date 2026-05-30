@@ -42,12 +42,14 @@ from app.models.enums import CustomerStatus, TenantRole
 router = APIRouter(tags=["invitations"])
 
 INV_TTL_HOURS = 24 * 7      # invitation lives for a week by default
-TOKEN_BYTES = 16            # 22-char base64url ⇒ tiny enough for QR
+TOKEN_LEN = 10              # short, shareable, single-use + expiring
+
+# Unambiguous alphabet (no 0/O/1/l/I) — easy to read/forward in a chat.
+_TOKEN_ALPHABET = "abcdefghijkmnpqrstuvwxyzACDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
 def _token() -> str:
-    import base64
-    return base64.urlsafe_b64encode(secrets.token_bytes(TOKEN_BYTES)).rstrip(b"=").decode()
+    return "".join(secrets.choice(_TOKEN_ALPHABET) for _ in range(TOKEN_LEN))
 
 
 async def _tenant_bot_username(db: AsyncSession, tenant: Tenant) -> str:

@@ -22,7 +22,7 @@ from .promotion import AdCampaign, PromoCode, Referral
 from .risk import CustomerRiskSignal
 from .settings import PlatformSetting, TenantSettings
 from .stock import StockMovement
-from .tenant import Plan, Tenant, TenantSubscription, TenantBalanceTxn
+from .tenant import Plan, Tenant, TenantSubscription, TenantBalanceTxn, TenantTopup
 from .user import TenantUser, User
 
 __all__ = (
@@ -43,6 +43,6 @@ __all__ = (
     "CustomerRiskSignal",
     "PlatformSetting", "TenantSettings",
     "StockMovement",
-    "Plan", "Tenant", "TenantSubscription", "TenantBalanceTxn",
+    "Plan", "Tenant", "TenantSubscription", "TenantBalanceTxn", "TenantTopup",
     "TenantUser", "User",
 )

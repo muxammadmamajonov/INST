@@ -13,6 +13,7 @@ import { Field, inputCls } from '@/components/ui/Modal';
 import { PhoneInput, EmailInput, TelegramInput } from '@/components/ui/FormFields';
 import { Select } from '@/components/ui/Select';
 import { TimePicker } from '@/components/ui/TimePicker';
+import { CardManager } from '@/components/ui/CardManager';
 import { cn } from '@/lib/cn';
 import { confirmDialog } from '@/lib/feedback';
 import { api } from '@/lib/api';
@@ -1102,12 +1103,23 @@ function PaymentsTab({ data }: { data: TenantSettingsBundle }) {
       )}
 
       {(f.payment_methods.card || f.payment_methods.transfer) && (
-        <Field label={t('tenantSettings.cardInstructions')} hint={t('tenantSettings.cardInstructionsHint')}>
-          <textarea className={inputCls + ' mt-2 min-h-[90px] resize-y py-2'}
-                    value={f.card_payment_instructions ?? ''}
-                    onChange={(e) => setF({ ...f, card_payment_instructions: e.target.value })}
-                    placeholder="Karta raqami: 8600 1234 5678 9012 (Aliyeva G.)" />
-        </Field>
+        <>
+          <div className="mt-4">
+            <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
+              {t('tenantSettings.payoutCards', 'Qabul qiluvchi kartalar')}
+            </div>
+            <CardManager
+              cards={f.payment_methods.cards ?? []}
+              onChange={(cards) => setF({ ...f, payment_methods: { ...f.payment_methods, cards } })}
+            />
+          </div>
+          <Field label={t('tenantSettings.cardInstructions')} hint={t('tenantSettings.cardInstructionsHint')}>
+            <textarea className={inputCls + ' mt-2 min-h-[90px] resize-y py-2'}
+                      value={f.card_payment_instructions ?? ''}
+                      onChange={(e) => setF({ ...f, card_payment_instructions: e.target.value })}
+                      placeholder="Qo‘shimcha izoh (ixtiyoriy)" />
+          </Field>
+        </>
       )}
 
       <SaveBar onSave={save} pending={patch.isPending} ok={ok} />

@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft, Bell, CheckCircle2, ChevronRight, Coins, ListChecks, Loader2, Megaphone, Plus,
-  Settings as SettingsIcon, Trash2,
+  ScrollText, Settings as SettingsIcon, Trash2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
+import { CardManager, type PayoutCard } from '@/components/ui/CardManager';
 import { TelegramInput } from '@/components/ui/FormFields';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { toast } from '@/lib/feedback';
@@ -16,7 +17,7 @@ import { usePlatformSettings, useOnboardingOptions, type BizType, type HowFoundO
 import { usePutSetting } from '@/lib/mutations';
 import { slugify } from '@/lib/catalogSchema';
 
-type TabKey = 'defaults' | 'reminders' | 'support' | 'billing' | 'onboarding';
+type TabKey = 'defaults' | 'reminders' | 'support' | 'billing' | 'onboarding' | 'terms';
 
 /**
  * Platforma admin · Sozlamalar — menu-list → sub-page (Profile pattern).
@@ -94,6 +95,7 @@ export default function PlatformSettingsPage() {
     { key: 'reminders', label: t('platformSettings.remindersTitle'), sub: t('platformSettings.remindersHint'), icon: Bell },
     { key: 'support',   label: t('platformSettings.supportTitle'),   sub: t('platformSettings.supportHint'),   icon: Megaphone },
     { key: 'onboarding',label: t('platformSettings.onboardingTitle', 'Onboarding'), sub: t('platformSettings.onboardingHint', 'Biznes turlari va manbalar'), icon: ListChecks },
+    { key: 'terms',     label: t('platformSettings.termsTitle', "To'lov siyosati"), sub: t('platformSettings.termsHint', 'Obuna to‘lovi shartlari'), icon: ScrollText },
     { key: 'billing',   label: t('platformSettings.billingTitle'),   sub: t('platformSettings.billingHint'),   icon: Coins },
   ];
   const current = tabs.find((tt) => tt.key === tab);
@@ -227,17 +229,171 @@ export default function PlatformSettingsPage() {
 
           {tab === 'onboarding' && <OnboardingTab />}
 
+          {tab === 'terms' && <PaymentTermsTab />}
+
           {tab === 'billing' && (
-            <SectionCard icon={<Coins size={18} />} title={t('platformSettings.billingTitle')} hint={t('platformSettings.billingHint')}>
-              <KV k={t('platformSettings.baseCurrency')} v="UZS" />
-              <KV k={t('platformSettings.priceModel')} v={t('platformSettings.priceModelValue')} />
-              <KV k={t('platformSettings.taxIncluded')} v={t('platformSettings.yes')} />
-              <p className="mt-3 text-[12px] text-muted">{t('platformSettings.billingNote')}</p>
-            </SectionCard>
+            <div className="space-y-4">
+              <SectionCard icon={<Coins size={18} />} title={t('platformSettings.billingTitle')} hint={t('platformSettings.billingHint')}>
+                <KV k={t('platformSettings.baseCurrency')} v="UZS" />
+                <KV k={t('platformSettings.priceModel')} v={t('platformSettings.priceModelValue')} />
+                <KV k={t('platformSettings.taxIncluded')} v={t('platformSettings.yes')} />
+                <p className="mt-3 text-[12px] text-muted">{t('platformSettings.billingNote')}</p>
+              </SectionCard>
+              <BillingCardsTab />
+              <BillingProvidersTab />
+            </div>
           )}
         </div>
       )}
     </>
+  );
+}
+
+// ── Payment terms (subscription policy shown to tenants at checkout) ──────────
+
+function PaymentTermsTab() {
+  const { t } = useTranslation();
+  const q = usePlatformSettings();
+  const put = usePutSetting();
+  const [uz, setUz] = useState('');
+  const [ru, setRu] = useState('');
+  const [ok, setOk] = useState(false);
+
+  useEffect(() => {
+    const row = q.data?.find((s) => s.key === 'payment_terms');
+    const v = (row?.value ?? {}) as { uz?: string; ru?: string };
+    setUz(v.uz ?? '');
+    setRu(v.ru ?? '');
+  }, [q.data]);
+
+  const save = async () => {
+    setOk(false);
+    try {
+      await put.mutateAsync({ key: 'payment_terms', value: { uz: uz.trim(), ru: ru.trim() } });
+      setOk(true); setTimeout(() => setOk(false), 2500);
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      toast.error(e.response?.data?.detail ?? 'failed');
+    }
+  };
+
+  return (
+    <SectionCard icon={<ScrollText size={18} />}
+                 title={t('platformSettings.termsTitle', "To'lov siyosati")}
+                 hint={t('platformSettings.termsCardHint', 'Bu matn bizneslarga obuna to‘lovi sahifasida ko‘rsatiladi.')}>
+      <Field label={t('platformSettings.termsUz', "Matn (o'zbekcha)")}>
+        <textarea className={inputCls + ' min-h-[160px] resize-y py-2'} value={uz}
+                  onChange={(e) => setUz(e.target.value)}
+                  placeholder={t('platformSettings.termsPh', "To‘lov shartlari, qaytarish siyosati, bog‘lanish...") ?? ''} />
+      </Field>
+      <Field label={t('platformSettings.termsRu', 'Текст (русский)')}>
+        <textarea className={inputCls + ' min-h-[160px] resize-y py-2'} value={ru}
+                  onChange={(e) => setRu(e.target.value)} />
+      </Field>
+      <SaveBar onSave={save} pending={put.isPending} ok={ok} />
+    </SectionCard>
+  );
+}
+
+// ── Platform receiving cards (tenants transfer subscription fees here) ────────
+
+function BillingCardsTab() {
+  const { t } = useTranslation();
+  const q = usePlatformSettings();
+  const put = usePutSetting();
+  const [cards, setCards] = useState<PayoutCard[]>([]);
+  const [ok, setOk] = useState(false);
+
+  useEffect(() => {
+    const row = q.data?.find((s) => s.key === 'billing_cards');
+    const v = (row?.value ?? {}) as { items?: PayoutCard[] };
+    setCards(Array.isArray(v.items) ? v.items : []);
+  }, [q.data]);
+
+  const save = async () => {
+    setOk(false);
+    try {
+      await put.mutateAsync({ key: 'billing_cards', value: { items: cards } });
+      setOk(true); setTimeout(() => setOk(false), 2500);
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      toast.error(e.response?.data?.detail ?? 'failed');
+    }
+  };
+
+  return (
+    <SectionCard icon={<Coins size={18} />}
+                 title={t('platformSettings.cardsTitle', 'Qabul qiluvchi kartalar')}
+                 hint={t('platformSettings.cardsHint', 'Bizneslar obuna to‘lovini shu kartalarga o‘tkazadi.')}>
+      <CardManager cards={cards} onChange={setCards} />
+      <SaveBar onSave={save} pending={put.isPending} ok={ok} />
+    </SectionCard>
+  );
+}
+
+// ── Online payment providers (Payme / Click merchant credentials) ────────────
+
+interface ProviderCfg { merchant_id?: string; service_id?: string; secret_key?: string; enabled?: boolean }
+
+function BillingProvidersTab() {
+  const { t } = useTranslation();
+  const q = usePlatformSettings();
+  const put = usePutSetting();
+  const [payme, setPayme] = useState<ProviderCfg>({});
+  const [click, setClick] = useState<ProviderCfg>({});
+  const [ok, setOk] = useState(false);
+
+  useEffect(() => {
+    const row = q.data?.find((s) => s.key === 'billing_providers');
+    const v = (row?.value ?? {}) as { payme?: ProviderCfg; click?: ProviderCfg };
+    setPayme(v.payme ?? {});
+    setClick(v.click ?? {});
+  }, [q.data]);
+
+  const save = async () => {
+    setOk(false);
+    try {
+      await put.mutateAsync({ key: 'billing_providers', value: { payme, click } });
+      setOk(true); setTimeout(() => setOk(false), 2500);
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      toast.error(e.response?.data?.detail ?? 'failed');
+    }
+  };
+
+  const toggleRow = (label: string, cfg: ProviderCfg, set: (c: ProviderCfg) => void, withService: boolean) => (
+    <div className="rounded-card border border-line p-4">
+      <label className="mb-3 flex items-center justify-between">
+        <span className="text-sm font-semibold">{label}</span>
+        <input type="checkbox" checked={!!cfg.enabled} onChange={(e) => set({ ...cfg, enabled: e.target.checked })}
+               className="h-4 w-4 rounded border-line text-accent focus:ring-accent" />
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Merchant ID">
+          <input className={inputCls} value={cfg.merchant_id ?? ''} onChange={(e) => set({ ...cfg, merchant_id: e.target.value })} />
+        </Field>
+        {withService && (
+          <Field label="Service ID">
+            <input className={inputCls} value={cfg.service_id ?? ''} onChange={(e) => set({ ...cfg, service_id: e.target.value })} />
+          </Field>
+        )}
+        <Field label={t('platformSettings.secretKey', 'Maxfiy kalit')} hint={t('platformSettings.secretMasked', 'Yashirilgan')}>
+          <input type="password" className={inputCls} value={cfg.secret_key ?? ''} onChange={(e) => set({ ...cfg, secret_key: e.target.value })} placeholder="••••" />
+        </Field>
+      </div>
+    </div>
+  );
+
+  return (
+    <SectionCard icon={<Coins size={18} />}
+                 title={t('platformSettings.providersTitle', 'Onlayn to‘lov (Payme / Click)')}
+                 hint={t('platformSettings.providersHint', 'Merchant ma‘lumotlarini kiriting. Yoqilmaguncha bizneslarga ko‘rinmaydi.')}>
+      <div className="space-y-3">
+        {toggleRow('Payme', payme, setPayme, false)}
+        {toggleRow('Click', click, setClick, true)}
+      </div>
+      <SaveBar onSave={save} pending={put.isPending} ok={ok} />
+    </SectionCard>
   );
 }
 

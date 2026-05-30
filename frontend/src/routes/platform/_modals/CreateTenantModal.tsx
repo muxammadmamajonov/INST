@@ -1,19 +1,32 @@
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { CheckCircle2, Copy, Loader2, Share2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
 import { PhoneInput, EmailInput } from '@/components/ui/FormFields';
 import { phoneOrEmpty } from '@/lib/phone';
 import { useCreateTenant } from '@/lib/mutations';
+import { usePlatformPlans } from '@/lib/queries';
 
 interface Props { open: boolean; onClose: () => void; onCreated?: (id: string) => void }
 
 export function CreateTenantModal({ open, onClose, onCreated }: Props) {
   const [name, setName] = useState('');
-  const [plan, setPlan] = useState<'lite' | 'pro' | 'trial' | 'custom'>('lite');
+  const [plan, setPlan] = useState<string>('lite');
+  const plans = usePlatformPlans();
+  // Built-in trial + owner-defined plans (R36, free-form).
+  const planOptions = [
+    { value: 'trial', label: 'TRIAL' },
+    ...(plans.data ?? []).map((p) => ({ value: p.code, label: p.code.toUpperCase() })),
+  ];
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [created, setCreated] = useState<{ name: string; link: string } | null>(null);
+  const [copied, setCopied] = useState(false);
   const m = useCreateTenant();
+
+  const reset = () => { setName(''); setPhone(''); setEmail(''); setPlan('lite'); setCreated(null); setCopied(false); };
+  const close = () => { reset(); onClose(); };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,21 +35,59 @@ export function CreateTenantModal({ open, onClose, onCreated }: Props) {
       plan_code: plan,
       contact_phone: phoneOrEmpty(phone) || undefined,
       billing_email: email.trim() || undefined,
-    });
+    }) as { id: string; share_url: string };
     onCreated?.(r.id);
-    setName(''); setPhone(''); setEmail(''); setPlan('lite');
-    onClose();
+    // Stay open and surface the owner-claim link immediately — a created tenant
+    // is useless until the owner gets the link, so don't make it a second step.
+    setCreated({ name, link: r.share_url });
   };
+
+  const copy = async () => {
+    if (!created) return;
+    await navigator.clipboard.writeText(created.link);
+    setCopied(true); setTimeout(() => setCopied(false), 1600);
+  };
+  const share = async () => {
+    if (!created) return;
+    const n = navigator as Navigator & { share?: (d: { url: string }) => Promise<void> };
+    if (n.share) { try { await n.share({ url: created.link }); return; } catch { /* cancelled */ } }
+    await copy();
+  };
+
+  // ── Success: show the owner invite link ───────────────────────────────────
+  if (created) {
+    return (
+      <Modal open={open} onClose={close} title="Tenant yaratildi"
+             subtitle={`${created.name} · egasiga havolani yuboring`}
+             footer={<Button variant="primary" onClick={close}>Tayyor</Button>}>
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 rounded-xl border border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)] px-4 py-3 text-sm text-success">
+            <CheckCircle2 size={16} /> Biznes yaratildi (status: demo).
+          </div>
+          <Field label="Egasi uchun havola" hint="Birinchi ochgan odam egasi bo'ladi · bir martalik">
+            <div className="flex gap-2">
+              <input value={created.link} readOnly className={inputCls + ' font-mono text-[12px]'} />
+              <button type="button" onClick={copy}
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-cream hover:border-ink/30">
+                {copied ? <CheckCircle2 size={16} className="text-success" /> : <Copy size={16} />}
+              </button>
+              <Button variant="primary" size="md" onClick={share}><Share2 size={14} /> Ulashish</Button>
+            </div>
+          </Field>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={close}
       title="Yangi tenant"
       subtitle="Manual ravishda biznes qo'shish · status demo bo'lib boshlanadi"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} type="button">Bekor qilish</Button>
+          <Button variant="ghost" onClick={close} type="button">Bekor qilish</Button>
           <Button
             variant="primary"
             type="submit"
@@ -58,17 +109,7 @@ export function CreateTenantModal({ open, onClose, onCreated }: Props) {
         </Field>
 
         <Field label="Tarif" required>
-          <div className="grid grid-cols-4 gap-2">
-            {(['trial', 'lite', 'pro', 'custom'] as const).map((p) => (
-              <button
-                key={p} type="button"
-                onClick={() => setPlan(p)}
-                className={`h-10 rounded-xl border text-sm font-medium transition ${
-                  plan === p ? 'border-ink bg-ink text-white' : 'border-line bg-cream text-ink-soft hover:border-ink/30'
-                }`}
-              >{p.toUpperCase()}</button>
-            ))}
-          </div>
+          <Select value={plan} onChange={setPlan} options={planOptions} />
         </Field>
 
         <Field label="Telefon" hint="Ixtiyoriy">

@@ -5,6 +5,14 @@ import { api } from './api';
 export interface BizType { slug: string; name_uz: string; name_ru: string; emoji?: string }
 export interface HowFoundOption { value: string; label_uz: string; label_ru: string }
 export interface OnboardingOptions { business_types: BizType[]; how_found_options: HowFoundOption[] }
+export function usePlatformReferralLink() {
+  return useQuery({
+    queryKey: ['platform', 'referral-link'],
+    queryFn: async () => (await api.get<{ share_url: string }>('/platform/referrals/my-link')).data,
+    staleTime: 5 * 60_000,
+  });
+}
+
 export interface NotificationRow {
   id: string; kind: string; title: string; body: string | null;
   link: string | null; read: boolean; created_at: string;
@@ -77,7 +85,7 @@ export interface TenantRow {
   slug: string;
   name: string;
   status: 'active' | 'demo' | 'suspended' | 'blocked';
-  plan_code: 'trial' | 'lite' | 'pro' | 'custom';
+  plan_code: string;
   locale: string;
   contact_phone: string | null;
   share_url?: string;
@@ -87,7 +95,7 @@ export interface TenantRow {
 export interface TenantDetail {
   id: string; name: string; slug: string;
   status: 'active' | 'demo' | 'suspended' | 'blocked';
-  plan_code: 'trial' | 'lite' | 'pro' | 'custom';
+  plan_code: string;
   locale: string; contact_phone: string | null; billing_email: string | null;
   balance: number; created_at: string; trial_ends_at: string | null;
   stats: { customers: number; active_contracts: number; financed: number; received: number; staff: number };
@@ -106,8 +114,10 @@ export function usePlatformTenants(params?: { status?: string; limit?: number })
   return useQuery({
     queryKey: ['platform', 'tenants', params],
     queryFn: async () => {
+      // The backend expects `status_filter`; map it so the status tabs actually
+      // filter (otherwise every tab showed all tenants).
       const { data } = await api.get<{ items: TenantRow[]; total: number }>('/platform/tenants', {
-        params,
+        params: { status_filter: params?.status, limit: params?.limit },
       });
       return data;
     },
@@ -117,7 +127,7 @@ export function usePlatformTenants(params?: { status?: string; limit?: number })
 
 export interface PlanRow {
   id: string;
-  code: 'trial' | 'lite' | 'pro' | 'custom';
+  code: string;   // free-form (R36): owner-chosen slug, no longer a fixed enum
   name_uz: string;
   name_ru: string;
   description_uz: string | null;
@@ -550,7 +560,11 @@ export interface TenantSettingsBundle {
     early_payoff_discount_pct: number;
   };
   payments: {
-    payment_methods: { cash?: boolean; card?: boolean; click?: boolean; payme?: boolean; transfer?: boolean };
+    payment_methods: {
+      cash?: boolean; card?: boolean; click?: boolean; payme?: boolean; transfer?: boolean;
+      // Receiving cards customers transfer to (R36). Stored in the same JSON blob.
+      cards?: import('@/components/ui/CardManager').PayoutCard[];
+    };
     click_merchant_id: string | null;
     click_service_id: string | null;
     click_secret_key: string | null;
@@ -708,10 +722,21 @@ export interface AuditRow {
   action: string; entity_type: string | null; entity_id: string | null;
   ip: string | null; created_at: string;
 }
-export function usePlatformAudit() {
+export interface AuditFilters {
+  action?: string; tenant_id?: string; date_from?: string; date_to?: string;
+}
+export function usePlatformAudit(filters?: AuditFilters) {
   return useQuery({
-    queryKey: ['platform', 'audit'],
-    queryFn: async () => (await api.get<{ items: AuditRow[]; total: number }>('/platform/audit')).data,
+    queryKey: ['platform', 'audit', filters ?? {}],
+    queryFn: async () => (await api.get<{ items: AuditRow[]; total: number; actions: string[] }>(
+      '/platform/audit',
+      { params: {
+        action: filters?.action || undefined,
+        tenant_id: filters?.tenant_id || undefined,
+        date_from: filters?.date_from || undefined,
+        date_to: filters?.date_to || undefined,
+      } },
+    )).data,
     staleTime: 30_000,
   });
 }
@@ -753,6 +778,22 @@ export function usePlatformReferrals() {
     queryKey: ['platform', 'referrals'],
     queryFn: async () => (await api.get<{ items: ReferralRow[] }>('/platform/referrals')).data.items,
     staleTime: 60_000,
+  });
+}
+
+export interface TopupReviewRow {
+  id: string; tenant_id: string; tenant_name: string;
+  amount: number; method: 'card' | 'payme' | 'click';
+  status: 'pending' | 'paid' | 'rejected';
+  receipt_url: string | null; created_at: string;
+}
+export function usePlatformTopups(status = 'pending') {
+  return useQuery({
+    queryKey: ['platform', 'topups', status],
+    queryFn: async () => (await api.get<{ items: TopupReviewRow[] }>(
+      '/platform/topups', { params: { status_filter: status } },
+    )).data.items,
+    staleTime: 15_000,
   });
 }
 
@@ -1017,10 +1058,48 @@ export function useTenantInvoices() {
   });
 }
 
-export async function changeTenantPlan(planCode: 'lite' | 'pro' | 'custom') {
+export async function changeTenantPlan(planCode: string) {
   return (await api.post<{ plan_code: string; status: string }>(
     '/tenant/plan-change', { plan_code: planCode },
   )).data;
+}
+
+// ── balance top-up / online checkout (R37) ───────────────────────────────────
+
+export interface TopupInfo {
+  balance: number;
+  terms: { uz: string; ru: string };
+  cards: import('@/components/ui/CardManager').PayoutCard[];
+  providers: { payme: boolean; click: boolean };
+}
+export function useTenantTopupInfo() {
+  return useQuery({
+    queryKey: ['tenant', 'topup-info'],
+    queryFn: async () => (await api.get<TopupInfo>('/tenant/billing/topup-info')).data,
+    staleTime: 30_000,
+  });
+}
+
+export interface TopupRow {
+  id: string; amount: number; method: 'card' | 'payme' | 'click';
+  status: 'pending' | 'paid' | 'rejected'; created_at: string;
+}
+export function useTenantTopups() {
+  return useQuery({
+    queryKey: ['tenant', 'topups'],
+    queryFn: async () => (await api.get<TopupRow[]>('/tenant/billing/topups')).data,
+    staleTime: 15_000,
+  });
+}
+
+export async function createTopup(
+  args: { amount: number; method: 'card' | 'payme' | 'click'; receipt?: File },
+): Promise<{ id: string; status: string; checkout_url: string | null }> {
+  const fd = new FormData();
+  fd.append('amount', String(args.amount));
+  fd.append('method', args.method);
+  if (args.receipt) fd.append('receipt', args.receipt);
+  return (await api.post('/tenant/billing/topup', fd)).data;
 }
 
 export async function downloadInvoicePdf(invoiceId: string): Promise<void> {

@@ -17,7 +17,7 @@ from app.models import (
     TenantBalanceTxn, TenantSubscription, TenantUser, User,
 )
 from app.models.enums import (
-    InstallmentStatus, PaymentStatus, PlanCode, PlatformRole, TenantStatus,
+    InstallmentStatus, PaymentStatus, PlatformRole, TenantStatus,
 )
 
 router = APIRouter(prefix="/platform", tags=["platform"])
@@ -238,7 +238,7 @@ async def platform_payments(
 class TenantIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     slug: str | None = Field(default=None, max_length=64)
-    plan_code: str = Field(default="lite", pattern="^(trial|lite|pro|custom)$")
+    plan_code: str = Field(default="lite", min_length=1, max_length=32)
     locale: str = Field(default="uz", pattern="^(uz|ru)$")
     contact_phone: str | None = Field(default=None, max_length=32)
     billing_email: str | None = Field(default=None, max_length=254)
@@ -260,7 +260,7 @@ async def create_tenant(
         candidate = f"{base}-{n}"
     tenant = Tenant(
         name=body.name, slug=candidate,
-        plan_code=PlanCode(body.plan_code),
+        plan_code=body.plan_code,
         status=TenantStatus.demo,
         locale=body.locale,
         contact_phone=body.contact_phone,
@@ -273,7 +273,7 @@ async def create_tenant(
     await audit.record(
         db, action="tenant.create", tenant_id=tenant.id,
         actor_user_id=user.id, entity_type="tenant", entity_id=str(tenant.id),
-        after={"slug": tenant.slug, "plan_code": tenant.plan_code.value},
+        after={"slug": tenant.slug, "plan_code": tenant.plan_code},
     )
     await db.commit()
     await db.refresh(tenant)
@@ -387,7 +387,7 @@ async def tenant_detail(
 
     return {
         "id": str(t.id), "name": t.name, "slug": t.slug,
-        "status": t.status.value, "plan_code": t.plan_code.value, "locale": t.locale,
+        "status": t.status.value, "plan_code": t.plan_code, "locale": t.locale,
         "contact_phone": t.contact_phone, "billing_email": t.billing_email,
         "balance": t.balance or 0,
         "created_at": t.created_at.isoformat(),
@@ -433,8 +433,88 @@ async def topup_balance(
     return {"balance": t.balance}
 
 
+# ── tenant-initiated top-ups (review queue) ──────────────────────────────────
+
+@router.get("/topups")
+async def list_topups(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    status_filter: str | None = "pending",
+) -> dict:
+    """Tenant balance top-up requests for the review queue (pending by default)."""
+    _require_platform(user)
+    from app.models import TenantTopup
+    q = (
+        select(TenantTopup, Tenant.name)
+        .join(Tenant, Tenant.id == TenantTopup.tenant_id)
+        .order_by(TenantTopup.created_at.desc())
+    )
+    if status_filter:
+        q = q.where(TenantTopup.status == status_filter)
+    rows = (await db.execute(q.limit(200))).all()
+    return {"items": [{
+        "id": str(r.id), "tenant_id": str(r.tenant_id), "tenant_name": name,
+        "amount": r.amount, "method": r.method, "status": r.status,
+        "receipt_url": r.receipt_url, "created_at": r.created_at.isoformat(),
+    } for r, name in rows]}
+
+
+@router.post("/topups/{topup_id}/approve")
+async def approve_topup(
+    topup_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Confirm a card-transfer top-up and credit the tenant's balance."""
+    _require_super(user)
+    from app.models import TenantTopup
+    from app.services import audit, subscription_checkout as sc
+    try:
+        tid = UUID(topup_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_id") from None
+    topup = (await db.execute(select(TenantTopup).where(TenantTopup.id == tid))).scalar_one_or_none()
+    if topup is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "topup_not_found")
+    if topup.status != "pending":
+        raise HTTPException(status.HTTP_409_CONFLICT, "not_pending")
+    credited = await sc.mark_topup_paid(db, topup, reviewed_by_user_id=user.id)
+    await audit.record(
+        db, action="subscription.confirm", tenant_id=topup.tenant_id, actor_user_id=user.id,
+        entity_type="topup", entity_id=str(topup.id),
+        after={"amount": topup.amount, "method": topup.method},
+    )
+    await db.commit()
+    return {"id": str(topup.id), "status": topup.status, "credited": credited}
+
+
+@router.post("/topups/{topup_id}/reject")
+async def reject_topup(
+    topup_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_super(user)
+    from app.models import TenantTopup
+    from datetime import datetime as _dt, timezone as _tz
+    try:
+        tid = UUID(topup_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_id") from None
+    topup = (await db.execute(select(TenantTopup).where(TenantTopup.id == tid))).scalar_one_or_none()
+    if topup is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "topup_not_found")
+    if topup.status != "pending":
+        raise HTTPException(status.HTTP_409_CONFLICT, "not_pending")
+    topup.status = "rejected"
+    topup.reviewed_by_user_id = user.id
+    topup.reviewed_at = _dt.now(_tz.utc)
+    await db.commit()
+    return {"id": str(topup.id), "status": topup.status}
+
+
 class SetPlanIn(BaseModel):
-    plan_code: str = Field(pattern="^(trial|lite|pro|custom)$")
+    plan_code: str = Field(min_length=1, max_length=32)
 
 
 @router.post("/tenants/{tenant_id}/set-plan")
@@ -450,11 +530,18 @@ async def set_tenant_plan(
         tid = UUID(tenant_id)
     except ValueError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    # The target plan must exist (or be the built-in "trial").
+    if body.plan_code != "trial":
+        exists = (await db.execute(
+            select(Plan.id).where(Plan.code == body.plan_code)
+        )).first()
+        if not exists:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown_plan")
     t = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
     if t is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
-    prev = t.plan_code.value
-    t.plan_code = PlanCode(body.plan_code)
+    prev = t.plan_code
+    t.plan_code = body.plan_code
     if body.plan_code != "trial" and t.status in (TenantStatus.demo, TenantStatus.suspended):
         t.status = TenantStatus.active
         t.trial_ends_at = None
@@ -465,7 +552,7 @@ async def set_tenant_plan(
         entity_type="tenant", entity_id=str(t.id), after={"from": prev, "to": body.plan_code},
     )
     await db.commit()
-    return {"plan_code": t.plan_code.value, "status": t.status.value}
+    return {"plan_code": t.plan_code, "status": t.status.value}
 
 
 class TenantStatusIn(BaseModel):
@@ -627,11 +714,7 @@ async def update_plan(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     _require_super(user)
-    try:
-        plan_code_enum = PlanCode(code)
-    except ValueError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_code") from None
-    plan = (await db.execute(select(Plan).where(Plan.code == plan_code_enum))).scalar_one_or_none()
+    plan = (await db.execute(select(Plan).where(Plan.code == code))).scalar_one_or_none()
     if plan is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "plan_not_found")
     changes = body.model_dump(exclude_unset=True)
@@ -640,15 +723,21 @@ async def update_plan(
     from app.services import audit
     await audit.record(
         db, action="plan.update", actor_user_id=user.id,
-        entity_type="plan", entity_id=plan.code.value,
+        entity_type="plan", entity_id=plan.code,
         after={k: (float(v) if hasattr(v, "is_finite") else v) for k, v in changes.items()},
     )
     await db.commit()
-    return {"code": plan.code.value, "price_monthly": int(plan.price_monthly or 0)}
+    return {"code": plan.code, "price_monthly": int(plan.price_monthly or 0)}
+
+
+# How many plans the platform owner may create. "trial" is the built-in tier
+# (not stored as a row), so this caps the manageable, owner-defined plans.
+MAX_PLANS = 5
 
 
 class PlanCreateIn(BaseModel):
-    code: str = Field(pattern="^(trial|lite|pro|custom)$")
+    # Free-form slug — lowercase letters/digits/hyphen, owner's choice.
+    code: str = Field(pattern="^[a-z0-9][a-z0-9-]{0,31}$")
     name_uz: str = Field(min_length=1, max_length=80)
     name_ru: str = Field(min_length=1, max_length=80)
     price_monthly: _Decimal = _Decimal("0")
@@ -664,16 +753,20 @@ async def create_plan(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Create the row for a plan code that has no row yet. The four codes are
-    fixed by the ``PlanCode`` enum, so this fills in a missing tier rather than
-    inventing arbitrary plans."""
+    """Create an owner-defined plan. Codes are free-form (any slug) but the
+    total number of stored plans is capped at ``MAX_PLANS``. ``trial`` is a
+    reserved built-in tier and cannot be created as a row."""
     _require_super(user)
-    plan_code_enum = PlanCode(body.code)
-    existing = (await db.execute(select(Plan).where(Plan.code == plan_code_enum))).scalar_one_or_none()
+    if body.code == "trial":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "reserved_code")
+    existing = (await db.execute(select(Plan).where(Plan.code == body.code))).scalar_one_or_none()
     if existing is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "plan_exists")
+    count = (await db.execute(select(func.count(Plan.id)))).scalar_one()
+    if count >= MAX_PLANS:
+        raise HTTPException(status.HTTP_409_CONFLICT, "plan_limit_reached")
     plan = Plan(
-        code=plan_code_enum,
+        code=body.code,
         name_uz=body.name_uz, name_ru=body.name_ru,
         description_uz=body.description_uz, description_ru=body.description_ru,
         price_monthly=body.price_monthly,
@@ -684,11 +777,11 @@ async def create_plan(
     from app.services import audit
     await audit.record(
         db, action="plan.create", actor_user_id=user.id,
-        entity_type="plan", entity_id=plan_code_enum.value,
+        entity_type="plan", entity_id=body.code,
     )
     await db.commit()
     await db.refresh(plan)
-    return {"id": str(plan.id), "code": plan.code.value}
+    return {"id": str(plan.id), "code": plan.code}
 
 
 @router.delete("/plans/{code}", status_code=status.HTTP_200_OK)
@@ -698,32 +791,28 @@ async def delete_plan(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     _require_super(user)
-    try:
-        plan_code_enum = PlanCode(code)
-    except ValueError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_code") from None
-    plan = (await db.execute(select(Plan).where(Plan.code == plan_code_enum))).scalar_one_or_none()
+    plan = (await db.execute(select(Plan).where(Plan.code == code))).scalar_one_or_none()
     if plan is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "plan_not_found")
     in_use = (await db.execute(
-        select(func.count(Tenant.id)).where(Tenant.plan_code == plan_code_enum)
+        select(func.count(Tenant.id)).where(Tenant.plan_code == code)
     )).scalar_one()
     if in_use:
         raise HTTPException(status.HTTP_409_CONFLICT, "plan_in_use")
     from app.services import audit
     await audit.record(
         db, action="plan.delete", actor_user_id=user.id,
-        entity_type="plan", entity_id=plan_code_enum.value,
+        entity_type="plan", entity_id=code,
     )
     await db.delete(plan)
     await db.commit()
-    return {"deleted": plan_code_enum.value}
+    return {"deleted": code}
 
 
 # ── platform setting upsert ────────────────────────────────────────────────
 
 class SettingIn(BaseModel):
-    value: dict | str | int | bool | None
+    value: dict | list | str | int | bool | None
     description: str | None = None
 
 
@@ -776,7 +865,7 @@ async def list_tenants(
                 "slug": t.slug,
                 "name": t.name,
                 "status": t.status.value,
-                "plan_code": t.plan_code.value,
+                "plan_code": t.plan_code,
                 "locale": t.locale,
                 "contact_phone": t.contact_phone,
                 # Owner links are single-use tokens minted on demand, never a
@@ -803,7 +892,7 @@ async def list_plans(
         "items": [
             {
                 "id": str(p.id),
-                "code": p.code.value,
+                "code": p.code,
                 "name_uz": p.name_uz, "name_ru": p.name_ru,
                 "description_uz": p.description_uz, "description_ru": p.description_ru,
                 "price_monthly": int(p.price_monthly or 0),
@@ -933,13 +1022,55 @@ async def list_audit(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     limit: int = 50, offset: int = 0,
+    action: str | None = None,        # exact action OR a "tenant." category prefix
+    tenant_id: str | None = None,
+    date_from: str | None = None,     # ISO date (inclusive)
+    date_to: str | None = None,       # ISO date (inclusive)
 ) -> dict:
     _require_platform(user)
+    q = select(AuditLog)
+    cnt = select(func.count(AuditLog.id))
+    if action:
+        if action.endswith("."):       # category, e.g. "tenant." → all tenant.* actions
+            q = q.where(AuditLog.action.like(f"{action}%"))
+            cnt = cnt.where(AuditLog.action.like(f"{action}%"))
+        else:
+            q = q.where(AuditLog.action == action)
+            cnt = cnt.where(AuditLog.action == action)
+    if tenant_id:
+        try:
+            tid = UUID(tenant_id)
+        except ValueError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+        q = q.where(AuditLog.tenant_id == tid)
+        cnt = cnt.where(AuditLog.tenant_id == tid)
+    if date_from:
+        from datetime import date as _date
+        try:
+            df = datetime.combine(_date.fromisoformat(date_from), datetime.min.time(), tzinfo=timezone.utc)
+        except ValueError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_date") from None
+        q = q.where(AuditLog.created_at >= df)
+        cnt = cnt.where(AuditLog.created_at >= df)
+    if date_to:
+        from datetime import date as _date
+        try:
+            dt = datetime.combine(_date.fromisoformat(date_to), datetime.max.time(), tzinfo=timezone.utc)
+        except ValueError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_date") from None
+        q = q.where(AuditLog.created_at <= dt)
+        cnt = cnt.where(AuditLog.created_at <= dt)
+
     rows = (await db.execute(
-        select(AuditLog).order_by(AuditLog.created_at.desc()).offset(offset).limit(min(limit, 200))
+        q.order_by(AuditLog.created_at.desc()).offset(offset).limit(min(limit, 200))
     )).scalars().all()
-    total = (await db.execute(select(func.count(AuditLog.id)))).scalar_one()
+    total = (await db.execute(cnt)).scalar_one()
+    # Distinct actions present (for the filter dropdown).
+    actions = [r[0] for r in (await db.execute(
+        select(AuditLog.action).distinct().order_by(AuditLog.action)
+    )).all()]
     return {
+        "actions": actions,
         "items": [
             {
                 "id": str(a.id),
