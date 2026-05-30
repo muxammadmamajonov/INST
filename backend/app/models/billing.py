@@ -17,7 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
 from .base import TimestampMixin, money, uuid_pk
-from .enums import InvoiceStatus, PlanCode, pg_enum
+from .enums import InvoiceStatus, pg_enum
 
 if TYPE_CHECKING:
     from .tenant import Tenant
@@ -32,9 +32,7 @@ class Invoice(Base, TimestampMixin):
     )
     # Plan snapshot — the invoice records what plan was billed even if the
     # tenant later switches.
-    plan_code: Mapped[PlanCode] = mapped_column(
-        pg_enum(PlanCode, "plan_code"), nullable=False,
-    )
+    plan_code: Mapped[str] = mapped_column(String(32), nullable=False)
     period_start: Mapped[date] = mapped_column(Date, nullable=False)
     period_end: Mapped[date] = mapped_column(Date, nullable=False)
 

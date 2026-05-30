@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Plan, Tenant, TenantSettings, TenantSubscription, TenantUser, User
 from app.models.enums import (
-    PlanCode, SubscriptionStatus, TenantRole, TenantStatus,
+    SubscriptionStatus, TenantRole, TenantStatus,
 )
 
 
@@ -36,11 +36,11 @@ async def provision_tenant_from_intent(
     db: AsyncSession, *, user: User, intent: dict[str, Any], trial_days: int = 7,
 ) -> Tenant:
     """Create Tenant + owner membership + trial subscription for the given user."""
-    plan_code_raw = intent.get("plan_code", "lite")
-    try:
-        plan_code = PlanCode(plan_code_raw)
-    except ValueError:
-        plan_code = PlanCode.trial
+    # Free-form plan code (R36): default to "lite", fall back to "trial" if the
+    # intent carried something unusable.
+    plan_code = intent.get("plan_code") or "lite"
+    if not isinstance(plan_code, str):
+        plan_code = "trial"
 
     base_slug = _slugify(intent.get("business_name", ""))
     slug = await _unique_slug(db, base_slug)
@@ -72,7 +72,7 @@ async def provision_tenant_from_intent(
 
     plan = (await db.execute(select(Plan).where(Plan.code == plan_code))).scalar_one_or_none()
     if plan is None:
-        plan = (await db.execute(select(Plan).where(Plan.code == PlanCode.lite))).scalar_one_or_none()
+        plan = (await db.execute(select(Plan).where(Plan.code == "lite"))).scalar_one_or_none()
     if plan is not None:
         db.add(TenantSubscription(
             tenant_id=tenant.id,

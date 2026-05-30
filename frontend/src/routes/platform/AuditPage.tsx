@@ -1,18 +1,72 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, Lock, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, type Column } from '@/components/ui/DataTable';
-import { usePlatformAudit, type AuditRow } from '@/lib/queries';
+import { Select } from '@/components/ui/Select';
+import { DateRangePicker } from '@/components/ui/DateRangePicker';
+import { Button } from '@/components/ui/Button';
+import { usePlatformAudit, usePlatformTenants, type AuditRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { isInsideTelegramClient } from '@/lib/telegram';
 
+const todayISO = () => new Date().toISOString().slice(0, 10);
+
 export default function PlatformAuditPage() {
   const { t } = useTranslation();
-  const q = usePlatformAudit();
+  const [action, setAction] = useState('');
+  const [tenantId, setTenantId] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+
+  const q = usePlatformAudit({ action, tenant_id: tenantId, date_from: from, date_to: to });
+  const tenants = usePlatformTenants({ limit: 200 });
   const rows = q.data?.items ?? [];
   const [detail, setDetail] = useState<AuditRow | null>(null);
+
+  // Action dropdown: distinct actions from the server, plus category prefixes
+  // (e.g. "tenant." matches every tenant.* action) derived from those actions.
+  const actionOptions = useMemo(() => {
+    const list = q.data?.actions ?? [];
+    const cats = Array.from(new Set(list.map((a) => a.split('.')[0]))).sort();
+    return [
+      { value: '', label: t('audit.allActions', 'Barcha amallar') },
+      ...cats.map((c) => ({ value: `${c}.`, label: `${c}.* (${t('audit.category', 'kategoriya')})` })),
+      ...list.map((a) => ({ value: a, label: a })),
+    ];
+  }, [q.data?.actions, t]);
+
+  const tenantOptions = useMemo(() => [
+    { value: '', label: t('audit.allTenants', 'Barcha bizneslar') },
+    ...(tenants.data?.items ?? []).map((tn) => ({ value: tn.id, label: tn.name })),
+  ], [tenants.data, t]);
+
+  const hasFilters = !!(action || tenantId || from || to);
+  const clearFilters = () => { setAction(''); setTenantId(''); setFrom(''); setTo(''); };
+
+  const filterBar = (
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="min-w-[180px] flex-1">
+        <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('audit.colAction', 'Amal')}</div>
+        <Select value={action} onChange={setAction} options={actionOptions} />
+      </div>
+      <div className="min-w-[160px] flex-1">
+        <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('audit.tenant', 'Tenant')}</div>
+        <Select value={tenantId} onChange={setTenantId} options={tenantOptions} />
+      </div>
+      <div className="min-w-[200px] flex-1">
+        <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('audit.period', 'Davr')}</div>
+        <DateRangePicker from={from} to={to} max={todayISO()}
+                         onChange={(r) => { setFrom(r.from); setTo(r.to); }} />
+      </div>
+      {hasFilters && (
+        <Button variant="outline" size="md" onClick={clearFilters}>
+          <X size={14} /> {t('common.clear', 'Tozalash')}
+        </Button>
+      )}
+    </div>
+  );
 
   const columns: Column<AuditRow>[] = [
     { key: 'time',  label: t('audit.colTime', 'Vaqt'),    width: '140px', sortValue: (a) => a.created_at,
@@ -59,6 +113,7 @@ export default function PlatformAuditPage() {
           subtitle={`${q.data?.total ?? 0} ta yozuv`}
         />
       </div>
+      <div className="mb-4 rounded-card border border-line bg-surface p-3 md:p-4">{filterBar}</div>
       <DataTable
         columns={columns}
         rows={rows}

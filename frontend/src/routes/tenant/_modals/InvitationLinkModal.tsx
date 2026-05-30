@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, Copy, Link2, Loader2, MessageCircle } from 'lucide-react';
+import { CheckCircle2, Copy, Link2, Loader2, Share2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useCreateInvitation } from '@/lib/mutations';
@@ -55,6 +55,12 @@ export function InvitationLinkModal({ open, onClose, kind, role, preset }: Props
     setTimeout(() => setCopied(null), 1800);
   };
 
+  const share = async (text: string) => {
+    const n = navigator as Navigator & { share?: (d: { url: string }) => Promise<void> };
+    if (n.share) { try { await n.share({ url: text }); return; } catch { /* cancelled */ } }
+    await copy('tg', text);
+  };
+
   return (
     <Modal
       open={open} onClose={onClose}
@@ -94,13 +100,13 @@ export function InvitationLinkModal({ open, onClose, kind, role, preset }: Props
               >
                 {copied === 'tg' ? <CheckCircle2 size={16} className="text-success" /> : <Copy size={16} />}
               </button>
-              <a
-                href={tgLink}
-                target="_blank" rel="noreferrer"
-                className="inline-flex h-11 items-center justify-center gap-1 rounded-xl bg-[#27A6E5] px-3 text-[13px] font-semibold text-white hover:brightness-110"
+              <button
+                type="button"
+                onClick={() => share(tgLink)}
+                className="inline-flex h-11 items-center justify-center gap-1 rounded-xl bg-accent px-3 text-[13px] font-semibold text-white hover:brightness-110"
               >
-                <MessageCircle size={14} /> {t('invite.openTg')}
-              </a>
+                <Share2 size={14} /> {t('invite.share', 'Ulashish')}
+              </button>
             </div>
           </Field>
 

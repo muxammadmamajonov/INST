@@ -25,7 +25,7 @@ from app.models import (
 )
 from app.models.enums import (
     BroadcastStatus, BroadcastTarget, CustomerStatus, InstallmentStatus,
-    PaymentMethod, PaymentStatus, PlanCode, StockMovementKind, TenantRole,
+    PaymentMethod, PaymentStatus, StockMovementKind, TenantRole,
     TenantStatus,
 )
 
@@ -1522,13 +1522,14 @@ async def reject_payment(
 # ── billing (Round 27) ───────────────────────────────────────────────────────
 
 class PlanChangeRequest(BaseModel):
-    plan_code: Literal["lite", "pro", "custom"]
+    # Free-form (R36); the handler validates it against an active plan row.
+    plan_code: str = Field(min_length=1, max_length=32)
 
 
 def _invoice_dict(inv: "Invoice") -> dict:
     return {
         "id": str(inv.id),
-        "plan_code": inv.plan_code.value,
+        "plan_code": inv.plan_code,
         "period_start": inv.period_start.isoformat(),
         "period_end": inv.period_end.isoformat(),
         "active_installments_count": inv.active_installments_count,
@@ -1559,7 +1560,7 @@ async def tenant_billing(
     active_count = await billing.active_installment_count(db, tenant.id)
 
     projected = None
-    if plan is not None and tenant.plan_code != PlanCode.trial:
+    if plan is not None and tenant.plan_code != "trial":
         amount, line_items = billing.compute_amount(plan, active_count)
         projected = {"amount": str(amount), "line_items": line_items}
 
@@ -1569,7 +1570,7 @@ async def tenant_billing(
     )).scalar_one_or_none()
 
     return {
-        "plan_code": tenant.plan_code.value,
+        "plan_code": tenant.plan_code,
         "status": tenant.status.value,
         "trial_ends_at": tenant.trial_ends_at.isoformat() if tenant.trial_ends_at else None,
         "active_installments": active_count,
@@ -1608,7 +1609,7 @@ async def tenant_plan_change(
     tenant, membership = ctx
     _require_owner(membership)
 
-    new_code = PlanCode(body.plan_code)
+    new_code = body.plan_code
     target = (await db.execute(
         select(Plan).where(Plan.code == new_code, Plan.is_active.is_(True))
     )).scalar_one_or_none()
@@ -1627,7 +1628,7 @@ async def tenant_plan_change(
                         "balance": balance, "shortfall": price - balance},
             )
 
-    prev = tenant.plan_code.value
+    prev = tenant.plan_code
     tenant.plan_code = new_code
     # Choosing a paid plan clears the trial/suspension lifecycle.
     if tenant.status in (TenantStatus.demo, TenantStatus.suspended):
@@ -1640,18 +1641,109 @@ async def tenant_plan_change(
         tenant.balance = (tenant.balance or 0) - price
         db.add(TenantBalanceTxn(
             tenant_id=tenant.id, amount=-price, kind="plan_charge",
-            note=f"{new_code.value} · 1 oy", balance_after=tenant.balance,
+            note=f"{new_code} · 1 oy", balance_after=tenant.balance,
             created_by_user_id=membership.user_id,
         ))
 
     await audit.record(
         db, action="tenant.plan_change", tenant_id=tenant.id,
         actor_user_id=membership.user_id, entity_type="tenant",
-        entity_id=str(tenant.id), after={"from": prev, "to": new_code.value, "charged": price},
+        entity_id=str(tenant.id), after={"from": prev, "to": new_code, "charged": price},
     )
     await db.commit()
     await db.refresh(tenant)
-    return {"plan_code": tenant.plan_code.value, "status": tenant.status.value, "balance": tenant.balance}
+    return {"plan_code": tenant.plan_code, "status": tenant.status.value, "balance": tenant.balance}
+
+
+# ── balance top-up / online subscription checkout (Round 37) ─────────────────
+
+@router.get("/billing/topup-info")
+async def tenant_topup_info(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Everything the tenant needs to top up: balance, payment policy, the
+    platform's receiving cards, and which online providers are live."""
+    from app.services import subscription_checkout as sc
+
+    tenant, _ = ctx
+    return {
+        "balance": tenant.balance or 0,
+        "terms": await sc.get_payment_terms(db),
+        "cards": await sc.get_billing_cards(db),
+        "providers": await sc.providers_enabled(db),
+    }
+
+
+@router.get("/billing/topups")
+async def tenant_topups(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[dict]:
+    """This tenant's top-up requests, newest first."""
+    from app.models import TenantTopup
+
+    tenant, _ = ctx
+    rows = (await db.execute(
+        select(TenantTopup).where(TenantTopup.tenant_id == tenant.id)
+        .order_by(TenantTopup.created_at.desc()).limit(50)
+    )).scalars().all()
+    return [{
+        "id": str(r.id), "amount": r.amount, "method": r.method, "status": r.status,
+        "created_at": r.created_at.isoformat(),
+    } for r in rows]
+
+
+@router.post("/billing/topup", status_code=status.HTTP_201_CREATED)
+async def tenant_create_topup(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    amount: Annotated[int, Form()],
+    method: Annotated[Literal["card", "payme", "click"], Form()],
+    receipt: Annotated[UploadFile | None, File()] = None,
+) -> dict:
+    """Create a pending balance top-up.
+
+    * ``card``  — a manual transfer; a receipt photo is required and a platform
+      admin approves it later (credits the balance).
+    * ``payme`` / ``click`` — returns a hosted-checkout ``checkout_url`` (or 400
+      ``provider_not_configured`` until the operator plugs in credentials). The
+      balance is credited by the provider webhook on success.
+    """
+    from app.models import TenantTopup
+    from app.services import subscription_checkout as sc
+    from app.services.media import upload_image
+
+    tenant, membership = ctx
+    _require_owner(membership)
+    if amount <= 0 or amount > 1_000_000_000:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_amount")
+
+    receipt_url: str | None = None
+    if method == "card":
+        if receipt is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "receipt_required")
+        content = await receipt.read()
+        receipt_url = await upload_image(content, receipt.content_type)
+
+    topup = TenantTopup(
+        tenant_id=tenant.id, amount=amount, method=method, status="pending",
+        receipt_url=receipt_url, created_by_user_id=membership.user_id,
+    )
+    db.add(topup)
+    await db.flush()   # need topup.id for the checkout account param
+
+    checkout_url: str | None = None
+    if method in ("payme", "click"):
+        checkout_url = await sc.build_checkout_url(
+            db, method=method, amount_soum=amount, topup_id=str(topup.id),
+        )
+        if checkout_url is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "provider_not_configured")
+
+    await db.commit()
+    await db.refresh(topup)
+    return {"id": str(topup.id), "status": topup.status, "checkout_url": checkout_url}
 
 
 # ── inventory / stock movements (Round 28) ──────────────────────────────────

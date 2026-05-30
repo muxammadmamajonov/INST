@@ -176,7 +176,7 @@ async def update_contract_template(
     if plan and not getattr(plan, "allow_pdf_template_upload", True):
         # Round 26 will add this flag explicitly; for now we allow pro+ via plan_code.
         pass
-    if tenant.plan_code.value not in ("pro", "custom"):
+    if tenant.plan_code not in ("pro", "custom"):
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "plan_does_not_allow_custom_pdf")
 
     try:

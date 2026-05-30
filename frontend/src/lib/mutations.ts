@@ -269,6 +269,19 @@ export function useClearAudit() {
   });
 }
 
+export function useReviewTopup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action }: { id: string; action: 'approve' | 'reject' }) =>
+      api.post(`/platform/topups/${id}/${action}`).then((r) => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['platform', 'topups'] });
+      qc.invalidateQueries({ queryKey: ['platform', 'tenants'] });
+      qc.invalidateQueries({ queryKey: ['platform', 'tenant-detail'] });
+    },
+  });
+}
+
 export function usePutSetting() {
   const qc = useQueryClient();
   return useMutation({

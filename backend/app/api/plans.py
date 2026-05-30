@@ -29,7 +29,7 @@ async def public_plans(
     return {
         "items": [
             {
-                "code": p.code.value,
+                "code": p.code,
                 "name_uz": p.name_uz, "name_ru": p.name_ru,
                 "description_uz": p.description_uz, "description_ru": p.description_ru,
                 "price_monthly": int(p.price_monthly or 0),

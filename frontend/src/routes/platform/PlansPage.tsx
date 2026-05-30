@@ -1,113 +1,41 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { DataTable, type Column } from '@/components/ui/DataTable';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { usePlatformPlans, type PlanRow } from '@/lib/queries';
-import { useCreatePlan, useDeletePlan } from '@/lib/mutations';
 import { money } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
-import { confirmDialog, toast } from '@/lib/feedback';
+import { toast } from '@/lib/feedback';
 import { EditPlanModal } from './_modals/EditPlanModal';
+import { CreatePlanModal } from './_modals/CreatePlanModal';
+import { PlanDetailModal } from './_modals/PlanDetailModal';
 
-const ALL_CODES = ['trial', 'lite', 'pro', 'custom'] as const;
+// Mirror of the backend MAX_PLANS cap (app/api/platform.py).
+const MAX_PLANS = 5;
 
 /**
- * Plan management — a table (not pricing cards): the operator compares plans
- * horizontally (price / active-limit / status) and edits inline, rather than
- * the customer-facing pricing-card metaphor this used to borrow.
+ * Plan management — owner-defined plans (R36, free-form codes, capped at 5).
+ * Cards open a read-only detail popup; the popup's footer has Edit + Delete.
  */
 export default function PlatformPlansPage() {
   const { t, i18n } = useTranslation();
   const { locale } = useParams();
   const lng = (locale ?? i18n.language) as 'uz' | 'ru';
+  const [detail, setDetail] = useState<PlanRow | null>(null);
   const [editing, setEditing] = useState<PlanRow | null>(null);
+  const [creating, setCreating] = useState(false);
   const query = usePlatformPlans();
   const plans = query.data ?? [];
-  const createPlan = useCreatePlan();
-  const deletePlan = useDeletePlan();
 
-  const existingCodes = new Set(plans.map((p) => p.code));
-  const missingCodes = ALL_CODES.filter((c) => !existingCodes.has(c));
-
-  const onAdd = async () => {
-    const code = missingCodes[0];
-    if (!code) {
-      toast.info(t('platformPlans.allExist', "Barcha to'rt tarif (trial/lite/pro/custom) allaqachon mavjud."));
-      return;
-    }
-    try {
-      await createPlan.mutateAsync({ code, name_uz: code.toUpperCase(), name_ru: code.toUpperCase(), price_monthly: 0 });
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
-    }
+  const atCap = plans.length >= MAX_PLANS;
+  const onAdd = () => {
+    if (atCap) { toast.info(t('platformPlans.limitReached', "Eng ko'pi 5 ta tarif yaratish mumkin.")); return; }
+    setCreating(true);
   };
-
-  const onDelete = async (code: string) => {
-    if (!(await confirmDialog({ message: t('platformPlans.deleteConfirm', "Bu tarifni o'chirishni istaysizmi?"), danger: true, confirmLabel: t('common.delete') }))) return;
-    try {
-      await deletePlan.mutateAsync(code);
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      const detail = e.response?.data?.detail;
-      toast.error(detail === 'plan_in_use'
-        ? t('platformPlans.inUse', "Bu tarifdan foydalanayotgan bizneslar bor — avval ularni boshqa tarifga o'tkazing.")
-        : (detail ?? t('common.errorLoading')));
-    }
-  };
-
-  const columns: Column<PlanRow>[] = [
-    {
-      key: 'plan', label: t('platformPlans.colPlan'), width: '1.4fr',
-      render: (p) => (
-        <span className="min-w-0">
-          <span className="flex items-center gap-2">
-            <span className="text-[11px] font-medium uppercase tracking-kicker text-accent">{p.code}</span>
-            {p.is_active
-              ? <Badge tone="success">{t('common.active')}</Badge>
-              : <Badge tone="neutral">{t('common.inactive')}</Badge>}
-          </span>
-          <span className="mt-0.5 block truncate font-medium">{lng === 'ru' ? p.name_ru : p.name_uz}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'price', label: t('platformPlans.colPrice'), width: '180px',
-      render: (p) => (
-        <span className="tabular-nums">
-          {money(p.price_monthly)} <span className="text-xs text-muted">UZS/oy</span>
-        </span>
-      ),
-    },
-    {
-      key: 'limit', label: t('platformPlans.colLimit'), width: '200px',
-      render: (p) => (
-        <span className="text-sm text-ink-soft">
-          {p.max_active_installments != null ? `${p.max_active_installments} ${t('platformPlans.activeCap')}` : '∞'}
-        </span>
-      ),
-    },
-    {
-      key: 'actions', label: '', width: '110px', align: 'right',
-      render: (p) => (
-        <div className="flex justify-end gap-1.5">
-          <button onClick={() => setEditing(p)} title={t('common.edit')}
-                  className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:text-ink hover:bg-ink/5">
-            <Pencil size={14} />
-          </button>
-          <button onClick={() => onDelete(p.code)} disabled={deletePlan.isPending} title={t('common.delete')}
-                  className="grid h-8 w-8 place-items-center rounded-lg border border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
-            <Trash2 size={14} />
-          </button>
-        </div>
-      ),
-    },
-  ];
 
   return (
     <>
@@ -115,11 +43,11 @@ export default function PlatformPlansPage() {
         <PageHeader
           kicker={`PLATFORM · ${t('nav.plans').toUpperCase()}`}
           title={t('nav.plans')}
-          subtitle={t('platformPlans.subtitle')}
+          subtitle={`${t('platformPlans.subtitle')} · ${plans.length}/${MAX_PLANS}`}
           actions={
             <DesktopActionBar>
-              <Button variant="primary" size="md" disabled={createPlan.isPending || missingCodes.length === 0} onClick={onAdd}>
-                {createPlan.isPending ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+              <Button variant="primary" size="md" disabled={atCap} onClick={onAdd}>
+                <Plus size={16} />
                 {t('platformPlans.add', 'Yangi tarif')}
               </Button>
             </DesktopActionBar>
@@ -129,23 +57,53 @@ export default function PlatformPlansPage() {
       <div className="md:hidden">
         <MobileHeader
           title={t('nav.plans')}
-          subtitle="Trial / Lite / Pro / Custom"
-          onAdd={missingCodes.length === 0 ? undefined : onAdd}
+          subtitle={`${plans.length}/${MAX_PLANS} ${t('platformPlans.tariffs', 'tarif')}`}
+          onAdd={atCap ? undefined : onAdd}
           addLabel={t('platformPlans.add', 'Yangi tarif')}
         />
       </div>
 
-      <DataTable
-        columns={columns}
-        rows={plans}
-        isLoading={query.isLoading}
-        isError={query.isError}
-        rowKey={(r) => r.id}
-        emptyTitle={t('platformPlans.emptyTitle')}
-        emptyBody={t('platformPlans.emptyBody')}
-      />
+      {query.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {plans.map((p) => (
+          <button key={p.id} type="button" onClick={() => setDetail(p)}
+                  className="group flex flex-col rounded-card border border-line bg-surface p-5 text-left transition hover:border-ink/25 hover:shadow-pop">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium uppercase tracking-kicker text-accent">{p.code}</div>
+                <div className="mt-0.5 truncate text-base font-semibold">{lng === 'ru' ? p.name_ru : p.name_uz}</div>
+              </div>
+              {p.is_active
+                ? <Badge tone="success">{t('common.active')}</Badge>
+                : <Badge tone="neutral">{t('common.inactive')}</Badge>}
+            </div>
+
+            <div className="mt-4 flex items-baseline gap-1 font-mono">
+              <span className="text-[26px] font-semibold tabular-nums tracking-tight">{money(p.price_monthly)}</span>
+              <span className="text-xs text-muted">UZS/{t('platformPlans.perMonthShort', 'oy')}</span>
+            </div>
+            <div className="mt-1 text-[12px] text-muted">
+              {p.max_active_installments != null
+                ? `${p.max_active_installments} ${t('platformPlans.activeCap')}`
+                : `∞ ${t('platformPlans.activeCap')}`}
+              {' · '}{p.max_staff ?? 1} {t('tenantStaff.colUser', 'xodim').toLowerCase()}
+            </div>
+
+            <div className="mt-4 flex items-center justify-end border-t border-line pt-3 text-muted">
+              <ChevronRight size={16} />
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <PlanDetailModal
+        plan={detail}
+        onClose={() => setDetail(null)}
+        onEdit={(p) => { setDetail(null); setEditing(p); }}
+      />
       <EditPlanModal open={!!editing} onClose={() => setEditing(null)} plan={editing} />
+      <CreatePlanModal open={creating} onClose={() => setCreating(false)} />
     </>
   );
 }

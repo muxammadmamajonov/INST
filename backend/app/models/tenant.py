@@ -14,7 +14,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
 from .base import TimestampMixin, money, slug_t, text_short, uuid_pk
-from .enums import PlanCode, SubscriptionStatus, TenantStatus, pg_enum
+from .enums import SubscriptionStatus, TenantStatus, pg_enum
 
 if TYPE_CHECKING:
     from .user import TenantUser
@@ -27,9 +27,10 @@ class Plan(Base, TimestampMixin):
     __tablename__ = "plans"
 
     id: Mapped[uuid_pk]
-    code: Mapped[PlanCode] = mapped_column(
-        pg_enum(PlanCode, "plan_code"), unique=True, nullable=False,
-    )
+    # Free-form short code (e.g. "lite", "pro", or any owner-chosen slug). Was a
+    # native enum until R36; now a plain string so the platform owner can mint
+    # up to 5 arbitrary plans.
+    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
     name_uz: Mapped[str] = mapped_column(String(80), nullable=False)
     name_ru: Mapped[str] = mapped_column(String(80), nullable=False)
     description_uz: Mapped[str | None] = mapped_column(String(500))
@@ -75,9 +76,7 @@ class Tenant(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
-    plan_code: Mapped[PlanCode] = mapped_column(
-        pg_enum(PlanCode, "plan_code"), default=PlanCode.trial, nullable=False,
-    )
+    plan_code: Mapped[str] = mapped_column(String(32), default="trial", nullable=False)
     billing_email: Mapped[str | None] = mapped_column(String(254))
     contact_phone: Mapped[str | None] = mapped_column(String(32))
     # Prepaid subscription balance in so'm. The platform tops it up (after the
@@ -165,3 +164,34 @@ class TenantBalanceTxn(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()",
     )
+
+
+class TenantTopup(Base, TimestampMixin):
+    """A tenant-initiated request to top up its prepaid balance (R36).
+
+    ``method`` is how the tenant intends to pay: ``card`` (manual transfer to a
+    platform receiving card, with a ``receipt_url`` photo) or ``payme`` / ``click``
+    (online checkout). Status flows ``pending`` → ``paid`` (balance credited) or
+    ``rejected``. Online payments flip to ``paid`` via the provider webhook; card
+    transfers are approved by a platform admin.
+    """
+
+    __tablename__ = "tenant_topups"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)         # so'm
+    method: Mapped[str] = mapped_column(String(16), nullable=False)      # card | payme | click
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False, index=True)
+    receipt_url: Mapped[str | None] = mapped_column(String(500))
+    provider_ref: Mapped[str | None] = mapped_column(String(128))       # provider txn id
+    note: Mapped[str | None] = mapped_column(String(300))
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+    )
+    reviewed_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

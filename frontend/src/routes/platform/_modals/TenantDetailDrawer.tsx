@@ -6,22 +6,21 @@ import {
 } from 'lucide-react';
 import { Modal, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import {
   useSetTenantStatus, useDeleteTenant, useTenantOwnerInvite,
   useTopupBalance, useSetTenantPlan,
 } from '@/lib/mutations';
-import { useTenantDetail, type TenantRow } from '@/lib/queries';
+import { useTenantDetail, usePlatformPlans, type TenantRow } from '@/lib/queries';
 import { useSession } from '@/store/session';
 import { money, shortDate } from '@/lib/format';
-import { cn } from '@/lib/cn';
 import { confirmDialog, toast } from '@/lib/feedback';
 
 interface Props { tenant: TenantRow | null; onClose: () => void }
 
 const ALL_STATUSES = ['active', 'demo', 'suspended', 'blocked'] as const;
-const PLANS = ['lite', 'pro', 'custom'] as const;
 
 export function TenantDetailDrawer({ tenant, onClose }: Props) {
   const { t, i18n } = useTranslation();
@@ -32,6 +31,12 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
 
   const detail = useTenantDetail(tenant?.id ?? null);
   const d = detail.data;
+  const plans = usePlatformPlans();
+  // Free-form plans (R36) + the built-in "trial" tier.
+  const planOptions = [
+    { value: 'trial', label: 'TRIAL' },
+    ...(plans.data ?? []).map((p) => ({ value: p.code, label: p.code.toUpperCase() })),
+  ];
 
   const setStatus = useSetTenantStatus();
   const del = useDeleteTenant();
@@ -146,32 +151,27 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
         </div>
       </div>
 
-      {/* Plan (platform override) */}
-      <div className="mt-5">
-        <div className="mb-2 flex items-center gap-2 text-[12px] uppercase tracking-wider text-muted"><CreditCard size={14} /> {t('platformTenants.colPlan')}</div>
-        <div className="flex flex-wrap gap-2">
-          {PLANS.map((p) => (
-            <button key={p} onClick={() => onPlan(p)} disabled={setPlan.isPending}
-                    className={cn('rounded-pill border px-4 py-2 text-[13px] font-semibold transition',
-                      (d?.plan_code ?? tenant.plan_code) === p ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
-              {p.toUpperCase()}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Status — segmented */}
-      <div className="mt-5">
-        <div className="mb-2 text-[12px] uppercase tracking-wider text-muted">{t('platformTenants.colStatus')}</div>
-        <div className="grid grid-cols-4 gap-1.5">
-          {ALL_STATUSES.map((s) => (
-            <button key={s} onClick={() => onStatus(s)} disabled={setStatus.isPending}
-                    className={cn('rounded-xl border px-2 py-2 text-[12px] font-semibold capitalize transition',
-                      (d?.status ?? tenant.status) === s ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
-              {t(`status.${s}`, s)}
-            </button>
-          ))}
-        </div>
+      {/* Plan + status — compact editable selects (the header badges show the
+          current values at a glance; these change them). */}
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <label className="flex flex-col gap-1.5 text-[12px] font-medium text-muted">
+          <span className="inline-flex items-center gap-1.5"><CreditCard size={14} /> {t('platformTenants.colPlan')}</span>
+          <Select
+            value={d?.plan_code ?? tenant.plan_code}
+            disabled={setPlan.isPending}
+            onChange={(v) => onPlan(v)}
+            options={planOptions}
+          />
+        </label>
+        <label className="flex flex-col gap-1.5 text-[12px] font-medium text-muted">
+          <span>{t('platformTenants.colStatus')}</span>
+          <Select
+            value={d?.status ?? tenant.status}
+            disabled={setStatus.isPending}
+            onChange={(v) => onStatus(v as typeof ALL_STATUSES[number])}
+            options={ALL_STATUSES.map((s) => ({ value: s, label: t(`status.${s}`, s) }))}
+          />
+        </label>
       </div>
 
       {/* Owner invite link */}

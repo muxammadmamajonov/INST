@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, FileText, Sparkles } from 'lucide-react';
+import { ArrowUpRight, FileText, Sparkles, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { Button } from '@/components/ui/Button';
@@ -11,9 +11,10 @@ import { Modal } from '@/components/ui/Modal';
 import { money, shortDate } from '@/lib/format';
 import {
   changeTenantPlan, downloadInvoicePdf, usePublicPlans,
-  useTenantBilling, useTenantInvoices,
+  useTenantBilling, useTenantInvoices, useTenantTopupInfo,
   type InvoiceRow, type PublicPlan,
 } from '@/lib/queries';
+import { TopUpModal } from './_modals/TopUpModal';
 
 const INVOICE_TONE: Record<InvoiceRow['status'], BadgeTone> = {
   open: 'warn', paid: 'success', overdue: 'danger', void: 'neutral',
@@ -32,11 +33,13 @@ export default function BillingPage() {
   const billing = useTenantBilling();
   const invoices = useTenantInvoices();
   const plans = usePublicPlans();
+  const topupInfo = useTenantTopupInfo();
 
   const [picking, setPicking] = useState<PublicPlan | null>(null);
   const [busy, setBusy] = useState(false);
   const [dlId, setDlId] = useState<string | null>(null);
   const [planErr, setPlanErr] = useState<string | null>(null);
+  const [topupOpen, setTopupOpen] = useState(false);
 
   const b = billing.data;
   const selectable = (plans.data ?? []).filter((p) => p.code !== 'trial');
@@ -45,7 +48,7 @@ export default function BillingPage() {
     if (!picking || picking.code === 'trial') return;
     setBusy(true); setPlanErr(null);
     try {
-      await changeTenantPlan(picking.code as 'lite' | 'pro' | 'custom');
+      await changeTenantPlan(picking.code);
       await qc.invalidateQueries({ queryKey: ['tenant', 'billing'] });
       await qc.invalidateQueries({ queryKey: ['me'] });
       setPicking(null);
@@ -113,6 +116,22 @@ export default function BillingPage() {
             {b?.projected && <span className="ml-1 text-sm text-muted">{t('common.sum', 'so’m')}</span>}
           </div>
         </div>
+      </section>
+
+      {/* prepaid balance + top-up */}
+      <section className="card mt-4 flex flex-wrap items-center justify-between gap-3 p-5">
+        <div className="flex items-center gap-3">
+          <Wallet className="text-accent" size={20} />
+          <div>
+            <div className="kicker">{t('billing.balance', 'Balans')}</div>
+            <div className="text-2xl font-semibold tabular-nums tracking-tight">
+              {money(topupInfo.data?.balance ?? 0)} <span className="text-sm text-muted">{t('billing.currency')}</span>
+            </div>
+          </div>
+        </div>
+        <Button onClick={() => setTopupOpen(true)}>
+          <Wallet size={15} /> {t('topup.title', 'Balansni to‘ldirish')}
+        </Button>
       </section>
 
       {/* upsell nudge */}
@@ -243,9 +262,15 @@ export default function BillingPage() {
         {planErr && (
           <div className="mt-3 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">
             {planErr}
+            <Button size="sm" variant="outline" className="mt-2"
+                    onClick={() => { setPicking(null); setPlanErr(null); setTopupOpen(true); }}>
+              <Wallet size={14} /> {t('topup.title', 'Balansni to‘ldirish')}
+            </Button>
           </div>
         )}
       </Modal>
+
+      <TopUpModal open={topupOpen} onClose={() => { setTopupOpen(false); qc.invalidateQueries({ queryKey: ['tenant', 'topup-info'] }); }} />
     </div>
   );
 }

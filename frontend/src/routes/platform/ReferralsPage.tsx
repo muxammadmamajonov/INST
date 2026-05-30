@@ -1,33 +1,29 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Copy, Gift, Loader2 } from 'lucide-react';
+import { Check, Copy, Share2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
-import { usePlatformReferrals, type ReferralRow } from '@/lib/queries';
-import { useCreateReferral } from '@/lib/mutations';
+import { usePlatformReferrals, usePlatformReferralLink, type ReferralRow } from '@/lib/queries';
 import { money, shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
-import { toast } from '@/lib/feedback';
 
 export default function PlatformReferralsPage() {
   const { t } = useTranslation();
   const q = usePlatformReferrals();
   const rows = q.data ?? [];
-  const createRef = useCreateReferral();
-  const [link, setLink] = useState('');
+  const linkQ = usePlatformReferralLink();
+  const link = linkQ.data?.share_url ?? '';
   const [copied, setCopied] = useState(false);
 
-  const generate = async () => {
-    try {
-      const res = await createRef.mutateAsync({});
-      setLink(res.share_url);
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
-    }
+  const share = async () => {
+    if (!link) return;
+    const nav = navigator as Navigator & { share?: (d: { url: string }) => Promise<void> };
+    if (nav.share) { try { await nav.share({ url: link }); return; } catch { /* cancelled */ } }
+    await navigator.clipboard.writeText(link);
+    setCopied(true); setTimeout(() => setCopied(false), 1500);
   };
 
   const copy = async () => {
@@ -61,47 +57,32 @@ export default function PlatformReferralsPage() {
           kicker={`PLATFORM · ${t('nav.referrals').toUpperCase()}`}
           title={t('nav.referrals')}
           subtitle={t('platformReferrals.subtitle', { count: rows.length })}
-          actions={
-            <DesktopActionBar>
-              <Button variant="primary" size="md" disabled={createRef.isPending} onClick={generate}>
-                {createRef.isPending ? <Loader2 size={16} className="animate-spin" /> : <Gift size={16} />}
-                {t('platformReferrals.getLink', 'Taklif havolasini olish')}
-              </Button>
-            </DesktopActionBar>
-          }
+          actions={<DesktopActionBar />}
         />
       </div>
       <div className="md:hidden">
         <MobileHeader
           title={t('nav.referrals')}
           subtitle={t('platformReferrals.subtitle', { count: rows.length })}
-          action={
-            <button
-              onClick={generate}
-              disabled={createRef.isPending}
-              aria-label={t('platformReferrals.getLink', 'Taklif havolasini olish')}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-pop disabled:opacity-50"
-            >
-              {createRef.isPending ? <Loader2 size={18} className="animate-spin" /> : <Gift size={18} />}
-            </button>
-          }
         />
       </div>
 
-      {link && (
-        <div className="card mb-5 p-4">
-          <div className="text-[12px] uppercase tracking-wider text-muted mb-2">
-            {t('platformReferrals.myLink', 'Mening taklif havolam')}
-          </div>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 truncate rounded-xl border border-line bg-cream px-3 py-2 font-mono text-[12px]">{link}</code>
-            <Button size="sm" variant="outline" onClick={copy}>
-              {copied ? <Check size={14} /> : <Copy size={14} />}
-              {copied ? t('common.copied', 'Nusxalandi') : t('common.copy', 'Nusxa olish')}
-            </Button>
-          </div>
+      {/* One stable invite link per admin — share or copy. */}
+      <div className="card mb-5 p-4">
+        <div className="text-[12px] uppercase tracking-wider text-muted mb-2">
+          {t('platformReferrals.myLink', 'Mening taklif havolam')}
         </div>
-      )}
+        <div className="flex items-center gap-2">
+          <code className="flex-1 truncate rounded-xl border border-line bg-cream px-3 py-2 font-mono text-[12px]">{link || '…'}</code>
+          <Button size="sm" variant="outline" onClick={copy} disabled={!link}>
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {copied ? t('common.copied', 'Nusxalandi') : t('common.copy', 'Nusxa olish')}
+          </Button>
+          <Button size="sm" variant="primary" onClick={share} disabled={!link}>
+            <Share2 size={14} /> {t('common.share', 'Ulashish')}
+          </Button>
+        </div>
+      </div>
 
       <DataTable
         columns={columns}

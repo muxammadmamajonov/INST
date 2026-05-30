@@ -386,7 +386,7 @@ async def me(
         tenants.append(
             MeTenant(
                 id=tenant.id, slug=tenant.slug, name=tenant.name,
-                role=membership.role.value, status=tenant.status.value, plan_code=tenant.plan_code.value,
+                role=membership.role.value, status=tenant.status.value, plan_code=tenant.plan_code,
                 trial_ends_at=tenant.trial_ends_at.isoformat() if tenant.trial_ends_at else None,
             )
         )

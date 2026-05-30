@@ -18,6 +18,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AuditLog
 
+# Only *significant* events are persisted — platform admin actions, money /
+# subscription changes, access grants/revocations and destructive operations.
+# High-frequency routine ops (every customer approval, payment approval,
+# invitation, broadcast, edit) are intentionally NOT audited to keep the log
+# small and forensically useful. Edit this set to change what's recorded.
+AUDITED_ACTIONS: frozenset[str] = frozenset({
+    # platform / HQ
+    "tenant.create", "tenant.delete", "tenant.balance_topup", "tenant.set_plan",
+    "tenant.status_change", "tenant.plan_change",
+    "admin_invitation.create", "admin.update", "admin.revoke",
+    "plan.create", "plan.update", "plan.delete",
+    # money settlement (provider webhooks) + subscription
+    "subscription.payment", "subscription.confirm",
+    # access removal + destructive tenant ops
+    "staff.revoke", "installment.cancel",
+})
+
 
 async def record(
     db: AsyncSession,
@@ -34,10 +51,12 @@ async def record(
 ) -> None:
     """Append an audit row to ``db``'s pending unit-of-work.
 
-    ``action`` is a short verb-noun like ``"tenant.create"`` or
-    ``"customer.approve"``. Keep entries shape-stable so the platform
-    audit page can group/filter without surprises.
+    ``action`` is a short verb-noun like ``"tenant.create"``. Only actions in
+    ``AUDITED_ACTIONS`` are persisted; everything else is silently dropped so
+    the log stays small and meaningful.
     """
+    if action not in AUDITED_ACTIONS:
+        return
     db.add(AuditLog(
         tenant_id=tenant_id,
         actor_user_id=actor_user_id,
