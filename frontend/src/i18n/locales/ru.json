@@ -383,7 +383,10 @@
     "open": "Открыт",
     "void": "Аннулирован",
     "grace": "Льготный период",
-    "expired": "Истёк"
+    "expired": "Истёк",
+    "cancelled": "Отменён",
+    "draft": "Черновик",
+    "refunded": "Возвращён"
   },
   "billing": {
     "currency": "сум",

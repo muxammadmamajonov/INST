@@ -182,18 +182,17 @@ function InstallmentCard({
 }
 
 function StatusPill({ status }: { status: MyInstallmentRow['status'] }) {
-  const map: Record<MyInstallmentRow['status'], { cls: string; key: string; fallback: string }> = {
-    active:    { cls: 'bg-success/15 text-success', key: 'client.statusActive',    fallback: 'active' },
-    overdue:   { cls: 'bg-danger/15 text-danger',   key: 'client.statusOverdue',   fallback: 'overdue' },
-    completed: { cls: 'bg-ink/10 text-muted',       key: 'client.statusCompleted', fallback: 'yopilgan' },
-    cancelled: { cls: 'bg-ink/10 text-muted',       key: 'client.statusCancelled', fallback: 'bekor' },
-    draft:     { cls: 'bg-ink/10 text-ink-soft',    key: 'client.statusDraft',     fallback: 'qoralama' },
+  const cls: Record<MyInstallmentRow['status'], string> = {
+    active:    'bg-success/15 text-success',
+    overdue:   'bg-danger/15 text-danger',
+    completed: 'bg-ink/10 text-muted',
+    cancelled: 'bg-ink/10 text-muted',
+    draft:     'bg-ink/10 text-ink-soft',
   };
   const { t } = useTranslation();
-  const c = map[status];
   return (
-    <span className={`shrink-0 rounded-pill px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${c.cls}`}>
-      {t(c.key, c.fallback)}
+    <span className={`shrink-0 rounded-pill px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${cls[status]}`}>
+      {t(`status.${status}`, status)}
     </span>
   );
 }

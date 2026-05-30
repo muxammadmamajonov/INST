@@ -416,7 +416,10 @@
     "open": "Ochiq",
     "void": "Bekor qilingan",
     "grace": "Imtiyozli muddat",
-    "expired": "Tugagan"
+    "expired": "Tugagan",
+    "cancelled": "Bekor qilingan",
+    "draft": "Qoralama",
+    "refunded": "Qaytarilgan"
   },
   "billing": {
     "currency": "UZS",

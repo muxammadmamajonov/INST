@@ -155,7 +155,7 @@ export default function ClientInstallmentDetailPage() {
               <li key={p.id} className="flex items-center justify-between px-4 py-2.5">
                 <div className="text-[12px]">
                   <div>{p.paid_at ?? '—'}</div>
-                  <div className="text-[11px] text-muted">{p.method}{p.external_ref ? ` · ${p.external_ref.slice(0, 12)}` : ''}</div>
+                  <div className="text-[11px] text-muted">{p.method.toUpperCase()}</div>
                 </div>
                 <div className="text-right">
                   <div className="font-semibold tabular-nums">{money(p.amount)}</div>
@@ -216,29 +216,30 @@ function HeroStat({ label, value, mono = true }: { label: string; value: string;
 }
 
 function StatusPill({ status }: { status: string }) {
-  const map: Record<string, { bg: string; label: string }> = {
-    active:    { bg: 'bg-success/15 text-success',   label: 'active' },
-    overdue:   { bg: 'bg-danger/15 text-danger',     label: 'overdue' },
-    completed: { bg: 'bg-ink/10 text-muted',         label: 'yopilgan' },
-    cancelled: { bg: 'bg-ink/10 text-muted',         label: 'bekor' },
-    draft:     { bg: 'bg-ink/10 text-ink-soft',      label: 'qoralama' },
+  const { t } = useTranslation();
+  const bg: Record<string, string> = {
+    active:    'bg-success/15 text-success',
+    overdue:   'bg-danger/15 text-danger',
+    completed: 'bg-ink/10 text-muted',
+    cancelled: 'bg-ink/10 text-muted',
+    draft:     'bg-ink/10 text-ink-soft',
   };
-  const c = map[status] ?? map.draft;
   return (
-    <span className={`shrink-0 rounded-pill px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${c.bg}`}>
-      {c.label}
+    <span className={`shrink-0 rounded-pill px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${bg[status] ?? bg.draft}`}>
+      {t(`status.${status}`, status)}
     </span>
   );
 }
 
 function PaymentStatusPill({ status }: { status: string }) {
-  const map: Record<string, string> = {
+  const { t } = useTranslation();
+  const cls: Record<string, string> = {
     approved: 'text-success',
     pending: 'text-warn',
     rejected: 'text-danger',
     refunded: 'text-muted',
   };
-  return <div className={`text-[10px] uppercase tracking-wider ${map[status] ?? 'text-muted'}`}>{status}</div>;
+  return <div className={`text-[10px] uppercase tracking-wider ${cls[status] ?? 'text-muted'}`}>{t(`status.${status}`, status)}</div>;
 }
 
 async function openCustomerContractPdf(installmentId: string): Promise<void> {
