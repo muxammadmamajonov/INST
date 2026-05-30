@@ -186,6 +186,13 @@ export function ProductTour({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; varia
       </section>
     );
   }
+  return <ProductTourFull lng={lng} />;
+}
+
+const TOUR_TABS = ['overview', 'customers', 'installments', 'payments', 'broadcasts'] as const;
+
+function ProductTourFull({ lng }: { lng: 'uz' | 'ru' }) {
+  const [tab, setTab] = useState<(typeof TOUR_TABS)[number]>('overview');
   return (
     <section id="product" className="border-b border-line bg-surface py-20">
       <Container>
@@ -193,17 +200,37 @@ export function ProductTour({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; varia
         <h2 className="mt-2 max-w-2xl text-[36px] sm:text-[44px] font-semibold tracking-tight">
           {tCopy(lng, 'tour.title')}
         </h2>
-        <p className="mt-4 max-w-2xl text-ink-soft">{tCopy(lng, 'tour.overview.body')}</p>
 
-        <div className="mt-10 overflow-hidden rounded-card border border-line bg-cream p-3 shadow-pop sm:p-5">
-          <img
-            src="/hero-dashboard.png"
-            alt={tCopy(lng, 'tour.title')}
-            width={1456}
-            height={1114}
-            loading="lazy"
-            className="w-full rounded-xl"
-          />
+        {/* Tab pills — switch the feature being explained. */}
+        <div className="mt-8 -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          {TOUR_TABS.map((k) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={`shrink-0 rounded-pill px-4 py-2 text-sm font-medium transition ${
+                tab === k ? 'bg-ink text-white' : 'border border-line bg-surface text-ink-soft hover:text-ink'
+              }`}
+            >
+              {tCopy(lng, `tour.tabs.${k}`)}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-6 grid gap-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
+          <div>
+            <h3 className="text-2xl font-semibold tracking-tight">{tCopy(lng, `tour.${tab}.title`)}</h3>
+            <p className="mt-3 text-ink-soft">{tCopy(lng, `tour.${tab}.body`)}</p>
+          </div>
+          <div className="overflow-hidden rounded-card border border-line bg-cream p-3 shadow-pop sm:p-5">
+            <img
+              src="/hero-dashboard.png"
+              alt={tCopy(lng, `tour.${tab}.title`)}
+              width={1456}
+              height={1114}
+              loading="lazy"
+              className="w-full rounded-xl"
+            />
+          </div>
         </div>
       </Container>
     </section>

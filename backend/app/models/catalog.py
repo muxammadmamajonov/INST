@@ -44,6 +44,11 @@ class CatalogCategory(Base, TimestampMixin):
     attribute_schema: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     identifier_schema: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
 
+    # Business-type slugs this category belongs to (taxonomy in platform
+    # settings). Empty = universal (shown to every segment). Drives the
+    # segment-filtered catalog in the tenant product picker.
+    business_types: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+
     sort_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

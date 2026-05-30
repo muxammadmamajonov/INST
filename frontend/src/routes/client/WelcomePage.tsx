@@ -5,13 +5,11 @@ import {
   ArrowLeft, ArrowRight, Briefcase, Loader2, MessageCircle, ShoppingBag, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Field, inputCls } from '@/components/ui/Modal';
-import { PhoneInput } from '@/components/ui/FormFields';
-import { phoneOrEmpty } from '@/lib/phone';
+import { inputCls } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
 import { useSession } from '@/store/session';
-import { useMySummary } from '@/lib/queries';
+import { useMySummary, useOnboardingOptions } from '@/lib/queries';
 import { SUPPORT_USERNAME, getTelegramWebApp } from '@/lib/telegram';
 
 /**
@@ -30,36 +28,9 @@ export default function ClientWelcomePage() {
   const nav  = useNavigate();
   const locale = window.location.pathname.split('/')[1] === 'ru' ? 'ru' : 'uz';
 
-  // Business onboarding form (shown inside the webapp instead of bouncing to
+  // Business onboarding wizard (shown inside the webapp instead of bouncing to
   // the marketing /demo page + bot round-trip).
   const [showBiz, setShowBiz] = useState(false);
-  const [bizName, setBizName] = useState('');
-  const [ownerName, setOwnerName] = useState(me?.firstName ?? '');
-  const [phone, setPhone] = useState(me?.phone ?? '');
-  const [plan, setPlan] = useState<'lite' | 'pro' | 'custom'>('lite');
-  const [busy, setBusy] = useState(false);
-  const [bizErr, setBizErr] = useState<string | null>(null);
-
-  const startBusiness = async () => {
-    if (bizName.trim().length < 2) { setBizErr(t('welcome.business.nameErr', 'Biznes nomini kiriting (kamida 2 harf)')); return; }
-    setBusy(true); setBizErr(null);
-    try {
-      await api.post('/auth/provision-trial', {
-        business_name: bizName.trim(),
-        owner_name: ownerName.trim() || undefined,
-        phone: phoneOrEmpty(phone) || undefined,
-        plan_code: plan,
-        locale,
-      });
-      // Full reload re-bootstraps the session so the app sees the new tenant
-      // and routes straight to the owner dashboard.
-      window.location.replace(`/${locale}/tenant/overview`);
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      setBizErr(e.response?.data?.detail ?? t('common.errorLoading'));
-      setBusy(false);
-    }
-  };
 
   // If we were opened with a start_param (Telegram Mini-App deep-link),
   // forward to the invitation join page.
@@ -90,51 +61,7 @@ export default function ClientWelcomePage() {
   }, [summary.data, nav, forwarded]);
 
   if (showBiz) {
-    return (
-      <div className="mx-auto w-full max-w-[480px]">
-        <button onClick={() => setShowBiz(false)} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
-          <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
-        </button>
-        <div className="card p-6">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[color:var(--c-accent-soft)] text-accent">
-            <Briefcase size={22} />
-          </span>
-          <h2 className="mt-4 text-[20px] font-semibold tracking-tight">{t('welcome.business.formTitle', 'Biznesingizni oching')}</h2>
-          <p className="mt-1.5 text-sm text-ink-soft">{t('welcome.business.formBody', '14 kunlik bepul demo. Karta shart emas — hoziroq boshlang.')}</p>
-          <div className="mt-5 grid gap-3">
-            <Field label={t('welcome.business.nameLabel', 'Biznes nomi')} required>
-              <input className={inputCls} value={bizName} maxLength={120} autoFocus
-                     onChange={(e) => setBizName(e.target.value)}
-                     placeholder={t('welcome.business.namePh', 'Masalan: Bismillah Electronics')} />
-            </Field>
-            <Field label={t('welcome.business.ownerLabel', 'Ismingiz')}>
-              <input className={inputCls} value={ownerName} maxLength={120}
-                     onChange={(e) => setOwnerName(e.target.value)}
-                     placeholder={t('welcome.business.ownerPh', 'Ism Familiya')} />
-            </Field>
-            <Field label={t('welcome.business.phoneLabel', 'Telefon')}>
-              <PhoneInput value={phone} onChange={setPhone} />
-            </Field>
-            <Field label={t('welcome.business.planLabel', 'Qiziqayotgan tarif')}>
-              <div className="grid grid-cols-3 gap-2">
-                {(['lite', 'pro', 'custom'] as const).map((p) => (
-                  <button key={p} type="button" onClick={() => setPlan(p)}
-                          className={cn('rounded-xl border py-2.5 text-[13px] font-semibold transition',
-                            plan === p ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
-                    {p.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            </Field>
-          </div>
-          {bizErr && <div className="mt-3 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{bizErr}</div>}
-          <Button variant="primary" size="lg" className="mt-5 w-full" onClick={startBusiness} disabled={busy || bizName.trim().length < 2}>
-            {busy && <Loader2 size={16} className="animate-spin" />}
-            {t('welcome.business.formCta', 'Demoni boshlash')} <ArrowRight size={15} />
-          </Button>
-        </div>
-      </div>
-    );
+    return <BusinessWizard locale={locale} onCancel={() => setShowBiz(false)} />;
   }
 
   return (
@@ -213,5 +140,193 @@ export default function ClientWelcomePage() {
         </a>
       </p>
     </div>
+  );
+}
+
+// ── Business onboarding wizard — one question per screen ──────────────────────
+
+const RESERVED_GENERAL = 'general';
+const RESERVED_OTHER = 'other';
+
+function BusinessWizard({ locale, onCancel }: { locale: 'uz' | 'ru'; onCancel: () => void }) {
+  const { t, i18n } = useTranslation();
+  const lng = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
+  const options = useOnboardingOptions();
+
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState('');
+  const [bizType, setBizType] = useState('');
+  const [bizTypeOther, setBizTypeOther] = useState('');
+  const [plan, setPlan] = useState<'lite' | 'pro' | 'custom'>('lite');
+  const [howFound, setHowFound] = useState('');
+  const [howFoundOther, setHowFoundOther] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const STEPS = 4;
+  const canNext =
+    step === 0 ? name.trim().length >= 2 :
+    step === 1 ? (!!bizType && (bizType !== RESERVED_OTHER || bizTypeOther.trim().length > 0)) :
+    step === 2 ? true :
+    (!!howFound && (howFound !== RESERVED_OTHER || howFoundOther.trim().length > 0));
+
+  const submit = async () => {
+    setBusy(true); setErr(null);
+    try {
+      await api.post('/auth/provision-trial', {
+        business_name: name.trim(),
+        plan_code: plan,
+        locale,
+        business_type: bizType || undefined,
+        business_type_other: bizType === RESERVED_OTHER ? bizTypeOther.trim() || undefined : undefined,
+        how_found: howFound || undefined,
+        how_found_other: howFound === RESERVED_OTHER ? howFoundOther.trim() || undefined : undefined,
+      });
+      window.location.replace(`/${locale}/tenant/overview`);
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      setErr(e.response?.data?.detail ?? t('common.errorLoading'));
+      setBusy(false);
+    }
+  };
+
+  const next = () => { if (step < STEPS - 1) setStep((s) => s + 1); else void submit(); };
+  const back = () => { if (step === 0) onCancel(); else setStep((s) => s - 1); };
+
+  const bizTypes = options.data?.business_types ?? [];
+  const howFoundOpts = options.data?.how_found_options ?? [];
+
+  return (
+    <div className="mx-auto w-full max-w-[480px]">
+      {/* Progress + back */}
+      <div className="mb-5 flex items-center gap-3">
+        <button onClick={back} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line text-ink-soft hover:bg-ink/5">
+          <ArrowLeft size={16} />
+        </button>
+        <div className="flex flex-1 gap-1.5">
+          {Array.from({ length: STEPS }).map((_, i) => (
+            <span key={i} className={cn('h-1.5 flex-1 rounded-full transition', i <= step ? 'bg-ink' : 'bg-line')} />
+          ))}
+        </div>
+        <span className="shrink-0 text-[12px] tabular-nums text-muted">{step + 1}/{STEPS}</span>
+      </div>
+
+      <div className="card p-6">
+        {/* Step 0 — name */}
+        {step === 0 && (
+          <Step title={t('welcome.wiz.nameTitle', 'Biznesingiz nomi nima?')}
+                hint={t('welcome.wiz.nameHint', '14 kunlik bepul demo. Karta shart emas.')}>
+            <input className={inputCls} value={name} maxLength={120} autoFocus
+                   onKeyDown={(e) => { if (e.key === 'Enter' && canNext) next(); }}
+                   onChange={(e) => setName(e.target.value)}
+                   placeholder={t('welcome.business.namePh', 'Masalan: Bismillah Electronics')} />
+          </Step>
+        )}
+
+        {/* Step 1 — business type */}
+        {step === 1 && (
+          <Step title={t('welcome.wiz.typeTitle', 'Qaysi sohada ishlaysiz?')}
+                hint={t('welcome.wiz.typeHint', 'Shu asosda katalogni sizga moslab beramiz.')}>
+            {options.isLoading ? (
+              <div className="py-6 text-center text-sm text-muted"><Loader2 size={18} className="mx-auto animate-spin" /></div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  {bizTypes.map((bt) => (
+                    <TypeCard key={bt.slug} active={bizType === bt.slug} onClick={() => setBizType(bt.slug)}
+                              emoji={bt.emoji} label={lng === 'ru' ? bt.name_ru : bt.name_uz} />
+                  ))}
+                  <TypeCard active={bizType === RESERVED_GENERAL} onClick={() => setBizType(RESERVED_GENERAL)}
+                            emoji="📦" label={t('welcome.wiz.typeGeneral', 'Umumiy (hammasi)')} />
+                  <TypeCard active={bizType === RESERVED_OTHER} onClick={() => setBizType(RESERVED_OTHER)}
+                            emoji="✍️" label={t('welcome.wiz.typeOther', 'Boshqa')} />
+                </div>
+                {bizType === RESERVED_OTHER && (
+                  <input className={inputCls + ' mt-3'} value={bizTypeOther} maxLength={120} autoFocus
+                         onChange={(e) => setBizTypeOther(e.target.value)}
+                         placeholder={t('welcome.wiz.typeOtherPh', 'Soha nomini yozing')} />
+                )}
+              </>
+            )}
+          </Step>
+        )}
+
+        {/* Step 2 — interested plan */}
+        {step === 2 && (
+          <Step title={t('welcome.wiz.planTitle', 'Qaysi tarif sizni qiziqtiradi?')}
+                hint={t('welcome.wiz.planHint', 'Hozir tanlash shart emas — demo baribir bepul.')}>
+            <div className="grid grid-cols-3 gap-2">
+              {(['lite', 'pro', 'custom'] as const).map((p) => (
+                <button key={p} type="button" onClick={() => setPlan(p)}
+                        className={cn('rounded-xl border py-3 text-[13px] font-semibold transition',
+                          plan === p ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
+                  {p.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </Step>
+        )}
+
+        {/* Step 3 — how did you find us */}
+        {step === 3 && (
+          <Step title={t('welcome.wiz.foundTitle', 'Bizni qanday topdingiz?')}
+                hint={t('welcome.wiz.foundHint', 'Bu bizga yaxshilanishga yordam beradi.')}>
+            <div className="grid gap-2">
+              {howFoundOpts.map((o) => (
+                <RowOption key={o.value} active={howFound === o.value} onClick={() => setHowFound(o.value)}
+                           label={lng === 'ru' ? o.label_ru : o.label_uz} />
+              ))}
+              <RowOption active={howFound === RESERVED_OTHER} onClick={() => setHowFound(RESERVED_OTHER)}
+                         label={t('welcome.wiz.foundOther', 'Boshqa')} />
+            </div>
+            {howFound === RESERVED_OTHER && (
+              <input className={inputCls + ' mt-3'} value={howFoundOther} maxLength={120} autoFocus
+                     onChange={(e) => setHowFoundOther(e.target.value)}
+                     placeholder={t('welcome.wiz.foundOtherPh', 'Qayerdan?')} />
+            )}
+          </Step>
+        )}
+
+        {err && <div className="mt-4 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
+
+        <Button variant="primary" size="lg" className="mt-6 w-full" onClick={next} disabled={!canNext || busy}>
+          {busy && <Loader2 size={16} className="animate-spin" />}
+          {step < STEPS - 1 ? t('common.next', 'Keyingisi') : t('welcome.business.formCta', 'Demoni boshlash')}
+          <ArrowRight size={15} />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Step({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <h2 className="text-[20px] font-semibold tracking-tight">{title}</h2>
+      {hint && <p className="mt-1.5 text-sm text-ink-soft">{hint}</p>}
+      <div className="mt-5">{children}</div>
+    </div>
+  );
+}
+
+function TypeCard({ active, onClick, emoji, label }: { active: boolean; onClick: () => void; emoji?: string; label: string }) {
+  return (
+    <button type="button" onClick={onClick}
+            className={cn('flex items-center gap-2.5 rounded-xl border p-3 text-left text-[13px] font-medium transition',
+              active ? 'border-ink bg-ink text-white' : 'border-line hover:border-ink/30')}>
+      <span className="text-lg leading-none">{emoji ?? '📦'}</span>
+      <span className="min-w-0 leading-tight">{label}</span>
+    </button>
+  );
+}
+
+function RowOption({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+  return (
+    <button type="button" onClick={onClick}
+            className={cn('flex items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-medium transition',
+              active ? 'border-ink bg-ink text-white' : 'border-line hover:border-ink/30')}>
+      {label}
+      {active && <span className="text-[11px]">✓</span>}
+    </button>
   );
 }

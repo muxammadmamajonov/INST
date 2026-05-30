@@ -18,7 +18,7 @@ import { confirmDialog } from '@/lib/feedback';
 import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
 import {
-  useTenantSettings, useSmsUsage, useSmsHistory,
+  useTenantSettings, useSmsUsage, useSmsHistory, useOnboardingOptions,
   type TenantSettingsBundle, type CustomFieldDef,
 } from '@/lib/queries';
 import {
@@ -70,12 +70,9 @@ export default function TenantSettingsPage() {
         <MobileHeader title={current ? current.label : t('nav.businessSettings')} />
       </div>
 
-      {q.isLoading && (
-        <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>
-      )}
-
-      {/* Menu list (no sub-page selected) */}
-      {!tab && q.data && (
+      {/* Menu list (no sub-page selected) — static, always rendered so the page
+          is never blank even if the settings fetch is slow or fails. */}
+      {!tab && (
         <section className="mx-auto w-full max-w-lg card overflow-hidden p-0">
           <ul className="divide-y divide-line">
             {tabs.map((tt) => (
@@ -95,11 +92,13 @@ export default function TenantSettingsPage() {
       )}
 
       {/* Sub-page with a back button */}
-      {tab && q.data && (
+      {tab && (
         <div className="mx-auto w-full max-w-3xl">
           <button onClick={() => setTab(null)} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
             <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
           </button>
+          {q.isLoading && <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>}
+          {q.data && (<>
           {tab === 'profile'      && <ProfileTab data={q.data} />}
           {tab === 'bot'          && <BotTab data={q.data} />}
           {tab === 'customerForm' && <CustomerFormTab data={q.data} />}
@@ -110,6 +109,7 @@ export default function TenantSettingsPage() {
           {tab === 'sms'          && <SmsTab data={q.data} />}
           {tab === 'contract'     && <ContractTab data={q.data} />}
           {tab === 'risk'         && <RiskTab data={q.data} />}
+          </>)}
         </div>
       )}
     </>
@@ -852,10 +852,20 @@ function ProductFormTab({ data }: { data: TenantSettingsBundle }) {
 // ── ProfileTab ────────────────────────────────────────────────────────
 
 function ProfileTab({ data }: { data: TenantSettingsBundle }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lng = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
   const patch = usePatchTenantSettings();
+  const options = useOnboardingOptions();
   const [f, setF] = useState(data.profile);
   const [ok, setOk] = useState(false);
+
+  const bizTypeOptions = [
+    ...(options.data?.business_types ?? []).map((bt) => ({
+      value: bt.slug, label: `${bt.emoji ?? '📦'} ${lng === 'ru' ? bt.name_ru : bt.name_uz}`,
+    })),
+    { value: 'general', label: `📦 ${t('welcome.wiz.typeGeneral', 'Umumiy (hammasi)')}` },
+    { value: 'other', label: `✍️ ${t('welcome.wiz.typeOther', 'Boshqa')}` },
+  ];
 
   const save = async () => {
     setOk(false);
@@ -896,6 +906,21 @@ function ProfileTab({ data }: { data: TenantSettingsBundle }) {
             ]}
           />
         </Field>
+        <Field label={t('tenantSettings.fldBusinessType', 'Biznes turi')} hint={t('tenantSettings.fldBusinessTypeHint', 'Katalog shu turga moslab ko‘rsatiladi')}>
+          <Select
+            value={f.business_type ?? ''}
+            onChange={(v) => setF({ ...f, business_type: v })}
+            placeholder="—"
+            options={bizTypeOptions}
+          />
+        </Field>
+        {f.business_type === 'other' && (
+          <Field label={t('welcome.wiz.typeOther', 'Boshqa')}>
+            <input className={inputCls} value={f.business_type_other ?? ''} maxLength={120}
+                   onChange={(e) => setF({ ...f, business_type_other: e.target.value })}
+                   placeholder={t('welcome.wiz.typeOtherPh', 'Soha nomini yozing')} />
+          </Field>
+        )}
         <Field label={t('tenantSettings.fldBizHoursStart')}>
           <TimePicker value={f.business_hours.start ?? '09:00'} onChange={(v) => setF({ ...f, business_hours: { ...f.business_hours, start: v } })} />
         </Field>

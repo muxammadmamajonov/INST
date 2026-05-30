@@ -104,6 +104,56 @@ async def overview(
         )
     ).scalar_one()
 
+    # ── Real money metrics (GMV processed = approved customer payments) ──────
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    # First day of the month 6 months back → 7 monthly buckets incl. this one.
+    y, m = month_start.year, month_start.month - 6
+    while m <= 0:
+        m += 12
+        y -= 1
+    window_start = month_start.replace(year=y, month=m)
+
+    approved_this_month = (await db.execute(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(
+            Payment.status == PaymentStatus.approved,
+            Payment.approved_at.is_not(None),
+            Payment.approved_at >= month_start,
+        )
+    )).scalar_one()
+
+    pending_tenant_count = (await db.execute(
+        select(func.count(func.distinct(Payment.tenant_id))).where(
+            Payment.status == PaymentStatus.pending
+        )
+    )).scalar_one()
+
+    customers_total = (await db.execute(select(func.count(Customer.id)))).scalar_one()
+
+    month_col = func.date_trunc("month", Payment.approved_at)
+    series_rows = (await db.execute(
+        select(month_col.label("m"), func.coalesce(func.sum(Payment.amount), 0))
+        .where(
+            Payment.status == PaymentStatus.approved,
+            Payment.approved_at.is_not(None),
+            Payment.approved_at >= window_start,
+        )
+        .group_by("m")
+    )).all()
+    by_month: dict[str, int] = {}
+    for row in series_rows:
+        dt = row[0]
+        by_month[f"{dt.year}-{dt.month:02d}"] = int(row[1] or 0)
+    revenue_series = []
+    yy, mm = window_start.year, window_start.month
+    for _ in range(7):
+        key = f"{yy}-{mm:02d}"
+        revenue_series.append({"year": yy, "month": mm, "amount": by_month.get(key, 0)})
+        mm += 1
+        if mm > 12:
+            mm = 1
+            yy += 1
+
     return {
         "tenants_total": tenants_total,
         "tenants_by_status": {
@@ -114,7 +164,72 @@ async def overview(
         },
         "active_installments": active_installments,
         "pending_receipts": pending_receipts,
+        "pending_tenant_count": int(pending_tenant_count or 0),
         "mrr_estimate_uzs": int(mrr_estimate or 0),
+        "approved_this_month_uzs": int(approved_this_month or 0),
+        "customers_total": int(customers_total or 0),
+        "revenue_series": revenue_series,
+    }
+
+
+@router.get("/payments")
+async def platform_payments(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    status_filter: str | None = None,
+    limit: int = 50,
+) -> dict:
+    """Cross-tenant payment oversight (read-only). Receipt approval stays with
+    the tenant; this is the platform's monitoring view + the Overview CTA."""
+    _require_platform(user)
+
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    collected = (await db.execute(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(
+            Payment.status == PaymentStatus.approved,
+            Payment.approved_at.is_not(None),
+            Payment.approved_at >= month_start,
+        )
+    )).scalar_one()
+    pending_amount = (await db.execute(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(Payment.status == PaymentStatus.pending)
+    )).scalar_one()
+    pending_count = (await db.execute(
+        select(func.count(Payment.id)).where(Payment.status == PaymentStatus.pending)
+    )).scalar_one()
+
+    q = (
+        select(Payment, Tenant.name)
+        .join(Tenant, Tenant.id == Payment.tenant_id)
+        .order_by(Payment.created_at.desc())
+    )
+    if status_filter:
+        try:
+            q = q.where(Payment.status == PaymentStatus(status_filter))
+        except ValueError:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
+    rows = (await db.execute(q.limit(min(limit, 200)))).all()
+    items = [
+        {
+            "id": str(p.id),
+            "tenant_id": str(p.tenant_id),
+            "tenant_name": tname,
+            "amount": int(p.amount or 0),
+            "method": p.method.value,
+            "status": p.status.value,
+            "receipt_image_url": p.receipt_image_url,
+            "created_at": p.created_at.isoformat(),
+            "paid_at": p.paid_at.isoformat() if p.paid_at else None,
+        }
+        for (p, tname) in rows
+    ]
+    return {
+        "collected_this_month_uzs": int(collected or 0),
+        "pending_amount_uzs": int(pending_amount or 0),
+        "pending_count": int(pending_count or 0),
+        "items": items,
     }
 
 
@@ -135,7 +250,7 @@ async def create_tenant(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     import re
     base = body.slug or re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-") or "biznes"
     candidate = base
@@ -175,7 +290,7 @@ async def regenerate_owner_invite(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     """Mint a fresh single-use owner-claim link for an existing tenant."""
-    _require_platform(user)
+    _require_super(user)
     try:
         tid = UUID(tenant_id)
     except ValueError:
@@ -194,7 +309,7 @@ async def delete_tenant(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     tenant = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one_or_none()
     if tenant is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
@@ -352,7 +467,7 @@ async def set_tenant_status(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     tenant = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one_or_none()
     if tenant is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
@@ -382,7 +497,7 @@ async def invite_admin(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     target = (await db.execute(select(User).where(User.telegram_id == body.telegram_id))).scalar_one_or_none()
     if target is None:
         target = User(
@@ -421,6 +536,7 @@ async def create_admin_invitation(
     expires. The opener logs in via Telegram and is promoted on claim — no
     open ``anyone-becomes-admin`` URL.
     """
+    _require_super(user)
     from datetime import timedelta, timezone
 
     from app.api.invitations import _token
@@ -498,7 +614,7 @@ async def update_plan(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     try:
         plan_code_enum = PlanCode(code)
     except ValueError:
@@ -539,7 +655,7 @@ async def create_plan(
     """Create the row for a plan code that has no row yet. The four codes are
     fixed by the ``PlanCode`` enum, so this fills in a missing tier rather than
     inventing arbitrary plans."""
-    _require_platform(user)
+    _require_super(user)
     plan_code_enum = PlanCode(body.code)
     existing = (await db.execute(select(Plan).where(Plan.code == plan_code_enum))).scalar_one_or_none()
     if existing is not None:
@@ -569,7 +685,7 @@ async def delete_plan(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     try:
         plan_code_enum = PlanCode(code)
     except ValueError:
@@ -606,7 +722,7 @@ async def put_setting(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     # `PlatformSetting` is imported lazily below; declare it here too.
     from app.models import PlatformSetting as _PS
     s = (await db.execute(select(_PS).where(_PS.key == key))).scalar_one_or_none()
@@ -836,7 +952,7 @@ async def clear_audit(
 ) -> dict:
     """Wipe the audit log (platform-admin only). Like clearing notifications —
     READ + this bulk delete are the only operations the audit page exposes."""
-    _require_platform(user)
+    _require_super(user)
     deleted = (await db.execute(sa_delete(AuditLog))).rowcount or 0
     await db.commit()
     return {"deleted": int(deleted)}
@@ -892,7 +1008,7 @@ async def create_promo(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     promo = PromoCode(**body.model_dump(exclude_unset=True))
     db.add(promo)
     await db.commit()
@@ -917,7 +1033,7 @@ async def update_promo(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     promo = (await db.execute(select(PromoCode).where(PromoCode.id == promo_id))).scalar_one_or_none()
     if promo is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "promo_not_found")
@@ -933,7 +1049,7 @@ async def delete_promo(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     promo = (await db.execute(select(PromoCode).where(PromoCode.id == promo_id))).scalar_one_or_none()
     if promo is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "promo_not_found")
@@ -993,7 +1109,7 @@ async def create_ad(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     ad = AdCampaign(**body.model_dump(exclude_unset=True))
     db.add(ad)
     await db.commit()
@@ -1021,7 +1137,7 @@ async def update_ad(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     ad = (await db.execute(select(AdCampaign).where(AdCampaign.id == ad_id))).scalar_one_or_none()
     if ad is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "ad_not_found")
@@ -1037,7 +1153,7 @@ async def delete_ad(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    _require_platform(user)
+    _require_super(user)
     ad = (await db.execute(select(AdCampaign).where(AdCampaign.id == ad_id))).scalar_one_or_none()
     if ad is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "ad_not_found")
@@ -1125,7 +1241,7 @@ async def create_referral(
 ) -> dict:
     """Record a referral with the signed-in user as the referrer and return the
     share link they can hand to the prospective tenant."""
-    _require_platform(user)
+    _require_super(user)
     ref = Referral(referrer_user_id=user.id, status="pending", notes=body.notes)
     db.add(ref)
     await db.commit()

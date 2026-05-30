@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { PhoneInput } from '@/components/ui/FormFields';
+import { PhoneInput, PassportInput, MoneyInput, joinPassport } from '@/components/ui/FormFields';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { phoneOrEmpty } from '@/lib/phone';
 import { RiskBadge } from '@/components/RiskBadge';
@@ -35,7 +35,6 @@ const EMPTY: CustomerWrite = {
   notes: '',
   employment_place: '',
   monthly_income: null,
-  mehnat_daftarchasi_photo_urls: [],
 };
 
 /** Create or edit a customer — passport split fields + JSHSHIR (14-digit). */
@@ -62,7 +61,6 @@ export function CustomerModal({ open, onClose, existing }: Props) {
         telegram_id:     existing.telegram_id ?? null,
         employment_place: existing.employment_place ?? '',
         monthly_income:  existing.monthly_income ?? null,
-        mehnat_daftarchasi_photo_urls: existing.mehnat_daftarchasi_photo_urls ?? [],
       });
     } else {
       setForm(EMPTY);
@@ -132,15 +130,11 @@ export function CustomerModal({ open, onClose, existing }: Props) {
           <PhoneInput value={form.secondary_phone ?? ''} onChange={(v) => setF('secondary_phone', v)} />
         </Field>
 
-        <Field label={t('customers.passportSeries')} hint="AA">
-          <input className={inputCls} maxLength={3} value={form.passport_series ?? ''}
-                 placeholder="AA"
-                 onChange={(e) => setF('passport_series', e.target.value.toUpperCase())} />
-        </Field>
-        <Field label={t('customers.passportNumber')} hint="7 digit">
-          <input className={inputCls} maxLength={9} value={form.passport_number ?? ''}
-                 placeholder="1234567" inputMode="numeric"
-                 onChange={(e) => setF('passport_number', e.target.value.replace(/\D/g, ''))} />
+        <Field label={t('customers.passport', 'Pasport')} hint="AA1234567">
+          <PassportInput
+            value={joinPassport(form.passport_series, form.passport_number)}
+            onChange={(v) => setForm((f) => ({ ...f, passport_series: v.slice(0, 2), passport_number: v.slice(2) }))}
+          />
         </Field>
 
         <Field label={t('customers.jshshir')} hint="14 digit">
@@ -164,30 +158,9 @@ export function CustomerModal({ open, onClose, existing }: Props) {
                  onChange={(e) => setF('employment_place', e.target.value)} />
         </Field>
         <Field label={t('customers.monthlyIncome', 'Oylik daromad (so\'m)')}>
-          <input className={inputCls} inputMode="numeric"
-                 value={form.monthly_income == null ? '' : String(form.monthly_income)}
-                 placeholder="5000000"
-                 onChange={(e) => {
-                   const digits = e.target.value.replace(/\D/g, '');
-                   setF('monthly_income', digits === '' ? null : Number(digits));
-                 }} />
+          <MoneyInput value={form.monthly_income ?? 0}
+                      onChange={(n) => setF('monthly_income', n === 0 ? null : n)} />
         </Field>
-
-        <div className="md:col-span-2">
-          <Field label={t('customers.mehnatDaftarchasi', 'Mehnat daftarchasi (rasm URL, har biri yangi qatordan)')}>
-            <textarea
-              className={inputCls + ' min-h-[60px] resize-y py-2'}
-              value={(form.mehnat_daftarchasi_photo_urls ?? []).join('\n')}
-              placeholder="https://..."
-              onChange={(e) =>
-                setF(
-                  'mehnat_daftarchasi_photo_urls',
-                  e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
-                )
-              }
-            />
-          </Field>
-        </div>
 
         <div className="md:col-span-2">
           <Field label={t('customers.address')}>

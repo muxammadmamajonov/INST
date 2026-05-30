@@ -43,6 +43,9 @@ class BusinessProfileIn(BaseModel):
     currency:         str | None = None
     default_locale:   str | None = None
     receipt_footer:   str | None = None
+    # Segment — lives on Tenant (not TenantSettings); handled specially below.
+    business_type:       str | None = None
+    business_type_other: str | None = None
 
 
 class RemindersIn(BaseModel):
@@ -145,7 +148,7 @@ class BotConfigIn(BaseModel):
     bot_token: str | None = None
 
 
-def _serialize(s: TenantSettings) -> dict:
+def _serialize(s: TenantSettings, tenant: Tenant | None = None) -> dict:
     return {
         "profile": {
             "business_name":    s.business_name,
@@ -158,6 +161,8 @@ def _serialize(s: TenantSettings) -> dict:
             "currency":         s.currency,
             "default_locale":   s.default_locale,
             "receipt_footer":   s.receipt_footer,
+            "business_type":       tenant.business_type if tenant else None,
+            "business_type_other": tenant.business_type_other if tenant else None,
         },
         "reminders": {
             "reminder_target":             s.reminder_target,
@@ -226,7 +231,7 @@ async def get_settings(
 ) -> dict:
     tenant, _ = ctx
     s = await _get_or_create_settings(db, tenant)
-    return _serialize(s)
+    return _serialize(s, tenant)
 
 
 @router.patch("/settings")
@@ -239,12 +244,23 @@ async def patch_settings(
     _require_owner_or_manager(membership)
     s = await _get_or_create_settings(db, tenant)
 
+    # business_type / business_type_other live on Tenant, not TenantSettings.
+    if body.profile is not None:
+        pdata = body.profile.model_dump(exclude_unset=True)
+        if "business_type" in pdata:
+            tenant.business_type = pdata.pop("business_type")
+        if "business_type_other" in pdata:
+            tenant.business_type_other = pdata.pop("business_type_other")
+
     def _apply(group_obj: BaseModel | None) -> None:
         if group_obj is None:
             return
         for k, v in group_obj.model_dump(exclude_unset=True).items():
             # Don't overwrite stored secrets with their masked echo.
             if k.endswith("secret_key") and isinstance(v, str) and v.startswith("*"):
+                continue
+            # Handled on the Tenant row above — not a TenantSettings column.
+            if k in ("business_type", "business_type_other"):
                 continue
             setattr(s, k, v)
 
@@ -287,7 +303,8 @@ async def patch_settings(
 
     await db.commit()
     await db.refresh(s)
-    return _serialize(s)
+    await db.refresh(tenant)
+    return _serialize(s, tenant)
 
 
 # ── tenant bot activation (Pro+ plans only) ────────────────────────────

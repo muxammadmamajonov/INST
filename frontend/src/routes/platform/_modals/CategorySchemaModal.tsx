@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/Select';
 import { ImageUploadField } from '@/components/ui/ImageUploadField';
 import { cn } from '@/lib/cn';
 import { useCreateCategory, useUpdateCategory } from '@/lib/mutations';
+import { useOnboardingOptions } from '@/lib/queries';
 import {
   ATTR_PRESETS, CATEGORY_EMOJIS, COLOR_POOL, FIELD_TYPES, ID_PRESETS, slugify,
   type AttrField, type FieldType, type IdField,
@@ -22,6 +23,7 @@ export interface CategoryFull {
   icon_url: string | null;
   attribute_schema: AttrField[];
   identifier_schema: IdField[];
+  business_types?: string[];
 }
 
 /** The category builder = "design the schema": name, icon, the variant/attribute
@@ -43,7 +45,9 @@ export function CategorySchemaModal({ open, onClose, editing }: {
   const [iconUrl, setIconUrl] = useState('');
   const [fields, setFields] = useState<AttrField[]>([]);
   const [ids, setIds] = useState<IdField[]>([]);
+  const [bizTypes, setBizTypes] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const options = useOnboardingOptions();
 
   useEffect(() => {
     if (!open) return;
@@ -54,11 +58,15 @@ export function CategorySchemaModal({ open, onClose, editing }: {
       setEmoji(editing.icon_emoji ?? ''); setIconUrl(editing.icon_url ?? '');
       setFields(editing.attribute_schema ?? []);
       setIds(editing.identifier_schema ?? []);
+      setBizTypes(editing.business_types ?? []);
     } else {
       setNameUz(''); setNameRu(''); setSlug(''); setSlugTouched(false);
-      setEmoji(''); setIconUrl(''); setFields([]); setIds([]);
+      setEmoji(''); setIconUrl(''); setFields([]); setIds([]); setBizTypes([]);
     }
   }, [open, editing]);
+
+  const toggleBizType = (slugKey: string) =>
+    setBizTypes((arr) => arr.includes(slugKey) ? arr.filter((x) => x !== slugKey) : [...arr, slugKey]);
 
   // Auto-slug from the Uzbek name until the user edits the slug manually.
   useEffect(() => { if (!slugTouched) setSlug(slugify(nameUz)); }, [nameUz, slugTouched]);
@@ -109,7 +117,7 @@ export function CategorySchemaModal({ open, onClose, editing }: {
     const body = {
       slug: slug.trim(), name_uz: nameUz.trim(), name_ru: nameRu.trim(),
       icon_emoji: emoji || null, icon_url: iconUrl.trim() || null,
-      attribute_schema, identifier_schema,
+      attribute_schema, identifier_schema, business_types: bizTypes,
     };
     try {
       if (editing) await update.mutateAsync({ id: editing.id, body });
@@ -153,6 +161,25 @@ export function CategorySchemaModal({ open, onClose, editing }: {
                       className={cn('grid h-9 w-9 place-items-center rounded-lg border text-lg',
                         emoji === em ? 'border-ink bg-ink/5' : 'border-line hover:bg-ink/5')}>
                 {em}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* ── Business types (segment tags) ───────────────────────────── */}
+        <div>
+          <div className="mb-1.5 text-[12px] uppercase tracking-wider text-muted">
+            {t('platformCatalog.bizTypes', 'Biznes turlari')}
+          </div>
+          <p className="mb-2 text-[12px] text-muted">
+            {t('platformCatalog.bizTypesHint', 'Bu toifa qaysi biznes turlariga ko‘rinadi. Bo‘sh = barchaga.')}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {(options.data?.business_types ?? []).map((bt) => (
+              <button key={bt.slug} type="button" onClick={() => toggleBizType(bt.slug)}
+                      className={cn('inline-flex items-center gap-1.5 rounded-pill border px-3 py-1.5 text-[12px] transition',
+                        bizTypes.includes(bt.slug) ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:border-ink/30')}>
+                <span>{bt.emoji ?? '📦'}</span>{lng === 'ru' ? bt.name_ru : bt.name_uz}
               </button>
             ))}
           </div>

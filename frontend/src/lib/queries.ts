@@ -2,12 +2,27 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
+export interface BizType { slug: string; name_uz: string; name_ru: string; emoji?: string }
+export interface HowFoundOption { value: string; label_uz: string; label_ru: string }
+export interface OnboardingOptions { business_types: BizType[]; how_found_options: HowFoundOption[] }
+export function useOnboardingOptions() {
+  return useQuery({
+    queryKey: ['onboarding', 'options'],
+    queryFn: async () => (await api.get<OnboardingOptions>('/onboarding/options')).data,
+    staleTime: 5 * 60_000,
+  });
+}
+
 export interface PlatformOverview {
   tenants_total: number;
   tenants_by_status: { active: number; demo: number; suspended: number; blocked: number };
   active_installments: number;
   pending_receipts: number;
+  pending_tenant_count: number;
   mrr_estimate_uzs: number;
+  approved_this_month_uzs: number;
+  customers_total: number;
+  revenue_series: { year: number; month: number; amount: number }[];
 }
 
 export function usePlatformOverview() {
@@ -15,6 +30,33 @@ export function usePlatformOverview() {
     queryKey: ['platform', 'overview'],
     queryFn: async () => (await api.get<PlatformOverview>('/platform/overview')).data,
     staleTime: 30_000,
+  });
+}
+
+export interface PlatformPaymentRow {
+  id: string;
+  tenant_id: string;
+  tenant_name: string;
+  amount: number;
+  method: string;
+  status: 'pending' | 'approved' | 'rejected' | 'refunded';
+  receipt_image_url: string | null;
+  created_at: string;
+  paid_at: string | null;
+}
+export interface PlatformPayments {
+  collected_this_month_uzs: number;
+  pending_amount_uzs: number;
+  pending_count: number;
+  items: PlatformPaymentRow[];
+}
+export function usePlatformPayments(statusFilter?: string) {
+  return useQuery({
+    queryKey: ['platform', 'payments', statusFilter ?? 'all'],
+    queryFn: async () => (await api.get<PlatformPayments>('/platform/payments', {
+      params: statusFilter ? { status_filter: statusFilter } : undefined,
+    })).data,
+    staleTime: 20_000,
   });
 }
 
@@ -308,6 +350,7 @@ export interface CatalogCategoryRow {
   icon_key: string | null; icon_emoji: string | null; icon_url: string | null;
   attribute_schema: import('./catalogSchema').AttrField[];
   identifier_schema: import('./catalogSchema').IdField[];
+  business_types: string[];
   sort_order: number; is_active: boolean;
   brand_count: number;
 }
@@ -323,10 +366,12 @@ export interface CatalogModelRow {
   suggested_price: number | null; sort_order: number; is_active: boolean;
 }
 
-export function useCatalogCategories() {
+export function useCatalogCategories(businessType?: string | null) {
   return useQuery({
-    queryKey: ['catalog', 'categories'],
-    queryFn: async () => (await api.get<CatalogCategoryRow[]>('/catalog/categories')).data,
+    queryKey: ['catalog', 'categories', businessType ?? 'all'],
+    queryFn: async () => (await api.get<CatalogCategoryRow[]>('/catalog/categories', {
+      params: businessType ? { business_type: businessType } : undefined,
+    })).data,
     staleTime: 5 * 60_000,
   });
 }
@@ -355,6 +400,7 @@ export interface InstallmentRow {
   contract_number: string | null;
   customer_id: string;
   customer_name: string | null;
+  customer_phone: string | null;
   status: 'draft' | 'active' | 'overdue' | 'completed' | 'cancelled';
   total_amount: number;
   down_payment: number;
@@ -365,6 +411,20 @@ export interface InstallmentRow {
   paid_amount: number;
   start_date: string | null;
   next_due_date: string | null;
+}
+
+export interface InstallmentDetail extends InstallmentRow {
+  guarantors: { id: string; sequence: number; full_name: string; phone: string; relationship: string | null }[];
+  items: { id: string; product_name_snapshot: string; variant_label: string | null; serial_number: string | null; qty: number; unit_price: number; line_total: number }[];
+  payments: { id: string; amount: number; method: string; status: string; paid_at: string | null }[];
+}
+export function useTenantInstallmentDetail(id: string | null) {
+  return useQuery({
+    queryKey: ['tenant', 'installment', id],
+    enabled: !!id,
+    queryFn: async () => (await api.get<InstallmentDetail>(`/tenant/installments/${id}`)).data,
+    staleTime: 10_000,
+  });
 }
 
 export function useTenantInstallments() {
@@ -458,6 +518,8 @@ export interface TenantSettingsBundle {
     currency: string;
     default_locale: string;
     receipt_footer: string | null;
+    business_type: string | null;
+    business_type_other: string | null;
   };
   reminders: {
     reminder_target: 'owner' | 'channel' | 'both';

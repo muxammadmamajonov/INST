@@ -8,7 +8,7 @@ import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
-import { useTenantOverview, useTenantPayments, useLowStock, type TenantOverview } from '@/lib/queries';
+import { useTenantOverview, useTenantPayments, type TenantOverview } from '@/lib/queries';
 import { money, shortDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { StatusBadge } from '@/components/ui/Badge';
@@ -20,7 +20,6 @@ export default function TenantOverviewPage() {
   const { locale } = useParams();
   const overview = useTenantOverview();
   const payments = useTenantPayments();
-  const lowStock = useLowStock();
   const o = overview.data;
   const [open, setOpen] = useState(false);
 
@@ -71,28 +70,16 @@ export default function TenantOverviewPage() {
       </div>
 
       {/* ── Mobile hero (mockup-style) ──────────────────────────────── */}
-      <MobileOverview o={o} onAdd={() => setOpen(true)} />
-
-      {/* Mobile-only actionable alerts: low stock (the owner's on-the-go nudge). */}
-      {(lowStock.data?.length ?? 0) > 0 && (
-        <button
-          onClick={() => navigate(`/${locale ?? 'uz'}/tenant/products`)}
-          className="mt-3 flex w-full items-center justify-between gap-3 rounded-card border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-left md:hidden"
-        >
-          <div className="min-w-0">
-            <div className="text-[11px] font-medium uppercase tracking-kicker text-danger/80">{t('stock.lowTitle', 'Past qoldiq')}</div>
-            <div className="mt-0.5 truncate text-sm font-semibold text-danger">
-              {t('stock.lowCount', { count: lowStock.data!.length, defaultValue: '{{count}} ta mahsulot kam qoldi' })}
-            </div>
-          </div>
-          <span className="shrink-0 text-[12px] font-semibold text-danger">{t('platformOverview.review', 'Ko\'rib chiqish')} ›</span>
-        </button>
-      )}
+      <MobileOverview o={o} />
 
       <section className="hidden grid-cols-1 gap-4 sm:grid-cols-2 md:grid xl:grid-cols-4">
         <KpiCard label={t('tenantOverview.kpiDebt')}    value={o?.debt_total_uzs ?? 0}  unit={t('billing.currency')} hint={t('tenantOverview.kpiDebtHint')} />
-        <KpiCard label={t('tenantOverview.kpiOverdue')} value={o?.overdue_uzs ?? 0}     unit={t('billing.currency')} tone="danger" />
-        <KpiCard label={t('tenantOverview.kpiDueToday')} value={o?.due_today_uzs ?? 0}  unit={t('billing.currency')} tone="warn" />
+        <button type="button" onClick={() => navigate(`/${locale ?? 'uz'}/tenant/installments?status=overdue`)} className="text-left transition hover:opacity-80">
+          <KpiCard label={t('tenantOverview.kpiOverdue')} value={o?.overdue_uzs ?? 0}     unit={t('billing.currency')} tone="danger" />
+        </button>
+        <button type="button" onClick={() => navigate(`/${locale ?? 'uz'}/tenant/installments?status=active`)} className="text-left transition hover:opacity-80">
+          <KpiCard label={t('tenantOverview.kpiDueToday')} value={o?.due_today_uzs ?? 0}  unit={t('billing.currency')} tone="warn" />
+        </button>
         <KpiCard label={t('tenantOverview.kpiPending')} value={o?.pending_receipts ?? 0}                              tone="accent" />
       </section>
 
@@ -132,51 +119,22 @@ export default function TenantOverviewPage() {
         </ul>
       </section>
 
-      {(lowStock.data?.length ?? 0) > 0 && (
-        <section className="mt-6 hidden md:block card p-0 overflow-hidden border-danger/30">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-line">
-            <h3 className="text-base font-semibold text-danger">
-              {t('stock.lowTitle', 'Past qoldiq')} · {lowStock.data!.length}
-            </h3>
-            <span className="text-[11px] uppercase tracking-wider text-muted">
-              {t('stock.lowHint', 'Min chegaraga teng yoki past')}
-            </span>
-          </div>
-          <ul>
-            {lowStock.data!.slice(0, 6).map((p) => (
-              <li key={p.id} className="grid grid-cols-[1fr_100px_100px] gap-4 border-b border-line px-5 py-3 last:border-0 text-sm">
-                <span className="truncate">{p.name_uz}{p.sku ? ` · ${p.sku}` : ''}</span>
-                <span className="text-right tabular-nums">{t('products.stockShort')}: {p.stock ?? 0}</span>
-                <span className="text-muted text-right tabular-nums">min: {p.min_stock_level ?? 0}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <InstallmentModal open={open} onClose={() => setOpen(false)} />
     </>
   );
 }
 
 /** Phone-width overview — dark outstanding hero + 2×2 stat grid (mockup-style). */
-function MobileOverview({ o, onAdd }: { o?: TenantOverview; onAdd: () => void }) {
+function MobileOverview({ o }: { o?: TenantOverview }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { locale } = useParams();
   const byStatus = o?.installments_by_status ?? {};
   return (
     <div className="md:hidden">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <div className="text-[12px] text-muted">{o?.tenant.name ?? '—'}</div>
-          <div className="text-2xl font-semibold tracking-tight">{t('tenantOverview.today', 'Bugun')}</div>
-        </div>
-        <button
-          onClick={onAdd}
-          className="grid h-11 w-11 place-items-center rounded-xl bg-accent text-white shadow-pop"
-          aria-label={t('common.newInstallment')}
-        >
-          <Plus size={20} />
-        </button>
+      <div className="mb-4">
+        <div className="text-[12px] text-muted">{o?.tenant.name ?? '—'}</div>
+        <div className="text-2xl font-semibold tracking-tight">{t('tenantOverview.today', 'Bugun')}</div>
       </div>
 
       <div className="rounded-card bg-ink p-6 text-white">
@@ -201,7 +159,9 @@ function MobileOverview({ o, onAdd }: { o?: TenantOverview; onAdd: () => void })
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <MStat dot="bg-danger"  label={t('tenantOverview.kpiOverdue')}  value={money(o?.overdue_uzs ?? 0)} />
+        <button type="button" className="text-left" onClick={() => navigate(`/${locale ?? 'uz'}/tenant/installments?status=overdue`)}>
+          <MStat dot="bg-danger"  label={t('tenantOverview.kpiOverdue')}  value={money(o?.overdue_uzs ?? 0)} />
+        </button>
         <MStat dot="bg-warn"    label={t('tenantOverview.kpiPending')}  value={String(o?.pending_receipts ?? 0)} sub={t('tenantOverview.kpiPendingHint', 'tekshirilmoqda')} />
         <MStat dot="bg-ink"     label={t('status.active')}             value={String(byStatus.active ?? 0)} />
         <MStat dot="bg-success" label={t('status.completed')}          value={String(byStatus.completed ?? 0)} />

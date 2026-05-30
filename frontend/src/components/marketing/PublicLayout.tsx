@@ -55,6 +55,13 @@ export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
           <Link to="/auth/login" className="hidden md:inline-flex h-10 items-center px-3 text-sm text-ink-soft hover:text-ink">
             {lng === 'ru' ? 'Войти' : 'Kirish'}
           </Link>
+          {/* Persistent primary CTA — keeps the convert action visible on scroll. */}
+          <Link
+            to={`/${lng}/demo`}
+            className="hidden sm:inline-flex h-10 items-center rounded-pill bg-ink px-4 text-sm font-semibold text-white hover:brightness-110"
+          >
+            {lng === 'ru' ? 'Запустить демо' : 'Demo boshlash'}
+          </Link>
           <button
             onClick={() => setOpen(true)}
             className="lg:hidden grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-ink"
@@ -112,6 +119,13 @@ function MobileDrawer({ lng, onClose }: { lng: 'uz' | 'ru'; onClose: () => void 
             className="rounded-xl px-3 py-3 text-base font-medium text-ink-soft hover:bg-ink/5"
           >
             {lng === 'ru' ? 'Войти' : 'Kirish'}
+          </Link>
+          <Link
+            to={`/${lng}/demo`}
+            onClick={onClose}
+            className="mt-2 inline-flex items-center justify-center rounded-pill bg-ink px-4 py-3 text-base font-semibold text-white"
+          >
+            {lng === 'ru' ? 'Запустить демо' : 'Demo boshlash'}
           </Link>
         </nav>
       </div>

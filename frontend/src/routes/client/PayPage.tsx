@@ -9,6 +9,7 @@ import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
 import { toast } from '@/lib/feedback';
+import { openExternalLink } from '@/lib/telegram';
 
 /** /me/installments/:id/pay
  *
@@ -103,10 +104,9 @@ export default function ClientPayPage() {
       setPaymentId(data.payment_id);
       setParams({ payment_id: data.payment_id, method: data.method }, { replace: true });
       if (data.pay_url) {
-        // Open the provider checkout. On mobile this jumps to the wallet app;
-        // on desktop it opens a tab. Either way, we keep this tab on the
-        // polling screen so the customer comes back to a status update.
-        window.open(data.pay_url, '_blank', 'noopener');
+        // Open the provider checkout. Inside Telegram this uses WebApp.openLink
+        // (in-app browser) so our polling tab survives; on web it opens a tab.
+        openExternalLink(data.pay_url);
       }
     } catch (err) {
       const e = err as { response?: { data?: { detail?: string } }; message?: string };
@@ -233,6 +233,17 @@ export default function ClientPayPage() {
           {t('client.monthlyAmountHint', 'Oylik to\'lov:')} <b>{money(i.monthly_amount)}</b>
           {' · '}
           {t('client.remaining', 'Qarz qoldiq')}: <b>{money(i.remaining)}</b>
+        </div>
+        {/* Quick-pick: monthly / full payoff — avoids hand-typing the amount. */}
+        <div className="mt-3 flex gap-2">
+          <button type="button" onClick={() => setAmount(String(i.monthly_amount))}
+                  className={`rounded-pill px-3 py-1.5 text-[12px] font-medium transition ${amount === String(i.monthly_amount) ? 'bg-white text-ink' : 'bg-white/15 text-white hover:bg-white/25'}`}>
+            {t('client.amountMonthly', 'Oylik')}
+          </button>
+          <button type="button" onClick={() => setAmount(String(i.remaining))}
+                  className={`rounded-pill px-3 py-1.5 text-[12px] font-medium transition ${amount === String(i.remaining) ? 'bg-white text-ink' : 'bg-white/15 text-white hover:bg-white/25'}`}>
+            {t('client.amountFull', 'To‘liq')}
+          </button>
         </div>
       </div>
 

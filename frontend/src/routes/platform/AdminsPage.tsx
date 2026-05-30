@@ -12,6 +12,7 @@ import { useUpdateAdmin, useRemoveAdmin } from '@/lib/mutations';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { useSession } from '@/store/session';
 import { InviteAdminModal } from './_modals/InviteAdminModal';
 import { AdminInviteLinkModal } from './_modals/AdminInviteLinkModal';
 
@@ -24,6 +25,7 @@ export default function PlatformAdminsPage() {
   const [detail, setDetail] = useState<AdminRow | null>(null);
   const q = usePlatformAdmins();
   const rows = q.data ?? [];
+  const canManage = useSession((s) => s.canManagePlatform());
 
   const adminName = (a: AdminRow) =>
     [a.first_name, a.last_name].filter(Boolean).join(' ') || a.telegram_username || `tg ${a.telegram_id}`;
@@ -35,7 +37,7 @@ export default function PlatformAdminsPage() {
           kicker={`PLATFORM · ${t('nav.admins').toUpperCase()}`}
           title={t('nav.admins')}
           subtitle={t('platformAdmins.subtitle', { count: rows.length })}
-          actions={
+          actions={canManage ? (
             <DesktopActionBar>
               <Button variant="outline" size="md" onClick={() => setLinkOpen(true)}>
                 <Link2 size={16} /> {t('platformAdmins.inviteLink')}
@@ -44,11 +46,11 @@ export default function PlatformAdminsPage() {
                 <Plus size={16} /> {t('platformAdmins.invite')}
               </Button>
             </DesktopActionBar>
-          }
+          ) : undefined}
         />
       </div>
       <div className="md:hidden">
-        <MobileHeader title={t('nav.admins')} subtitle={t('platformAdmins.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('platformAdmins.invite')} />
+        <MobileHeader title={t('nav.admins')} subtitle={t('platformAdmins.subtitle', { count: rows.length })} onAdd={canManage ? () => setOpen(true) : undefined} addLabel={t('platformAdmins.invite')} />
       </div>
 
       {q.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
@@ -95,6 +97,7 @@ function AdminDetailModal({ admin, onClose, name }: { admin: AdminRow | null; on
   const { t } = useTranslation();
   const upd = useUpdateAdmin();
   const del = useRemoveAdmin();
+  const canManage = useSession((s) => s.canManagePlatform());
   const [role, setRole] = useState('support');
   const [active, setActive] = useState(true);
 
@@ -145,6 +148,7 @@ function AdminDetailModal({ admin, onClose, name }: { admin: AdminRow | null; on
         {active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
       </div>
 
+      {canManage && (<>
       {/* Edit role */}
       <div className="mt-5">
         <div className="mb-1.5 text-[11px] uppercase tracking-wider text-muted">{t('platformAdmins.colRole')}</div>
@@ -176,6 +180,7 @@ function AdminDetailModal({ admin, onClose, name }: { admin: AdminRow | null; on
           {t('platformAdmins.remove', 'Adminni olib tashlash')}
         </Button>
       </div>
+      </>)}
 
       <button onClick={onClose} className="mt-3 flex w-full items-center justify-center gap-1.5 py-2 text-[13px] text-muted hover:text-ink">
         <X size={14} /> {t('common.close', 'Yopish')}

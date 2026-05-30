@@ -4,8 +4,8 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from . import (
-    auth, auth_oidc, bot, catalog, contact, cron, demo, invitations, me, pdf, plans, platform,
-    reports, sms, tenant, tenant_settings,
+    auth, auth_oidc, bot, catalog, contact, cron, demo, invitations, me, onboarding, pdf, plans,
+    platform, reports, sms, tenant, tenant_settings,
 )
 from .webhooks import click, payme
 
@@ -19,6 +19,7 @@ api_router.include_router(cron.router)
 api_router.include_router(demo.router)
 api_router.include_router(invitations.router)
 api_router.include_router(me.router)
+api_router.include_router(onboarding.router)
 api_router.include_router(pdf.router)
 api_router.include_router(plans.router)
 api_router.include_router(platform.router)

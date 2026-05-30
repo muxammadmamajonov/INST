@@ -2,7 +2,7 @@
 import {
   Activity, BarChart3, BookText, Boxes, Building2, CircleUser, ClipboardList,
   CreditCard, Gift, Home, LayoutGrid, Megaphone, Receipt, Settings, ShieldCheck,
-  ShoppingBag, Tag, Upload, Users, Wallet, type LucideIcon,
+  Tag, Upload, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { SidebarItem } from '@/components/layout/Sidebar';
 import type { BottomNavItem } from '@/components/layout/MobileBottomNav';
@@ -29,7 +29,6 @@ const PLATFORM: Item[] = [
 const TENANT: Item[] = [
   { key: 'overview',     label: 'nav.overview',         icon: LayoutGrid, slug: 'overview'     },
   { key: 'customers',    label: 'nav.customers',        icon: Users,      slug: 'customers'    },
-  { key: 'products',     label: 'nav.products',         icon: ShoppingBag, slug: 'products'    },
   { key: 'installments', label: 'nav.installments',     icon: CreditCard, slug: 'installments' },
   { key: 'payments',     label: 'nav.payments',         icon: Wallet,     slug: 'payments'     },
   { key: 'staff',        label: 'nav.staff',            icon: Users,      slug: 'staff'        },
@@ -48,7 +47,6 @@ const STAFF_OPEN: Item[] = [
   { key: 'payments',     label: 'nav.payments',     icon: Wallet,      slug: 'payments'     },
 ];
 const STAFF_LOCKED: Item[] = [
-  { key: 'products',   label: 'nav.products',         icon: ShoppingBag, slug: 'products',   locked: true },
   { key: 'broadcasts', label: 'nav.broadcasts',       icon: Megaphone,   slug: 'broadcasts', locked: true },
   { key: 'settings',   label: 'nav.businessSettings', icon: Settings,    slug: 'settings',   locked: true },
 ];
@@ -97,7 +95,7 @@ export function bottomNavFor(persona: 'platform' | 'tenant' | 'staff' | 'client'
     return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[3]!, PLATFORM[2]!], t);
   }
   if (persona === 'tenant') {
-    // overview, customers, products, installments — the daily operational pages
+    // overview, customers, installments, payments — the daily operational pages
     return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[2]!, TENANT[3]!], t);
   }
   if (persona === 'staff') return buildBottom(locale, 'staff', STAFF_OPEN, t);

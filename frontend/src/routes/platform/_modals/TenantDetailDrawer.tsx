@@ -28,6 +28,7 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
   const nav = useNavigate();
   const lng = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
   const enterTenant = useSession((s) => s.enterTenant);
+  const canManage = useSession((s) => s.canManagePlatform());
 
   const detail = useTenantDetail(tenant?.id ?? null);
   const d = detail.data;
@@ -127,6 +128,7 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
         ) : null}
       </div>
 
+      {canManage && (<>
       {/* Balance + top-up */}
       <div className="mt-5 rounded-card border border-line p-4">
         <div className="flex items-center justify-between">
@@ -199,6 +201,13 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
           {t('platformTenants.delete', "Biznesni o'chirish")}
         </Button>
       </div>
+      </>)}
+
+      {!canManage && (
+        <div className="mt-5 rounded-xl border border-line bg-cream px-4 py-3 text-[12px] text-muted">
+          {t('platform.supportReadOnly', 'Support rejimida — ko‘rish mumkin, o‘zgartirish faqat super-admin uchun.')}
+        </div>
+      )}
     </Modal>
   );
 }

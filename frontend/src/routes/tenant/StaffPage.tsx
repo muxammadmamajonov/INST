@@ -1,32 +1,34 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link2, Loader2, Plus, Users, X } from 'lucide-react';
+import { Link2, Users, X } from 'lucide-react';
 import { InvitationLinkModal } from './_modals/InvitationLinkModal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
-import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { useTenantStaff, type StaffRow } from '@/lib/queries';
-import { useInviteStaff, useUpdateStaff, useRevokeStaff } from '@/lib/mutations';
+import { useUpdateStaff, useRevokeStaff } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
 
+type Role = 'manager' | 'sales';
+
 /**
- * Tenant Staff (xodimlar) — full CRUD.
- *
- * Owner can invite/revoke/role-change. Manager can invite/deactivate but
- * not change roles. Sales can only view (their menu hides this page).
+ * Tenant Staff (xodimlar). Invites are single-use token LINKS (no Telegram IDs
+ * to copy by hand). Owner can change roles + revoke; manager can invite.
  */
 export default function TenantStaffPage() {
   const { t } = useTranslation();
   const q = useTenantStaff();
   const rows = q.data ?? [];
-  const [open, setOpen] = useState(false);
-  const [inviteFor, setInviteFor] = useState<'manager' | 'sales' | 'accountant' | null>(null);
+  const [pickRole, setPickRole] = useState(false);
+  const [inviteFor, setInviteFor] = useState<Role | null>(null);
+
+  const startInvite = () => setPickRole(true);
 
   return (
     <>
@@ -37,113 +39,144 @@ export default function TenantStaffPage() {
           subtitle={t('tenantStaff.subtitle', { count: rows.length })}
           actions={
             <DesktopActionBar>
-              <Button variant="outline" size="md" onClick={() => setInviteFor('sales')}>
-                <Link2 size={16} /> {t('tenantStaff.inviteLink')}
-              </Button>
-              <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-                <Plus size={16} /> {t('tenantStaff.invite')}
+              <Button variant="primary" size="md" onClick={startInvite}>
+                <Link2 size={16} /> {t('tenantStaff.inviteLink', 'Havola yaratish')}
               </Button>
             </DesktopActionBar>
           }
         />
       </div>
       <div className="md:hidden">
-        <MobileHeader title={t('nav.staff')} subtitle={t('tenantStaff.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('tenantStaff.invite')} />
+        <MobileHeader title={t('nav.staff')} subtitle={t('tenantStaff.subtitle', { count: rows.length })}
+                      onAdd={startInvite} addLabel={t('tenantStaff.inviteLink', 'Havola yaratish')} />
       </div>
 
-      <div className="space-y-2.5 p-0 md:card md:space-y-0 md:overflow-hidden">
-        <div className="hidden grid-cols-[1.4fr_140px_120px_160px_64px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
-          <span>{t('tenantStaff.colUser')}</span>
-          <span>{t('tenantStaff.colRole')}</span>
-          <span>{t('tenantStaff.colStatus')}</span>
-          <span className="text-right">{t('tenantStaff.colLastSeen')}</span>
-          <span></span>
-        </div>
-        {q.isLoading && <div className="px-6 py-12 text-center text-sm text-muted">{t('common.loading')}</div>}
-        {!q.isLoading && rows.length === 0 && (
-          <EmptyStaff />
-        )}
-        <ul className="space-y-2.5 md:space-y-0">
-          {rows.map((s) => <StaffRowItem key={s.id} s={s} />)}
+      {q.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
+      {!q.isLoading && rows.length === 0 && <EmptyStaff />}
+
+      {/* Mobile: card list */}
+      {rows.length > 0 && (
+        <ul className="space-y-2.5 md:hidden">
+          {rows.map((s) => <StaffCard key={s.id} s={s} />)}
         </ul>
-      </div>
+      )}
 
-      <InviteStaffModal open={open} onClose={() => setOpen(false)} />
-      <InvitationLinkModal
-        open={inviteFor !== null}
-        onClose={() => setInviteFor(null)}
-        kind="staff"
-        role={inviteFor ?? 'sales'}
-      />
+      {/* Desktop: table */}
+      {rows.length > 0 && (
+        <div className="hidden md:block card overflow-hidden p-0">
+          <div className="grid grid-cols-[1.4fr_150px_120px_150px_64px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted">
+            <span>{t('tenantStaff.colUser')}</span>
+            <span>{t('tenantStaff.colRole')}</span>
+            <span>{t('tenantStaff.colStatus')}</span>
+            <span className="text-right">{t('tenantStaff.colLastSeen')}</span>
+            <span></span>
+          </div>
+          <ul>
+            {rows.map((s) => <StaffDesktopRow key={s.id} s={s} />)}
+          </ul>
+        </div>
+      )}
+
+      {/* Pick a role, then mint a link. */}
+      <RolePickerModal open={pickRole} onClose={() => setPickRole(false)}
+                       onPick={(r) => { setPickRole(false); setInviteFor(r); }} />
+      <InvitationLinkModal open={inviteFor !== null} onClose={() => setInviteFor(null)}
+                           kind="staff" role={inviteFor ?? 'sales'} />
     </>
   );
 }
 
-function StaffRowItem({ s }: { s: StaffRow }) {
+function useStaffActions(s: StaffRow) {
   const { t } = useTranslation();
   const upd = useUpdateStaff();
   const del = useRevokeStaff();
-
+  const fail = (ex: unknown) => {
+    const e = ex as { response?: { data?: { detail?: string } } };
+    toast.error(e.response?.data?.detail ?? 'failed');
+  };
   const onRoleChange = async (role: string) => {
-    try { await upd.mutateAsync({ id: s.id, body: { role } }); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? 'failed');
-    }
+    try { await upd.mutateAsync({ id: s.id, body: { role } }); } catch (ex) { fail(ex); }
   };
-
   const onToggle = async () => {
-    try { await upd.mutateAsync({ id: s.id, body: { is_active: !s.is_active } }); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? 'failed');
-    }
+    try { await upd.mutateAsync({ id: s.id, body: { is_active: !s.is_active } }); } catch (ex) { fail(ex); }
   };
-
   const onDelete = async () => {
-    if (!(await confirmDialog({ message: t('tenantStaff.revokeConfirm', { name: s.first_name ?? s.telegram_username ?? s.telegram_id }), danger: true }))) return;
-    try { await del.mutateAsync(s.id); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? 'failed');
-    }
+    if (!(await confirmDialog({ message: t('tenantStaff.revokeConfirm', { name: s.first_name ?? s.telegram_username ?? '' }), danger: true }))) return;
+    try { await del.mutateAsync(s.id); } catch (ex) { fail(ex); }
   };
+  return { upd, del, onRoleChange, onToggle, onDelete };
+}
 
+function staffName(s: StaffRow) {
+  return [s.first_name, s.last_name].filter(Boolean).join(' ') || s.telegram_username || '—';
+}
+function staffSub(s: StaffRow, pendingLabel: string) {
+  if (s.telegram_username) return `@${s.telegram_username}`;
+  if (s.invitation_status && s.invitation_status !== 'accepted') return pendingLabel;
+  return '—';
+}
+
+function RoleSelect({ s, onRoleChange, disabled }: { s: StaffRow; onRoleChange: (v: string) => void; disabled: boolean }) {
   return (
-    <li className="grid grid-cols-[1fr_auto] gap-3 rounded-card border border-line bg-surface px-4 py-4 last:md:border-0 md:grid-cols-[1.4fr_140px_120px_160px_64px] md:items-center md:gap-4 md:rounded-none md:border-x-0 md:border-t-0 md:bg-transparent md:px-5">
-      <span className="flex items-center gap-3 min-w-0">
-        <Avatar name={s.first_name ?? s.telegram_username ?? '?'} size="sm" />
+    <Select
+      value={s.role}
+      disabled={s.role === 'owner' || disabled}
+      onChange={onRoleChange}
+      options={[
+        { value: 'owner', label: 'Owner' },
+        { value: 'manager', label: 'Manager' },
+        { value: 'sales', label: 'Sales' },
+      ]}
+    />
+  );
+}
+
+function StaffCard({ s }: { s: StaffRow }) {
+  const { t } = useTranslation();
+  const { upd, del, onRoleChange, onToggle, onDelete } = useStaffActions(s);
+  return (
+    <li className="rounded-card border border-line bg-surface p-4">
+      <div className="flex items-center gap-3">
+        <Avatar name={staffName(s)} size="sm" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-medium">{staffName(s)}</div>
+          <div className="truncate text-[12px] text-muted">{staffSub(s, t('tenantStaff.pending', 'Havola yuborildi'))}</div>
+        </div>
+        <button onClick={onToggle} disabled={upd.isPending}>
+          {s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">Off</Badge>}
+        </button>
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <div className="flex-1"><RoleSelect s={s} onRoleChange={onRoleChange} disabled={upd.isPending} /></div>
+        {s.role !== 'owner' && (
+          <button onClick={onDelete} disabled={del.isPending}
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
+            <X size={15} />
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function StaffDesktopRow({ s }: { s: StaffRow }) {
+  const { t } = useTranslation();
+  const { upd, del, onRoleChange, onToggle, onDelete } = useStaffActions(s);
+  return (
+    <li className="grid grid-cols-[1.4fr_150px_120px_150px_64px] items-center gap-4 border-b border-line px-5 py-4 last:border-0">
+      <span className="flex min-w-0 items-center gap-3">
+        <Avatar name={staffName(s)} size="sm" />
         <span className="min-w-0">
-          <div className="truncate font-medium">{s.first_name ?? '—'} {s.last_name ?? ''}</div>
-          <div className="truncate text-[12px] text-muted">
-            {s.telegram_username ? `@${s.telegram_username}` : `tg ${s.telegram_id}`}
-          </div>
+          <div className="truncate font-medium">{staffName(s)}</div>
+          <div className="truncate text-[12px] text-muted">{staffSub(s, t('tenantStaff.pending', 'Havola yuborildi'))}</div>
         </span>
       </span>
-
-      <Select
-        className="rounded-pill border border-line bg-surface px-3 py-1 text-[12px]"
-        value={s.role}
-        disabled={s.role === 'owner' || upd.isPending}
-        onChange={(v) => onRoleChange(v)}
-        options={[
-          { value: 'owner', label: 'Owner' },
-          { value: 'manager', label: 'Manager' },
-          { value: 'sales', label: 'Sales' },
-        ]}
-      />
-
+      <RoleSelect s={s} onRoleChange={onRoleChange} disabled={upd.isPending} />
       <button onClick={onToggle} disabled={upd.isPending} className="text-left">
-        {s.is_active
-          ? <Badge tone="success">{t('status.active')}</Badge>
-          : <Badge tone="neutral">Off</Badge>}
+        {s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">Off</Badge>}
       </button>
-
-      <span className="hidden text-sm tabular-nums text-muted md:text-right md:block">
-        {shortDate(s.last_seen_at)}
-      </span>
-
-      <div className="hidden md:flex md:justify-end">
+      <span className="text-right text-sm tabular-nums text-muted">{shortDate(s.last_seen_at)}</span>
+      <div className="flex justify-end">
         <button onClick={onDelete} disabled={del.isPending || s.role === 'owner'}
                 title={t('common.delete')}
                 className="grid h-8 w-8 place-items-center rounded-lg border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-30 disabled:cursor-not-allowed">
@@ -157,7 +190,7 @@ function StaffRowItem({ s }: { s: StaffRow }) {
 function EmptyStaff() {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+    <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
       <Users size={20} className="text-muted" />
       <h3 className="text-lg font-semibold">{t('tenantStaff.emptyTitle')}</h3>
       <p className="max-w-md text-sm text-muted">{t('tenantStaff.emptyBody')}</p>
@@ -165,60 +198,26 @@ function EmptyStaff() {
   );
 }
 
-function InviteStaffModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+function RolePickerModal({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (r: Role) => void }) {
   const { t } = useTranslation();
-  const inv = useInviteStaff();
-  const [tgid, setTgid] = useState<string>('');
-  const [role, setRole] = useState<'manager' | 'sales'>('sales');
-  const [firstName, setFirstName] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-
-  const submit = async () => {
-    setErr(null);
-    try {
-      await inv.mutateAsync({
-        telegram_id: Number(tgid),
-        role,
-        first_name: firstName || undefined,
-      });
-      setTgid(''); setRole('sales'); setFirstName('');
-      onClose();
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      setErr(e.response?.data?.detail ?? 'failed');
-    }
-  };
-
+  const roles: { key: Role; label: string; hint: string }[] = [
+    { key: 'sales',   label: 'Sales',   hint: t('tenantStaff.roleSalesHint', "Faqat o'z mijozlari va sotuvlari") },
+    { key: 'manager', label: 'Manager', hint: t('tenantStaff.roleManagerHint', "Hammasi, lekin rollarni o'zgartirolmaydi") },
+  ];
   return (
-    <Modal open={open} onClose={onClose} title={t('tenantStaff.inviteTitle')} subtitle={t('tenantStaff.inviteSub')}
-           footer={
-             <>
-               <Button variant="outline" size="md" onClick={onClose}>{t('common.cancel')}</Button>
-               <Button variant="primary" size="md" onClick={submit} disabled={inv.isPending || !tgid}>
-                 {inv.isPending && <Loader2 size={14} className="animate-spin" />}
-                 {t('tenantStaff.send')}
-               </Button>
-             </>
-           }>
-      <div className="grid gap-3">
-        <Field label={t('tenantStaff.telegramId')} required hint={t('tenantStaff.telegramIdHint')}>
-          <input className={inputCls} value={tgid} inputMode="numeric"
-                 onChange={(e) => setTgid(e.target.value.replace(/\D/g, ''))} placeholder="123456789" />
-        </Field>
-        <Field label={t('tenantStaff.firstName')}>
-          <input className={inputCls} value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Aziz" />
-        </Field>
-        <Field label={t('tenantStaff.role')}>
-          <Select
-            value={role}
-            onChange={(v) => setRole(v as 'manager' | 'sales')}
-            options={[
-              { value: 'sales', label: "Sales — faqat o'z mijozlari va sotuvlari" },
-              { value: 'manager', label: "Manager — hammasi, lekin rollarni o'zgartirolmaydi" },
-            ]}
-          />
-        </Field>
-        {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
+    <Modal open={open} onClose={onClose} title={t('tenantStaff.pickRoleTitle', 'Qaysi rol uchun havola?')}
+           subtitle={t('tenantStaff.pickRoleSub', 'Rolni tanlang — keyin bir martalik havola yaratiladi.')}>
+      <div className="grid gap-2">
+        {roles.map((r) => (
+          <button key={r.key} type="button" onClick={() => onPick(r.key)}
+                  className="flex items-center justify-between rounded-xl border border-line px-4 py-3 text-left transition hover:border-ink/30">
+            <span className="min-w-0">
+              <span className="block font-medium">{r.label}</span>
+              <span className="block truncate text-[12px] text-muted">{r.hint}</span>
+            </span>
+            <Link2 size={16} className="shrink-0 text-accent" />
+          </button>
+        ))}
       </div>
     </Modal>
   );
