@@ -10,7 +10,7 @@ import { useDeleteInstallment } from '@/lib/mutations';
 import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { SegmentBar, FilterMenu } from '@/components/mobile/primitives';
+import { SegmentBar, FilterMenu, MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { EmptyCard } from './CustomersPage';
 import { InstallmentModal } from './_modals/InstallmentModal';
@@ -65,23 +65,14 @@ export default function TenantInstallmentsPage() {
         />
       </div>
 
-      {/* ── Mobile: header + filter chips + card list (mockup-style) ─── */}
+      {/* ── Mobile: header + filter + card list (mockup-style) ─── */}
       <div className="md:hidden">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <div className="text-[12px] text-muted">
-              {t('installments.mobileSub', { active: counts.active, overdue: counts.overdue, defaultValue: '{{active}} faol · {{overdue}} o\'tgan' })}
-            </div>
-            <div className="text-2xl font-semibold tracking-tight">{t('nav.installments')}</div>
-          </div>
-          <button
-            onClick={() => setOpen(true)}
-            className="grid h-11 w-11 place-items-center rounded-xl bg-accent text-white shadow-pop"
-            aria-label={t('common.newInstallment')}
-          >
-            <Plus size={20} />
-          </button>
-        </div>
+        <MobileHeader
+          title={t('nav.installments')}
+          subtitle={t('installments.mobileSub', { active: counts.active, overdue: counts.overdue, defaultValue: '{{active}} faol · {{overdue}} o\'tgan' })}
+          onAdd={() => setOpen(true)}
+          addLabel={t('common.newInstallment')}
+        />
 
         <FilterMenu value={filter} onChange={setFilter} label={t('common.filter')} options={filterOptions} />
 

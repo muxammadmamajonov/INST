@@ -73,6 +73,22 @@ export default function TenantOverviewPage() {
       {/* ── Mobile hero (mockup-style) ──────────────────────────────── */}
       <MobileOverview o={o} onAdd={() => setOpen(true)} />
 
+      {/* Mobile-only actionable alerts: low stock (the owner's on-the-go nudge). */}
+      {(lowStock.data?.length ?? 0) > 0 && (
+        <button
+          onClick={() => navigate(`/${locale ?? 'uz'}/tenant/products`)}
+          className="mt-3 flex w-full items-center justify-between gap-3 rounded-card border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-left md:hidden"
+        >
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium uppercase tracking-kicker text-danger/80">{t('stock.lowTitle', 'Past qoldiq')}</div>
+            <div className="mt-0.5 truncate text-sm font-semibold text-danger">
+              {t('stock.lowCount', { count: lowStock.data!.length, defaultValue: '{{count}} ta mahsulot kam qoldi' })}
+            </div>
+          </div>
+          <span className="shrink-0 text-[12px] font-semibold text-danger">{t('platformOverview.review', 'Ko\'rib chiqish')} ›</span>
+        </button>
+      )}
+
       <section className="hidden grid-cols-1 gap-4 sm:grid-cols-2 md:grid xl:grid-cols-4">
         <KpiCard label={t('tenantOverview.kpiDebt')}    value={o?.debt_total_uzs ?? 0}  unit={t('billing.currency')} hint={t('tenantOverview.kpiDebtHint')} />
         <KpiCard label={t('tenantOverview.kpiOverdue')} value={o?.overdue_uzs ?? 0}     unit={t('billing.currency')} tone="danger" />

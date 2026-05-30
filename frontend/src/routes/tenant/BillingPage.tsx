@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, FileText, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { Button } from '@/components/ui/Button';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
@@ -60,11 +61,16 @@ export default function BillingPage() {
 
   return (
     <div>
-      <PageHeader
-        kicker={t('billing.kicker', 'Hisob-kitob')}
-        title={t('billing.title', 'Tarif va to’lovlar')}
-        subtitle={t('billing.subtitle', 'Joriy tarifingiz, foydalanish va hisob-fakturalar tarixi.')}
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={t('billing.kicker', 'Hisob-kitob')}
+          title={t('billing.title', 'Tarif va to’lovlar')}
+          subtitle={t('billing.subtitle', 'Joriy tarifingiz, foydalanish va hisob-fakturalar tarixi.')}
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('billing.title', 'Tarif va to’lovlar')} subtitle={t('billing.kicker', 'Hisob-kitob')} />
+      </div>
 
       {/* current plan + usage */}
       <section className="grid gap-4 md:grid-cols-3">

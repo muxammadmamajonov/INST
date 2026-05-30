@@ -6,6 +6,7 @@ import {
   ExternalLink, FileText, Loader2, MessageSquare, Package, Plus, Send, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
@@ -52,12 +53,17 @@ export default function TenantSettingsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`BUSINESS · ${t('nav.businessSettings').toUpperCase()}`}
-        title={t('nav.businessSettings')}
-        subtitle={t('tenantSettings.subtitle')}
-        actions={<DesktopActionBar />}
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`BUSINESS · ${t('nav.businessSettings').toUpperCase()}`}
+          title={t('nav.businessSettings')}
+          subtitle={t('tenantSettings.subtitle')}
+          actions={<DesktopActionBar />}
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('nav.businessSettings')} />
+      </div>
 
       {/* Tab strip */}
       <div className="mb-5 flex flex-wrap items-center gap-2">

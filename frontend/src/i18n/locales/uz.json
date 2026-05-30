@@ -281,6 +281,7 @@
     "low": "kam",
     "lowTitle": "Past qoldiq",
     "lowHint": "Min chegaraga teng yoki past",
+    "lowCount": "{{count}} ta mahsulot kam qoldi",
     "kind": {
       "in": "Kirim",
       "out": "Chiqim",
