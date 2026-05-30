@@ -22,7 +22,7 @@ export default function StaffCustomersPage() {
     <>
       <div className="hidden md:block">
         <PageHeader
-          kicker={`BIZNES · ${t('nav.customers').toUpperCase()}`}
+          kicker={`BUSINESS · ${t('nav.customers').toUpperCase()}`}
           title={t('nav.customers')}
           subtitle={t('customers.subtitle', { count: query.data?.total ?? 0 })}
           actions={<DesktopActionBar />}
@@ -56,7 +56,9 @@ export default function StaffCustomersPage() {
             <Avatar name={c.full_name} size="sm" />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold">{c.full_name}</div>
-              <div className="truncate text-[12px] text-muted">{c.phone}{c.address ? ` · ${c.address}` : ''}</div>
+              <div className="truncate text-[12px] text-muted">
+                <a href={`tel:${c.phone}`} className="text-accent hover:underline">{c.phone}</a>{c.address ? ` · ${c.address}` : ''}
+              </div>
             </div>
             <div className="hidden text-sm tabular-nums text-muted md:block">{shortDate(c.created_at)}</div>
             <StatusBadge status={c.status} />

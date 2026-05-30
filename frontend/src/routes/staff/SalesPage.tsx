@@ -39,7 +39,7 @@ export default function StaffSalesPage() {
     <>
       <div className="hidden md:block">
         <PageHeader
-          kicker={`BIZNES · ${t('nav.installments').toUpperCase()}`}
+          kicker={`BUSINESS · ${t('nav.installments').toUpperCase()}`}
           title={t('nav.installments')}
           subtitle={t('installments.subtitle', { count: query.data?.total ?? 0 })}
           actions={
@@ -69,8 +69,8 @@ export default function StaffSalesPage() {
             <li key={i.id} className="rounded-card border border-line bg-surface p-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold tracking-tight">{i.contract_number ?? i.reference ?? i.id.slice(0, 8)}</div>
-                  <div className="font-mono text-[11px] text-muted">{money(i.principal)} {t('billing.currency')}</div>
+                  <div className="truncate text-sm font-semibold tracking-tight">{i.customer_name ?? i.contract_number ?? i.reference ?? i.id.slice(0, 8)}</div>
+                  <div className="truncate font-mono text-[11px] text-muted">{i.contract_number ?? i.reference ?? '—'} · {money(i.principal)} {t('billing.currency')}</div>
                 </div>
                 <StatusBadge status={i.status} />
               </div>

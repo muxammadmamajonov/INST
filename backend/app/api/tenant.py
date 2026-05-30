@@ -794,12 +794,13 @@ class InstallmentPatch(BaseModel):
     notes:         str | None = None
 
 
-def _installment_dict(ins: Installment) -> dict:
+def _installment_dict(ins: Installment, customer_name: str | None = None) -> dict:
     return {
         "id":              str(ins.id),
         "reference":       ins.reference,
         "contract_number": ins.contract_number,
         "customer_id":     str(ins.customer_id),
+        "customer_name":   customer_name,
         "status":          ins.status.value,
         "total_amount":    int(ins.total_amount or 0),
         "down_payment":    int(ins.down_payment or 0),
@@ -844,7 +845,12 @@ async def list_installments(
     total = (await db.execute(
         select(func.count(Installment.id)).where(Installment.tenant_id == tenant.id)
     )).scalar_one()
-    return {"items": [_installment_dict(i) for i in rows], "total": total}
+    names: dict = {}
+    cust_ids = {i.customer_id for i in rows if i.customer_id}
+    if cust_ids:
+        for c in (await db.execute(select(Customer).where(Customer.id.in_(cust_ids)))).scalars():
+            names[c.id] = c.full_name
+    return {"items": [_installment_dict(i, names.get(i.customer_id)) for i in rows], "total": total}
 
 
 @router.get("/installments/{iid}")
@@ -1073,6 +1079,40 @@ async def list_payments(
         for c in (await db.execute(select(Customer).where(Customer.id.in_(cust_ids)))).scalars():
             names[c.id] = c.full_name
     return {"items": [_payment_dict(p, names.get(p.customer_id)) for p in rows], "total": total}
+
+
+@router.get("/staff-today")
+async def staff_today(
+    user: Annotated[User, Depends(current_user)],
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """A salesperson's shift snapshot: what *they* collected today, the shop's
+    pending-approval queue, and customers added today."""
+    tenant, _ = ctx
+    day_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    received = (await db.execute(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(
+            Payment.tenant_id == tenant.id,
+            Payment.submitted_by_user_id == user.id,
+            Payment.created_at >= day_start,
+        )
+    )).scalar_one()
+    pending = (await db.execute(
+        select(func.count(Payment.id)).where(
+            Payment.tenant_id == tenant.id, Payment.status == PaymentStatus.pending,
+        )
+    )).scalar_one()
+    new_customers = (await db.execute(
+        select(func.count(Customer.id)).where(
+            Customer.tenant_id == tenant.id, Customer.created_at >= day_start,
+        )
+    )).scalar_one()
+    return {
+        "received_today": int(received or 0),
+        "pending_count": int(pending or 0),
+        "new_customers_today": int(new_customers or 0),
+    }
 
 
 @router.post("/payments", status_code=status.HTTP_201_CREATED)

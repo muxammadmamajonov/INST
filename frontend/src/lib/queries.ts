@@ -332,6 +332,7 @@ export interface InstallmentRow {
   reference: string | null;
   contract_number: string | null;
   customer_id: string;
+  customer_name: string | null;
   status: 'draft' | 'active' | 'overdue' | 'completed' | 'cancelled';
   total_amount: number;
   down_payment: number;
@@ -370,6 +371,19 @@ export function useTenantPayments() {
     queryKey: ['tenant', 'payments'],
     queryFn: async () => (await api.get<{ items: PaymentRow[]; total: number }>('/tenant/payments')).data,
     staleTime: 15_000,
+  });
+}
+
+export interface StaffTodaySummary {
+  received_today: number;
+  pending_count: number;
+  new_customers_today: number;
+}
+export function useStaffToday() {
+  return useQuery({
+    queryKey: ['tenant', 'staff-today'],
+    queryFn: async () => (await api.get<StaffTodaySummary>('/tenant/staff-today')).data,
+    staleTime: 30_000,
   });
 }
 

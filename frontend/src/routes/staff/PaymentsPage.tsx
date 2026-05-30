@@ -27,7 +27,7 @@ export default function StaffPaymentsPage() {
     <>
       <div className="hidden md:block">
         <PageHeader
-          kicker={`BIZNES · ${t('nav.payments').toUpperCase()}`}
+          kicker={`BUSINESS · ${t('nav.payments').toUpperCase()}`}
           title={t('nav.payments')}
           subtitle={t('staffPayments.subtitle', { count: query.data?.total ?? 0, defaultValue: "{{count}} ta to'lov" })}
           actions={
