@@ -36,7 +36,7 @@ export default function PlatformPromosPage() {
       render: (p) => p.kind === 'percent'
         ? <Badge tone="accent">{p.value}%</Badge>
         : <Badge tone="success">{p.value} UZS</Badge> },
-    { key: 'used', label: t('platformPromos.colUsed'), width: '140px',
+    { key: 'used', label: t('platformPromos.colUsed'), width: '140px', sortValue: (p) => p.used_count,
       render: (p) => <span className="tabular-nums">{p.used_count}{p.max_uses ? ` / ${p.max_uses}` : ''}</span> },
     { key: 'desc', label: t('platformPromos.colDesc'), width: '1fr',
       render: (p) => <span className="text-sm text-ink-soft">{p.description ?? '—'}</span> },

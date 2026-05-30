@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -70,8 +70,19 @@ export default function PlatformCatalogPage() {
         <MobileHeader title={t('nav.catalog')} />
       </div>
 
+      {/* Mobile drill-down: a single pane at a time with a back step. */}
+      {(catId || brandId) && (
+        <button
+          onClick={() => { if (brandId) setBrandId(null); else { setCatId(null); setCatSlug(null); } }}
+          className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink lg:hidden"
+        >
+          <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
+        </button>
+      )}
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* CATEGORIES */}
+        {/* CATEGORIES — on mobile, only when no category is selected */}
+        <div className={cn(catId && 'hidden lg:block')}>
         <Pane
           title={t('platformCatalog.categories')}
           onAdd={() => setModalFor('category')}
@@ -87,8 +98,10 @@ export default function PlatformCatalogPage() {
           }))}
           deleteHook={useDeleteCatalogCategory}
         />
+        </div>
 
-        {/* BRANDS */}
+        {/* BRANDS — on mobile, only when a category is selected and no brand yet */}
+        <div className={cn((!catId || brandId) && 'hidden lg:block')}>
         {catId ? (
           <Pane
             title={t('platformCatalog.brands')}
@@ -106,8 +119,10 @@ export default function PlatformCatalogPage() {
             deleteHook={useDeleteCatalogBrand}
           />
         ) : <DimPane label={t('platformCatalog.selectCategory')} />}
+        </div>
 
-        {/* MODELS */}
+        {/* MODELS — on mobile, only when a brand is selected */}
+        <div className={cn(!brandId && 'hidden lg:block')}>
         {brandId ? (
           <Pane
             title={t('platformCatalog.models')}
@@ -123,6 +138,7 @@ export default function PlatformCatalogPage() {
             deleteHook={useDeleteCatalogModel}
           />
         ) : <DimPane label={t('platformCatalog.selectBrand')} />}
+        </div>
       </div>
 
       <CreateCategoryModal open={modalFor === 'category' || !!editCat} editing={editCat} onClose={() => { setModalFor(null); setEditCat(null); }} />

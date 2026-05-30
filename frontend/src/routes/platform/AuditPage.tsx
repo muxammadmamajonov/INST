@@ -28,7 +28,7 @@ export default function PlatformAuditPage() {
   };
 
   const columns: Column<AuditRow>[] = [
-    { key: 'time',  label: t('audit.colTime', 'Vaqt'),    width: '140px',
+    { key: 'time',  label: t('audit.colTime', 'Vaqt'),    width: '140px', sortValue: (a) => a.created_at,
       render: (a) => <span className="tabular-nums text-muted">{shortDate(a.created_at)}</span> },
     { key: 'action', label: t('audit.colAction', 'Amal'), width: '200px',
       render: (a) => <span className="font-mono text-xs">{a.action}</span> },

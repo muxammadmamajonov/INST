@@ -73,7 +73,7 @@ export default function PlatformAdminsPage() {
           {a.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
         </button>
       ) },
-    { key: 'seen',  label: t('platformAdmins.colSeen'), width: '150px', align: 'right',
+    { key: 'seen',  label: t('platformAdmins.colSeen'), width: '150px', align: 'right', sortValue: (a) => a.last_seen_at ?? '',
       render: (a) => <span className="tabular-nums text-muted">{shortDate(a.last_seen_at)}</span> },
     { key: 'actions', label: '', width: '64px', align: 'right',
       render: (a) => (

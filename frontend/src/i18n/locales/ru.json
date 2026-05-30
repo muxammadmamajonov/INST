@@ -34,7 +34,8 @@
     "close": "Закрыть",
     "filter": "Фильтр",
     "active": "Активен",
-    "inactive": "Неактивен"
+    "inactive": "Неактивен",
+    "back": "Назад"
   },
   "auth": {
     "loginTitle": "Вход через Telegram",

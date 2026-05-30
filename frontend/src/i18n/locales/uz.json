@@ -34,7 +34,8 @@
     "close": "Yopish",
     "filter": "Filtr",
     "active": "Faol",
-    "inactive": "Nofaol"
+    "inactive": "Nofaol",
+    "back": "Orqaga"
   },
   "auth": {
     "loginTitle": "Telegram orqali kirish",

@@ -50,7 +50,7 @@ export default function PlatformReferralsPage() {
       ) },
     { key: 'credit', label: t('platformReferrals.colCredit'), width: '140px',
       render: (r) => <span className="tabular-nums">{money(r.credit_amount)} UZS</span> },
-    { key: 'date', label: t('platformReferrals.colDate'), width: '140px', align: 'right',
+    { key: 'date', label: t('platformReferrals.colDate'), width: '140px', align: 'right', sortValue: (r) => r.created_at,
       render: (r) => <span className="text-muted">{shortDate(r.created_at)}</span> },
   ];
 
