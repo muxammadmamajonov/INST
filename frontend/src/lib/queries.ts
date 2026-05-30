@@ -5,6 +5,18 @@ import { api } from './api';
 export interface BizType { slug: string; name_uz: string; name_ru: string; emoji?: string }
 export interface HowFoundOption { value: string; label_uz: string; label_ru: string }
 export interface OnboardingOptions { business_types: BizType[]; how_found_options: HowFoundOption[] }
+export interface NotificationRow {
+  id: string; kind: string; title: string; body: string | null;
+  link: string | null; read: boolean; created_at: string;
+}
+export function useMyNotifications() {
+  return useQuery({
+    queryKey: ['me', 'notifications'],
+    queryFn: async () => (await api.get<{ unread: number; items: NotificationRow[] }>('/me/notifications')).data,
+    staleTime: 30_000,
+  });
+}
+
 export function useOnboardingOptions() {
   return useQuery({
     queryKey: ['onboarding', 'options'],
@@ -427,10 +439,10 @@ export function useTenantInstallmentDetail(id: string | null) {
   });
 }
 
-export function useTenantInstallments() {
+export function useTenantInstallments(params?: { q?: string; status_filter?: string }) {
   return useQuery({
-    queryKey: ['tenant', 'installments'],
-    queryFn: async () => (await api.get<{ items: InstallmentRow[]; total: number }>('/tenant/installments')).data,
+    queryKey: ['tenant', 'installments', params ?? null],
+    queryFn: async () => (await api.get<{ items: InstallmentRow[]; total: number }>('/tenant/installments', { params })).data,
     staleTime: 15_000,
   });
 }
@@ -812,7 +824,11 @@ export function useMyInstallments(filter: 'open' | 'completed' | 'all' = 'open')
 
 export interface MyInstallmentDetail {
   id: string;
-  tenant: { id: string; name: string; logo: string | null; slug: string };
+  tenant: {
+    id: string; name: string; logo: string | null; slug: string;
+    address?: string | null; phone?: string | null; telegram?: string | null;
+    hours?: { start?: string; end?: string } | null;
+  };
   contract_number: string | null;
   reference: string | null;
   status: 'draft' | 'active' | 'overdue' | 'completed' | 'cancelled';

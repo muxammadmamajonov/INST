@@ -1,11 +1,14 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ChevronRight, FileText, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bell, ChevronRight, FileText, Loader2 } from 'lucide-react';
 import { useSession } from '@/store/session';
 import {
-  useMyInstallments, useMySummary, type MyInstallmentRow,
+  useMyInstallments, useMySummary, useMyNotifications, type MyInstallmentRow, type NotificationRow,
 } from '@/lib/queries';
+import { useMarkNotificationsRead } from '@/lib/mutations';
 import { money } from '@/lib/format';
+import { cn } from '@/lib/cn';
 import { ProgressRing, SegmentBar } from '@/components/mobile/primitives';
 
 /** Mijoz · Bosh sahifa — real /me/summary + /me/installments dan.
@@ -27,6 +30,8 @@ export default function ClientHomePage() {
   const s = summary.data;
   const firstOpen = (open.data ?? [])[0];
   const hasOpen = !!(open.data?.length);
+  const notifs = useMyNotifications();
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const heroAmount = s
     ? (s.due_today !== '0' ? money(s.due_today) : money(s.next_due_amount))
@@ -41,14 +46,26 @@ export default function ClientHomePage() {
 
   return (
     <div className="mx-auto w-full max-w-[440px]">
-      <header className="flex items-center justify-between">
-        <div>
+      <header className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <div className="text-[12px] text-muted">{firstOpen?.tenant_name ?? 'Muddato'}</div>
-          <div className="mt-0.5 text-2xl font-semibold tracking-tight">
+          <div className="mt-0.5 truncate text-2xl font-semibold tracking-tight">
             {t('client.greeting', { name: me?.firstName ?? '' })}
           </div>
         </div>
+        <button onClick={() => setNotifOpen(true)}
+                className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line text-ink-soft hover:bg-ink/5"
+                aria-label={t('client.notifications', 'Bildirishnomalar')}>
+          <Bell size={18} />
+          {(notifs.data?.unread ?? 0) > 0 && (
+            <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+              {notifs.data!.unread > 9 ? '9+' : notifs.data!.unread}
+            </span>
+          )}
+        </button>
       </header>
+
+      {notifOpen && <NotificationsSheet onClose={() => setNotifOpen(false)} />}
 
       {/* ── Next-payment hero ─────────────────────────────────────────── */}
       <section className="mt-5 overflow-hidden rounded-card bg-accent p-6 text-white shadow-pop">
@@ -92,10 +109,10 @@ export default function ClientHomePage() {
 
             {hasOpen && (
               <button
-                onClick={() => firstOpen && nav(`/${locale}/me/installments/${firstOpen.id}`)}
+                onClick={() => firstOpen && nav(`/${locale}/me/installments/${firstOpen.id}/pay`)}
                 className="mt-5 w-full rounded-pill bg-white py-3 text-sm font-semibold text-accent"
               >
-                {t('client.sendReceipt', 'To\'lov chekni yuborish')}
+                {t('client.payNow', 'To\'lash')}
               </button>
             )}
           </>
@@ -155,11 +172,12 @@ function InstallmentCard({
   const nav = useNavigate();
   const overdue = inst.status === 'overdue';
 
+  const isOpen = inst.status === 'active' || inst.status === 'overdue';
   return (
-    <li>
+    <li className="rounded-card border border-line bg-surface p-4">
       <button
         onClick={() => nav(`/${locale}/me/installments/${inst.id}`)}
-        className="block w-full rounded-card border border-line bg-surface p-4 text-left transition hover:bg-cream/40"
+        className="block w-full text-left"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="truncate text-sm font-semibold tracking-tight">{inst.item_summary}</div>
@@ -177,6 +195,16 @@ function InstallmentCard({
           <ChevronRight size={14} className="text-muted/70" />
         </div>
       </button>
+
+      {isOpen && (
+        <button
+          onClick={() => nav(`/${locale}/me/installments/${inst.id}/pay`)}
+          className={cn('mt-3 w-full rounded-pill py-2.5 text-[13px] font-semibold text-white',
+            overdue ? 'bg-danger' : 'bg-accent')}
+        >
+          {t('client.payNow', 'To\'lash')}
+        </button>
+      )}
     </li>
   );
 }
@@ -194,6 +222,68 @@ function StatusPill({ status }: { status: MyInstallmentRow['status'] }) {
     <span className={`shrink-0 rounded-pill px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${cls[status]}`}>
       {t(`status.${status}`, status)}
     </span>
+  );
+}
+
+/** Full-screen notifications list. Marks everything read on open so the bell
+ *  badge clears, but keeps the items visible. */
+function NotificationsSheet({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const nav = useNavigate();
+  const q = useMyNotifications();
+  const markRead = useMarkNotificationsRead();
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    if ((q.data?.unread ?? 0) > 0) markRead.mutate();
+    return () => { document.body.style.overflow = prev; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q.data?.unread]);
+
+  const items = q.data?.items ?? [];
+  return (
+    <div className="fixed inset-0 z-[60] flex flex-col bg-cream"
+         style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+      <div className="flex items-center gap-2 border-b border-line bg-surface px-4 pb-3 pt-1">
+        <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl text-ink-soft hover:bg-ink/5" aria-label={t('client.back', 'Orqaga')}>
+          <ArrowLeft size={18} />
+        </button>
+        <span className="text-base font-semibold">{t('client.notifications', 'Bildirishnomalar')}</span>
+      </div>
+      <div className="flex-1 overflow-y-auto p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        {q.isLoading && <div className="py-10 text-center text-sm text-muted"><Loader2 className="mx-auto animate-spin" size={18} /></div>}
+        {!q.isLoading && items.length === 0 && (
+          <div className="rounded-card border border-dashed border-line bg-surface p-8 text-center text-sm text-muted">
+            {t('client.noNotifications', 'Hozircha bildirishnoma yo‘q')}
+          </div>
+        )}
+        <ul className="space-y-2">
+          {items.map((n) => <NotifItem key={n.id} n={n} onNav={(link) => { onClose(); nav(link); }} />)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function NotifItem({ n, onNav }: { n: NotificationRow; onNav: (link: string) => void }) {
+  const tappable = !!n.link && n.link.startsWith('/');
+  const body = (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-sm font-semibold">{n.title}</span>
+        {!n.read && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-accent" />}
+      </div>
+      {n.body && <p className="mt-1 whitespace-pre-line text-[13px] text-ink-soft">{n.body.replace(/<[^>]+>/g, '')}</p>}
+      <div className="mt-1 text-[11px] text-muted">{n.created_at.slice(0, 16).replace('T', ' ')}</div>
+    </>
+  );
+  return (
+    <li className="rounded-card border border-line bg-surface p-4">
+      {tappable
+        ? <button onClick={() => onNav(n.link!)} className="block w-full text-left">{body}</button>
+        : body}
+    </li>
   );
 }
 

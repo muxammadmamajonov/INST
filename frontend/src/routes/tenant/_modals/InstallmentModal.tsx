@@ -2,25 +2,25 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Layers, Loader2, Plus, ScanLine, Trash2, UserPlus } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
-import { Select } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Button } from '@/components/ui/Button';
 import {
-  useTenantCustomers, useTenantProducts, useTenantGuarantors,
-  checkImei, useRiskScore, type ImeiCheckResult,
+  useTenantCustomers, useTenantGuarantors,
+  checkImei, useRiskScore, type ImeiCheckResult, type InstallmentDetail,
 } from '@/lib/queries';
 import { RiskBadgeView } from '@/components/RiskBadge';
 import {
-  useCreateInstallment, useCreateGuarantor, useCreateCustomer,
+  useCreateInstallment, useCreateGuarantor, useCreateCustomer, useReplaceInstallment,
   type InstallmentItemWrite, type GuarantorWrite,
 } from '@/lib/mutations';
 import { PhoneInput, MoneyInput } from '@/components/ui/FormFields';
 import { phoneOrEmpty } from '@/lib/phone';
 import { money } from '@/lib/format';
+import { cn } from '@/lib/cn';
 import { canScanQr, scanQr } from '@/lib/telegram';
 import { ProductPickerModal, type PickedProduct } from './ProductPickerModal';
 
-interface Props { open: boolean; onClose: () => void }
+interface Props { open: boolean; onClose: () => void; editing?: InstallmentDetail | null }
 
 interface DraftItem {
   key:                 string;          // local row id for React
@@ -54,16 +54,18 @@ const newRow = (): DraftItem => ({
  * server generates the MDD-YYYY-NNNNNN contract number and the per-month
  * monthly_amount.
  */
-export function InstallmentModal({ open, onClose }: Props) {
+export function InstallmentModal({ open, onClose, editing }: Props) {
   const { t } = useTranslation();
+  const isEdit = !!editing;
   const [customerDebouncedQ, setCustomerDebouncedQ] = useState('');
   const customers  = useTenantCustomers(customerDebouncedQ ? { q: customerDebouncedQ } : undefined);
-  const products   = useTenantProducts();
   const guarantors = useTenantGuarantors();
   const create     = useCreateInstallment();
+  const replace    = useReplaceInstallment();
   const createGuarantor = useCreateGuarantor();
   const createCustomer  = useCreateCustomer();
 
+  const [step,        setStep]        = useState(0);
   const [customerId,  setCustomerId]  = useState('');
   const [newC,        setNewC]        = useState<{ full_name: string; phone: string } | null>(null);
   const [months,      setMonths]      = useState(6);
@@ -91,12 +93,35 @@ export function InstallmentModal({ open, onClose }: Props) {
   useEffect(() => {
     if (open) return;
     // reset on close
+    setStep(0);
     setCustomerId(''); setMonths(6); setDown(0); setInterest(''); setStartDate('');
     setItems([newRow()]); setNotes(''); setErr(null); setPickerFor(null); setCustomerQ('');
     setCustomerDebouncedQ(''); setNewC(null);
     setGuarantorIds([]); setGuarantorQ(''); setNewG(null);
     setImeiWarn({}); setImeiModal(null);
   }, [open]);
+
+  // Prefill when editing an existing (not-yet-paid) installment.
+  useEffect(() => {
+    if (!open || !editing) return;
+    setStep(0);
+    setCustomerId(editing.customer_id);
+    setMonths(editing.months);
+    setDown(editing.down_payment);
+    setInterest('');
+    setStartDate(editing.start_date ?? '');
+    setItems(editing.items.length
+      ? editing.items.map((it) => ({
+          key: crypto.randomUUID(),
+          product_name: it.product_name_snapshot,
+          variant_label: it.variant_label ?? undefined,
+          serial_number: it.serial_number ?? undefined,
+          qty: it.qty, unit_price: it.unit_price,
+        }))
+      : [newRow()]);
+    setGuarantorIds(editing.guarantors.map((g) => g.id));
+    setNotes('');
+  }, [open, editing]);
 
   const visibleGuarantors = useMemo(() => {
     const all = guarantors.data?.items ?? [];
@@ -190,21 +215,10 @@ export function InstallmentModal({ open, onClose }: Props) {
     });
   };
 
-  const onPickFromMyProducts = (key: string, productId: string) => {
-    const p = products.data?.items.find((x) => x.id === productId);
-    if (!p) return;
-    patchItem(key, {
-      product_id: p.id,
-      catalog_model_id: p.catalog_model_id,
-      product_name: p.name_uz,
-      unit_price: p.base_price,
-    });
-  };
-
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const onSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setErr(null);
-    if (!customerId) { setErr(t('installments.errCustomerRequired')); return; }
+    if (!customerId) { setStep(0); setErr(t('installments.errCustomerRequired')); return; }
     const validItems = items.filter((it) => it.product_name.trim() && it.unit_price > 0 && it.qty > 0);
     if (validItems.length === 0) { setErr(t('installments.errItemRequired')); return; }
     if (principal <= 0) { setErr(t('installments.errPrincipalTooLow')); return; }
@@ -229,7 +243,8 @@ export function InstallmentModal({ open, onClose }: Props) {
     };
 
     try {
-      await create.mutateAsync(payload);
+      if (isEdit && editing) await replace.mutateAsync({ id: editing.id, body: payload });
+      else await create.mutateAsync(payload);
       onClose();
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } }; message?: string };
@@ -237,32 +252,57 @@ export function InstallmentModal({ open, onClose }: Props) {
     }
   };
 
+  const STEP_COUNT = 4;
+  const STEP_LABELS = [
+    t('installments.customer'), t('installments.items'),
+    t('installments.guarantors', 'Kafillar'), t('installments.terms'),
+  ];
+  const stepValid = step === 0 ? !!customerId
+    : step === 1 ? items.some((it) => it.product_name.trim() && it.unit_price > 0 && it.qty > 0)
+    : true;
+  const busy = create.isPending || replace.isPending;
+  const goNext = () => { if (step < STEP_COUNT - 1) setStep((s) => s + 1); else void onSubmit(); };
+  const goBack = () => { if (step === 0) onClose(); else setStep((s) => s - 1); };
+
   return (
     <>
       <Modal
         open={open}
         onClose={onClose}
-        title={t('installments.create')}
-        subtitle={t('installments.modalSub')}
+        title={isEdit ? t('installments.edit', 'Shartnomani tahrirlash') : t('installments.create')}
+        subtitle={`${step + 1}/${STEP_COUNT} · ${STEP_LABELS[step]}`}
         size="lg"
         footer={
-          <>
-            <Button variant="outline" size="md" onClick={onClose} disabled={create.isPending}>
-              {t('common.cancel')}
-            </Button>
-            <Button variant="primary" size="md" onClick={onSubmit} disabled={create.isPending}>
-              {create.isPending && <Loader2 size={14} className="animate-spin" />}
-              {t('common.save')}
-            </Button>
-          </>
+          <div className="flex w-full items-center justify-between gap-3">
+            <div className="text-left">
+              <div className="text-[10px] uppercase tracking-wider text-muted">{t('installments.monthly')}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums">{money(monthly)} {t('billing.currency')}</div>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" size="md" onClick={goBack} disabled={busy}>
+                {step === 0 ? t('common.cancel') : t('common.back', 'Orqaga')}
+              </Button>
+              <Button variant="primary" size="md" onClick={goNext} disabled={!stepValid || busy}>
+                {busy && <Loader2 size={14} className="animate-spin" />}
+                {step < STEP_COUNT - 1 ? t('common.next', 'Keyingisi') : t('common.save')}
+              </Button>
+            </div>
+          </div>
         }
       >
-        <form onSubmit={onSubmit} className="space-y-6">
+        {/* progress dots */}
+        <div className="mb-5 flex gap-1.5">
+          {Array.from({ length: STEP_COUNT }).map((_, i) => (
+            <span key={i} className={cn('h-1.5 flex-1 rounded-full transition', i <= step ? 'bg-ink' : 'bg-line')} />
+          ))}
+        </div>
+        <form onSubmit={(e) => { e.preventDefault(); goNext(); }} className="space-y-6">
           {/* CUSTOMER */}
+          {step === 0 && (
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="text-[11px] uppercase tracking-wider text-muted">
-                1. {t('installments.customer')}
+                {t('installments.customer')}
               </div>
               <button type="button"
                       className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
@@ -340,12 +380,14 @@ export function InstallmentModal({ open, onClose }: Props) {
               </div>
             )}
           </section>
+          )}
 
           {/* ITEMS */}
+          {step === 1 && (
           <section>
             <div className="mb-2 flex items-center justify-between">
               <div className="text-[11px] uppercase tracking-wider text-muted">
-                2. {t('installments.items')}
+                {t('installments.items')}
               </div>
               <Button variant="outline" size="sm" onClick={addRow} type="button">
                 <Plus size={14} /> {t('installments.addItem')}
@@ -372,15 +414,6 @@ export function InstallmentModal({ open, onClose }: Props) {
                                 className="inline-flex items-center gap-1 rounded-pill border border-line bg-white px-3 py-1 text-[12px] hover:border-ink/30">
                           <Layers size={12} /> {t('installments.pickFromCatalog')}
                         </button>
-                        {(products.data?.items.length ?? 0) > 0 && (
-                          <Select
-                            className="rounded-pill border border-line bg-white px-3 py-1 text-[12px]"
-                            value={it.product_id ?? ''}
-                            onChange={(v) => v && onPickFromMyProducts(it.key, v)}
-                            placeholder={t('installments.pickFromMyProducts')}
-                            options={(products.data?.items ?? []).map((p) => ({ value: p.id, label: p.name_uz }))}
-                          />
-                        )}
                       </div>
                       <input
                         className={inputCls}
@@ -433,12 +466,14 @@ export function InstallmentModal({ open, onClose }: Props) {
               ))}
             </div>
           </section>
+          )}
 
           {/* GUARANTORS (KAFIL) */}
+          {step === 2 && (
           <section>
             <div className="mb-2 flex items-center justify-between">
               <div className="text-[11px] uppercase tracking-wider text-muted">
-                3. {t('installments.guarantors', 'Kafillar')}
+                {t('installments.guarantors', 'Kafillar')}
                 {guarantorIds.length > 0 && (
                   <span className="ml-2 rounded-pill bg-ink px-2 py-0.5 text-[10px] text-white">
                     {guarantorIds.length}
@@ -506,11 +541,13 @@ export function InstallmentModal({ open, onClose }: Props) {
               </ul>
             </div>
           </section>
+          )}
 
           {/* TERMS */}
+          {step === 3 && (<>
           <section>
             <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
-              4. {t('installments.terms')}
+              {t('installments.terms')}
             </div>
             <div className="grid gap-3 md:grid-cols-4">
               <Field label={t('installments.months')} required>
@@ -548,6 +585,7 @@ export function InstallmentModal({ open, onClose }: Props) {
             <Stat label={t('installments.principal')} value={principal} />
             <Stat label={t('installments.monthly')}   value={monthly} highlight />
           </section>
+          </>)}
 
           {err && (
             <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
