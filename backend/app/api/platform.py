@@ -310,19 +310,31 @@ async def delete_tenant(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     _require_super(user)
-    tenant = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one_or_none()
+    try:
+        tid = UUID(tenant_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    tenant = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
     if tenant is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
-    slug = tenant.slug
+    slug, name, st = tenant.slug, tenant.name, tenant.status.value
     from app.services import audit
     await audit.record(
         db, action="tenant.delete", actor_user_id=user.id,
-        entity_type="tenant", entity_id=str(tenant.id),
-        before={"slug": slug, "name": tenant.name, "status": tenant.status.value},
+        entity_type="tenant", entity_id=str(tid),
+        before={"slug": slug, "name": name, "status": st},
     )
-    await db.delete(tenant)
+    # Drop the ORM object so its (non-cascade) relationships aren't walked at flush.
+    db.expunge(tenant)
+    # `payments.customer_id` and `installments.customer_id` are ON DELETE RESTRICT,
+    # so the tenant→customers cascade would abort while payments/installments still
+    # reference those customers. Delete installments first — that DB-cascades their
+    # items, guarantor links and payments — then the tenant delete cascades the rest
+    # (customers, products, settings, staff, notifications, …).
+    await db.execute(sa_delete(Installment).where(Installment.tenant_id == tid))
+    await db.execute(sa_delete(Tenant).where(Tenant.id == tid))
     await db.commit()
-    return {"deleted": str(tenant_id), "slug": slug}
+    return {"deleted": tenant_id, "slug": slug}
 
 
 # ── tenant detail (professional view) + balance + plan ───────────────────────
