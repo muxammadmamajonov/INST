@@ -617,6 +617,7 @@ class ProductIn(BaseModel):
     description_uz: str | None = Field(default=None, max_length=1500)
     description_ru: str | None = Field(default=None, max_length=1500)
     attributes:     dict | None = None
+    photo_urls:     list[str] | None = None
     is_active:      bool = True
 
 
@@ -633,6 +634,7 @@ class ProductPatch(BaseModel):
     description_uz: str | None = None
     description_ru: str | None = None
     attributes:     dict | None = None
+    photo_urls:     list[str] | None = None
     is_active:      bool | None = None
 
 
@@ -648,7 +650,9 @@ def _product_dict(p: Product) -> dict:
         "base_price":      int(p.base_price or 0),
         "cost_price":      int(p.cost_price or 0) if p.cost_price else None,
         "stock":           p.stock,
+        "min_stock_level": p.min_stock_level,
         "attributes":      p.attributes or {},
+        "photo_urls":      p.photo_urls or [],
         "is_active":       p.is_active,
         "created_at":      p.created_at.isoformat(),
     }
@@ -747,6 +751,17 @@ async def update_product(
     await db.commit()
     await db.refresh(p)
     return _product_dict(p)
+
+
+@router.post("/upload-image")
+async def tenant_upload_image(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    file: Annotated[UploadFile, File()],
+) -> dict:
+    """Any tenant member — store a product photo on archive.org, return its URL."""
+    from app.services.media import upload_image as _store_image
+    url = await _store_image(await file.read(), file.content_type)
+    return {"url": url}
 
 
 @router.delete("/products/{pid}", status_code=status.HTTP_204_NO_CONTENT)

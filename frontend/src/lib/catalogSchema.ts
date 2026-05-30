@@ -102,3 +102,29 @@ export const CATEGORY_EMOJIS = [
 export function slugify(s: string): string {
   return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
+
+// Keyword → emoji map for the photo fallback. Covers uz / ru / en spellings so
+// a product with no photo still shows a meaningful icon (e.g. a phone → 📱).
+const EMOJI_KEYWORDS: Array<[RegExp, string]> = [
+  [/phone|telefon|smartfon|смартфон|мобил|mobil/i, '📱'],
+  [/laptop|noutbuk|ноутбук/i, '💻'],
+  [/tablet|planshet|планшет|ipad/i, '📲'],
+  [/watch|soat|часы|часи/i, '⌚️'],
+  [/tv|televizor|телевизор/i, '📺'],
+  [/car|avto|mashina|авто|машина/i, '🚗'],
+  [/fridge|muzlatgich|холодильник/i, '🧊'],
+  [/wash|kir yuvish|стиральн/i, '🧺'],
+  [/mebel|furniture|мебель|divan|диван/i, '🛋️'],
+  [/camera|kamera|камера|fotoapparat/i, '📷'],
+  [/headphone|quloqchin|наушник|airpods/i, '🎧'],
+  [/console|playstation|xbox|game|o'yin|игр/i, '🎮'],
+  [/cloth|kiyim|одежд|ko'ylak/i, '👕'],
+  [/shoe|oyoq|обув|krossovka/i, '👟'],
+];
+
+/** Pick a fallback emoji from a product's category/brand text. */
+export function categoryEmoji(category?: string | null, brand?: string | null): string {
+  const hay = `${category ?? ''} ${brand ?? ''}`;
+  for (const [re, em] of EMOJI_KEYWORDS) if (re.test(hay)) return em;
+  return '📦';
+}

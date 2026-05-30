@@ -36,7 +36,13 @@
     "active": "Faol",
     "inactive": "Nofaol",
     "back": "Orqaga",
-    "reset": "Tozalash"
+    "reset": "Tozalash",
+    "add": "Qo'shish"
+  },
+  "catalogUpload": {
+    "upload": "Yuklash",
+    "tooLarge": "Fayl 5MB dan katta",
+    "notConfigured": "Yuklash sozlanmagan — havolani qo'ying"
   },
   "auth": {
     "loginTitle": "Telegram orqali kirish",
@@ -131,6 +137,8 @@
   "products": {
     "create": "Yangi mahsulot",
     "edit": "Mahsulotni tahrirlash",
+    "photos": "Rasmlar",
+    "photoHint": "Rasm yuklang yoki havola qo'ying",
     "subtitle": "{{count}} ta mahsulot",
     "modalSub": "Katalogdan tanlang yoki qo'lda kiriting.",
     "fromCatalog": "KATALOGDAN",

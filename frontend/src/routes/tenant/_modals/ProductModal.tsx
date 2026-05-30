@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Layers } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { ImageUploadField } from '@/components/ui/ImageUploadField';
+import { ProductThumb } from '@/components/ui/ProductThumb';
 import {
   useCreateProduct, useUpdateProduct, type ProductWrite,
 } from '@/lib/mutations';
@@ -30,6 +33,7 @@ const EMPTY: ProductWrite = {
   cost_price: undefined,
   stock: undefined,
   min_stock_level: undefined,
+  photo_urls: [],
   is_active: true,
 };
 
@@ -45,6 +49,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
   const [attrs, setAttrs] = useState<Record<string, string>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [variantLabel, setVariantLabel] = useState('');
+  const [draftPhoto, setDraftPhoto] = useState('');
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,6 +66,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
         cost_price:       existing.cost_price ?? undefined,
         stock:            existing.stock ?? undefined,
         min_stock_level:  existing.min_stock_level ?? undefined,
+        photo_urls:       existing.photo_urls ?? [],
         is_active:        existing.is_active,
       });
       const raw = (existing.attributes ?? {}) as Record<string, unknown>;
@@ -78,6 +84,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
       setVariantLabel('');
       setAttrs({});
     }
+    setDraftPhoto('');
     setErr(null);
   }, [open, existing]);
 
@@ -258,6 +265,40 @@ export function ProductModal({ open, onClose, existing }: Props) {
               </div>
             </div>
           )}
+
+          {/* Photos — uploaded to archive.org. First photo is the thumbnail. */}
+          <div className="md:col-span-2 mt-1 border-t border-line pt-3">
+            <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
+              {t('products.photos', 'Rasmlar')}
+            </div>
+            {(form.photo_urls?.length ?? 0) > 0 && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {form.photo_urls!.map((url, i) => (
+                  <span key={url + i} className="relative">
+                    <ProductThumb photo={url} category={form.category} brand={form.brand} size={64} />
+                    <button type="button" onClick={() => setF('photo_urls', form.photo_urls!.filter((_, idx) => idx !== i))}
+                            className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-ink text-white">
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <div className="flex-1">
+                <ImageUploadField
+                  value={draftPhoto}
+                  endpoint="/tenant/upload-image"
+                  placeholder={t('products.photoHint', 'Rasm yuklang yoki havola qo‘ying')}
+                  onChange={setDraftPhoto}
+                />
+              </div>
+              <Button type="button" variant="outline" size="md" disabled={!draftPhoto.trim()}
+                      onClick={() => { setF('photo_urls', [...(form.photo_urls ?? []), draftPhoto.trim()]); setDraftPhoto(''); }}>
+                {t('common.add', 'Qo‘shish')}
+              </Button>
+            </div>
+          </div>
 
           <label className="md:col-span-2 mt-1 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={!!form.is_active}

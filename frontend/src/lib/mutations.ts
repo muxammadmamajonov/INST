@@ -370,6 +370,7 @@ export interface ProductWrite {
   description_uz?: string | null;
   description_ru?: string | null;
   attributes?: Record<string, unknown> | null;
+  photo_urls?: string[];
   is_active?: boolean;
 }
 

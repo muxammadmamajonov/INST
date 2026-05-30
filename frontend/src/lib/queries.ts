@@ -270,6 +270,7 @@ export interface ProductRow {
   stock: number | null;
   min_stock_level: number | null;
   attributes: Record<string, unknown>;
+  photo_urls: string[];
   is_active: boolean;
   created_at: string;
 }

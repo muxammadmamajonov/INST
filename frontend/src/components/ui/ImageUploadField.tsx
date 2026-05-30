@@ -10,13 +10,15 @@ import { toast } from '@/lib/feedback';
  *  stores it on archive.org and returns a permanent public URL. You can also
  *  just paste any URL directly. */
 export function ImageUploadField({
-  value, onChange, placeholder = 'https://…', round,
+  value, onChange, placeholder = 'https://…', round, endpoint = '/catalog/upload-image',
 }: {
   value: string;
   onChange: (url: string) => void;
   placeholder?: string;
   /** Round preview (brand logos) vs square (product images). */
   round?: boolean;
+  /** Upload endpoint — '/catalog/upload-image' (platform) or '/tenant/upload-image'. */
+  endpoint?: string;
 }) {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -31,7 +33,7 @@ export function ImageUploadField({
     try {
       const fd = new FormData();
       fd.append('file', f);
-      const res = await api.post<{ url: string }>('/catalog/upload-image', fd, {
+      const res = await api.post<{ url: string }>(endpoint, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       onChange(res.data.url);
