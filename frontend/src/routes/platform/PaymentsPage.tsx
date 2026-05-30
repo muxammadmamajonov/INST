@@ -4,7 +4,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Check, ExternalLink, Loader2, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
-import { MobileHeader, FilterMenu } from '@/components/mobile/primitives';
+import { MobileHeader } from '@/components/mobile/primitives';
+import { MultiSelect } from '@/components/ui/MultiSelect';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePlatformPayments, usePlatformTopups } from '@/lib/queries';
@@ -13,16 +14,14 @@ import { money, shortDate } from '@/lib/format';
 import { toast } from '@/lib/feedback';
 import { cn } from '@/lib/cn';
 
-type Filter = 'all' | 'pending' | 'approved' | 'rejected';
-
 /** Platform · cross-tenant payment oversight. Receipt approval stays with the
  *  tenant — this is HQ's monitoring view (and the Overview "review" CTA). */
 export default function PlatformPaymentsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { locale } = useParams();
-  const [filter, setFilter] = useState<Filter>('all');
-  const q = usePlatformPayments(filter === 'all' ? undefined : filter);
+  const [statuses, setStatuses] = useState<string[]>([]);
+  const q = usePlatformPayments(statuses.length ? statuses.join(',') : undefined);
   const d = q.data;
 
   const stats = [
@@ -62,16 +61,15 @@ export default function PlatformPaymentsPage() {
 
       <TopupReviewSection />
 
-      <div className="mt-4">
-        <FilterMenu
-          value={filter}
-          onChange={setFilter}
-          label={t('common.filter', 'Filtr')}
+      <div className="mt-4 max-w-xs">
+        <MultiSelect
+          value={statuses}
+          onChange={setStatuses}
+          placeholder={t('common.all', 'Hammasi') ?? ''}
           options={[
-            { key: 'all',      label: t('common.all', 'Hammasi') },
-            { key: 'pending',  label: t('status.pending', 'Kutilmoqda') },
-            { key: 'approved', label: t('status.approved', 'Tasdiqlangan') },
-            { key: 'rejected', label: t('status.rejected', 'Rad etilgan') },
+            { value: 'pending',  label: t('status.pending', 'Kutilmoqda') },
+            { value: 'approved', label: t('status.approved', 'Tasdiqlangan') },
+            { value: 'rejected', label: t('status.rejected', 'Rad etilgan') },
           ]}
         />
       </div>

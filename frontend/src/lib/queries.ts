@@ -377,15 +377,19 @@ export interface CatalogCategoryRow {
   brand_count: number;
 }
 export interface CatalogBrandRow {
-  id: string; category_id: string; slug: string; name: string;
+  id: string; category_id: string | null; category_ids: string[]; slug: string; name: string;
   logo_url: string | null; sort_order: number; is_active: boolean;
   model_count: number;
 }
 export interface CatalogModelRow {
-  id: string; brand_id: string; slug: string; name: string;
+  id: string; brand_id: string; category_id: string | null; slug: string; name: string;
   release_year: number | null; image_url: string | null;
   attributes_template: Record<string, string[]>;
-  suggested_price: number | null; sort_order: number; is_active: boolean;
+  sort_order: number; is_active: boolean;
+}
+export interface CatalogColorRow {
+  id: string; slug: string; name_uz: string; name_ru: string;
+  hex: string | null; sort_order: number; is_active: boolean;
 }
 
 export function useCatalogCategories(businessType?: string | null) {
@@ -407,12 +411,55 @@ export function useCatalogBrands(categorySlug: string | null | undefined) {
   });
 }
 
-export function useCatalogModels(brandId: string | null | undefined) {
+export function useCatalogModels(brandId: string | null | undefined, categoryId?: string | null) {
   return useQuery({
-    queryKey: ['catalog', 'models', brandId],
+    queryKey: ['catalog', 'models', brandId, categoryId ?? 'all'],
     enabled: !!brandId,
-    queryFn: async () => (await api.get<CatalogModelRow[]>(`/catalog/brands/${brandId}/models`)).data,
+    queryFn: async () => (await api.get<CatalogModelRow[]>(`/catalog/brands/${brandId}/models`, {
+      params: categoryId ? { category_id: categoryId } : undefined,
+    })).data,
     staleTime: 5 * 60_000,
+  });
+}
+
+/** Flat model list for the platform Products subpage (filter by category/brand + search). */
+export function useCatalogModelsFlat(params: { category_id?: string; brand_id?: string; q?: string }) {
+  return useQuery({
+    queryKey: ['catalog', 'models-flat', params],
+    queryFn: async () => (await api.get<CatalogModelRow[]>('/catalog/models', {
+      params: {
+        category_id: params.category_id || undefined,
+        brand_id: params.brand_id || undefined,
+        q: params.q || undefined,
+      },
+    })).data,
+    staleTime: 60_000,
+  });
+}
+
+export function useCatalogColors() {
+  return useQuery({
+    queryKey: ['catalog', 'colors'],
+    queryFn: async () => (await api.get<CatalogColorRow[]>('/catalog/colors')).data,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** All brands across categories (for the Brands subpage + product create picker). */
+export function useAllCatalogBrands() {
+  return useQuery({
+    queryKey: ['catalog', 'all-brands'],
+    queryFn: async () => {
+      const cats = (await api.get<CatalogCategoryRow[]>('/catalog/categories')).data;
+      const lists = await Promise.all(
+        cats.map((c) => api.get<CatalogBrandRow[]>(`/catalog/categories/${c.slug}/brands`).then((r) => r.data)),
+      );
+      // De-dupe brands shared across categories.
+      const seen = new Map<string, CatalogBrandRow>();
+      for (const list of lists) for (const b of list) if (!seen.has(b.id)) seen.set(b.id, b);
+      return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+    },
+    staleTime: 2 * 60_000,
   });
 }
 

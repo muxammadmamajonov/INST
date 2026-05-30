@@ -33,9 +33,15 @@ async def _unique_slug(db: AsyncSession, base: str) -> str:
 
 
 async def provision_tenant_from_intent(
-    db: AsyncSession, *, user: User, intent: dict[str, Any], trial_days: int = 7,
+    db: AsyncSession, *, user: User, intent: dict[str, Any], trial_days: int | None = None,
 ) -> Tenant:
-    """Create Tenant + owner membership + trial subscription for the given user."""
+    """Create Tenant + owner membership + trial subscription for the given user.
+
+    ``trial_days`` defaults to the platform's ``demo_plan`` config when not given.
+    """
+    if trial_days is None:
+        from app.services.demo_plan import get_config
+        trial_days = int((await get_config(db)).get("trial_days") or 14)
     # Free-form plan code (R36): default to "lite", fall back to "trial" if the
     # intent carried something unusable.
     plan_code = intent.get("plan_code") or "lite"

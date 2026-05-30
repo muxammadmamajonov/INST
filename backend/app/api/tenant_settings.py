@@ -504,18 +504,23 @@ async def invite_staff(
     # Plan cap: refuse to mint another staff if this tenant has already
     # filled their plan's quota. Counts only *active* members so a tenant
     # can churn through hires without artificially inflating the count.
+    # Trial tenants have no Plan row, so their cap comes from the demo_plan config.
     plan = (await db.execute(select(Plan).where(Plan.code == tenant.plan_code))).scalar_one_or_none()
-    if plan is not None and plan.max_staff is not None:
+    max_staff = plan.max_staff if plan is not None else None
+    if plan is None:
+        from app.services.demo_plan import get_config
+        max_staff = (await get_config(db)).get("max_staff")
+    if max_staff is not None:
         active_count = (await db.execute(
             select(_f.count(TenantUser.id)).where(
                 TenantUser.tenant_id == tenant.id,
                 TenantUser.is_active.is_(True),
             )
         )).scalar_one()
-        if active_count >= plan.max_staff:
+        if active_count >= max_staff:
             raise HTTPException(
                 status.HTTP_402_PAYMENT_REQUIRED,
-                f"plan_staff_limit_reached:{plan.max_staff}",
+                f"plan_staff_limit_reached:{max_staff}",
             )
 
     # Upsert the user (they may not have logged in yet).

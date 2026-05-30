@@ -24,7 +24,6 @@ export interface PickedProduct {
   category_slug:    string;
   variant_label:    string;
   attributes:       Record<string, string>;
-  suggested_price:  number | null;
 }
 
 type Step = 'category' | 'brand' | 'model' | 'variant';
@@ -58,7 +57,9 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
   const segmented = !!bizType && bizType !== 'general' && bizType !== 'other';
   const cats     = useCatalogCategories(segmented && !showAll ? bizType : null);
   const brands   = useCatalogBrands(catSlug);
-  const models   = useCatalogModels(brandId);
+  // Brands can span categories now, so scope models to the chosen category.
+  const catId    = cats.data?.find((c) => c.slug === catSlug)?.id ?? null;
+  const models   = useCatalogModels(brandId, catId);
 
   // Reset on close
   useEffect(() => {
@@ -114,7 +115,6 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
       category_slug:    catSlug ?? '',
       variant_label:    label,
       attributes:       variant,
-      suggested_price:  model.suggested_price,
     });
     onClose();
   };
@@ -232,7 +232,7 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold">{m.name}</div>
                     <div className="truncate text-[12px] text-muted">
-                      {m.release_year ?? '—'} · {m.suggested_price ? new Intl.NumberFormat('uz').format(m.suggested_price) + ' UZS' : '—'}
+                      {m.release_year ?? '—'}
                     </div>
                   </div>
                   <ChevronRight size={16} className="shrink-0 text-muted" />
@@ -248,11 +248,6 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
           <div className="rounded-xl bg-cream p-4">
             <div className="text-[11px] uppercase tracking-wider text-muted">{brandName}</div>
             <div className="text-[16px] font-semibold">{model.name}</div>
-            {model.suggested_price && (
-              <div className="mt-1 text-[12px] text-ink-soft">
-                {t('catalog.suggestedPrice')}: <span className="font-medium tabular-nums">{new Intl.NumberFormat('uz').format(model.suggested_price)} UZS</span>
-              </div>
-            )}
           </div>
 
           {Object.entries(model.attributes_template || {}).map(([axis, options]) => (

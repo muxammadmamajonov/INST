@@ -207,9 +207,11 @@ async def platform_payments(
     )
     if status_filter:
         try:
-            q = q.where(Payment.status == PaymentStatus(status_filter))
+            statuses = [PaymentStatus(s.strip()) for s in status_filter.split(",") if s.strip()]
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
+        if statuses:
+            q = q.where(Payment.status.in_(statuses))
     rows = (await db.execute(q.limit(min(limit, 200)))).all()
     items = [
         {
@@ -1030,20 +1032,26 @@ async def list_audit(
     _require_platform(user)
     q = select(AuditLog)
     cnt = select(func.count(AuditLog.id))
+    # ``action`` and ``tenant_id`` accept comma-separated lists (multi-select
+    # filters); any action token ending with "." is a category prefix.
     if action:
-        if action.endswith("."):       # category, e.g. "tenant." → all tenant.* actions
-            q = q.where(AuditLog.action.like(f"{action}%"))
-            cnt = cnt.where(AuditLog.action.like(f"{action}%"))
-        else:
-            q = q.where(AuditLog.action == action)
-            cnt = cnt.where(AuditLog.action == action)
+        tokens = [a for a in (s.strip() for s in action.split(",")) if a]
+        if tokens:
+            from sqlalchemy import or_ as _or
+            clauses = [
+                AuditLog.action.like(f"{tok}%") if tok.endswith(".") else AuditLog.action == tok
+                for tok in tokens
+            ]
+            q = q.where(_or(*clauses))
+            cnt = cnt.where(_or(*clauses))
     if tenant_id:
         try:
-            tid = UUID(tenant_id)
+            tids = [UUID(s.strip()) for s in tenant_id.split(",") if s.strip()]
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
-        q = q.where(AuditLog.tenant_id == tid)
-        cnt = cnt.where(AuditLog.tenant_id == tid)
+        if tids:
+            q = q.where(AuditLog.tenant_id.in_(tids))
+            cnt = cnt.where(AuditLog.tenant_id.in_(tids))
     if date_from:
         from datetime import date as _date
         try:

@@ -52,26 +52,25 @@ class CatalogCategory(Base, TimestampMixin):
     sort_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-    brands: Mapped[list["CatalogBrand"]] = relationship(
-        back_populates="category", cascade="all, delete-orphan",
-    )
-
 
 class CatalogBrand(Base, TimestampMixin):
     __tablename__ = "catalog_brands"
 
     id: Mapped[uuid_pk]
-    category_id: Mapped[UUID] = mapped_column(
+    # Legacy single category (the brand's "primary" category). Kept for the
+    # uniqueness constraint + back-compat; ``category_ids`` is the source of
+    # truth now that a brand (e.g. Apple, Samsung) spans many categories.
+    category_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("catalog_categories.id", ondelete="CASCADE"),
-        nullable=False, index=True,
+        nullable=True, index=True,
     )
+    category_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     slug: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     logo_url: Mapped[str | None] = mapped_column(String(500))
     sort_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-    category: Mapped["CatalogCategory"] = relationship(back_populates="brands")
     models: Mapped[list["CatalogModel"]] = relationship(
         back_populates="brand", cascade="all, delete-orphan",
     )
@@ -89,6 +88,12 @@ class CatalogModel(Base, TimestampMixin):
         ForeignKey("catalog_brands.id", ondelete="CASCADE"),
         nullable=False, index=True,
     )
+    # Which category's field-schema applies to this model. A brand can now span
+    # several categories, so the model pins exactly one.
+    category_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("catalog_categories.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
     slug: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     release_year: Mapped[int | None] = mapped_column(Integer)
@@ -96,7 +101,6 @@ class CatalogModel(Base, TimestampMixin):
     # Per-model selected values keyed by the category axis key, e.g.
     # {"color": ["black","white"], "storage": [128, 256, 512]}.
     attributes_template: Mapped[dict] = mapped_column(JSON, default=dict)
-    suggested_price: Mapped[int | None] = mapped_column(Integer)  # UZS, indicative only
     sort_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -119,3 +123,19 @@ class CatalogModel(Base, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("brand_id", "slug", "tenant_id", name="uq_model_brand_slug_tenant"),
     )
+
+
+class CatalogColor(Base, TimestampMixin):
+    """Global colour taxonomy (uz/ru names + hex). Categories expose a "color"
+    field whose options come from this list, so colour is consistent across
+    every product."""
+
+    __tablename__ = "catalog_colors"
+
+    id: Mapped[uuid_pk]
+    slug: Mapped[str] = mapped_column(String(48), nullable=False, unique=True, index=True)
+    name_uz: Mapped[str] = mapped_column(String(48), nullable=False)
+    name_ru: Mapped[str] = mapped_column(String(48), nullable=False)
+    hex: Mapped[str | None] = mapped_column(String(9))
+    sort_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

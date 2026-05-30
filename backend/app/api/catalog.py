@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
 from app.db import get_db
-from app.models import CatalogBrand, CatalogCategory, CatalogModel, User
+from app.models import CatalogBrand, CatalogCategory, CatalogColor, CatalogModel, User
 from app.models.enums import PlatformRole
 from app.services.media import upload_image as _store_image
 
@@ -62,14 +62,15 @@ def _category_dict(c: CatalogCategory, brand_count: int = 0) -> dict:
 
 def _brand_dict(b: CatalogBrand, model_count: int = 0) -> dict:
     return {
-        "id":          str(b.id),
-        "category_id": str(b.category_id),
-        "slug":        b.slug,
-        "name":        b.name,
-        "logo_url":    b.logo_url,
-        "sort_order":  b.sort_order,
-        "is_active":   b.is_active,
-        "model_count": model_count,
+        "id":           str(b.id),
+        "category_id":  str(b.category_id) if b.category_id else None,
+        "category_ids": [str(c) for c in (b.category_ids or [])],
+        "slug":         b.slug,
+        "name":         b.name,
+        "logo_url":     b.logo_url,
+        "sort_order":   b.sort_order,
+        "is_active":    b.is_active,
+        "model_count":  model_count,
     }
 
 
@@ -77,16 +78,23 @@ def _model_dict(m: CatalogModel) -> dict:
     return {
         "id":                  str(m.id),
         "brand_id":            str(m.brand_id),
+        "category_id":         str(m.category_id) if m.category_id else None,
         "slug":                m.slug,
         "name":                m.name,
         "release_year":        m.release_year,
         "image_url":           m.image_url,
         "attributes_template": m.attributes_template or {},
-        "suggested_price":     m.suggested_price,
         "sort_order":          m.sort_order,
         "is_active":           m.is_active,
         "status":              m.status,
         "tenant_id":           str(m.tenant_id) if m.tenant_id else None,
+    }
+
+
+def _color_dict(c: CatalogColor) -> dict:
+    return {
+        "id": str(c.id), "slug": c.slug, "name_uz": c.name_uz, "name_ru": c.name_ru,
+        "hex": c.hex, "sort_order": c.sort_order, "is_active": c.is_active,
     }
 
 
@@ -101,17 +109,21 @@ async def list_categories(
     only categories tagged with that segment — plus untagged "universal"
     categories — are returned, so a furniture shop doesn't wade through phones.
     """
-    rows = (await db.execute(
-        select(
-            CatalogCategory,
-            func.count(CatalogBrand.id).label("brand_count"),
-        )
-        .outerjoin(CatalogBrand, CatalogBrand.category_id == CatalogCategory.id)
-        .where(CatalogCategory.is_active.is_(True))
-        .group_by(CatalogCategory.id)
+    cats = (await db.execute(
+        select(CatalogCategory).where(CatalogCategory.is_active.is_(True))
         .order_by(CatalogCategory.sort_order, CatalogCategory.name_uz)
-    )).all()
-    out = [_category_dict(c, brand_count=int(cnt or 0)) for (c, cnt) in rows]
+    )).scalars().all()
+    # Brand counts honour multi-category membership (category_ids), so a brand
+    # shared by several categories is counted in each. Catalog is small enough
+    # to tally in Python rather than a JSON-containment join.
+    brands = (await db.execute(
+        select(CatalogBrand).where(CatalogBrand.is_active.is_(True))
+    )).scalars().all()
+    counts: dict[str, int] = {}
+    for b in brands:
+        for cid in (b.category_ids or ([b.category_id] if b.category_id else [])):
+            counts[str(cid)] = counts.get(str(cid), 0) + 1
+    out = [_category_dict(c, brand_count=counts.get(str(c.id), 0)) for c in cats]
     if business_type and business_type not in ("general", "other"):
         out = [
             c for c in out
@@ -128,29 +140,66 @@ async def list_brands_for_category(
     cat = (await db.execute(select(CatalogCategory).where(CatalogCategory.slug == slug))).scalar_one_or_none()
     if cat is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "category_not_found")
-    rows = (await db.execute(
-        select(
-            CatalogBrand,
-            func.count(CatalogModel.id).label("model_count"),
-        )
-        .outerjoin(CatalogModel, CatalogModel.brand_id == CatalogBrand.id)
-        .where(CatalogBrand.category_id == cat.id, CatalogBrand.is_active.is_(True))
-        .group_by(CatalogBrand.id)
+    cid = str(cat.id)
+    all_brands = (await db.execute(
+        select(CatalogBrand).where(CatalogBrand.is_active.is_(True))
         .order_by(CatalogBrand.sort_order, CatalogBrand.name)
-    )).all()
-    return [_brand_dict(b, model_count=int(cnt or 0)) for (b, cnt) in rows]
+    )).scalars().all()
+    brands = [
+        b for b in all_brands
+        if cid in [str(x) for x in (b.category_ids or [])]
+        or (b.category_id and str(b.category_id) == cid)
+    ]
+    # Model counts scoped to this category (a brand's models can span categories).
+    counts = dict((await db.execute(
+        select(CatalogModel.brand_id, func.count(CatalogModel.id))
+        .where(CatalogModel.category_id == cat.id)
+        .group_by(CatalogModel.brand_id)
+    )).all())
+    return [_brand_dict(b, model_count=int(counts.get(b.id, 0))) for b in brands]
 
 
 @router.get("/brands/{brand_id}/models")
 async def list_models_for_brand(
     brand_id: UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
+    category_id: UUID | None = None,
 ) -> list[dict]:
+    q = select(CatalogModel).where(
+        CatalogModel.brand_id == brand_id,
+        CatalogModel.is_active.is_(True),
+    )
+    if category_id is not None:
+        q = q.where(CatalogModel.category_id == category_id)
     rows = (await db.execute(
-        select(CatalogModel).where(
-            CatalogModel.brand_id == brand_id,
-            CatalogModel.is_active.is_(True),
-        ).order_by(CatalogModel.sort_order, CatalogModel.name)
+        q.order_by(CatalogModel.sort_order, CatalogModel.name)
+    )).scalars().all()
+    return [_model_dict(m) for m in rows]
+
+
+@router.get("/models")
+async def list_models(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    category_id: UUID | None = None,
+    brand_id: UUID | None = None,
+    q: str | None = None,
+    limit: int = 500,
+) -> list[dict]:
+    """Flat model list for the platform Products subpage — filter by category /
+    brand and free-text search the name/slug."""
+    query = select(CatalogModel)
+    if category_id is not None:
+        query = query.where(CatalogModel.category_id == category_id)
+    if brand_id is not None:
+        query = query.where(CatalogModel.brand_id == brand_id)
+    if q:
+        like = f"%{q.strip()}%"
+        query = query.where(
+            func.lower(CatalogModel.name).like(func.lower(like))
+            | func.lower(CatalogModel.slug).like(func.lower(like))
+        )
+    rows = (await db.execute(
+        query.order_by(CatalogModel.sort_order, CatalogModel.name).limit(min(limit, 1000))
     )).scalars().all()
     return [_model_dict(m) for m in rows]
 
@@ -183,24 +232,33 @@ class CategoryIn(BaseModel):
 
 
 class BrandIn(BaseModel):
-    category_id: UUID
-    slug:        str = Field(min_length=2, max_length=48, pattern=r"^[a-z0-9-]+$")
-    name:        str = Field(min_length=1, max_length=80)
-    logo_url:    str | None = None
-    sort_order:  int = 100
-    is_active:   bool = True
+    category_ids: list[UUID] = Field(min_length=1)
+    slug:         str = Field(min_length=2, max_length=48, pattern=r"^[a-z0-9-]+$")
+    name:         str = Field(min_length=1, max_length=80)
+    logo_url:     str | None = None
+    sort_order:   int = 100
+    is_active:    bool = True
 
 
 class ModelIn(BaseModel):
     brand_id:            UUID
+    category_id:         UUID
     slug:                str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9-]+$")
     name:                str = Field(min_length=1, max_length=120)
     release_year:        int | None = None
     image_url:           str | None = None
     attributes_template: dict = Field(default_factory=dict)
-    suggested_price:     int | None = None
     sort_order:          int = 100
     is_active:           bool = True
+
+
+class ColorIn(BaseModel):
+    slug:    str = Field(min_length=1, max_length=48, pattern=r"^[a-z0-9-]+$")
+    name_uz: str = Field(min_length=1, max_length=48)
+    name_ru: str = Field(min_length=1, max_length=48)
+    hex:     str | None = Field(default=None, max_length=9)
+    sort_order: int = 100
+    is_active:  bool = True
 
 
 @router.post("/categories", status_code=status.HTTP_201_CREATED)
@@ -256,7 +314,12 @@ async def create_brand(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     _require_platform_admin(user)
-    b = CatalogBrand(**body.model_dump())
+    cids = [str(c) for c in body.category_ids]
+    b = CatalogBrand(
+        slug=body.slug, name=body.name, logo_url=body.logo_url,
+        sort_order=body.sort_order, is_active=body.is_active,
+        category_ids=cids, category_id=body.category_ids[0],
+    )
     db.add(b)
     await db.commit()
     await db.refresh(b)
@@ -274,8 +337,13 @@ async def update_brand(
     b = (await db.execute(select(CatalogBrand).where(CatalogBrand.id == brand_id))).scalar_one_or_none()
     if b is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "brand_not_found")
-    for k, v in body.model_dump().items():
-        setattr(b, k, v)
+    b.slug = body.slug
+    b.name = body.name
+    b.logo_url = body.logo_url
+    b.sort_order = body.sort_order
+    b.is_active = body.is_active
+    b.category_ids = [str(c) for c in body.category_ids]
+    b.category_id = body.category_ids[0]
     await db.commit()
     await db.refresh(b)
     return _brand_dict(b)
@@ -338,4 +406,65 @@ async def delete_model(
     if m is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "model_not_found")
     await db.delete(m)
+    await db.commit()
+
+
+# ── colours taxonomy ─────────────────────────────────────────────────────────
+
+@router.get("/colors")
+async def list_colors(db: Annotated[AsyncSession, Depends(get_db)]) -> list[dict]:
+    """Public: the global colour palette (uz/ru + hex)."""
+    rows = (await db.execute(
+        select(CatalogColor).where(CatalogColor.is_active.is_(True))
+        .order_by(CatalogColor.sort_order, CatalogColor.name_uz)
+    )).scalars().all()
+    return [_color_dict(c) for c in rows]
+
+
+@router.post("/colors", status_code=status.HTTP_201_CREATED)
+async def create_color(
+    body: ColorIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform_admin(user)
+    existing = (await db.execute(select(CatalogColor).where(CatalogColor.slug == body.slug))).scalar_one_or_none()
+    if existing is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "color_exists")
+    c = CatalogColor(**body.model_dump())
+    db.add(c)
+    await db.commit()
+    await db.refresh(c)
+    return _color_dict(c)
+
+
+@router.patch("/colors/{color_id}")
+async def update_color(
+    color_id: UUID,
+    body: ColorIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    _require_platform_admin(user)
+    c = (await db.execute(select(CatalogColor).where(CatalogColor.id == color_id))).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "color_not_found")
+    for k, v in body.model_dump().items():
+        setattr(c, k, v)
+    await db.commit()
+    await db.refresh(c)
+    return _color_dict(c)
+
+
+@router.delete("/colors/{color_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_color(
+    color_id: UUID,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    _require_platform_admin(user)
+    c = (await db.execute(select(CatalogColor).where(CatalogColor.id == color_id))).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "color_not_found")
+    await db.delete(c)
     await db.commit()

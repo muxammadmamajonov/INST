@@ -211,7 +211,7 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
       product_id: null,
       product_name: `${p.brand_name} ${p.model_name}`.trim(),
       variant_label: p.variant_label,
-      unit_price: p.suggested_price || 0,
+      unit_price: 0,
     });
   };
 
