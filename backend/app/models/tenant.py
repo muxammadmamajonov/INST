@@ -121,8 +121,8 @@ class TenantSubscription(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
-    starts_at: Mapped[datetime] = mapped_column(nullable=False)
-    ends_at: Mapped[datetime | None]
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     amount: Mapped[money]
     notes: Mapped[str | None] = mapped_column(String(500))
 

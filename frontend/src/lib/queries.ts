@@ -599,6 +599,7 @@ export function useTenantStaff() {
 export interface AdminRow {
   id: string; telegram_id: number; telegram_username: string | null;
   first_name: string | null; last_name: string | null;
+  photo_url: string | null;
   platform_role: string; is_active: boolean;
   last_seen_at: string | null; created_at: string;
 }

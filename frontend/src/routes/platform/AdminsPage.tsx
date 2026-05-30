@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link2, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Link2, Loader2, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
-import { DataTable, type Column } from '@/components/ui/DataTable';
+import { Modal } from '@/components/ui/Modal';
 import { usePlatformAdmins, type AdminRow } from '@/lib/queries';
 import { useUpdateAdmin, useRemoveAdmin } from '@/lib/mutations';
 import { confirmDialog, toast } from '@/lib/feedback';
@@ -15,74 +15,18 @@ import { MobileHeader } from '@/components/mobile/primitives';
 import { InviteAdminModal } from './_modals/InviteAdminModal';
 import { AdminInviteLinkModal } from './_modals/AdminInviteLinkModal';
 
+const ROLE_LABEL: Record<string, string> = { super_admin: 'SUPER ADMIN', support: 'SUPPORT' };
+
 export default function PlatformAdminsPage() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [detail, setDetail] = useState<AdminRow | null>(null);
   const q = usePlatformAdmins();
   const rows = q.data ?? [];
-  const upd = useUpdateAdmin();
-  const del = useRemoveAdmin();
 
-  const fail = (ex: unknown) => {
-    const e = ex as { response?: { data?: { detail?: string } } };
-    toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
-  };
-  const onRole = async (a: AdminRow, role: string) => {
-    if (role === a.platform_role) return;
-    try { await upd.mutateAsync({ id: a.id, body: { role } }); } catch (ex) { fail(ex); }
-  };
-  const onToggle = async (a: AdminRow) => {
-    try { await upd.mutateAsync({ id: a.id, body: { is_active: !a.is_active } }); } catch (ex) { fail(ex); }
-  };
-  const onRemove = async (a: AdminRow) => {
-    if (!(await confirmDialog({ message: t('platformAdmins.removeConfirm', { name: a.first_name ?? a.telegram_username ?? a.telegram_id, defaultValue: 'Bu adminni olib tashlashni istaysizmi?' }), danger: true, confirmLabel: t('common.delete') }))) return;
-    try { await del.mutateAsync(a.id); } catch (ex) { fail(ex); }
-  };
-
-  const columns: Column<AdminRow>[] = [
-    {
-      key: 'who', label: t('platformAdmins.colUser'), width: '1.6fr',
-      render: (a) => (
-        <span className="flex items-center gap-3 min-w-0">
-          <Avatar name={a.first_name ?? a.telegram_username ?? '?'} size="sm" />
-          <span className="min-w-0">
-            <div className="truncate font-medium">{a.first_name} {a.last_name ?? ''}</div>
-            <div className="truncate text-[12px] text-muted">
-              {a.telegram_username ? `@${a.telegram_username}` : `tg ${a.telegram_id}`}
-            </div>
-          </span>
-        </span>
-      ),
-    },
-    { key: 'role',  label: t('platformAdmins.colRole'),    width: '160px',
-      render: (a) => (
-        <select
-          value={a.platform_role}
-          disabled={upd.isPending}
-          onChange={(e) => onRole(a, e.target.value)}
-          className="rounded-pill border border-line bg-surface px-3 py-1 text-[12px]"
-        >
-          <option value="super_admin">SUPER ADMIN</option>
-          <option value="support">SUPPORT</option>
-        </select>
-      ) },
-    { key: 'state', label: t('platformAdmins.colStatus'),  width: '120px',
-      render: (a) => (
-        <button onClick={() => onToggle(a)} disabled={upd.isPending} className="text-left">
-          {a.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
-        </button>
-      ) },
-    { key: 'seen',  label: t('platformAdmins.colSeen'), width: '150px', align: 'right', sortValue: (a) => a.last_seen_at ?? '',
-      render: (a) => <span className="tabular-nums text-muted">{shortDate(a.last_seen_at)}</span> },
-    { key: 'actions', label: '', width: '64px', align: 'right',
-      render: (a) => (
-        <button onClick={() => onRemove(a)} disabled={del.isPending} title={t('common.delete')}
-                className="grid h-8 w-8 place-items-center rounded-lg border border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
-          <Trash2 size={14} />
-        </button>
-      ) },
-  ];
+  const adminName = (a: AdminRow) =>
+    [a.first_name, a.last_name].filter(Boolean).join(' ') || a.telegram_username || `tg ${a.telegram_id}`;
 
   return (
     <>
@@ -107,60 +51,135 @@ export default function PlatformAdminsPage() {
         <MobileHeader title={t('nav.admins')} subtitle={t('platformAdmins.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('platformAdmins.invite')} />
       </div>
 
-      {/* ── Mobile card list ─────────────────────────────────────────── */}
-      <div className="md:hidden">
-        {q.isLoading && <div className="rounded-card border border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
-        {!q.isLoading && rows.length === 0 && (
-          <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('platformAdmins.emptyTitle')}</div>
-        )}
-        <ul className="space-y-2.5">
+      {q.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
+      {!q.isLoading && rows.length === 0 && (
+        <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
+          <ShieldCheck size={20} className="text-muted" />
+          <h3 className="text-lg font-semibold">{t('platformAdmins.emptyTitle')}</h3>
+          <p className="max-w-md text-sm text-muted">{t('platformAdmins.emptyBody')}</p>
+        </div>
+      )}
+
+      {/* List — tap a row to open the profile card. */}
+      {rows.length > 0 && (
+        <ul className="card divide-y divide-line overflow-hidden p-0">
           {rows.map((a) => (
-            <li key={a.id} className="rounded-card border border-line bg-surface p-4">
-              <div className="flex items-center gap-3">
-                <Avatar name={a.first_name ?? a.telegram_username ?? '?'} size="sm" />
+            <li key={a.id}>
+              <button onClick={() => setDetail(a)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-ink/5 md:px-5">
+                <Avatar name={adminName(a)} photoUrl={a.photo_url} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold">{a.first_name} {a.last_name ?? ''}</div>
+                  <div className="truncate text-sm font-semibold">{adminName(a)}</div>
                   <div className="truncate text-[12px] text-muted">
-                    {a.telegram_username ? `@${a.telegram_username}` : `tg ${a.telegram_id}`} · {t('platformAdmins.colSeen')}: {shortDate(a.last_seen_at)}
+                    {a.telegram_username ? `@${a.telegram_username}` : `tg ${a.telegram_id}`}
                   </div>
                 </div>
-                <button onClick={() => onToggle(a)} disabled={upd.isPending}>
-                  {a.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
-                </button>
-              </div>
-              <div className="mt-3 flex items-center gap-2">
-                <select
-                  value={a.platform_role}
-                  disabled={upd.isPending}
-                  onChange={(e) => onRole(a, e.target.value)}
-                  className="h-9 flex-1 rounded-xl border border-line bg-cream px-3 text-[13px]"
-                >
-                  <option value="super_admin">SUPER ADMIN</option>
-                  <option value="support">SUPPORT</option>
-                </select>
-                <button onClick={() => onRemove(a)} disabled={del.isPending} title={t('common.delete')}
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
-                  <Trash2 size={15} />
-                </button>
-              </div>
+                <Badge tone={a.platform_role === 'super_admin' ? 'accent' : 'neutral'}>{ROLE_LABEL[a.platform_role] ?? a.platform_role}</Badge>
+                {a.is_active
+                  ? <span className="hidden sm:inline-flex"><Badge tone="success">{t('common.active')}</Badge></span>
+                  : <span className="hidden sm:inline-flex"><Badge tone="neutral">{t('common.inactive')}</Badge></span>}
+                <ChevronRight size={16} className="shrink-0 text-muted" />
+              </button>
             </li>
           ))}
         </ul>
-      </div>
+      )}
 
-      <div className="hidden md:block">
-        <DataTable
-          columns={columns}
-          rows={rows}
-          isLoading={q.isLoading}
-          isError={q.isError}
-          rowKey={(r) => r.id}
-          emptyTitle={t('platformAdmins.emptyTitle')}
-          emptyBody={t('platformAdmins.emptyBody')}
-        />
-      </div>
       <InviteAdminModal open={open} onClose={() => setOpen(false)} />
       <AdminInviteLinkModal open={linkOpen} onClose={() => setLinkOpen(false)} />
+      <AdminDetailModal admin={detail} onClose={() => setDetail(null)} name={detail ? adminName(detail) : ''} />
     </>
+  );
+}
+
+function AdminDetailModal({ admin, onClose, name }: { admin: AdminRow | null; onClose: () => void; name: string }) {
+  const { t } = useTranslation();
+  const upd = useUpdateAdmin();
+  const del = useRemoveAdmin();
+  const [role, setRole] = useState('support');
+  const [active, setActive] = useState(true);
+
+  useEffect(() => {
+    if (admin) { setRole(admin.platform_role); setActive(admin.is_active); }
+  }, [admin]);
+
+  if (!admin) return null;
+
+  const fail = (ex: unknown) => {
+    const e = ex as { response?: { data?: { detail?: string } } };
+    toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
+  };
+
+  const saveRole = async (next: string) => {
+    setRole(next);
+    if (next === admin.platform_role) return;
+    try { await upd.mutateAsync({ id: admin.id, body: { role: next } }); toast.success(t('common.saved', 'Saqlandi')); }
+    catch (ex) { setRole(admin.platform_role); fail(ex); }
+  };
+  const toggleActive = async () => {
+    const next = !active; setActive(next);
+    try { await upd.mutateAsync({ id: admin.id, body: { is_active: next } }); }
+    catch (ex) { setActive(!next); fail(ex); }
+  };
+  const onRemove = async () => {
+    if (!(await confirmDialog({ message: t('platformAdmins.removeConfirm', { name, defaultValue: 'Bu adminni olib tashlashni istaysizmi?' }), danger: true, confirmLabel: t('common.delete') }))) return;
+    try { await del.mutateAsync(admin.id); onClose(); }
+    catch (ex) { fail(ex); }
+  };
+
+  return (
+    <Modal open={!!admin} onClose={onClose} title={t('platformAdmins.profileTitle', 'Admin profili')}>
+      {/* Profile card */}
+      <div className="flex flex-col items-center gap-3 rounded-card border border-line bg-cream p-6 text-center">
+        <Avatar name={name} photoUrl={admin.photo_url} size="lg" />
+        <div>
+          <div className="text-lg font-semibold">{name}</div>
+          {admin.telegram_username && (
+            <a href={`https://t.me/${admin.telegram_username}`} target="_blank" rel="noreferrer" className="text-sm text-accent hover:underline">
+              @{admin.telegram_username}
+            </a>
+          )}
+          <div className="mt-1 text-[12px] text-muted">
+            {t('platformAdmins.colSeen')}: {shortDate(admin.last_seen_at)}
+          </div>
+        </div>
+        {active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
+      </div>
+
+      {/* Edit role */}
+      <div className="mt-5">
+        <div className="mb-1.5 text-[11px] uppercase tracking-wider text-muted">{t('platformAdmins.colRole')}</div>
+        <div className="flex gap-2">
+          {(['super_admin', 'support'] as const).map((r) => (
+            <button key={r} onClick={() => saveRole(r)} disabled={upd.isPending}
+                    className={`flex-1 rounded-xl border px-3 py-2.5 text-[13px] font-semibold transition ${
+                      role === r ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5'}`}>
+              {ROLE_LABEL[r]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Active toggle */}
+      <button onClick={toggleActive} disabled={upd.isPending}
+              className="mt-3 flex w-full items-center justify-between rounded-xl border border-line px-4 py-3 text-sm hover:bg-ink/5">
+        <span>{t('platformAdmins.activeToggle', 'Faol holati')}</span>
+        <span className={`relative h-6 w-11 rounded-full transition ${active ? 'bg-success' : 'bg-line'}`}>
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${active ? 'left-[22px]' : 'left-0.5'}`} />
+        </span>
+      </button>
+
+      {/* Delete */}
+      <div className="mt-5 border-t border-line pt-4">
+        <Button variant="outline" size="md" onClick={onRemove} disabled={del.isPending}
+                className="w-full border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]">
+          {del.isPending ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+          {t('platformAdmins.remove', 'Adminni olib tashlash')}
+        </Button>
+      </div>
+
+      <button onClick={onClose} className="mt-3 flex w-full items-center justify-center gap-1.5 py-2 text-[13px] text-muted hover:text-ink">
+        <X size={14} /> {t('common.close', 'Yopish')}
+      </button>
+    </Modal>
   );
 }

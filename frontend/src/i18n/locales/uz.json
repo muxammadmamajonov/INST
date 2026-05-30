@@ -84,8 +84,14 @@
     },
     "business": {
       "title": "💼 Biznesim bor — Muddato'ni sinab ko'raman",
-      "body": "7 kunlik bepul demo. To'lov kerakmas. Bir necha qadamda o'z do'koningiz tayyor.",
-      "cta": "Demo so'rash"
+      "body": "14 kunlik bepul demo. To'lov kerakmas. Bir necha qadamda o'z do'koningiz tayyor.",
+      "cta": "Demo so'rash",
+      "formTitle": "Biznesingizni oching",
+      "formBody": "14 kunlik bepul demo. Karta shart emas — hoziroq boshlang.",
+      "nameLabel": "Biznes nomi",
+      "namePh": "Masalan: Bismillah Electronics",
+      "nameErr": "Biznes nomini kiriting (kamida 2 harf)",
+      "formCta": "Demoni boshlash"
     },
     "staff": {
       "title": "👥 Biror biznesga xodim sifatida ulanmoqchiman",
@@ -579,7 +585,10 @@
     "invite": "Admin qo'shish",
     "emptyTitle": "Hali admin yo'q",
     "emptyBody": "Yangi admin qo'shing — Telegram ID orqali yoki bir martalik taklif havolasi orqali.",
-    "removeConfirm": "{{name}} adminini olib tashlashni istaysizmi?"
+    "removeConfirm": "{{name}} adminini olib tashlashni istaysizmi?",
+    "profileTitle": "Admin profili",
+    "activeToggle": "Faol holati",
+    "remove": "Adminni olib tashlash"
   },
   "platformAds": {
     "subtitle": "{{count}} ta kampaniya",

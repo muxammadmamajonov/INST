@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, Loader2 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, setSessionToken } from '@/lib/api';
 import { getTelegramWebApp, isInsideTelegramClient } from '@/lib/telegram';
 import { Logo } from '@/components/layout/Logo';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
@@ -88,27 +88,23 @@ export default function JoinPage() {
       if (!initData) {
         throw new Error(t('join.openInTelegramFirst'));
       }
-      if (ctx?.kind === 'customer') {
-        await api.post(`/inv/${token}/claim`, {
-          init_data: initData,
-          full_name: fullName,
-          phone,
-          passport_series: passSeries || null,
-          passport_number: passNumber || null,
-          jshshir: jshshir || null,
-          birthdate: birthdate || null,
-          address: address || null,
-          locale: 'uz',
-          extra,
-        });
-      } else {
-        await api.post(`/inv/${token}/claim`, {
-          init_data: initData,
-          first_name: firstName,
-          last_name: lastName || null,
-          phone,
-          locale: 'uz',
-        });
+      const payload = ctx?.kind === 'customer'
+        ? {
+            init_data: initData, full_name: fullName, phone,
+            passport_series: passSeries || null, passport_number: passNumber || null,
+            jshshir: jshshir || null, birthdate: birthdate || null,
+            address: address || null, locale: 'uz', extra,
+          }
+        : { init_data: initData, first_name: firstName, last_name: lastName || null, phone, locale: 'uz' };
+      const res = await api.post<{ token?: string }>(`/inv/${token}/claim`, payload);
+      // Log the joiner straight in and send them to their dashboard — a full
+      // reload re-bootstraps the session and the app routes them by persona, so
+      // there's no second login and no "link expired" if they reload.
+      if (res.data?.token) {
+        setSessionToken(res.data.token);
+        setDone(true);
+        setTimeout(() => { window.location.replace('/'); }, 1200);
+        return;
       }
       setDone(true);
     } catch (ex) {
@@ -146,6 +142,9 @@ export default function JoinPage() {
                 ? t('join.doneAdmin', 'Siz platforma admini sifatida qo‘shildingiz.')
                 : t('join.doneStaff')}
           </p>
+          <div className="mt-4 inline-flex items-center gap-2 text-[13px] text-muted">
+            <Loader2 size={15} className="animate-spin" /> {t('join.redirecting', 'Panelga yo‘naltirilmoqda…')}
+          </div>
         </div>
       </main>
     );

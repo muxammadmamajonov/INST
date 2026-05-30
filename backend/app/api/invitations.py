@@ -432,4 +432,14 @@ async def claim_invitation(
     # TODO Round 18: notify_tenant_target so the tenant's bot pings the owner
     # ("Yangi mijoz qo'shildi: Ali Valiyev (+998…)").
 
-    return {"ok": True, "kind": inv.kind, "telegram_id": u.id, "user_id": str(user.id)}
+    # Issue a session token so the Mini-App can log the joiner straight into
+    # their dashboard — no second login, no "link expired" on reload.
+    from app.core.security import issue_token
+    return {
+        "ok": True,
+        "kind": inv.kind,
+        "role": inv.role,
+        "telegram_id": u.id,
+        "user_id": str(user.id),
+        "token": issue_token(user_id=str(user.id)),
+    }

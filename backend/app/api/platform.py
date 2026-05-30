@@ -592,6 +592,7 @@ async def list_admins(
                 "telegram_username": u.telegram_username,
                 "first_name": u.first_name,
                 "last_name": u.last_name,
+                "photo_url": u.photo_url,
                 "platform_role": u.platform_role.value if u.platform_role else None,
                 "is_active": u.is_active,
                 "last_seen_at": u.last_seen_at.isoformat() if u.last_seen_at else None,

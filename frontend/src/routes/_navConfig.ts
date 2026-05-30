@@ -91,10 +91,10 @@ export function sidebarFor(persona: 'platform' | 'tenant' | 'staff' | 'client', 
 
 export function bottomNavFor(persona: 'platform' | 'tenant' | 'staff' | 'client', locale: string, t: (k: string) => string): BottomNavItem[] {
   if (persona === 'platform') {
-    // Mobile quick tabs = the owner's daily monitoring needs. Payments is more
-    // operationally important than Audit, so it takes the 4th slot; Audit and
-    // everything else stay reachable via "More". → overview, tenants, admins, payments
-    return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[8]!, PLATFORM[2]!], t);
+    // Mobile quick tabs = the owner's daily needs. Admins is secondary (moves to
+    // "More"); Catalog + Payments are used far more often.
+    // → overview, tenants, catalog, payments
+    return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[3]!, PLATFORM[2]!], t);
   }
   if (persona === 'tenant') {
     // overview, customers, products, installments — the daily operational pages
