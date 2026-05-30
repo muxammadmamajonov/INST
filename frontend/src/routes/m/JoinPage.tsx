@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, Loader2 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, setSessionToken } from '@/lib/api';
 import { getTelegramWebApp, isInsideTelegramClient } from '@/lib/telegram';
 import { Logo } from '@/components/layout/Logo';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface InviteContext {
   kind: 'customer' | 'staff' | 'platform_admin';
@@ -88,27 +90,23 @@ export default function JoinPage() {
       if (!initData) {
         throw new Error(t('join.openInTelegramFirst'));
       }
-      if (ctx?.kind === 'customer') {
-        await api.post(`/inv/${token}/claim`, {
-          init_data: initData,
-          full_name: fullName,
-          phone,
-          passport_series: passSeries || null,
-          passport_number: passNumber || null,
-          jshshir: jshshir || null,
-          birthdate: birthdate || null,
-          address: address || null,
-          locale: 'uz',
-          extra,
-        });
-      } else {
-        await api.post(`/inv/${token}/claim`, {
-          init_data: initData,
-          first_name: firstName,
-          last_name: lastName || null,
-          phone,
-          locale: 'uz',
-        });
+      const payload = ctx?.kind === 'customer'
+        ? {
+            init_data: initData, full_name: fullName, phone,
+            passport_series: passSeries || null, passport_number: passNumber || null,
+            jshshir: jshshir || null, birthdate: birthdate || null,
+            address: address || null, locale: 'uz', extra,
+          }
+        : { init_data: initData, first_name: firstName, last_name: lastName || null, phone, locale: 'uz' };
+      const res = await api.post<{ token?: string }>(`/inv/${token}/claim`, payload);
+      // Log the joiner straight in and send them to their dashboard — a full
+      // reload re-bootstraps the session and the app routes them by persona, so
+      // there's no second login and no "link expired" if they reload.
+      if (res.data?.token) {
+        setSessionToken(res.data.token);
+        setDone(true);
+        setTimeout(() => { window.location.replace('/'); }, 1200);
+        return;
       }
       setDone(true);
     } catch (ex) {
@@ -146,6 +144,9 @@ export default function JoinPage() {
                 ? t('join.doneAdmin', 'Siz platforma admini sifatida qo‘shildingiz.')
                 : t('join.doneStaff')}
           </p>
+          <div className="mt-4 inline-flex items-center gap-2 text-[13px] text-muted">
+            <Loader2 size={15} className="animate-spin" /> {t('join.redirecting', 'Panelga yo‘naltirilmoqda…')}
+          </div>
         </div>
       </main>
     );
@@ -204,8 +205,7 @@ export default function JoinPage() {
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label={t('join.birthdate')}>
-                  <input type="date" className={inputCls} value={birthdate}
-                         onChange={(e) => setBirthdate(e.target.value)} />
+                  <DatePicker value={birthdate} onChange={(iso) => setBirthdate(iso)} />
                 </Field>
                 <Field label={t('join.address')}>
                   <input className={inputCls} value={address}
@@ -217,14 +217,19 @@ export default function JoinPage() {
               {(ctx?.custom_fields ?? []).map((f) => (
                 <Field key={f.key} label={f.label} required={f.required}>
                   {f.type === 'select' ? (
-                    <select className={inputCls} required={f.required}
-                            value={extra[f.key] ?? ''}
-                            onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })}>
-                      <option value="">—</option>
-                      {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
-                    </select>
+                    <Select
+                      value={extra[f.key] ?? ''}
+                      onChange={(v) => setExtra({ ...extra, [f.key]: v })}
+                      placeholder="—"
+                      options={(f.options ?? []).map((o) => ({ value: o, label: o }))}
+                    />
+                  ) : f.type === 'date' ? (
+                    <DatePicker
+                      value={extra[f.key] ?? ''}
+                      onChange={(iso) => setExtra({ ...extra, [f.key]: iso })}
+                    />
                   ) : (
-                    <input className={inputCls} type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
+                    <input className={inputCls} type={f.type === 'number' ? 'number' : 'text'}
                            required={f.required} value={extra[f.key] ?? ''}
                            onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })} />
                   )}

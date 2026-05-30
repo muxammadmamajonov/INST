@@ -1,8 +1,9 @@
 """Platform-admin scoped endpoints — visible only to super_admin/support."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -12,7 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    Installment, Payment, Plan, Tenant, TenantSubscription, TenantUser, User,
+    Customer, Installment, Invitation, Payment, Plan, Tenant,
+    TenantBalanceTxn, TenantSubscription, TenantUser, User,
 )
 from app.models.enums import (
     InstallmentStatus, PaymentStatus, PlanCode, PlatformRole, TenantStatus,
@@ -26,13 +28,48 @@ def _require_platform(user: User) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "platform_only")
 
 
-def _tenant_share_url(slug: str) -> str:
-    """Mini-App deep link that hands the opener ownership of this business.
-    Opening ``t.me/<bot>?startapp=business_<slug>`` routes the bot to the
-    business-claim flow for that tenant."""
+#: How long a freshly-minted owner-invite link stays valid.
+OWNER_INVITE_HOURS = 72
+
+
+def _owner_invite_url(token: str) -> str:
+    """Deep link to a single-use owner-claim token. The first person to open it
+    and confirm becomes the business owner; the token is then consumed and the
+    link can't be reused or guessed (unlike the old ``business_<slug>`` link)."""
     from app.config import settings
     bot = settings.telegram_bot_username
-    return f"https://t.me/{bot}?startapp=business_{slug}"
+    return f"https://t.me/{bot}?startapp=inv_{token}"
+
+
+async def _mint_owner_invite(db: AsyncSession, *, tenant_id, actor_user_id) -> str:
+    """Create a one-shot owner invitation and return its share URL.
+    Any previous unused owner invites for this tenant are invalidated so only
+    the latest link works."""
+    from app.api.invitations import _token
+
+    # Invalidate older, still-open owner invites for this tenant.
+    stale = (await db.execute(
+        select(Invitation).where(
+            Invitation.tenant_id == tenant_id,
+            Invitation.kind == "staff",
+            Invitation.role == "owner",
+            Invitation.used_at.is_(None),
+        )
+    )).scalars().all()
+    for s in stale:
+        s.expires_at = datetime.now(timezone.utc)
+
+    inv = Invitation(
+        token=_token(),
+        tenant_id=tenant_id,
+        kind="staff",
+        role="owner",
+        created_by_user_id=actor_user_id,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=OWNER_INVITE_HOURS),
+    )
+    db.add(inv)
+    await db.flush()
+    return _owner_invite_url(inv.token)
 
 
 @router.get("/overview")
@@ -116,6 +153,7 @@ async def create_tenant(
     )
     db.add(tenant)
     await db.flush()    # need tenant.id for the audit row
+    share_url = await _mint_owner_invite(db, tenant_id=tenant.id, actor_user_id=user.id)
     from app.services import audit
     await audit.record(
         db, action="tenant.create", tenant_id=tenant.id,
@@ -126,8 +164,28 @@ async def create_tenant(
     await db.refresh(tenant)
     return {
         "id": str(tenant.id), "slug": tenant.slug, "name": tenant.name,
-        "status": tenant.status.value, "share_url": _tenant_share_url(tenant.slug),
+        "status": tenant.status.value, "share_url": share_url,
     }
+
+
+@router.post("/tenants/{tenant_id}/owner-invite", status_code=status.HTTP_201_CREATED)
+async def regenerate_owner_invite(
+    tenant_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Mint a fresh single-use owner-claim link for an existing tenant."""
+    _require_platform(user)
+    try:
+        tid = UUID(tenant_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    tenant = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+    if tenant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+    share_url = await _mint_owner_invite(db, tenant_id=tenant.id, actor_user_id=user.id)
+    await db.commit()
+    return {"share_url": share_url, "expires_hours": OWNER_INVITE_HOURS}
 
 
 @router.delete("/tenants/{tenant_id}", status_code=status.HTTP_200_OK)
@@ -150,6 +208,137 @@ async def delete_tenant(
     await db.delete(tenant)
     await db.commit()
     return {"deleted": str(tenant_id), "slug": slug}
+
+
+# ── tenant detail (professional view) + balance + plan ───────────────────────
+
+async def _apply_balance(db, *, tenant: Tenant, amount: int, kind: str, note: str | None, user_id) -> None:
+    """Mutate a tenant's balance and append a ledger row. amount is signed."""
+    tenant.balance = (tenant.balance or 0) + amount
+    db.add(TenantBalanceTxn(
+        tenant_id=tenant.id, amount=amount, kind=kind, note=note,
+        balance_after=tenant.balance, created_by_user_id=user_id,
+    ))
+
+
+@router.get("/tenants/{tenant_id}/detail")
+async def tenant_detail(
+    tenant_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Rich tenant snapshot for the platform drawer — stats + balance + plan."""
+    _require_platform(user)
+    try:
+        tid = UUID(tenant_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    t = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+    if t is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+
+    customers = (await db.execute(
+        select(func.count(Customer.id)).where(Customer.tenant_id == tid)
+    )).scalar_one()
+    active_contracts = (await db.execute(
+        select(func.count(Installment.id)).where(
+            Installment.tenant_id == tid,
+            Installment.status.in_([InstallmentStatus.active, InstallmentStatus.overdue]),
+        )
+    )).scalar_one()
+    financed = (await db.execute(
+        select(func.coalesce(func.sum(Installment.principal), 0)).where(Installment.tenant_id == tid)
+    )).scalar_one()
+    received = (await db.execute(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(
+            Payment.tenant_id == tid, Payment.status == PaymentStatus.approved,
+        )
+    )).scalar_one()
+    staff = (await db.execute(
+        select(func.count(TenantUser.id)).where(TenantUser.tenant_id == tid, TenantUser.is_active.is_(True))
+    )).scalar_one()
+
+    return {
+        "id": str(t.id), "name": t.name, "slug": t.slug,
+        "status": t.status.value, "plan_code": t.plan_code.value, "locale": t.locale,
+        "contact_phone": t.contact_phone, "billing_email": t.billing_email,
+        "balance": t.balance or 0,
+        "created_at": t.created_at.isoformat(),
+        "trial_ends_at": t.trial_ends_at.isoformat() if t.trial_ends_at else None,
+        "stats": {
+            "customers": customers,
+            "active_contracts": active_contracts,
+            "financed": int(financed or 0),
+            "received": int(received or 0),
+            "staff": staff,
+        },
+    }
+
+
+class BalanceTopupIn(BaseModel):
+    amount: int = Field(gt=0, le=1_000_000_000)   # so'm
+    note: str | None = Field(default=None, max_length=300)
+
+
+@router.post("/tenants/{tenant_id}/balance")
+async def topup_balance(
+    tenant_id: str,
+    body: BalanceTopupIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Add funds to a tenant's prepaid balance (super-admin only)."""
+    _require_super(user)
+    try:
+        tid = UUID(tenant_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    t = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+    if t is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+    await _apply_balance(db, tenant=t, amount=body.amount, kind="topup", note=body.note, user_id=user.id)
+    from app.services import audit
+    await audit.record(
+        db, action="tenant.balance_topup", tenant_id=t.id, actor_user_id=user.id,
+        entity_type="tenant", entity_id=str(t.id), after={"amount": body.amount, "balance": t.balance},
+    )
+    await db.commit()
+    return {"balance": t.balance}
+
+
+class SetPlanIn(BaseModel):
+    plan_code: str = Field(pattern="^(trial|lite|pro|custom)$")
+
+
+@router.post("/tenants/{tenant_id}/set-plan")
+async def set_tenant_plan(
+    tenant_id: str,
+    body: SetPlanIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Platform override — set a tenant's plan directly (no balance charge)."""
+    _require_super(user)
+    try:
+        tid = UUID(tenant_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    t = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+    if t is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+    prev = t.plan_code.value
+    t.plan_code = PlanCode(body.plan_code)
+    if body.plan_code != "trial" and t.status in (TenantStatus.demo, TenantStatus.suspended):
+        t.status = TenantStatus.active
+        t.trial_ends_at = None
+        t.suspended_at = None
+    from app.services import audit
+    await audit.record(
+        db, action="tenant.set_plan", tenant_id=t.id, actor_user_id=user.id,
+        entity_type="tenant", entity_id=str(t.id), after={"from": prev, "to": body.plan_code},
+    )
+    await db.commit()
+    return {"plan_code": t.plan_code.value, "status": t.status.value}
 
 
 class TenantStatusIn(BaseModel):
@@ -462,7 +651,9 @@ async def list_tenants(
                 "plan_code": t.plan_code.value,
                 "locale": t.locale,
                 "contact_phone": t.contact_phone,
-                "share_url": _tenant_share_url(t.slug),
+                # Owner links are single-use tokens minted on demand, never a
+                # guessable slug — the drawer fetches a fresh one when needed.
+                "share_url": None,
                 "created_at": t.created_at.isoformat(),
             }
             for t in rows
@@ -532,6 +723,7 @@ async def list_admins(
                 "telegram_username": u.telegram_username,
                 "first_name": u.first_name,
                 "last_name": u.last_name,
+                "photo_url": u.photo_url,
                 "platform_role": u.platform_role.value if u.platform_role else None,
                 "is_active": u.is_active,
                 "last_seen_at": u.last_seen_at.isoformat() if u.last_seen_at else None,

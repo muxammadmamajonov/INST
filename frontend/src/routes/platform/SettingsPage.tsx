@@ -1,38 +1,37 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, CheckCircle2, Coins, Loader2, Megaphone, Settings as SettingsIcon } from 'lucide-react';
+import {
+  ArrowLeft, Bell, CheckCircle2, ChevronRight, Coins, Loader2, Megaphone, Settings as SettingsIcon,
+} from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { TelegramInput } from '@/components/ui/FormFields';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { toast } from '@/lib/feedback';
 import { usePlatformSettings } from '@/lib/queries';
 import { usePutSetting } from '@/lib/mutations';
 
+type TabKey = 'defaults' | 'reminders' | 'support' | 'billing';
+
 /**
- * Platforma admin · Sozlamalar.
- *
- * Haqiqiy boshqaruv:
- *   - Default plan/locale/timezone
- *   - Trial period uzunligi
- *   - Reminder offsetlari (kun)
- *   - Aloqa kanali (support / channel ID)
- * Bitta "Saqlash" tugmasi barcha bo'limlarni birga saqlaydi.
+ * Platforma admin · Sozlamalar — menu-list → sub-page (Profile pattern).
+ * Each sub-page saves its own group; billing is read-only.
  */
 export default function PlatformSettingsPage() {
   const { t } = useTranslation();
   const q = usePlatformSettings();
   const put = usePutSetting();
+  const [tab, setTab] = useState<TabKey | null>(null);
   const [saved, setSaved] = useState(false);
 
-  // Resolve a setting by key with a fallback
   const get = (key: string, fallback: unknown = '') => {
     const row = q.data?.find((s) => s.key === key);
     return row?.value ?? fallback;
   };
 
-  // Local form state per group — pre-fill from API on first render.
   const [defaults, setDefaults] = useState({
     default_plan: 'lite' as 'trial' | 'lite' | 'pro' | 'custom',
     default_locale: 'uz' as 'uz' | 'ru',
@@ -50,7 +49,6 @@ export default function PlatformSettingsPage() {
     company_email: 'salom@muddato.uz',
   });
 
-  // Hydrate from server once when settings load
   useEffect(() => {
     if (!q.data) return;
     setDefaults({
@@ -78,13 +76,9 @@ export default function PlatformSettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q.data]);
 
-  const saveAll = async () => {
+  const saveGroup = async (key: string, value: unknown) => {
     try {
-      await Promise.all([
-        put.mutateAsync({ key: 'defaults', value: defaults }),
-        put.mutateAsync({ key: 'reminders', value: reminders }),
-        put.mutateAsync({ key: 'support', value: support }),
-      ]);
+      await put.mutateAsync({ key, value });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (ex) {
@@ -93,125 +87,151 @@ export default function PlatformSettingsPage() {
     }
   };
 
+  const tabs: { key: TabKey; label: string; sub: string; icon: typeof SettingsIcon }[] = [
+    { key: 'defaults',  label: t('platformSettings.defaultsTitle'),  sub: t('platformSettings.defaultsHint'),  icon: SettingsIcon },
+    { key: 'reminders', label: t('platformSettings.remindersTitle'), sub: t('platformSettings.remindersHint'), icon: Bell },
+    { key: 'support',   label: t('platformSettings.supportTitle'),   sub: t('platformSettings.supportHint'),   icon: Megaphone },
+    { key: 'billing',   label: t('platformSettings.billingTitle'),   sub: t('platformSettings.billingHint'),   icon: Coins },
+  ];
+  const current = tabs.find((tt) => tt.key === tab);
+
   return (
     <>
       <div className="hidden md:block">
         <PageHeader
           kicker={`PLATFORM · ${t('nav.settings').toUpperCase()}`}
-          title={t('nav.settings')}
-          subtitle={t('platformSettings.subtitle')}
-          actions={
-            <DesktopActionBar>
-              <Button variant="primary" size="md" onClick={saveAll} disabled={put.isPending}>
-                {put.isPending ? <Loader2 size={16} className="animate-spin" />
-                  : saved ? <CheckCircle2 size={16} /> : <CheckCircle2 size={16} />}
-                {saved ? t('common.saved', 'Saqlandi') : t('common.save')}
-              </Button>
-            </DesktopActionBar>
-          }
+          title={current ? current.label : t('nav.settings')}
+          subtitle={current ? current.sub : t('platformSettings.subtitle')}
+          actions={<DesktopActionBar />}
         />
       </div>
       <div className="md:hidden">
-        <MobileHeader
-          title={t('nav.settings')}
-          action={
-            <button
-              onClick={saveAll}
-              disabled={put.isPending}
-              aria-label={t('common.save')}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-pop disabled:opacity-50"
-            >
-              {put.isPending ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
-            </button>
-          }
-        />
+        <MobileHeader title={current ? current.label : t('nav.settings')} />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        {/* ── Defaults ───────────────────────────────────────────── */}
-        <SectionCard icon={<SettingsIcon size={18} />} title={t('platformSettings.defaultsTitle')} hint={t('platformSettings.defaultsHint')}>
-          <div className="grid gap-3 md:grid-cols-2">
-            <Field label={t('platformSettings.defaultPlan')}>
-              <select className={inputCls} value={defaults.default_plan}
-                      onChange={(e) => setDefaults((p) => ({ ...p, default_plan: e.target.value as 'trial' | 'lite' | 'pro' | 'custom' }))}>
-                <option value="trial">Trial</option><option value="lite">Lite</option>
-                <option value="pro">Pro</option><option value="custom">Custom</option>
-              </select>
-            </Field>
-            <Field label={t('platformSettings.defaultLocale')}>
-              <select className={inputCls} value={defaults.default_locale}
-                      onChange={(e) => setDefaults((p) => ({ ...p, default_locale: e.target.value as 'uz' | 'ru' }))}>
-                <option value="uz">O'zbekcha</option>
-                <option value="ru">Русский</option>
-              </select>
-            </Field>
-            <Field label={t('platformSettings.defaultTimezone')}>
-              <input className={inputCls} value={defaults.default_timezone}
-                     onChange={(e) => setDefaults((p) => ({ ...p, default_timezone: e.target.value }))} />
-            </Field>
-            <Field label={t('platformSettings.trialDays')} hint="days">
-              <input type="number" min={0} max={90} className={inputCls} value={defaults.trial_days}
-                     onChange={(e) => setDefaults((p) => ({ ...p, trial_days: Number(e.target.value || 0) }))} />
-            </Field>
-          </div>
-        </SectionCard>
+      {q.isLoading && (
+        <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>
+      )}
 
-        {/* ── Reminders ──────────────────────────────────────────── */}
-        <SectionCard icon={<Bell size={18} />} title={t('platformSettings.remindersTitle')} hint={t('platformSettings.remindersHint')}>
-          <Field label={t('platformSettings.beforeDueDays')} hint={t('platformSettings.beforeDueDaysHint')}>
-            <input className={inputCls} value={reminders.before_due_days.join(', ')}
-                   placeholder="3, 1, 0"
-                   onChange={(e) => setReminders((p) => ({
-                     ...p,
-                     before_due_days: e.target.value.split(/[,\s]+/).map(Number).filter((x) => !isNaN(x)),
-                   }))} />
-          </Field>
-          <Field label={t('platformSettings.afterOverdueDays')} hint={t('platformSettings.afterOverdueDaysHint')}>
-            <input className={inputCls} value={reminders.after_overdue_days.join(', ')}
-                   placeholder="1, 3, 7, 14"
-                   onChange={(e) => setReminders((p) => ({
-                     ...p,
-                     after_overdue_days: e.target.value.split(/[,\s]+/).map(Number).filter((x) => !isNaN(x)),
-                   }))} />
-          </Field>
-          <Field label={t('platformSettings.receiptSla')} hint="hours">
-            <input type="number" min={1} className={inputCls} value={reminders.receipt_review_sla_hours}
-                   onChange={(e) => setReminders((p) => ({ ...p, receipt_review_sla_hours: Number(e.target.value || 0) }))} />
-          </Field>
-        </SectionCard>
+      {/* Menu list */}
+      {!tab && q.data && (
+        <section className="mx-auto w-full max-w-lg card overflow-hidden p-0">
+          <ul className="divide-y divide-line">
+            {tabs.map((tt) => (
+              <li key={tt.key}>
+                <button onClick={() => setTab(tt.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><tt.icon size={17} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{tt.label}</span>
+                    <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
+                  </span>
+                  <ChevronRight size={16} className="text-muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-        {/* ── Support contact ───────────────────────────────────── */}
-        <SectionCard icon={<Megaphone size={18} />} title={t('platformSettings.supportTitle')} hint={t('platformSettings.supportHint')}>
-          <Field label={t('platformSettings.supportUsername')} hint="without @">
-            <input className={inputCls} value={support.support_username}
-                   onChange={(e) => setSupport((p) => ({ ...p, support_username: e.target.value.replace(/^@/, '') }))} />
-          </Field>
-          <Field label={t('platformSettings.contactChannelId')}>
-            <input className={inputCls} value={support.contact_channel_id}
-                   onChange={(e) => setSupport((p) => ({ ...p, contact_channel_id: e.target.value }))} />
-          </Field>
-          <Field label={t('platformSettings.companyEmail')}>
-            <input type="email" className={inputCls} value={support.company_email}
-                   onChange={(e) => setSupport((p) => ({ ...p, company_email: e.target.value }))} />
-          </Field>
-        </SectionCard>
+      {/* Sub-page */}
+      {tab && q.data && (
+        <div className="mx-auto w-full max-w-3xl">
+          <button onClick={() => setTab(null)} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
+            <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
+          </button>
 
-        {/* ── Billing currency / fees ───────────────────────────── */}
-        <SectionCard icon={<Coins size={18} />} title={t('platformSettings.billingTitle')} hint={t('platformSettings.billingHint')}>
-          <KV k={t('platformSettings.baseCurrency')} v="UZS" />
-          <KV k={t('platformSettings.priceModel')} v={t('platformSettings.priceModelValue')} />
-          <KV k={t('platformSettings.taxIncluded')} v={t('platformSettings.yes')} />
-          <p className="mt-3 text-[12px] text-muted">{t('platformSettings.billingNote')}</p>
-        </SectionCard>
-      </div>
+          {tab === 'defaults' && (
+            <SectionCard icon={<SettingsIcon size={18} />} title={t('platformSettings.defaultsTitle')} hint={t('platformSettings.defaultsHint')}>
+              <div className="grid gap-3 md:grid-cols-2">
+                <Field label={t('platformSettings.defaultPlan')}>
+                  <Select
+                    value={defaults.default_plan}
+                    onChange={(v) => setDefaults((p) => ({ ...p, default_plan: v as 'trial' | 'lite' | 'pro' | 'custom' }))}
+                    options={[
+                      { value: 'trial', label: 'Trial' },
+                      { value: 'lite', label: 'Lite' },
+                      { value: 'pro', label: 'Pro' },
+                      { value: 'custom', label: 'Custom' },
+                    ]}
+                  />
+                </Field>
+                <Field label={t('platformSettings.defaultLocale')}>
+                  <Select
+                    value={defaults.default_locale}
+                    onChange={(v) => setDefaults((p) => ({ ...p, default_locale: v as 'uz' | 'ru' }))}
+                    options={[
+                      { value: 'uz', label: "O'zbekcha" },
+                      { value: 'ru', label: 'Русский' },
+                    ]}
+                  />
+                </Field>
+                <Field label={t('platformSettings.defaultTimezone')}>
+                  <input className={inputCls} value={defaults.default_timezone}
+                         onChange={(e) => setDefaults((p) => ({ ...p, default_timezone: e.target.value }))} />
+                </Field>
+                <Field label={t('platformSettings.trialDays')} hint="days">
+                  <input type="number" min={0} max={90} className={inputCls} value={defaults.trial_days}
+                         onChange={(e) => setDefaults((p) => ({ ...p, trial_days: Number(e.target.value || 0) }))} />
+                </Field>
+              </div>
+              <SaveBar onSave={() => saveGroup('defaults', defaults)} pending={put.isPending} ok={saved} />
+            </SectionCard>
+          )}
 
-      {/* Single save for the whole page — also sticky on mobile. */}
-      <div className="mt-6 flex justify-end">
-        <Button variant="primary" size="md" onClick={saveAll} disabled={put.isPending}>
-          {put.isPending ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-          {saved ? t('common.saved', 'Saqlandi') : t('common.save')}
-        </Button>
-      </div>
+          {tab === 'reminders' && (
+            <SectionCard icon={<Bell size={18} />} title={t('platformSettings.remindersTitle')} hint={t('platformSettings.remindersHint')}>
+              <Field label={t('platformSettings.beforeDueDays')} hint={t('platformSettings.beforeDueDaysHint')}>
+                <input className={inputCls} value={reminders.before_due_days.join(', ')}
+                       placeholder="3, 1, 0"
+                       onChange={(e) => setReminders((p) => ({
+                         ...p,
+                         before_due_days: e.target.value.split(/[,\s]+/).map(Number).filter((x) => !isNaN(x)),
+                       }))} />
+              </Field>
+              <Field label={t('platformSettings.afterOverdueDays')} hint={t('platformSettings.afterOverdueDaysHint')}>
+                <input className={inputCls} value={reminders.after_overdue_days.join(', ')}
+                       placeholder="1, 3, 7, 14"
+                       onChange={(e) => setReminders((p) => ({
+                         ...p,
+                         after_overdue_days: e.target.value.split(/[,\s]+/).map(Number).filter((x) => !isNaN(x)),
+                       }))} />
+              </Field>
+              <Field label={t('platformSettings.receiptSla')} hint="hours">
+                <input type="number" min={1} className={inputCls} value={reminders.receipt_review_sla_hours}
+                       onChange={(e) => setReminders((p) => ({ ...p, receipt_review_sla_hours: Number(e.target.value || 0) }))} />
+              </Field>
+              <SaveBar onSave={() => saveGroup('reminders', reminders)} pending={put.isPending} ok={saved} />
+            </SectionCard>
+          )}
+
+          {tab === 'support' && (
+            <SectionCard icon={<Megaphone size={18} />} title={t('platformSettings.supportTitle')} hint={t('platformSettings.supportHint')}>
+              <Field label={t('platformSettings.supportUsername')}>
+                <TelegramInput value={support.support_username}
+                               onChange={(v) => setSupport((p) => ({ ...p, support_username: v }))} />
+              </Field>
+              <Field label={t('platformSettings.contactChannelId')}>
+                <input className={inputCls} value={support.contact_channel_id}
+                       onChange={(e) => setSupport((p) => ({ ...p, contact_channel_id: e.target.value }))} />
+              </Field>
+              <Field label={t('platformSettings.companyEmail')}>
+                <input type="email" className={inputCls} value={support.company_email}
+                       onChange={(e) => setSupport((p) => ({ ...p, company_email: e.target.value }))} />
+              </Field>
+              <SaveBar onSave={() => saveGroup('support', support)} pending={put.isPending} ok={saved} />
+            </SectionCard>
+          )}
+
+          {tab === 'billing' && (
+            <SectionCard icon={<Coins size={18} />} title={t('platformSettings.billingTitle')} hint={t('platformSettings.billingHint')}>
+              <KV k={t('platformSettings.baseCurrency')} v="UZS" />
+              <KV k={t('platformSettings.priceModel')} v={t('platformSettings.priceModelValue')} />
+              <KV k={t('platformSettings.taxIncluded')} v={t('platformSettings.yes')} />
+              <p className="mt-3 text-[12px] text-muted">{t('platformSettings.billingNote')}</p>
+            </SectionCard>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -233,6 +253,23 @@ function SectionCard({
   );
 }
 
+function SaveBar({ onSave, pending, ok }: { onSave: () => void; pending: boolean; ok: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-6 flex items-center justify-end gap-3">
+      {ok && (
+        <span className="inline-flex items-center gap-1.5 text-[13px] text-success">
+          <CheckCircle2 size={14} /> {t('common.saved', 'Saqlandi')}
+        </span>
+      )}
+      <Button variant="primary" size="md" onClick={onSave} disabled={pending}>
+        {pending ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+        {t('common.save')}
+      </Button>
+    </div>
+  );
+}
+
 function KV({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -241,4 +278,3 @@ function KV({ k, v }: { k: string; v: string }) {
     </div>
   );
 }
-

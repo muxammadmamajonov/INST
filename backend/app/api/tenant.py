@@ -48,6 +48,23 @@ async def resolve_tenant(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
     membership = (await db.execute(q.limit(1))).scalar_one_or_none()
     if membership is None:
+        # Platform super-admins can enter any tenant's dashboard (support /
+        # fixing issues). We synthesize an owner-level context — not persisted —
+        # but require an explicit X-Tenant-Id so they can't act on a tenant by
+        # accident. Audit-logged so impersonation is traceable.
+        is_super = getattr(user.platform_role, "value", None) == "super_admin"
+        if is_super and x_tenant_id:
+            try:
+                tid = UUID(x_tenant_id)
+            except ValueError:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+            tenant = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+            if tenant is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+            membership = TenantUser(
+                tenant_id=tenant.id, user_id=user.id, role=TenantRole.owner, is_active=True,
+            )
+            return tenant, membership
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no_tenant_membership")
     tenant = (await db.execute(select(Tenant).where(Tenant.id == membership.tenant_id))).scalar_one()
     return tenant, membership
@@ -617,6 +634,7 @@ class ProductIn(BaseModel):
     description_uz: str | None = Field(default=None, max_length=1500)
     description_ru: str | None = Field(default=None, max_length=1500)
     attributes:     dict | None = None
+    photo_urls:     list[str] | None = None
     is_active:      bool = True
 
 
@@ -633,6 +651,7 @@ class ProductPatch(BaseModel):
     description_uz: str | None = None
     description_ru: str | None = None
     attributes:     dict | None = None
+    photo_urls:     list[str] | None = None
     is_active:      bool | None = None
 
 
@@ -648,7 +667,9 @@ def _product_dict(p: Product) -> dict:
         "base_price":      int(p.base_price or 0),
         "cost_price":      int(p.cost_price or 0) if p.cost_price else None,
         "stock":           p.stock,
+        "min_stock_level": p.min_stock_level,
         "attributes":      p.attributes or {},
+        "photo_urls":      p.photo_urls or [],
         "is_active":       p.is_active,
         "created_at":      p.created_at.isoformat(),
     }
@@ -747,6 +768,17 @@ async def update_product(
     await db.commit()
     await db.refresh(p)
     return _product_dict(p)
+
+
+@router.post("/upload-image")
+async def tenant_upload_image(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    file: Annotated[UploadFile, File()],
+) -> dict:
+    """Any tenant member — store a product photo on archive.org, return its URL."""
+    from app.services.media import upload_image as _store_image
+    url = await _store_image(await file.read(), file.content_type)
+    return {"url": url}
 
 
 @router.delete("/products/{pid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1307,6 +1339,18 @@ async def tenant_plan_change(
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "plan_not_found")
 
+    # A paid plan is charged from the prepaid balance. If there isn't enough,
+    # the owner must top up first (402 → the UI shows balance + shortfall).
+    price = int(target.price_monthly or 0)
+    if price > 0:
+        balance = tenant.balance or 0
+        if balance < price:
+            raise HTTPException(
+                status.HTTP_402_PAYMENT_REQUIRED,
+                detail={"error": "insufficient_balance", "required": price,
+                        "balance": balance, "shortfall": price - balance},
+            )
+
     prev = tenant.plan_code.value
     tenant.plan_code = new_code
     # Choosing a paid plan clears the trial/suspension lifecycle.
@@ -1315,14 +1359,23 @@ async def tenant_plan_change(
         tenant.trial_ends_at = None
         tenant.suspended_at = None
 
+    if price > 0:
+        from app.models import TenantBalanceTxn
+        tenant.balance = (tenant.balance or 0) - price
+        db.add(TenantBalanceTxn(
+            tenant_id=tenant.id, amount=-price, kind="plan_charge",
+            note=f"{new_code.value} · 1 oy", balance_after=tenant.balance,
+            created_by_user_id=membership.user_id,
+        ))
+
     await audit.record(
         db, action="tenant.plan_change", tenant_id=tenant.id,
         actor_user_id=membership.user_id, entity_type="tenant",
-        entity_id=str(tenant.id), after={"from": prev, "to": new_code.value},
+        entity_id=str(tenant.id), after={"from": prev, "to": new_code.value, "charged": price},
     )
     await db.commit()
     await db.refresh(tenant)
-    return {"plan_code": tenant.plan_code.value, "status": tenant.status.value}
+    return {"plan_code": tenant.plan_code.value, "status": tenant.status.value, "balance": tenant.balance}
 
 
 # ── inventory / stock movements (Round 28) ──────────────────────────────────

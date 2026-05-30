@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronRight, Loader2, Search } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { ProductThumb } from '@/components/ui/ProductThumb';
 import { cn } from '@/lib/cn';
 import {
   useCatalogBrands, useCatalogCategories, useCatalogModels,
@@ -169,6 +170,9 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
                 onClick={() => { setCatSlug(c.slug); setCatName(lng === 'ru' ? c.name_ru : c.name_uz); setStep('brand'); }}
                 className="flex flex-col items-start gap-2 rounded-xl border border-line bg-cream p-4 text-left transition hover:border-ink/30 hover:bg-white"
               >
+                {c.icon_url
+                  ? <img src={c.icon_url} alt="" className="h-8 w-8 object-contain" />
+                  : <span className="text-2xl leading-none">{c.icon_emoji || '📦'}</span>}
                 <span className="text-[11px] uppercase tracking-wider text-muted">{c.brand_count} {t('common.brands')}</span>
                 <span className="text-[15px] font-semibold">{lng === 'ru' ? c.name_ru : c.name_uz}</span>
               </button>
@@ -188,6 +192,9 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
                 onClick={() => { setBrandId(b.id); setBrandName(b.name); setStep('model'); }}
                 className="flex flex-col items-start gap-2 rounded-xl border border-line bg-cream p-4 text-left transition hover:border-ink/30 hover:bg-white"
               >
+                {b.logo_url
+                  ? <img src={b.logo_url} alt="" className="h-8 w-8 object-contain" />
+                  : <span className="grid h-8 w-8 place-items-center rounded-lg bg-surface text-sm font-bold text-muted">{b.name.charAt(0)}</span>}
                 <span className="text-[11px] uppercase tracking-wider text-muted">{b.model_count} {t('common.models')}</span>
                 <span className="text-[15px] font-semibold">{b.name}</span>
               </button>
@@ -205,9 +212,10 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
                 <button
                   type="button"
                   onClick={() => pickModel(m)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-cream"
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-cream"
                 >
-                  <div className="min-w-0">
+                  <ProductThumb photo={m.image_url} category={catName} brand={brandName} size={40} rounded="lg" />
+                  <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold">{m.name}</div>
                     <div className="truncate text-[12px] text-muted">
                       {m.release_year ?? '—'} · {m.suggested_price ? new Intl.NumberFormat('uz').format(m.suggested_price) + ' UZS' : '—'}

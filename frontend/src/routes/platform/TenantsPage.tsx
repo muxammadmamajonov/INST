@@ -15,22 +15,40 @@ import { TenantDetailDrawer } from './_modals/TenantDetailDrawer';
 
 const STATUS_TABS = ['all', 'active', 'demo', 'suspended', 'blocked'] as const;
 type StatusTab = (typeof STATUS_TABS)[number];
+const PLAN_OPTS = ['all', 'trial', 'lite', 'pro', 'custom'] as const;
+type PlanOpt = (typeof PLAN_OPTS)[number];
+const DATE_OPTS = ['all', '7', '30', '90'] as const;
+type DateOpt = (typeof DATE_OPTS)[number];
 
 export default function PlatformTenantsPage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<StatusTab>('all');
+  const [plan, setPlan] = useState<PlanOpt>('all');
+  const [dateRange, setDateRange] = useState<DateOpt>('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [drawerRow, setDrawerRow] = useState<TenantRow | null>(null);
   const query = usePlatformTenants({ status: tab === 'all' ? undefined : tab, limit: 100 });
-  const rows = query.data?.items ?? [];
+  const allRows = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
+
+  // Plan + date are filtered client-side on top of the server-side status query.
+  const rows = useMemo(() => {
+    const cutoff = dateRange === 'all' ? 0 : Date.now() - Number(dateRange) * 86400_000;
+    return allRows.filter((r) => {
+      if (plan !== 'all' && r.plan_code !== plan) return false;
+      if (cutoff && new Date(r.created_at).getTime() < cutoff) return false;
+      return true;
+    });
+  }, [allRows, plan, dateRange]);
+
+  const activeFilters = (tab !== 'all' ? 1 : 0) + (plan !== 'all' ? 1 : 0) + (dateRange !== 'all' ? 1 : 0);
 
   const counts = useMemo(() => {
     const acc: Record<StatusTab, number> = { all: total, active: 0, demo: 0, suspended: 0, blocked: 0 };
-    for (const r of rows) acc[r.status] = (acc[r.status] ?? 0) + 1;
+    for (const r of allRows) acc[r.status] = (acc[r.status] ?? 0) + 1;
     return acc;
-  }, [rows, total]);
+  }, [allRows, total]);
 
   return (
     <>
@@ -59,24 +77,32 @@ export default function PlatformTenantsPage() {
 
       {/* Status filter — collapsed behind a button so the list isn't crowded
           by an always-open chip row. Opens an advanced status panel. */}
-      <div className="relative mb-5 w-fit">
+      <div className="relative mb-5 flex items-center gap-2">
         <button
           onClick={() => setFilterOpen((v) => !v)}
           className={cn(
             'inline-flex h-10 items-center gap-2 rounded-pill border px-4 text-sm font-medium transition',
-            tab !== 'all'
+            activeFilters > 0
               ? 'border-ink bg-ink text-white'
               : 'border-line bg-surface text-ink-soft hover:text-ink',
           )}
         >
           <SlidersHorizontal size={15} />
           {t('common.filter')}
-          {tab !== 'all' && (
-            <span className="rounded-pill bg-white/20 px-2 py-0.5 text-[11px] font-semibold">
-              {t(`status.${tab}`)}
+          {activeFilters > 0 && (
+            <span className="rounded-pill bg-white/20 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+              {activeFilters}
             </span>
           )}
         </button>
+        {activeFilters > 0 && (
+          <button
+            onClick={() => { setTab('all'); setPlan('all'); setDateRange('all'); }}
+            className="text-[13px] font-medium text-muted hover:text-ink"
+          >
+            {t('common.reset', 'Tozalash')}
+          </button>
+        )}
 
         {filterOpen && (
           <>
@@ -86,25 +112,47 @@ export default function PlatformTenantsPage() {
               onClick={() => setFilterOpen(false)}
               className="fixed inset-0 z-20 cursor-default"
             />
-            <div className="absolute left-0 z-30 mt-2 w-60 rounded-card border border-line bg-surface p-2 shadow-pop">
-              <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-muted">
-                {t('platformTenants.colStatus')}
+            <div className="absolute left-0 top-12 z-30 w-72 space-y-3 rounded-card border border-line bg-surface p-3 shadow-pop">
+              {/* Status */}
+              <div>
+                <div className="mb-1.5 px-1 text-[11px] uppercase tracking-wider text-muted">{t('platformTenants.colStatus')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {STATUS_TABS.map((s) => (
+                    <button key={s} onClick={() => setTab(s)}
+                            className={cn('rounded-pill border px-3 py-1.5 text-[12px] transition',
+                              tab === s ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
+                      {s === 'all' ? t('common.all') : t(`status.${s}`)}
+                      <span className={cn('ml-1.5 tabular-nums', tab === s ? 'text-white/60' : 'text-muted')}>{counts[s] ?? 0}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              {STATUS_TABS.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => { setTab(s); setFilterOpen(false); }}
-                  className={cn(
-                    'flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm transition',
-                    tab === s ? 'bg-ink text-white' : 'text-ink-soft hover:bg-ink/5',
-                  )}
-                >
-                  <span>{s === 'all' ? t('common.all') : t(`status.${s}`)}</span>
-                  <span className={cn('text-[11px] tabular-nums', tab === s ? 'text-white/70' : 'text-muted')}>
-                    {counts[s] ?? 0}
-                  </span>
-                </button>
-              ))}
+              {/* Plan */}
+              <div>
+                <div className="mb-1.5 px-1 text-[11px] uppercase tracking-wider text-muted">{t('platformTenants.colPlan')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {PLAN_OPTS.map((p) => (
+                    <button key={p} onClick={() => setPlan(p)}
+                            className={cn('rounded-pill border px-3 py-1.5 text-[12px] transition',
+                              plan === p ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
+                      {p === 'all' ? t('common.all') : p.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {/* Date */}
+              <div>
+                <div className="mb-1.5 px-1 text-[11px] uppercase tracking-wider text-muted">{t('platformTenants.filterDate', 'Qo‘shilgan sana')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {DATE_OPTS.map((d) => (
+                    <button key={d} onClick={() => setDateRange(d)}
+                            className={cn('rounded-pill border px-3 py-1.5 text-[12px] transition',
+                              dateRange === d ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
+                      {d === 'all' ? t('common.all') : t('platformTenants.lastDays', { count: Number(d), defaultValue: `${d} kun` })}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </>
         )}

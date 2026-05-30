@@ -30,6 +30,24 @@ export interface TenantRow {
   created_at: string;
 }
 
+export interface TenantDetail {
+  id: string; name: string; slug: string;
+  status: 'active' | 'demo' | 'suspended' | 'blocked';
+  plan_code: 'trial' | 'lite' | 'pro' | 'custom';
+  locale: string; contact_phone: string | null; billing_email: string | null;
+  balance: number; created_at: string; trial_ends_at: string | null;
+  stats: { customers: number; active_contracts: number; financed: number; received: number; staff: number };
+}
+
+export function useTenantDetail(id: string | null) {
+  return useQuery({
+    queryKey: ['platform', 'tenant-detail', id],
+    queryFn: async () => (await api.get<TenantDetail>(`/platform/tenants/${id}/detail`)).data,
+    enabled: !!id,
+    staleTime: 10_000,
+  });
+}
+
 export function usePlatformTenants(params?: { status?: string; limit?: number }) {
   return useQuery({
     queryKey: ['platform', 'tenants', params],
@@ -270,6 +288,7 @@ export interface ProductRow {
   stock: number | null;
   min_stock_level: number | null;
   attributes: Record<string, unknown>;
+  photo_urls: string[];
   is_active: boolean;
   created_at: string;
 }
@@ -286,7 +305,10 @@ export function useTenantProducts(params?: { q?: string }) {
 
 export interface CatalogCategoryRow {
   id: string; slug: string; name_uz: string; name_ru: string;
-  icon_key: string | null; sort_order: number; is_active: boolean;
+  icon_key: string | null; icon_emoji: string | null; icon_url: string | null;
+  attribute_schema: import('./catalogSchema').AttrField[];
+  identifier_schema: import('./catalogSchema').IdField[];
+  sort_order: number; is_active: boolean;
   brand_count: number;
 }
 export interface CatalogBrandRow {
@@ -595,6 +617,7 @@ export function useTenantStaff() {
 export interface AdminRow {
   id: string; telegram_id: number; telegram_username: string | null;
   first_name: string | null; last_name: string | null;
+  photo_url: string | null;
   platform_role: string; is_active: boolean;
   last_seen_at: string | null; created_at: string;
 }

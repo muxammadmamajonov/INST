@@ -253,6 +253,11 @@ class ProvisionTrialRequest(BaseModel):
     a bearer token to provision the 14-day trial. Idempotent.
     """
     business_name: str = Field(min_length=2, max_length=120)
+    owner_name: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=32)
+    # The plan the owner is interested in (stored for sales follow-up). The
+    # trial itself is always a 14-day trial regardless.
+    plan_code: str | None = Field(default=None, pattern="^(lite|pro|custom|scale)$")
     locale: str = Field(default="uz", pattern="^(uz|ru)$")
 
 
@@ -270,6 +275,12 @@ async def provision_trial(
     """Provision a 14-day trial tenant for the current user (owner = caller)."""
     from app.models.enums import TenantRole
 
+    # Capture the owner's name/phone on their profile (don't overwrite existing).
+    if payload.owner_name and not user.first_name:
+        user.first_name = payload.owner_name.strip()
+    if payload.phone and not user.phone:
+        user.phone = payload.phone.strip()
+
     existing = (await db.execute(
         select(TenantUser).where(
             TenantUser.user_id == user.id,
@@ -278,6 +289,7 @@ async def provision_trial(
         )
     )).scalars().first()
     if existing is not None:
+        await db.commit()
         tenant = await existing.awaitable_attrs.tenant
         return ProvisionTrialResponse(tenant_slug=tenant.slug, created=False)
 
@@ -288,9 +300,12 @@ async def provision_trial(
             "business_name": payload.business_name,
             "plan_code": "trial",
             "locale": payload.locale,
+            "interested_plan": payload.plan_code,
+            "contact_phone": payload.phone,
         },
         trial_days=14,
     )
+    await db.commit()
     return ProvisionTrialResponse(tenant_slug=tenant.slug, created=True)
 
 

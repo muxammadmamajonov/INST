@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { useUpdatePlan } from '@/lib/mutations';
 import type { PlanRow } from '@/lib/queries';
@@ -131,10 +132,11 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
         </div>
 
         <Field label="Bot rejimi" hint="Shared = @MuddatoBot, Tenant = o'z boti">
-          <select value={botMode} onChange={(e) => setBotMode(e.target.value as 'shared' | 'tenant')} className={inputCls}>
-            <option value="shared">Shared (@MuddatoBot)</option>
-            <option value="tenant">Tenant (o'z boti)</option>
-          </select>
+          <Select value={botMode} onChange={(v) => setBotMode(v as 'shared' | 'tenant')}
+            options={[
+              { value: 'shared', label: 'Shared (@MuddatoBot)' },
+              { value: 'tenant', label: "Tenant (o'z boti)" },
+            ]} />
         </Field>
         <Field label="Maksimal xodim soni">
           <input type="number" min="1" value={maxStaff} onChange={(e) => setMaxStaff(e.target.value)} className={inputCls} />
@@ -154,13 +156,14 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
         </Field>
 
         <Field label="Marketing belgisi" hint="Landing kartochkasidagi rozetka">
-          <select value={badge} onChange={(e) => setBadge(e.target.value)} className={inputCls}>
-            <option value="">— Yo'q —</option>
-            <option value="limited">Limited</option>
-            <option value="most_popular">Most popular</option>
-            <option value="full">Full</option>
-            <option value="custom">Custom</option>
-          </select>
+          <Select value={badge} onChange={(v) => setBadge(v)}
+            options={[
+              { value: '', label: "— Yo'q —" },
+              { value: 'limited', label: 'Limited' },
+              { value: 'most_popular', label: 'Most popular' },
+              { value: 'full', label: 'Full' },
+              { value: 'custom', label: 'Custom' },
+            ]} />
         </Field>
 
         <div className="md:col-span-2 grid gap-2 sm:grid-cols-2">

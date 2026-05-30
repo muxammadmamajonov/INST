@@ -102,6 +102,40 @@ export function useDeleteTenant() {
   });
 }
 
+/** Mint a fresh single-use owner-claim link for an existing tenant. */
+export function useTenantOwnerInvite() {
+  return useMutation({
+    mutationFn: (tenantId: string) =>
+      api.post(`/platform/tenants/${tenantId}/owner-invite`).then(
+        (r) => r.data as { share_url: string; expires_hours: number },
+      ),
+  });
+}
+
+export function useTopupBalance() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, amount, note }: { id: string; amount: number; note?: string }) =>
+      api.post(`/platform/tenants/${id}/balance`, { amount, note }).then((r) => r.data as { balance: number }),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['platform', 'tenant-detail', v.id] });
+      qc.invalidateQueries({ queryKey: ['platform', 'tenants'] });
+    },
+  });
+}
+
+export function useSetTenantPlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, plan_code }: { id: string; plan_code: string }) =>
+      api.post(`/platform/tenants/${id}/set-plan`, { plan_code }).then((r) => r.data),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['platform', 'tenant-detail', v.id] });
+      qc.invalidateQueries({ queryKey: ['platform', 'tenants'] });
+    },
+  });
+}
+
 export function useCreatePlan() {
   const qc = useQueryClient();
   return useMutation({
@@ -162,10 +196,22 @@ export function useDeleteAd() {
   });
 }
 
+export interface CategoryWrite {
+  slug: string;
+  name_uz: string;
+  name_ru: string;
+  icon_emoji?: string | null;
+  icon_url?: string | null;
+  attribute_schema?: import('./catalogSchema').AttrField[];
+  identifier_schema?: import('./catalogSchema').IdField[];
+  sort_order?: number;
+  is_active?: boolean;
+}
+
 export function useUpdateCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: { slug: string; name_uz: string; name_ru: string } }) =>
+    mutationFn: ({ id, body }: { id: string; body: CategoryWrite }) =>
       api.patch(`/catalog/categories/${id}`, body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });
@@ -174,7 +220,7 @@ export function useUpdateCategory() {
 export function useUpdateBrand() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: { category_id: string; slug: string; name: string } }) =>
+    mutationFn: ({ id, body }: { id: string; body: { category_id: string; slug: string; name: string; logo_url?: string | null } }) =>
       api.patch(`/catalog/brands/${id}`, body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });
@@ -348,6 +394,7 @@ export interface ProductWrite {
   description_uz?: string | null;
   description_ru?: string | null;
   attributes?: Record<string, unknown> | null;
+  photo_urls?: string[];
   is_active?: boolean;
 }
 
@@ -566,7 +613,7 @@ export function useDeactivateTenantBot() {
 export function useCreateCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { slug: string; name_uz: string; name_ru: string; icon_key?: string | null; sort_order?: number; is_active?: boolean }) =>
+    mutationFn: (body: CategoryWrite) =>
       api.post('/catalog/categories', body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });

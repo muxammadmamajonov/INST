@@ -6,6 +6,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { usePlatformAudit, type AuditRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { isInsideTelegramClient } from '@/lib/telegram';
 
 export default function PlatformAuditPage() {
   const { t } = useTranslation();
@@ -85,11 +86,15 @@ function AuditDetailDrawer({ row, onClose }: { row: AuditRow | null; onClose: ()
     [t('audit.tenant', 'Tenant'), row.tenant_id ?? '—'],
     ['IP', row.ip ?? '—'],
   ];
+  // Reserve clearance for Telegram's floating Close / ⋮ controls so the drawer's
+  // own X button isn't trapped underneath them at the top of the viewport.
+  const insideTg = isInsideTelegramClient();
+  const topPad = insideTg ? 'calc(env(safe-area-inset-top) + 3.75rem)' : '1.5rem';
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
       <button className="absolute inset-0 bg-ink/30 backdrop-blur-sm" aria-label={t('common.close', 'Yopish')} onClick={onClose} />
-      <aside className="relative h-full w-full max-w-md overflow-y-auto border-l border-line bg-cream p-6 shadow-pop">
-        <div className="flex items-center justify-between">
+      <aside className="relative h-full w-full max-w-md overflow-y-auto border-l border-line bg-cream px-6 pb-6 shadow-pop" style={{ paddingTop: topPad }}>
+        <div className="sticky top-0 -mx-6 flex items-center justify-between border-b border-line bg-cream px-6 pb-3">
           <h2 className="text-lg font-semibold">{t('audit.detailTitle', 'Audit yozuvi')}</h2>
           <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl border border-line text-ink-soft hover:text-ink">
             <X size={16} />

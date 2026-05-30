@@ -35,7 +35,15 @@
     "filter": "Filtr",
     "active": "Faol",
     "inactive": "Nofaol",
-    "back": "Orqaga"
+    "back": "Orqaga",
+    "reset": "Tozalash",
+    "add": "Qo'shish",
+    "open": "Ochish"
+  },
+  "catalogUpload": {
+    "upload": "Yuklash",
+    "tooLarge": "Fayl 5MB dan katta",
+    "notConfigured": "Yuklash sozlanmagan — havolani qo'ying"
   },
   "auth": {
     "loginTitle": "Telegram orqali kirish",
@@ -77,8 +85,18 @@
     },
     "business": {
       "title": "💼 Biznesim bor — Muddato'ni sinab ko'raman",
-      "body": "7 kunlik bepul demo. To'lov kerakmas. Bir necha qadamda o'z do'koningiz tayyor.",
-      "cta": "Demo so'rash"
+      "body": "14 kunlik bepul demo. To'lov kerakmas. Bir necha qadamda o'z do'koningiz tayyor.",
+      "cta": "Demo so'rash",
+      "formTitle": "Biznesingizni oching",
+      "formBody": "14 kunlik bepul demo. Karta shart emas — hoziroq boshlang.",
+      "nameLabel": "Biznes nomi",
+      "namePh": "Masalan: Bismillah Electronics",
+      "nameErr": "Biznes nomini kiriting (kamida 2 harf)",
+      "formCta": "Demoni boshlash",
+      "ownerLabel": "Ismingiz",
+      "ownerPh": "Ism Familiya",
+      "phoneLabel": "Telefon",
+      "planLabel": "Qiziqayotgan tarif"
     },
     "staff": {
       "title": "👥 Biror biznesga xodim sifatida ulanmoqchiman",
@@ -130,6 +148,8 @@
   "products": {
     "create": "Yangi mahsulot",
     "edit": "Mahsulotni tahrirlash",
+    "photos": "Rasmlar",
+    "photoHint": "Rasm yuklang yoki havola qo'ying",
     "subtitle": "{{count}} ta mahsulot",
     "modalSub": "Katalogdan tanlang yoki qo'lda kiriting.",
     "fromCatalog": "KATALOGDAN",
@@ -503,6 +523,8 @@
     "noInvoices": "Hozircha hisob-faktura yo'q.",
     "confirmTitle": "Tarifni o'zgartirish",
     "confirmBody": "Tarif darhol o'zgaradi. Keyingi hisob-faktura yangi tarif bo'yicha shakllantiriladi.",
+    "willCharge": "Balansdan yechiladi",
+    "insufficient": "Balans yetarli emas. Hozir: {{balance}} so'm, kerak: {{required}} so'm. Balansni to'ldirish uchun @MuddatoSupport bilan bog'laning.",
     "confirm": "Tasdiqlash"
   },
   "months": {
@@ -570,7 +592,10 @@
     "invite": "Admin qo'shish",
     "emptyTitle": "Hali admin yo'q",
     "emptyBody": "Yangi admin qo'shing — Telegram ID orqali yoki bir martalik taklif havolasi orqali.",
-    "removeConfirm": "{{name}} adminini olib tashlashni istaysizmi?"
+    "removeConfirm": "{{name}} adminini olib tashlashni istaysizmi?",
+    "profileTitle": "Admin profili",
+    "activeToggle": "Faol holati",
+    "remove": "Adminni olib tashlash"
   },
   "platformAds": {
     "subtitle": "{{count}} ta kampaniya",
@@ -648,7 +673,27 @@
     "colCreated": "Yaratilgan",
     "emptyKicker": "HALI BO'SH",
     "emptyTitle": "Birinchi tenantni qo'shing",
-    "emptyBody": "Demo botni ishga tushirgan biznes egalari shu yerda paydo bo'ladi. Yoki \"Yangi tenant\" tugmasi orqali qo'lda qo'shing."
+    "emptyBody": "Demo botni ishga tushirgan biznes egalari shu yerda paydo bo'ladi. Yoki \"Yangi tenant\" tugmasi orqali qo'lda qo'shing.",
+    "filterDate": "Qo'shilgan sana",
+    "lastDays": "{{count}} kun",
+    "shareLink": "Boshqaruv havolasi",
+    "shareHintToken": "Bir martalik havola — biznes egasiga yuboring. Ochib tasdiqlagan birinchi kishi egasi bo'ladi, so'ng havola kuchini yo'qotadi (72 soat ichida).",
+    "genOwnerLink": "Egasi uchun havola yaratish",
+    "enterDashboard": "Boshqaruv paneliga kirish",
+    "balance": "Balans",
+    "topup": "To'ldirish",
+    "topupPh": "Summa, so'm",
+    "toppedUp": "Balans to'ldirildi",
+    "statCustomers": "Mijozlar",
+    "statContracts": "Faol shartnoma",
+    "statStaff": "Xodimlar",
+    "statFinanced": "Moliyalashtirilgan",
+    "statReceived": "Qabul qilingan",
+    "statCreated": "Yaratilgan"
+  },
+  "impersonation": {
+    "viewing": "Ko'rilmoqda: {{name}}",
+    "exit": "Chiqish"
   },
   "platformSettings": {
     "subtitle": "Platforma darajasidagi global sozlamalar — barcha tenantlarga ta'sir qiladi",
@@ -881,7 +926,24 @@
     "viaTelegram": "Telegram orqali",
     "supportSection": "YORDAM",
     "supportTg": "Telegram'da yordam",
-    "openBot": "Botni ochish"
+    "openBot": "Botni ochish",
+    "menuDetails": "Shaxsiy maʼlumotlar",
+    "menuDetailsSub": "Ism, telefon, sana",
+    "menuLanguage": "Til",
+    "menuHelp": "Yordam",
+    "menuHelpSub": "Qoʻllab-quvvatlash bilan bogʻlanish",
+    "channel": "Rasmiy kanal · yangiliklar",
+    "supportEmail": "E-pochta orqali yozing",
+    "myPhone": "Mening telefonim",
+    "firstName": "Ism",
+    "lastName": "Familiya",
+    "phone": "Telefon",
+    "email": "E-pochta",
+    "birthdate": "Tugʻilgan sana",
+    "gender": "Jins",
+    "genderUnset": "Tanlanmagan",
+    "male": "Erkak",
+    "female": "Ayol"
   },
   "trial": {
     "daysLeft": "Sinov muddati: {{count}} kun qoldi",

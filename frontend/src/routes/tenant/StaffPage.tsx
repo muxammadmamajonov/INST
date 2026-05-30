@@ -8,6 +8,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { useTenantStaff, type StaffRow } from '@/lib/queries';
 import { useInviteStaff, useUpdateStaff, useRevokeStaff } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
@@ -120,16 +121,17 @@ function StaffRowItem({ s }: { s: StaffRow }) {
         </span>
       </span>
 
-      <select
+      <Select
         className="rounded-pill border border-line bg-surface px-3 py-1 text-[12px]"
         value={s.role}
         disabled={s.role === 'owner' || upd.isPending}
-        onChange={(e) => onRoleChange(e.target.value)}
-      >
-        <option value="owner">Owner</option>
-        <option value="manager">Manager</option>
-        <option value="sales">Sales</option>
-      </select>
+        onChange={(v) => onRoleChange(v)}
+        options={[
+          { value: 'owner', label: 'Owner' },
+          { value: 'manager', label: 'Manager' },
+          { value: 'sales', label: 'Sales' },
+        ]}
+      />
 
       <button onClick={onToggle} disabled={upd.isPending} className="text-left">
         {s.is_active
@@ -207,10 +209,14 @@ function InviteStaffModal({ open, onClose }: { open: boolean; onClose: () => voi
           <input className={inputCls} value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Aziz" />
         </Field>
         <Field label={t('tenantStaff.role')}>
-          <select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as 'manager' | 'sales')}>
-            <option value="sales">Sales — faqat o'z mijozlari va sotuvlari</option>
-            <option value="manager">Manager — hammasi, lekin rollarni o'zgartirolmaydi</option>
-          </select>
+          <Select
+            value={role}
+            onChange={(v) => setRole(v as 'manager' | 'sales')}
+            options={[
+              { value: 'sales', label: "Sales — faqat o'z mijozlari va sotuvlari" },
+              { value: 'manager', label: "Manager — hammasi, lekin rollarni o'zgartirolmaydi" },
+            ]}
+          />
         </Field>
         {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
       </div>

@@ -36,18 +36,30 @@ export default function BillingPage() {
   const [picking, setPicking] = useState<PublicPlan | null>(null);
   const [busy, setBusy] = useState(false);
   const [dlId, setDlId] = useState<string | null>(null);
+  const [planErr, setPlanErr] = useState<string | null>(null);
 
   const b = billing.data;
   const selectable = (plans.data ?? []).filter((p) => p.code !== 'trial');
 
   const confirmChange = async () => {
     if (!picking || picking.code === 'trial') return;
-    setBusy(true);
+    setBusy(true); setPlanErr(null);
     try {
       await changeTenantPlan(picking.code as 'lite' | 'pro' | 'custom');
       await qc.invalidateQueries({ queryKey: ['tenant', 'billing'] });
       await qc.invalidateQueries({ queryKey: ['me'] });
       setPicking(null);
+    } catch (ex) {
+      const e = ex as { response?: { status?: number; data?: { detail?: { error?: string; balance?: number; required?: number } | string } } };
+      const detail = e.response?.data?.detail;
+      if (e.response?.status === 402 && typeof detail === 'object' && detail?.error === 'insufficient_balance') {
+        setPlanErr(t('billing.insufficient', {
+          balance: money(detail.balance ?? 0), required: money(detail.required ?? 0),
+          defaultValue: `Balans yetarli emas. Hozir: ${money(detail.balance ?? 0)} so'm, kerak: ${money(detail.required ?? 0)} so'm. Balansni to'ldirish uchun @MuddatoSupport bilan bog'laning.`,
+        }));
+      } else {
+        setPlanErr(typeof detail === 'string' ? detail : t('common.errorLoading'));
+      }
     } finally {
       setBusy(false);
     }
@@ -207,7 +219,7 @@ export default function BillingPage() {
         open={picking !== null}
         title={t('billing.confirmTitle', 'Tarifni o’zgartirish')}
         subtitle={picking ? `${PLAN_NAME[b?.plan_code ?? ''] ?? b?.plan_code} → ${planName(picking)}` : undefined}
-        onClose={() => !busy && setPicking(null)}
+        onClose={() => { if (!busy) { setPicking(null); setPlanErr(null); } }}
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="ghost" disabled={busy} onClick={() => setPicking(null)}>
@@ -222,6 +234,17 @@ export default function BillingPage() {
         <p className="text-sm text-ink-soft">
           {t('billing.confirmBody', 'Tarif darhol o’zgaradi. Keyingi hisob-faktura yangi tarif bo’yicha shakllantiriladi.')}
         </p>
+        {picking && picking.price_monthly ? (
+          <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-cream px-3 py-2 text-sm">
+            <span className="text-muted">{t('billing.willCharge', 'Balansdan yechiladi')}</span>
+            <span className="font-semibold tabular-nums">{money(picking.price_monthly)} {t('billing.currency')}</span>
+          </div>
+        ) : null}
+        {planErr && (
+          <div className="mt-3 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">
+            {planErr}
+          </div>
+        )}
       </Modal>
     </div>
   );

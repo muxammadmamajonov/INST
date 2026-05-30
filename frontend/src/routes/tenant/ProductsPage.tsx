@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Badge } from '@/components/ui/Badge';
+import { ProductThumb } from '@/components/ui/ProductThumb';
 import { useTenantProducts, type ProductRow } from '@/lib/queries';
 import { useDeleteProduct } from '@/lib/mutations';
 import { money } from '@/lib/format';
@@ -79,12 +80,13 @@ export default function TenantProductsPage() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {rows.map((p) => (
             <article key={p.id} className="card flex flex-col p-5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
+              <div className="flex items-start gap-3">
+                <ProductThumb photo={p.photo_urls?.[0]} category={p.category} brand={p.brand} size={52} />
+                <div className="min-w-0 flex-1">
                   <div className="text-[11px] uppercase tracking-wider text-muted">
                     {[p.brand, p.category].filter(Boolean).join(' · ') || '—'}
                   </div>
-                  <h3 className="mt-1 truncate text-[15px] font-semibold">{p.name_uz}</h3>
+                  <h3 className="mt-0.5 truncate text-[15px] font-semibold">{p.name_uz}</h3>
                   {p.name_ru && <div className="truncate text-[12px] text-muted">{p.name_ru}</div>}
                 </div>
                 {p.is_active

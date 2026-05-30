@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Layers, Loader2, Plus, ScanLine, Trash2, UserPlus } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { Button } from '@/components/ui/Button';
 import {
   useTenantCustomers, useTenantProducts, useTenantGuarantors,
@@ -320,16 +322,13 @@ export function InstallmentModal({ open, onClose }: Props) {
                           <Layers size={12} /> {t('installments.pickFromCatalog')}
                         </button>
                         {(products.data?.items.length ?? 0) > 0 && (
-                          <select
+                          <Select
                             className="rounded-pill border border-line bg-white px-3 py-1 text-[12px]"
                             value={it.product_id ?? ''}
-                            onChange={(e) => e.target.value && onPickFromMyProducts(it.key, e.target.value)}
-                          >
-                            <option value="">{t('installments.pickFromMyProducts')}</option>
-                            {products.data?.items.map((p) => (
-                              <option key={p.id} value={p.id}>{p.name_uz}</option>
-                            ))}
-                          </select>
+                            onChange={(v) => v && onPickFromMyProducts(it.key, v)}
+                            placeholder={t('installments.pickFromMyProducts')}
+                            options={(products.data?.items ?? []).map((p) => ({ value: p.id, label: p.name_uz }))}
+                          />
                         )}
                       </div>
                       <input
@@ -480,9 +479,7 @@ export function InstallmentModal({ open, onClose }: Props) {
                        onChange={(e) => setInterest(e.target.value)} />
               </Field>
               <Field label={t('installments.startDate')}>
-                <input type="date" className={inputCls}
-                       value={startDate}
-                       onChange={(e) => setStartDate(e.target.value)} />
+                <DatePicker value={startDate} onChange={(iso) => setStartDate(iso)} />
               </Field>
             </div>
           </section>

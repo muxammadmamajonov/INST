@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +19,7 @@ from app.core.security import current_user
 from app.db import get_db
 from app.models import CatalogBrand, CatalogCategory, CatalogModel, User
 from app.models.enums import PlatformRole
+from app.services.media import upload_image as _store_image
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
@@ -26,6 +27,17 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 def _require_platform_admin(user: User) -> None:
     if user.platform_role not in (PlatformRole.super_admin, PlatformRole.support):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "platform_admin_only")
+
+
+@router.post("/upload-image")
+async def upload_image(
+    user: Annotated[User, Depends(current_user)],
+    file: Annotated[UploadFile, File()],
+) -> dict:
+    """Platform admin — store a brand logo / category / model image on archive.org."""
+    _require_platform_admin(user)
+    url = await _store_image(await file.read(), file.content_type)
+    return {"url": url}
 
 
 # ── public reads ─────────────────────────────────────────────────────────────
@@ -37,6 +49,10 @@ def _category_dict(c: CatalogCategory, brand_count: int = 0) -> dict:
         "name_uz":    c.name_uz,
         "name_ru":    c.name_ru,
         "icon_key":   c.icon_key,
+        "icon_emoji": c.icon_emoji,
+        "icon_url":   c.icon_url,
+        "attribute_schema":  c.attribute_schema or [],
+        "identifier_schema": c.identifier_schema or [],
         "sort_order": c.sort_order,
         "is_active":  c.is_active,
         "brand_count": brand_count,
@@ -68,6 +84,8 @@ def _model_dict(m: CatalogModel) -> dict:
         "suggested_price":     m.suggested_price,
         "sort_order":          m.sort_order,
         "is_active":           m.is_active,
+        "status":              m.status,
+        "tenant_id":           str(m.tenant_id) if m.tenant_id else None,
     }
 
 
@@ -140,6 +158,10 @@ class CategoryIn(BaseModel):
     name_uz:    str = Field(min_length=1, max_length=80)
     name_ru:    str = Field(min_length=1, max_length=80)
     icon_key:   str | None = None
+    icon_emoji: str | None = Field(default=None, max_length=16)
+    icon_url:   str | None = Field(default=None, max_length=500)
+    attribute_schema:  list = Field(default_factory=list)
+    identifier_schema: list = Field(default_factory=list)
     sort_order: int = 100
     is_active:  bool = True
 

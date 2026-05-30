@@ -5,7 +5,8 @@ import { CheckCircle2, FileUp, Loader2, Upload } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { Button } from '@/components/ui/Button';
-import { Field, inputCls } from '@/components/ui/Modal';
+import { Field } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import {
   importPreview, importCommit,
   type ImportPreview, type ImportResult,
@@ -161,12 +162,11 @@ export default function ImportPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               {fields.map((f) => (
                 <Field key={f.key} label={`${t(`import.field.${f.key}`, f.key)}${f.required ? ' *' : ''}`}>
-                  <select className={inputCls} value={mapping[f.key] ?? ''}
-                          onChange={(e) => setMapping((p) => ({ ...p, [f.key]: e.target.value }))}>
-                    {colChoices.map((c) => (
-                      <option key={c.value} value={c.value}>{c.label}</option>
-                    ))}
-                  </select>
+                  <Select
+                    value={mapping[f.key] ?? ''}
+                    onChange={(v) => setMapping((p) => ({ ...p, [f.key]: v }))}
+                    options={colChoices.map((c) => ({ value: c.value, label: c.label }))}
+                  />
                 </Field>
               ))}
             </div>

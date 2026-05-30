@@ -4,6 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { PhoneInput } from '@/components/ui/FormFields';
+import { DatePicker } from '@/components/ui/DatePicker';
+import { phoneOrEmpty } from '@/lib/phone';
 import { RiskBadge } from '@/components/RiskBadge';
 import { api } from '@/lib/api';
 import {
@@ -73,9 +76,15 @@ export function CustomerModal({ open, onClose, existing }: Props) {
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
+    // Normalize phones: a prefix-only "+998 " counts as empty.
+    const normalized: CustomerWrite = {
+      ...form,
+      phone: phoneOrEmpty(form.phone),
+      secondary_phone: phoneOrEmpty(form.secondary_phone ?? ''),
+    };
     // strip empties so backend Pydantic doesn't reject ""
     const payload: CustomerWrite = Object.fromEntries(
-      Object.entries(form).filter(([_, v]) => v !== '' && v !== null && v !== undefined),
+      Object.entries(normalized).filter(([_, v]) => v !== '' && v !== null && v !== undefined),
     ) as CustomerWrite;
     try {
       if (existing) await update.mutateAsync({ id: existing.id, body: payload });
@@ -116,13 +125,11 @@ export function CustomerModal({ open, onClose, existing }: Props) {
           </Field>
         </div>
 
-        <Field label={t('customers.phone')} required hint="+998901234567">
-          <input className={inputCls} value={form.phone} required
-                 onChange={(e) => setF('phone', e.target.value)} />
+        <Field label={t('customers.phone')} required>
+          <PhoneInput value={form.phone} onChange={(v) => setF('phone', v)} />
         </Field>
         <Field label={t('customers.secondaryPhone')}>
-          <input className={inputCls} value={form.secondary_phone ?? ''}
-                 onChange={(e) => setF('secondary_phone', e.target.value)} />
+          <PhoneInput value={form.secondary_phone ?? ''} onChange={(v) => setF('secondary_phone', v)} />
         </Field>
 
         <Field label={t('customers.passportSeries')} hint="AA">
@@ -147,8 +154,8 @@ export function CustomerModal({ open, onClose, existing }: Props) {
           )}
         </Field>
         <Field label={t('customers.birthdate')}>
-          <input type="date" className={inputCls} value={form.birthdate ?? ''}
-                 onChange={(e) => setF('birthdate', e.target.value)} />
+          <DatePicker value={form.birthdate ?? ''} max={new Date().toISOString().slice(0, 10)}
+                      onChange={(iso) => setF('birthdate', iso)} />
         </Field>
 
         <Field label={t('customers.employmentPlace', 'Ish joyi')}>
