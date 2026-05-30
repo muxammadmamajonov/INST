@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { Plus, Trash2, X } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
 import { ImageUploadField } from '@/components/ui/ImageUploadField';
 import { cn } from '@/lib/cn';
 import { useCreateCategory, useUpdateCategory } from '@/lib/mutations';
@@ -139,10 +140,6 @@ export function CategorySchemaModal({ open, onClose, editing }: {
           <Field label={t('platformCatalog.nameRu')} required>
             <input className={inputCls} value={nameRu} onChange={(e) => setNameRu(e.target.value)} placeholder="Телефон" />
           </Field>
-          <Field label={t('platformCatalog.slug')} required hint="a-z, -">
-            <input className={inputCls} value={slug}
-                   onChange={(e) => { setSlug(e.target.value); setSlugTouched(true); }} placeholder="phone" />
-          </Field>
           <Field label={t('platformCatalog.iconImage', 'Rasm (emoji o‘rniga, ixtiyoriy)')}>
             <ImageUploadField value={iconUrl} onChange={setIconUrl} placeholder="https://…" />
           </Field>
@@ -238,10 +235,12 @@ function AttrEditor({ field, lng, onChange, onRemove, t }: {
         </button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <select className={cn(inputCls, 'h-9 w-auto')} value={field.type}
-                onChange={(e) => onChange({ type: e.target.value as FieldType })}>
-          {FIELD_TYPES.map((ty) => <option key={ty} value={ty}>{t(`platformCatalog.type_${ty}`, ty)}</option>)}
-        </select>
+        <Select
+          className="w-36"
+          value={field.type}
+          onChange={(v) => onChange({ type: v as FieldType })}
+          options={FIELD_TYPES.map((ty) => ({ value: ty, label: t(`platformCatalog.type_${ty}`, ty) }))}
+        />
         <label className="inline-flex items-center gap-1.5 text-[12px] font-medium">
           <input type="checkbox" checked={field.variant} onChange={(e) => onChange({ variant: e.target.checked })} />
           {t('platformCatalog.variant', 'Variant')}
@@ -320,11 +319,15 @@ function IdEditor({ field, onChange, onRemove, t }: {
       <div className="flex items-center gap-2">
         <input className={cn(inputCls, 'h-9')} value={field.label_uz}
                onChange={(e) => onChange({ label_uz: e.target.value, label_ru: e.target.value })} placeholder="IMEI 1" />
-        <select className={cn(inputCls, 'h-9 w-28')} value={field.type}
-                onChange={(e) => onChange({ type: e.target.value as 'text' | 'number' })}>
-          <option value="text">{t('platformCatalog.type_text', 'Matn')}</option>
-          <option value="number">{t('platformCatalog.type_number', 'Raqam')}</option>
-        </select>
+        <Select
+          className="w-28 shrink-0"
+          value={field.type}
+          onChange={(v) => onChange({ type: v as 'text' | 'number' })}
+          options={[
+            { value: 'text', label: t('platformCatalog.type_text', 'Matn') },
+            { value: 'number', label: t('platformCatalog.type_number', 'Raqam') },
+          ]}
+        />
         <label className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium">
           <input type="checkbox" checked={field.required} onChange={(e) => onChange({ required: e.target.checked })} />
           {t('platformCatalog.required', 'Majburiy')}

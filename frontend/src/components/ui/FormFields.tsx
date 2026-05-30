@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Mail, Phone } from 'lucide-react';
+import { AtSign, Mail, Phone } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { inputCls } from './Modal';
 import { formatUzPhone } from '@/lib/phone';
@@ -113,6 +113,53 @@ export function EmailInput({ value, onChange, id = 'email', disabled, className,
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+// ── TelegramInput ─────────────────────────────────────────────────────────────
+// Fixed, non-editable "@" prefix so users never type "@" twice or paste a full
+// https://t.me/… link. We strip "@", URL noise and whitespace, keeping only the
+// bare username. The stored value is the username WITHOUT the leading "@".
+
+/** Normalise any pasted telegram reference to a bare username. */
+export function normalizeTgUsername(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^(t\.me|telegram\.me|telegram\.dog)\//i, '')
+    .replace(/^@+/, '')
+    .replace(/[^A-Za-z0-9_]/g, '');
+}
+
+interface TgProps {
+  value: string;
+  onChange: (v: string) => void;
+  id?: string;
+  disabled?: boolean;
+  className?: string;
+  placeholder?: string;
+}
+
+export function TelegramInput({ value, onChange, id = 'telegram', disabled, className, placeholder = 'username' }: TgProps) {
+  return (
+    <div className={cn('flex items-stretch overflow-hidden rounded-xl border border-line bg-cream focus-within:border-ink/30 focus-within:bg-white', className)}>
+      <span className="flex items-center gap-1 border-r border-line bg-ink/5 px-3 text-base font-medium text-ink-soft">
+        <AtSign size={15} className="text-muted" />
+      </span>
+      <input
+        id={id}
+        type="text"
+        inputMode="text"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        disabled={disabled}
+        value={value}
+        onChange={(e) => onChange(normalizeTgUsername(e.target.value))}
+        placeholder={placeholder}
+        className="h-11 min-w-0 flex-1 bg-transparent px-3 text-base placeholder:text-muted focus:outline-none"
+      />
     </div>
   );
 }

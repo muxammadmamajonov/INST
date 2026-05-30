@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { useTenantPayments, useTenantInstallments } from '@/lib/queries';
 import { api } from '@/lib/api';
@@ -116,23 +117,26 @@ function RecordPaymentModal({ open, onClose }: { open: boolean; onClose: () => v
            }>
       <div className="grid gap-3">
         <Field label={t('staffPayments.contract', 'Shartnoma')} required>
-          <select className={inputCls} value={insId} onChange={(e) => setInsId(e.target.value)}>
-            <option value="">—</option>
-            {installments.map((i) => (
-              <option key={i.id} value={i.id}>
-                {(i.contract_number ?? i.reference ?? i.id.slice(0, 8))} · {money(Math.max(0, i.principal - i.paid_amount))} {t('billing.currency')}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={insId}
+            onChange={(v) => setInsId(v)}
+            placeholder="—"
+            options={installments.map((i) => ({
+              value: i.id,
+              label: `${(i.contract_number ?? i.reference ?? i.id.slice(0, 8))} · ${money(Math.max(0, i.principal - i.paid_amount))} ${t('billing.currency')}`,
+            }))}
+          />
         </Field>
         <Field label={t('staffPayments.amount', 'Summa')} required hint={t('billing.currency')}>
           <input className={inputCls} value={amount} inputMode="numeric"
                  onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="500000" />
         </Field>
         <Field label={t('staffPayments.method', "To'lov usuli")}>
-          <select className={inputCls} value={method} onChange={(e) => setMethod(e.target.value as (typeof METHODS)[number])}>
-            {METHODS.map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}
-          </select>
+          <Select
+            value={method}
+            onChange={(v) => setMethod(v as (typeof METHODS)[number])}
+            options={METHODS.map((m) => ({ value: m, label: m.toUpperCase() }))}
+          />
         </Field>
         {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
       </div>

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Badge } from '@/components/ui/Badge';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { toast } from '@/lib/feedback';
 import { useTenantBroadcasts, type BroadcastRow } from '@/lib/queries';
@@ -138,10 +139,14 @@ function ComposeModal({ open, onClose }: { open: boolean; onClose: () => void })
                     placeholder={t('broadcasts.bodyPh', { defaultValue: 'Hurmatli mijoz! Shu hafta...' })} />
         </Field>
         <Field label={t('broadcasts.audience', { defaultValue: 'Kimga' })}>
-          <select className={inputCls} value={target} onChange={(e) => setTarget(e.target.value as 'all' | 'active')}>
-            <option value="all">{t('broadcasts.audienceAll', { defaultValue: 'Barcha mijozlar' })}</option>
-            <option value="active">{t('broadcasts.audienceActive', { defaultValue: 'Faqat faol mijozlar' })}</option>
-          </select>
+          <Select
+            value={target}
+            onChange={(v) => setTarget(v as 'all' | 'active')}
+            options={[
+              { value: 'all', label: t('broadcasts.audienceAll', { defaultValue: 'Barcha mijozlar' }) },
+              { value: 'active', label: t('broadcasts.audienceActive', { defaultValue: 'Faqat faol mijozlar' }) },
+            ]}
+          />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('broadcasts.btnLabel', { defaultValue: 'Tugma matni (ixtiyoriy)' })}>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { useCreateAd, useUpdateAd } from '@/lib/mutations';
 import type { AdRow } from '@/lib/queries';
@@ -64,14 +65,12 @@ export function CreateAdModal({ open, onClose, editing }: Props) {
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Kanal" required>
-            <select value={channel} onChange={(e) => setChannel(e.target.value)} className={inputCls}>
-              {CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            <Select value={channel} onChange={(v) => setChannel(v)}
+              options={CHANNELS.map((c) => ({ value: c, label: c }))} />
           </Field>
           <Field label="Status">
-            <select value={stat} onChange={(e) => setStat(e.target.value)} className={inputCls}>
-              {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            <Select value={stat} onChange={(v) => setStat(v)}
+              options={STATUSES.map((s) => ({ value: s, label: s }))} />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-4">

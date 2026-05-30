@@ -10,7 +10,9 @@ import { MobileHeader } from '@/components/mobile/primitives';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
-import { PhoneInput, EmailInput } from '@/components/ui/FormFields';
+import { PhoneInput, EmailInput, TelegramInput } from '@/components/ui/FormFields';
+import { Select } from '@/components/ui/Select';
+import { TimePicker } from '@/components/ui/TimePicker';
 import { cn } from '@/lib/cn';
 import { confirmDialog } from '@/lib/feedback';
 import { api } from '@/lib/api';
@@ -662,15 +664,18 @@ function CustomerFormTab({ data }: { data: TenantSettingsBundle }) {
                          onChange={(e) => update(i, { label: e.target.value })} />
                 </Field>
                 <Field label={t('tenantSettings.cf_type')}>
-                  <select className={inputCls} value={f.type}
-                          onChange={(e) => update(i, { type: e.target.value as CustomFieldDef['type'] })}>
-                    <option value="text">Matn</option>
-                    <option value="number">Raqam</option>
-                    <option value="phone">Telefon</option>
-                    <option value="date">Sana</option>
-                    <option value="file">Fayl</option>
-                    <option value="select">Tanlov</option>
-                  </select>
+                  <Select
+                    value={f.type}
+                    onChange={(v) => update(i, { type: v as CustomFieldDef['type'] })}
+                    options={[
+                      { value: 'text', label: 'Matn' },
+                      { value: 'number', label: 'Raqam' },
+                      { value: 'phone', label: 'Telefon' },
+                      { value: 'date', label: 'Sana' },
+                      { value: 'file', label: 'Fayl' },
+                      { value: 'select', label: 'Tanlov' },
+                    ]}
+                  />
                 </Field>
                 {f.type === 'select' ? (
                   <Field label={t('tenantSettings.cf_options')} hint="vergul bilan">
@@ -785,14 +790,17 @@ function ProductFormTab({ data }: { data: TenantSettingsBundle }) {
                          onChange={(e) => update(i, { label: e.target.value })} />
                 </Field>
                 <Field label={t('tenantSettings.cf_type')}>
-                  <select className={inputCls} value={f.type}
-                          onChange={(e) => update(i, { type: e.target.value as CustomFieldDef['type'] })}>
-                    <option value="text">Matn</option>
-                    <option value="number">Raqam</option>
-                    <option value="imei">IMEI</option>
-                    <option value="date">Sana</option>
-                    <option value="select">Tanlov</option>
-                  </select>
+                  <Select
+                    value={f.type}
+                    onChange={(v) => update(i, { type: v as CustomFieldDef['type'] })}
+                    options={[
+                      { value: 'text', label: 'Matn' },
+                      { value: 'number', label: 'Raqam' },
+                      { value: 'imei', label: 'IMEI' },
+                      { value: 'date', label: 'Sana' },
+                      { value: 'select', label: 'Tanlov' },
+                    ]}
+                  />
                 </Field>
                 {f.type === 'select' ? (
                   <Field label={t('tenantSettings.cf_options')} hint="vergul bilan">
@@ -876,19 +884,23 @@ function ProfileTab({ data }: { data: TenantSettingsBundle }) {
           <EmailInput value={f.contact_email ?? ''} onChange={(v) => setF({ ...f, contact_email: v })} placeholder="info@gmail.com" />
         </Field>
         <Field label={t('tenantSettings.fldContactTelegram')} hint="@username">
-          <input className={inputCls} value={f.contact_telegram ?? ''} onChange={(e) => setF({ ...f, contact_telegram: e.target.value.replace(/^@/, '') })} placeholder="manager" />
+          <TelegramInput value={f.contact_telegram ?? ''} onChange={(v) => setF({ ...f, contact_telegram: v })} placeholder="manager" />
         </Field>
         <Field label={t('tenantSettings.fldCurrency')}>
-          <select className={inputCls} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>
-            <option value="UZS">UZS — O'zbekiston so'm</option>
-            <option value="USD">USD — US Dollar</option>
-          </select>
+          <Select
+            value={f.currency}
+            onChange={(v) => setF({ ...f, currency: v })}
+            options={[
+              { value: 'UZS', label: "UZS — O'zbekiston so'm" },
+              { value: 'USD', label: 'USD — US Dollar' },
+            ]}
+          />
         </Field>
         <Field label={t('tenantSettings.fldBizHoursStart')}>
-          <input type="time" className={inputCls} value={f.business_hours.start ?? '09:00'} onChange={(e) => setF({ ...f, business_hours: { ...f.business_hours, start: e.target.value } })} />
+          <TimePicker value={f.business_hours.start ?? '09:00'} onChange={(v) => setF({ ...f, business_hours: { ...f.business_hours, start: v } })} />
         </Field>
         <Field label={t('tenantSettings.fldBizHoursEnd')}>
-          <input type="time" className={inputCls} value={f.business_hours.end ?? '21:00'} onChange={(e) => setF({ ...f, business_hours: { ...f.business_hours, end: e.target.value } })} />
+          <TimePicker value={f.business_hours.end ?? '21:00'} onChange={(v) => setF({ ...f, business_hours: { ...f.business_hours, end: v } })} />
         </Field>
         <div className="md:col-span-2">
           <Field label={t('tenantSettings.fldReceiptFooter')} hint={t('tenantSettings.fldReceiptFooterHint')}>
@@ -1100,12 +1112,15 @@ function RemindersTab({ data }: { data: TenantSettingsBundle }) {
     <SectionLayout title={t('tenantSettings.remindersTitle')} hint={t('tenantSettings.remindersHint')}>
       <div className="grid gap-4 md:grid-cols-2">
         <Field label={t('tenantSettings.fldReminderTarget')} hint={t('tenantSettings.fldReminderTargetHint')}>
-          <select className={inputCls} value={f.reminder_target}
-                  onChange={(e) => setF({ ...f, reminder_target: e.target.value as 'owner' | 'channel' | 'both' })}>
-            <option value="owner">{t('tenantSettings.tgt_owner')}</option>
-            <option value="channel">{t('tenantSettings.tgt_channel')}</option>
-            <option value="both">{t('tenantSettings.tgt_both')}</option>
-          </select>
+          <Select
+            value={f.reminder_target}
+            onChange={(v) => setF({ ...f, reminder_target: v as 'owner' | 'channel' | 'both' })}
+            options={[
+              { value: 'owner', label: t('tenantSettings.tgt_owner') },
+              { value: 'channel', label: t('tenantSettings.tgt_channel') },
+              { value: 'both', label: t('tenantSettings.tgt_both') },
+            ]}
+          />
         </Field>
         <Field label={t('tenantSettings.fldChannelId')} hint="-100…">
           <input className={inputCls} value={f.reminder_channel_id ?? ''}

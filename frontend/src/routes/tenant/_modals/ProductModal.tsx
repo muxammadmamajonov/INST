@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Loader2, Layers } from 'lucide-react';
 import { X } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { ImageUploadField } from '@/components/ui/ImageUploadField';
 import { ProductThumb } from '@/components/ui/ProductThumb';
@@ -244,12 +245,12 @@ export function ProductModal({ open, onClose, existing }: Props) {
                   <Field key={f.key} label={f.label} required={f.required}
                          hint={f.type === 'imei' ? t('products.imeiHint', 'Faqat raqam, 14 tagacha') : undefined}>
                     {f.type === 'select' ? (
-                      <select className={inputCls} required={f.required}
-                              value={attrs[f.key] ?? ''}
-                              onChange={(e) => setAttr(f.key, e.target.value)}>
-                        <option value="">—</option>
-                        {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
-                      </select>
+                      <Select
+                        value={attrs[f.key] ?? ''}
+                        onChange={(v) => setAttr(f.key, v)}
+                        placeholder="—"
+                        options={(f.options ?? []).map((o) => ({ value: o, label: o }))}
+                      />
                     ) : f.type === 'imei' ? (
                       <input className={inputCls} inputMode="numeric" required={f.required}
                              maxLength={f.max_length ?? 14} value={attrs[f.key] ?? ''}

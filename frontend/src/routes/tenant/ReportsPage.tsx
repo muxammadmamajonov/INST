@@ -7,6 +7,8 @@ import { KpiCard } from '@/components/ui/KpiCard';
 import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { money, pct, shortDate } from '@/lib/format';
 import {
   downloadReport,
@@ -106,22 +108,23 @@ export default function TenantReportsPage() {
       <section className="card mb-6 flex flex-wrap items-end gap-4 p-4">
         <label className="flex flex-col gap-1 text-[12px] text-ink-soft">
           {t('reports.from', 'Boshlanish')}
-          <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)}
-            className="input h-9 rounded-lg border border-line bg-surface px-3 text-sm" />
+          <DatePicker value={from} max={to} onChange={(iso) => setFrom(iso)} />
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-ink-soft">
           {t('reports.to', 'Tugash')}
-          <input type="date" value={to} min={from} max={fmtDate(today)} onChange={(e) => setTo(e.target.value)}
-            className="input h-9 rounded-lg border border-line bg-surface px-3 text-sm" />
+          <DatePicker value={to} min={from} max={fmtDate(today)} onChange={(iso) => setTo(iso)} />
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-ink-soft">
           {t('reports.granularity', 'Davr')}
-          <select value={granularity} onChange={(e) => setGranularity(e.target.value as Granularity)}
-            className="input h-9 rounded-lg border border-line bg-surface px-3 text-sm">
-            <option value="day">{t('reports.gran.day', 'Kun')}</option>
-            <option value="week">{t('reports.gran.week', 'Hafta')}</option>
-            <option value="month">{t('reports.gran.month', 'Oy')}</option>
-          </select>
+          <Select
+            value={granularity}
+            onChange={(v) => setGranularity(v as Granularity)}
+            options={[
+              { value: 'day', label: t('reports.gran.day', 'Kun') },
+              { value: 'week', label: t('reports.gran.week', 'Hafta') },
+              { value: 'month', label: t('reports.gran.month', 'Oy') },
+            ]}
+          />
         </label>
       </section>
 

@@ -37,7 +37,8 @@
     "inactive": "Nofaol",
     "back": "Orqaga",
     "reset": "Tozalash",
-    "add": "Qo'shish"
+    "add": "Qo'shish",
+    "open": "Ochish"
   },
   "catalogUpload": {
     "upload": "Yuklash",

@@ -8,6 +8,8 @@ import { Logo } from '@/components/layout/Logo';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface InviteContext {
   kind: 'customer' | 'staff' | 'platform_admin';
@@ -203,8 +205,7 @@ export default function JoinPage() {
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label={t('join.birthdate')}>
-                  <input type="date" className={inputCls} value={birthdate}
-                         onChange={(e) => setBirthdate(e.target.value)} />
+                  <DatePicker value={birthdate} onChange={(iso) => setBirthdate(iso)} />
                 </Field>
                 <Field label={t('join.address')}>
                   <input className={inputCls} value={address}
@@ -216,14 +217,19 @@ export default function JoinPage() {
               {(ctx?.custom_fields ?? []).map((f) => (
                 <Field key={f.key} label={f.label} required={f.required}>
                   {f.type === 'select' ? (
-                    <select className={inputCls} required={f.required}
-                            value={extra[f.key] ?? ''}
-                            onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })}>
-                      <option value="">—</option>
-                      {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
-                    </select>
+                    <Select
+                      value={extra[f.key] ?? ''}
+                      onChange={(v) => setExtra({ ...extra, [f.key]: v })}
+                      placeholder="—"
+                      options={(f.options ?? []).map((o) => ({ value: o, label: o }))}
+                    />
+                  ) : f.type === 'date' ? (
+                    <DatePicker
+                      value={extra[f.key] ?? ''}
+                      onChange={(iso) => setExtra({ ...extra, [f.key]: iso })}
+                    />
                   ) : (
-                    <input className={inputCls} type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
+                    <input className={inputCls} type={f.type === 'number' ? 'number' : 'text'}
                            required={f.required} value={extra[f.key] ?? ''}
                            onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })} />
                   )}

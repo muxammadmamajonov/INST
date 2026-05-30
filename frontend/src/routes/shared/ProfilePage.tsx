@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { PhoneInput, EmailInput } from '@/components/ui/FormFields';
+import { Select } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { toast } from '@/lib/feedback';
 import { useSession } from '@/store/session';
@@ -231,12 +232,15 @@ function DetailsView({ form, setForm, onBack, onSave, saving, saved, t }: {
                       onChange={(iso) => setForm((f) => ({ ...f, birthdate: iso }))} />
         </Field>
         <Field label={t('profile.gender', 'Jins')}>
-          <select className={inputCls} value={form.gender}
-                  onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value as '' | 'male' | 'female' }))}>
-            <option value="">{t('profile.genderUnset', 'Tanlanmagan')}</option>
-            <option value="male">{t('profile.male', 'Erkak')}</option>
-            <option value="female">{t('profile.female', 'Ayol')}</option>
-          </select>
+          <Select
+            value={form.gender}
+            onChange={(v) => setForm((f) => ({ ...f, gender: v as '' | 'male' | 'female' }))}
+            options={[
+              { value: '', label: t('profile.genderUnset', 'Tanlanmagan') },
+              { value: 'male', label: t('profile.male', 'Erkak') },
+              { value: 'female', label: t('profile.female', 'Ayol') },
+            ]}
+          />
         </Field>
       </div>
       <p className="mt-4 text-[12px] text-muted">
