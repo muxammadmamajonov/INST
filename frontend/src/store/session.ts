@@ -6,8 +6,13 @@ import type { MeResponse, Persona, TenantRole } from '@/types';
 interface SessionState {
   me: MeResponse | null;
   activeTenantId: string | null;
+  /** A platform super-admin is viewing a tenant's dashboard for support. */
+  impersonating: boolean;
+  impersonatingName: string | null;
   setMe: (me: MeResponse | null) => void;
   setActiveTenant: (id: string | null) => void;
+  enterTenant: (id: string, name: string) => void;
+  exitTenant: () => void;
   /** Resolve the persona we should render the UI for. */
   resolvePersona: () => Persona;
   /** Role inside the currently active tenant, if any. */
@@ -20,11 +25,17 @@ export const useSession = create<SessionState>()(
     (set, get) => ({
       me: null,
       activeTenantId: null,
+      impersonating: false,
+      impersonatingName: null,
       setMe: (me) => set({ me, activeTenantId: get().activeTenantId ?? me?.tenants?.[0]?.id ?? null }),
       setActiveTenant: (id) => set({ activeTenantId: id }),
+      enterTenant: (id, name) => set({ activeTenantId: id, impersonating: true, impersonatingName: name }),
+      exitTenant: () => set({ activeTenantId: null, impersonating: false, impersonatingName: null }),
       resolvePersona: () => {
         const me = get().me;
         if (!me) return 'client';
+        // A platform admin who explicitly entered a tenant renders the tenant UI.
+        if (get().impersonating && get().activeTenantId) return 'tenant';
         if (me.platformRole) return 'platform';
         const role = get().activeRole();
         if (role === 'owner' || role === 'manager') return 'tenant';
@@ -37,7 +48,7 @@ export const useSession = create<SessionState>()(
         if (!me || !id) return null;
         return me.tenants.find((t) => t.id === id)?.role ?? null;
       },
-      reset: () => set({ me: null, activeTenantId: null }),
+      reset: () => set({ me: null, activeTenantId: null, impersonating: false, impersonatingName: null }),
     }),
     {
       // IMPORTANT: a separate key — `muddato.session` is reserved for the raw
@@ -46,7 +57,7 @@ export const useSession = create<SessionState>()(
       // store update — sending unparseable garbage as the Bearer and causing
       // /api/auth/me to return 401 "invalid_token" on every request.
       name: 'muddato.persist',
-      partialize: (s) => ({ activeTenantId: s.activeTenantId }),
+      partialize: (s) => ({ activeTenantId: s.activeTenantId, impersonating: s.impersonating, impersonatingName: s.impersonatingName }),
     },
   ),
 );

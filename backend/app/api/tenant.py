@@ -48,6 +48,23 @@ async def resolve_tenant(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
     membership = (await db.execute(q.limit(1))).scalar_one_or_none()
     if membership is None:
+        # Platform super-admins can enter any tenant's dashboard (support /
+        # fixing issues). We synthesize an owner-level context — not persisted —
+        # but require an explicit X-Tenant-Id so they can't act on a tenant by
+        # accident. Audit-logged so impersonation is traceable.
+        is_super = getattr(user.platform_role, "value", None) == "super_admin"
+        if is_super and x_tenant_id:
+            try:
+                tid = UUID(x_tenant_id)
+            except ValueError:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+            tenant = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+            if tenant is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+            membership = TenantUser(
+                tenant_id=tenant.id, user_id=user.id, role=TenantRole.owner, is_active=True,
+            )
+            return tenant, membership
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no_tenant_membership")
     tenant = (await db.execute(select(Tenant).where(Tenant.id == membership.tenant_id))).scalar_one()
     return tenant, membership
@@ -1322,6 +1339,18 @@ async def tenant_plan_change(
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "plan_not_found")
 
+    # A paid plan is charged from the prepaid balance. If there isn't enough,
+    # the owner must top up first (402 → the UI shows balance + shortfall).
+    price = int(target.price_monthly or 0)
+    if price > 0:
+        balance = tenant.balance or 0
+        if balance < price:
+            raise HTTPException(
+                status.HTTP_402_PAYMENT_REQUIRED,
+                detail={"error": "insufficient_balance", "required": price,
+                        "balance": balance, "shortfall": price - balance},
+            )
+
     prev = tenant.plan_code.value
     tenant.plan_code = new_code
     # Choosing a paid plan clears the trial/suspension lifecycle.
@@ -1330,14 +1359,23 @@ async def tenant_plan_change(
         tenant.trial_ends_at = None
         tenant.suspended_at = None
 
+    if price > 0:
+        from app.models import TenantBalanceTxn
+        tenant.balance = (tenant.balance or 0) - price
+        db.add(TenantBalanceTxn(
+            tenant_id=tenant.id, amount=-price, kind="plan_charge",
+            note=f"{new_code.value} · 1 oy", balance_after=tenant.balance,
+            created_by_user_id=membership.user_id,
+        ))
+
     await audit.record(
         db, action="tenant.plan_change", tenant_id=tenant.id,
         actor_user_id=membership.user_id, entity_type="tenant",
-        entity_id=str(tenant.id), after={"from": prev, "to": new_code.value},
+        entity_id=str(tenant.id), after={"from": prev, "to": new_code.value, "charged": price},
     )
     await db.commit()
     await db.refresh(tenant)
-    return {"plan_code": tenant.plan_code.value, "status": tenant.status.value}
+    return {"plan_code": tenant.plan_code.value, "status": tenant.status.value, "balance": tenant.balance}
 
 
 # ── inventory / stock movements (Round 28) ──────────────────────────────────

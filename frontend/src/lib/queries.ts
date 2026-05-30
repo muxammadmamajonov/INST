@@ -30,6 +30,24 @@ export interface TenantRow {
   created_at: string;
 }
 
+export interface TenantDetail {
+  id: string; name: string; slug: string;
+  status: 'active' | 'demo' | 'suspended' | 'blocked';
+  plan_code: 'trial' | 'lite' | 'pro' | 'custom';
+  locale: string; contact_phone: string | null; billing_email: string | null;
+  balance: number; created_at: string; trial_ends_at: string | null;
+  stats: { customers: number; active_contracts: number; financed: number; received: number; staff: number };
+}
+
+export function useTenantDetail(id: string | null) {
+  return useQuery({
+    queryKey: ['platform', 'tenant-detail', id],
+    queryFn: async () => (await api.get<TenantDetail>(`/platform/tenants/${id}/detail`)).data,
+    enabled: !!id,
+    staleTime: 10_000,
+  });
+}
+
 export function usePlatformTenants(params?: { status?: string; limit?: number }) {
   return useQuery({
     queryKey: ['platform', 'tenants', params],

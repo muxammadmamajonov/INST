@@ -6,6 +6,9 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { PhoneInput } from '@/components/ui/FormFields';
+import { phoneOrEmpty } from '@/lib/phone';
+import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
 import { useSession } from '@/store/session';
 import { useMySummary } from '@/lib/queries';
@@ -31,6 +34,9 @@ export default function ClientWelcomePage() {
   // the marketing /demo page + bot round-trip).
   const [showBiz, setShowBiz] = useState(false);
   const [bizName, setBizName] = useState('');
+  const [ownerName, setOwnerName] = useState(me?.firstName ?? '');
+  const [phone, setPhone] = useState(me?.phone ?? '');
+  const [plan, setPlan] = useState<'lite' | 'pro' | 'custom'>('lite');
   const [busy, setBusy] = useState(false);
   const [bizErr, setBizErr] = useState<string | null>(null);
 
@@ -38,7 +44,13 @@ export default function ClientWelcomePage() {
     if (bizName.trim().length < 2) { setBizErr(t('welcome.business.nameErr', 'Biznes nomini kiriting (kamida 2 harf)')); return; }
     setBusy(true); setBizErr(null);
     try {
-      await api.post('/auth/provision-trial', { business_name: bizName.trim(), locale });
+      await api.post('/auth/provision-trial', {
+        business_name: bizName.trim(),
+        owner_name: ownerName.trim() || undefined,
+        phone: phoneOrEmpty(phone) || undefined,
+        plan_code: plan,
+        locale,
+      });
       // Full reload re-bootstraps the session so the app sees the new tenant
       // and routes straight to the owner dashboard.
       window.location.replace(`/${locale}/tenant/overview`);
@@ -89,12 +101,30 @@ export default function ClientWelcomePage() {
           </span>
           <h2 className="mt-4 text-[20px] font-semibold tracking-tight">{t('welcome.business.formTitle', 'Biznesingizni oching')}</h2>
           <p className="mt-1.5 text-sm text-ink-soft">{t('welcome.business.formBody', '14 kunlik bepul demo. Karta shart emas — hoziroq boshlang.')}</p>
-          <div className="mt-5">
+          <div className="mt-5 grid gap-3">
             <Field label={t('welcome.business.nameLabel', 'Biznes nomi')} required>
               <input className={inputCls} value={bizName} maxLength={120} autoFocus
                      onChange={(e) => setBizName(e.target.value)}
-                     onKeyDown={(e) => { if (e.key === 'Enter') startBusiness(); }}
                      placeholder={t('welcome.business.namePh', 'Masalan: Bismillah Electronics')} />
+            </Field>
+            <Field label={t('welcome.business.ownerLabel', 'Ismingiz')}>
+              <input className={inputCls} value={ownerName} maxLength={120}
+                     onChange={(e) => setOwnerName(e.target.value)}
+                     placeholder={t('welcome.business.ownerPh', 'Ism Familiya')} />
+            </Field>
+            <Field label={t('welcome.business.phoneLabel', 'Telefon')}>
+              <PhoneInput value={phone} onChange={setPhone} />
+            </Field>
+            <Field label={t('welcome.business.planLabel', 'Qiziqayotgan tarif')}>
+              <div className="grid grid-cols-3 gap-2">
+                {(['lite', 'pro', 'custom'] as const).map((p) => (
+                  <button key={p} type="button" onClick={() => setPlan(p)}
+                          className={cn('rounded-xl border py-2.5 text-[13px] font-semibold transition',
+                            plan === p ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
+                    {p.toUpperCase()}
+                  </button>
+                ))}
+              </div>
             </Field>
           </div>
           {bizErr && <div className="mt-3 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{bizErr}</div>}

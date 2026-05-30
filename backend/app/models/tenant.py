@@ -80,6 +80,9 @@ class Tenant(Base, TimestampMixin):
     )
     billing_email: Mapped[str | None] = mapped_column(String(254))
     contact_phone: Mapped[str | None] = mapped_column(String(32))
+    # Prepaid subscription balance in so'm. The platform tops it up (after the
+    # tenant pays); activating a paid plan deducts the plan price from it.
+    balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locale: Mapped[str] = mapped_column(String(8), default="uz", nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Tashkent", nullable=False)
     logo_url: Mapped[str | None] = mapped_column(String(500))
@@ -131,4 +134,25 @@ class TenantSubscription(Base, TimestampMixin):
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "starts_at", name="uq_tenant_sub_start"),
+    )
+
+
+class TenantBalanceTxn(Base):
+    """Ledger of every change to a tenant's prepaid balance (so'm)."""
+
+    __tablename__ = "tenant_balance_txns"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)         # signed so'm
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)        # topup | plan_charge | adjustment
+    note: Mapped[str | None] = mapped_column(String(300))
+    balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default="now()",
     )

@@ -29,6 +29,13 @@ api.interceptors.request.use((config) => {
     // sending an unparseable Bearer that triggers /me 401 storms.
     localStorage.removeItem('muddato.session');
   }
+  // Active tenant context (X-Tenant-Id) — lets owners with multiple shops, and
+  // platform super-admins entering a tenant's dashboard, target the right one.
+  try {
+    const raw = localStorage.getItem('muddato.persist');
+    const tid = raw ? (JSON.parse(raw)?.state?.activeTenantId as string | undefined) : undefined;
+    if (tid) config.headers.set?.('X-Tenant-Id', tid);
+  } catch { /* ignore */ }
   return config;
 });
 

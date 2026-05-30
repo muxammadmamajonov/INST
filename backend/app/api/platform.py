@@ -13,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    Installment, Invitation, Payment, Plan, Tenant, TenantSubscription,
-    TenantUser, User,
+    Customer, Installment, Invitation, Payment, Plan, Tenant,
+    TenantBalanceTxn, TenantSubscription, TenantUser, User,
 )
 from app.models.enums import (
     InstallmentStatus, PaymentStatus, PlanCode, PlatformRole, TenantStatus,
@@ -208,6 +208,137 @@ async def delete_tenant(
     await db.delete(tenant)
     await db.commit()
     return {"deleted": str(tenant_id), "slug": slug}
+
+
+# ── tenant detail (professional view) + balance + plan ───────────────────────
+
+async def _apply_balance(db, *, tenant: Tenant, amount: int, kind: str, note: str | None, user_id) -> None:
+    """Mutate a tenant's balance and append a ledger row. amount is signed."""
+    tenant.balance = (tenant.balance or 0) + amount
+    db.add(TenantBalanceTxn(
+        tenant_id=tenant.id, amount=amount, kind=kind, note=note,
+        balance_after=tenant.balance, created_by_user_id=user_id,
+    ))
+
+
+@router.get("/tenants/{tenant_id}/detail")
+async def tenant_detail(
+    tenant_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Rich tenant snapshot for the platform drawer — stats + balance + plan."""
+    _require_platform(user)
+    try:
+        tid = UUID(tenant_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    t = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+    if t is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+
+    customers = (await db.execute(
+        select(func.count(Customer.id)).where(Customer.tenant_id == tid)
+    )).scalar_one()
+    active_contracts = (await db.execute(
+        select(func.count(Installment.id)).where(
+            Installment.tenant_id == tid,
+            Installment.status.in_([InstallmentStatus.active, InstallmentStatus.overdue]),
+        )
+    )).scalar_one()
+    financed = (await db.execute(
+        select(func.coalesce(func.sum(Installment.principal), 0)).where(Installment.tenant_id == tid)
+    )).scalar_one()
+    received = (await db.execute(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(
+            Payment.tenant_id == tid, Payment.status == PaymentStatus.approved,
+        )
+    )).scalar_one()
+    staff = (await db.execute(
+        select(func.count(TenantUser.id)).where(TenantUser.tenant_id == tid, TenantUser.is_active.is_(True))
+    )).scalar_one()
+
+    return {
+        "id": str(t.id), "name": t.name, "slug": t.slug,
+        "status": t.status.value, "plan_code": t.plan_code.value, "locale": t.locale,
+        "contact_phone": t.contact_phone, "billing_email": t.billing_email,
+        "balance": t.balance or 0,
+        "created_at": t.created_at.isoformat(),
+        "trial_ends_at": t.trial_ends_at.isoformat() if t.trial_ends_at else None,
+        "stats": {
+            "customers": customers,
+            "active_contracts": active_contracts,
+            "financed": int(financed or 0),
+            "received": int(received or 0),
+            "staff": staff,
+        },
+    }
+
+
+class BalanceTopupIn(BaseModel):
+    amount: int = Field(gt=0, le=1_000_000_000)   # so'm
+    note: str | None = Field(default=None, max_length=300)
+
+
+@router.post("/tenants/{tenant_id}/balance")
+async def topup_balance(
+    tenant_id: str,
+    body: BalanceTopupIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Add funds to a tenant's prepaid balance (super-admin only)."""
+    _require_super(user)
+    try:
+        tid = UUID(tenant_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    t = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+    if t is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+    await _apply_balance(db, tenant=t, amount=body.amount, kind="topup", note=body.note, user_id=user.id)
+    from app.services import audit
+    await audit.record(
+        db, action="tenant.balance_topup", tenant_id=t.id, actor_user_id=user.id,
+        entity_type="tenant", entity_id=str(t.id), after={"amount": body.amount, "balance": t.balance},
+    )
+    await db.commit()
+    return {"balance": t.balance}
+
+
+class SetPlanIn(BaseModel):
+    plan_code: str = Field(pattern="^(trial|lite|pro|custom)$")
+
+
+@router.post("/tenants/{tenant_id}/set-plan")
+async def set_tenant_plan(
+    tenant_id: str,
+    body: SetPlanIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Platform override — set a tenant's plan directly (no balance charge)."""
+    _require_super(user)
+    try:
+        tid = UUID(tenant_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_tenant_id") from None
+    t = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
+    if t is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+    prev = t.plan_code.value
+    t.plan_code = PlanCode(body.plan_code)
+    if body.plan_code != "trial" and t.status in (TenantStatus.demo, TenantStatus.suspended):
+        t.status = TenantStatus.active
+        t.trial_ends_at = None
+        t.suspended_at = None
+    from app.services import audit
+    await audit.record(
+        db, action="tenant.set_plan", tenant_id=t.id, actor_user_id=user.id,
+        entity_type="tenant", entity_id=str(t.id), after={"from": prev, "to": body.plan_code},
+    )
+    await db.commit()
+    return {"plan_code": t.plan_code.value, "status": t.status.value}
 
 
 class TenantStatusIn(BaseModel):

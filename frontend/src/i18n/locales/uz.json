@@ -91,7 +91,11 @@
       "nameLabel": "Biznes nomi",
       "namePh": "Masalan: Bismillah Electronics",
       "nameErr": "Biznes nomini kiriting (kamida 2 harf)",
-      "formCta": "Demoni boshlash"
+      "formCta": "Demoni boshlash",
+      "ownerLabel": "Ismingiz",
+      "ownerPh": "Ism Familiya",
+      "phoneLabel": "Telefon",
+      "planLabel": "Qiziqayotgan tarif"
     },
     "staff": {
       "title": "👥 Biror biznesga xodim sifatida ulanmoqchiman",
@@ -518,6 +522,8 @@
     "noInvoices": "Hozircha hisob-faktura yo'q.",
     "confirmTitle": "Tarifni o'zgartirish",
     "confirmBody": "Tarif darhol o'zgaradi. Keyingi hisob-faktura yangi tarif bo'yicha shakllantiriladi.",
+    "willCharge": "Balansdan yechiladi",
+    "insufficient": "Balans yetarli emas. Hozir: {{balance}} so'm, kerak: {{required}} so'm. Balansni to'ldirish uchun @MuddatoSupport bilan bog'laning.",
     "confirm": "Tasdiqlash"
   },
   "months": {
@@ -671,7 +677,22 @@
     "lastDays": "{{count}} kun",
     "shareLink": "Boshqaruv havolasi",
     "shareHintToken": "Bir martalik havola — biznes egasiga yuboring. Ochib tasdiqlagan birinchi kishi egasi bo'ladi, so'ng havola kuchini yo'qotadi (72 soat ichida).",
-    "genOwnerLink": "Egasi uchun havola yaratish"
+    "genOwnerLink": "Egasi uchun havola yaratish",
+    "enterDashboard": "Boshqaruv paneliga kirish",
+    "balance": "Balans",
+    "topup": "To'ldirish",
+    "topupPh": "Summa, so'm",
+    "toppedUp": "Balans to'ldirildi",
+    "statCustomers": "Mijozlar",
+    "statContracts": "Faol shartnoma",
+    "statStaff": "Xodimlar",
+    "statFinanced": "Moliyalashtirilgan",
+    "statReceived": "Qabul qilingan",
+    "statCreated": "Yaratilgan"
+  },
+  "impersonation": {
+    "viewing": "Ko'rilmoqda: {{name}}",
+    "exit": "Chiqish"
   },
   "platformSettings": {
     "subtitle": "Platforma darajasidagi global sozlamalar — barcha tenantlarga ta'sir qiladi",

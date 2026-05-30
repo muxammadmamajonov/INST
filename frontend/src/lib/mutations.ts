@@ -112,6 +112,30 @@ export function useTenantOwnerInvite() {
   });
 }
 
+export function useTopupBalance() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, amount, note }: { id: string; amount: number; note?: string }) =>
+      api.post(`/platform/tenants/${id}/balance`, { amount, note }).then((r) => r.data as { balance: number }),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['platform', 'tenant-detail', v.id] });
+      qc.invalidateQueries({ queryKey: ['platform', 'tenants'] });
+    },
+  });
+}
+
+export function useSetTenantPlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, plan_code }: { id: string; plan_code: string }) =>
+      api.post(`/platform/tenants/${id}/set-plan`, { plan_code }).then((r) => r.data),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['platform', 'tenant-detail', v.id] });
+      qc.invalidateQueries({ queryKey: ['platform', 'tenants'] });
+    },
+  });
+}
+
 export function useCreatePlan() {
   const qc = useQueryClient();
   return useMutation({
