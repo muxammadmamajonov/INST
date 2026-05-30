@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { money } from '@/lib/format';
 import { toast } from '@/lib/feedback';
 import { openExternalLink } from '@/lib/telegram';
+import { formatMoney, MONEY_MAX } from '@/components/ui/FormFields';
 
 /** /me/installments/:id/pay
  *
@@ -222,9 +223,12 @@ export default function ClientPayPage() {
         <div className="kicker text-white/70">{t('client.amount', 'Summa')}</div>
         <div className="mt-1 flex items-baseline gap-2">
           <input
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+            inputMode="numeric"
+            value={amount ? formatMoney(Number(amount)) : ''}
+            onChange={(e) => {
+              const d = e.target.value.replace(/\D/g, '').slice(0, 12);
+              setAmount(d && Number(d) > MONEY_MAX ? String(MONEY_MAX) : d);
+            }}
             className="w-full bg-transparent text-[36px] font-semibold tabular-nums leading-none outline-none"
           />
           <span className="text-base">{t('billing.currency')}</span>

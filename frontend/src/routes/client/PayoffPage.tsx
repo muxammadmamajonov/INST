@@ -9,6 +9,7 @@ import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
 import { toast } from '@/lib/feedback';
+import { openExternalLink } from '@/lib/telegram';
 
 interface PayoffQuote {
   installment_id: string;
@@ -67,7 +68,7 @@ export default function ClientPayoffPage() {
         `/me/installments/${id}/payoff`,
         { method: chosen },
       );
-      if (data.pay_url) window.open(data.pay_url, '_blank', 'noopener');
+      if (data.pay_url) openExternalLink(data.pay_url);
       // Forward to /pay with payment_id so the polling UI takes over.
       nav(`/${locale}/me/installments/${id}/pay?payment_id=${data.payment_id}&method=${chosen}`);
     } catch (err) {

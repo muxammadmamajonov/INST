@@ -23,17 +23,69 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    Customer, Installment, InstallmentItem, Payment, Tenant, User,
+    Customer, Installment, InstallmentItem, Notification, Payment, Tenant, User,
 )
 from app.models.enums import InstallmentStatus, PaymentStatus
 
 router = APIRouter(prefix="/me", tags=["customer"])
+
+
+@router.get("/notifications")
+async def my_notifications(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    limit: int = 30,
+) -> dict:
+    """The signed-in user's recent in-app notifications (reminders, payment
+    approvals, broadcasts) + unread count."""
+    rows = (await db.execute(
+        select(Notification)
+        .where(Notification.user_id == user.id)
+        .order_by(Notification.created_at.desc())
+        .limit(min(limit, 100))
+    )).scalars().all()
+    unread = (await db.execute(
+        select(func.count(Notification.id)).where(
+            Notification.user_id == user.id, Notification.read_at.is_(None),
+        )
+    )).scalar_one()
+    return {
+        "unread": int(unread or 0),
+        "items": [
+            {
+                "id": str(n.id),
+                "kind": n.kind,
+                "title": n.title,
+                "body": n.body,
+                "link": n.link,
+                "read": n.read_at is not None,
+                "created_at": n.created_at.isoformat(),
+            }
+            for n in rows
+        ],
+    }
+
+
+@router.post("/notifications/read")
+async def mark_notifications_read(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Mark all of the user's unread notifications as read."""
+    from datetime import datetime, timezone
+    await db.execute(
+        update(Notification)
+        .where(Notification.user_id == user.id, Notification.read_at.is_(None))
+        .values(read_at=datetime.now(timezone.utc))
+    )
+    await db.commit()
+    return {"ok": True}
 
 
 async def _my_customer_rows(db: AsyncSession, user: User) -> list[Customer]:
@@ -217,6 +269,9 @@ async def my_installment_detail(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
 
     tenant = (await db.execute(select(Tenant).where(Tenant.id == inst.tenant_id))).scalar_one()
+    settings = (await db.execute(
+        select(TenantSettings).where(TenantSettings.tenant_id == inst.tenant_id)
+    )).scalar_one_or_none()
     items = (await db.execute(
         select(InstallmentItem).where(InstallmentItem.installment_id == inst.id)
     )).scalars().all()
@@ -264,6 +319,10 @@ async def my_installment_detail(
             "name":     tenant.name,
             "logo":     tenant.logo_url,
             "slug":     tenant.slug,
+            "address":  settings.address if settings else None,
+            "phone":    (settings.contact_phone if settings else None) or tenant.contact_phone,
+            "telegram": settings.contact_telegram if settings else None,
+            "hours":    (settings.business_hours if settings else None) or None,
         },
         "contract_number": inst.contract_number,
         "reference":       inst.reference,

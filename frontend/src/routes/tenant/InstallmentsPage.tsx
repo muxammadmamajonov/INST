@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Bell, CreditCard, FileText, Loader2, Phone, Plus, Trash2 } from 'lucide-react';
+import { Ban, Banknote, Bell, CalendarClock, CreditCard, FileText, Loader2, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
-import { useTenantInstallments, useTenantInstallmentDetail, type InstallmentRow } from '@/lib/queries';
-import { useDeleteInstallment, useRemindInstallment } from '@/lib/mutations';
-import { Modal } from '@/components/ui/Modal';
+import { useTenantInstallments, useTenantInstallmentDetail, type InstallmentRow, type InstallmentDetail as InstallmentDetailType } from '@/lib/queries';
+import {
+  useDeleteInstallment, useRemindInstallment, useRecordTenantPayment,
+  useCancelInstallment, useRescheduleInstallment,
+} from '@/lib/mutations';
+import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { SearchInput } from '@/components/ui/SearchInput';
+import { MoneyInput } from '@/components/ui/FormFields';
+import { DatePicker } from '@/components/ui/DatePicker';
+import { ImageUploadField } from '@/components/ui/ImageUploadField';
+import { useSession } from '@/store/session';
 import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -18,10 +27,17 @@ import { EmptyCard } from './CustomersPage';
 import { InstallmentModal } from './_modals/InstallmentModal';
 
 type StatusFilter = 'all' | 'active' | 'overdue' | 'completed';
+type SortKey = 'new' | 'due' | 'remaining' | 'overdue';
 
 export default function TenantInstallmentsPage() {
   const { t } = useTranslation();
-  const query = useTenantInstallments();
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(id);
+  }, [search]);
+  const query = useTenantInstallments(debouncedSearch ? { q: debouncedSearch } : undefined);
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
   const [searchParams] = useSearchParams();
@@ -32,6 +48,8 @@ export default function TenantInstallmentsPage() {
   const remind = useRemindInstallment();
   const [remindingId, setRemindingId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<InstallmentDetailType | null>(null);
+  const [sort, setSort] = useState<SortKey>('new');
 
   // Deep-link from the Overview "overdue"/"due-today" tap-through.
   useEffect(() => {
@@ -64,7 +82,20 @@ export default function TenantInstallmentsPage() {
     overdue: rows.filter((r) => r.status === 'overdue').length,
     completed: rows.filter((r) => r.status === 'completed').length,
   };
-  const filteredRows = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
+  const remainingOf = (r: InstallmentRow) => Math.max(0, r.principal - r.paid_amount);
+  const filteredRows = (filter === 'all' ? rows : rows.filter((r) => r.status === filter))
+    .slice()
+    .sort((a, b) => {
+      if (sort === 'remaining') return remainingOf(b) - remainingOf(a);
+      if (sort === 'due') return (a.next_due_date ?? '9999').localeCompare(b.next_due_date ?? '9999');
+      if (sort === 'overdue') {
+        const ao = a.status === 'overdue' ? 1 : 0;
+        const bo = b.status === 'overdue' ? 1 : 0;
+        if (ao !== bo) return bo - ao;
+        return remainingOf(b) - remainingOf(a);
+      }
+      return 0; // 'new' — keep server order (created desc)
+    });
   const filterOptions: { key: StatusFilter; label: string; count: number }[] = [
     { key: 'all',       label: t('common.all', 'Hammasi'), count: counts.all },
     { key: 'active',    label: t('status.active'),         count: counts.active },
@@ -107,6 +138,8 @@ export default function TenantInstallmentsPage() {
           addLabel={t('common.newInstallment')}
         />
 
+        <SearchInput value={search} onChange={setSearch} className="mb-3 max-w-none"
+                     placeholder={t('installments.searchPh', { defaultValue: 'Shartnoma yoki mijoz bo‘yicha qidirish…' })} />
         <FilterMenu value={filter} onChange={setFilter} label={t('common.filter')} options={filterOptions} />
 
         {query.isLoading && <div className="rounded-card border border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
@@ -163,8 +196,17 @@ export default function TenantInstallmentsPage() {
         </ul>
       </div>
 
-      <div className="hidden md:block">
+      <div className="hidden md:flex md:items-center md:gap-3">
+        <SearchInput value={search} onChange={setSearch}
+                     placeholder={t('installments.searchPh', { defaultValue: 'Shartnoma yoki mijoz bo‘yicha qidirish…' })} />
         <FilterMenu value={filter} onChange={setFilter} label={t('common.filter')} options={filterOptions} />
+        <Select className="w-44" value={sort} onChange={(v) => setSort(v as SortKey)}
+                options={[
+                  { value: 'new', label: t('installments.sortNew', 'Eng yangi') },
+                  { value: 'due', label: t('installments.sortDue', 'To‘lov muddati') },
+                  { value: 'overdue', label: t('installments.sortOverdue', 'Kechikkanlar') },
+                  { value: 'remaining', label: t('installments.sortRemaining', 'Qoldiq (katta)') },
+                ]} />
       </div>
 
       <div className="hidden md:block card overflow-hidden p-0">
@@ -195,7 +237,10 @@ export default function TenantInstallmentsPage() {
               <span className="tabular-nums text-sm">{money(i.principal)} {t('billing.currency')}</span>
               <StatusBadge status={i.status} />
               <span className="text-sm text-ink-soft">{i.paid_count}/{i.months} · {money(i.monthly_amount)} {t('billing.currency')}/{t('installments.monthShort')}</span>
-              <span className="tabular-nums text-sm">{money(i.paid_amount)} {t('billing.currency')}</span>
+              <span className="text-sm">
+                <span className="tabular-nums">{money(i.paid_amount)}</span>
+                <span className="block text-[11px] text-muted tabular-nums">{t('installments.remainingShort', 'qoldi')} {money(Math.max(0, i.principal - i.paid_amount))}</span>
+              </span>
               <span className="text-sm text-muted md:text-right">{shortDate(i.next_due_date)}</span>
               <div className="hidden md:flex md:items-center md:justify-end md:gap-1">
                 {i.status === 'overdue' && (
@@ -231,15 +276,19 @@ export default function TenantInstallmentsPage() {
         </ul>
       </div>
 
-      <InstallmentModal open={open} onClose={() => setOpen(false)} />
-      <InstallmentDetailModal id={detailId} onClose={() => setDetailId(null)} />
+      <InstallmentModal open={open || !!editing} editing={editing}
+                        onClose={() => { setOpen(false); setEditing(null); }} />
+      <InstallmentDetailModal id={detailId} onClose={() => setDetailId(null)}
+                              onEdit={(d) => { setDetailId(null); setEditing(d); }} />
     </>
   );
 }
 
 /** Read-only drill-in: schedule progress, line items, and payment history for
  *  one contract. Opened by tapping an installment card/row. */
-function InstallmentDetailModal({ id, onClose }: { id: string | null; onClose: () => void }) {
+function InstallmentDetailModal({ id, onClose, onEdit }: {
+  id: string | null; onClose: () => void; onEdit: (d: InstallmentDetailType) => void;
+}) {
   const { t } = useTranslation();
   const q = useTenantInstallmentDetail(id);
   const d = q.data;
@@ -325,6 +374,14 @@ function InstallmentDetailModal({ id, onClose }: { id: string | null; onClose: (
             </section>
           )}
 
+          {/* Record payment (owner/manager → approved, sales → pending) */}
+          {d.status !== 'completed' && d.status !== 'cancelled' && (
+            <RecordPaymentSection installmentId={d.id} monthly={d.monthly_amount} />
+          )}
+
+          {/* Lifecycle (owner/manager): edit before any payment, reschedule, cancel */}
+          <LifecycleSection d={d} onEdit={onEdit} onDone={onClose} />
+
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" size="md" onClick={() => openContractPdf(d.id)}>
               <FileText size={14} /> {t('installments.contractPdf', 'Shartnoma PDF')}
@@ -333,6 +390,165 @@ function InstallmentDetailModal({ id, onClose }: { id: string | null; onClose: (
         </div>
       )}
     </Modal>
+  );
+}
+
+function LifecycleSection({ d, onEdit, onDone }: {
+  d: InstallmentDetailType; onEdit: (d: InstallmentDetailType) => void; onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const activeRole = useSession((s) => s.activeRole());
+  const canManage = activeRole === 'owner' || activeRole === 'manager';
+  const cancel = useCancelInstallment();
+  const reschedule = useRescheduleInstallment();
+  const [mode, setMode] = useState<'none' | 'reschedule' | 'cancel'>('none');
+  const [addMonths, setAddMonths] = useState(0);
+  const [newDue, setNewDue] = useState('');
+  const [reason, setReason] = useState('');
+
+  if (!canManage) return null;
+  const open = d.status === 'active' || d.status === 'overdue';
+  const editable = open && (d.paid_count ?? 0) === 0 && (d.paid_amount ?? 0) === 0;
+
+  const doReschedule = async () => {
+    try {
+      await reschedule.mutateAsync({ id: d.id, add_months: addMonths || undefined, next_due_date: newDue || undefined });
+      toast.success(t('installments.rescheduled', 'Jadval yangilandi'));
+      setMode('none'); onDone();
+    } catch (ex) { toast.error((ex as { response?: { data?: { detail?: string } } }).response?.data?.detail ?? t('common.errorLoading')); }
+  };
+  const doCancel = async () => {
+    if (!(await confirmDialog({ message: t('installments.cancelConfirm', 'Bu shartnomani bekor qilasizmi?'), danger: true, confirmLabel: t('installments.cancel', 'Bekor qilish') }))) return;
+    try {
+      await cancel.mutateAsync({ id: d.id, reason: reason.trim() });
+      toast.success(t('installments.cancelled', 'Bekor qilindi'));
+      setMode('none'); onDone();
+    } catch (ex) { toast.error((ex as { response?: { data?: { detail?: string } } }).response?.data?.detail ?? t('common.errorLoading')); }
+  };
+
+  if (!open) return null;
+
+  return (
+    <section className="rounded-card border border-line p-3">
+      {mode === 'none' && (
+        <div className="flex flex-wrap gap-2">
+          {editable && (
+            <Button variant="outline" size="sm" onClick={() => onEdit(d)}>
+              <Pencil size={14} /> {t('common.edit')}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => { setAddMonths(0); setNewDue(''); setMode('reschedule'); }}>
+            <CalendarClock size={14} /> {t('installments.reschedule', 'Qayta rejalashtirish')}
+          </Button>
+          <Button variant="outline" size="sm" className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]"
+                  onClick={() => { setReason(''); setMode('cancel'); }}>
+            <Ban size={14} /> {t('installments.cancel', 'Bekor qilish')}
+          </Button>
+        </div>
+      )}
+
+      {mode === 'reschedule' && (
+        <div className="grid gap-3">
+          <Field label={t('installments.addMonths', 'Muddatga oy qo‘shish')}>
+            <input type="number" min={0} max={60} className={inputCls} value={addMonths}
+                   onChange={(e) => setAddMonths(Math.max(0, Math.min(60, Number(e.target.value || 0))))} />
+          </Field>
+          <Field label={t('installments.newNextDue', 'Yangi to‘lov sanasi (ixtiyoriy)')}>
+            <DatePicker value={newDue} onChange={setNewDue} />
+          </Field>
+          <div className="flex gap-2">
+            <Button variant="primary" size="md" onClick={doReschedule} disabled={reschedule.isPending || (!addMonths && !newDue)}>
+              {reschedule.isPending ? <Loader2 size={14} className="animate-spin" /> : <CalendarClock size={14} />}
+              {t('common.save')}
+            </Button>
+            <Button variant="outline" size="md" onClick={() => setMode('none')}>{t('common.cancel')}</Button>
+          </div>
+        </div>
+      )}
+
+      {mode === 'cancel' && (
+        <div className="grid gap-3">
+          <Field label={t('installments.cancelReason', 'Bekor qilish sababi')}>
+            <input className={inputCls} value={reason} maxLength={500}
+                   onChange={(e) => setReason(e.target.value)}
+                   placeholder={t('installments.cancelReasonPh', 'Masalan: mijoz qaytarib berdi') ?? ''} />
+          </Field>
+          <div className="flex gap-2">
+            <Button variant="primary" size="md" className="bg-danger hover:brightness-110" onClick={doCancel} disabled={cancel.isPending}>
+              {cancel.isPending ? <Loader2 size={14} className="animate-spin" /> : <Ban size={14} />}
+              {t('installments.cancel', 'Bekor qilish')}
+            </Button>
+            <Button variant="outline" size="md" onClick={() => setMode('none')}>{t('common.cancel')}</Button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RecordPaymentSection({ installmentId, monthly }: { installmentId: string; monthly: number }) {
+  const { t } = useTranslation();
+  const activeRole = useSession((s) => s.activeRole());
+  const canApprove = activeRole === 'owner' || activeRole === 'manager';
+  const record = useRecordTenantPayment();
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(monthly);
+  const [method, setMethod] = useState('cash');
+  const [receipt, setReceipt] = useState('');
+
+  const submit = async () => {
+    if (amount <= 0) return;
+    try {
+      await record.mutateAsync({
+        installment_id: installmentId,
+        amount,
+        method,
+        receipt_image_url: receipt.trim() || null,
+        mark_approved: canApprove,
+      });
+      toast.success(canApprove
+        ? t('installments.paymentRecorded', "To'lov qayd etildi")
+        : t('installments.paymentSubmitted', "To'lov tasdiqlashga yuborildi"));
+      setOpen(false); setReceipt('');
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } } };
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
+    }
+  };
+
+  if (!open) {
+    return (
+      <Button variant="primary" size="md" className="w-full" onClick={() => { setAmount(monthly); setOpen(true); }}>
+        <Banknote size={15} /> {t('installments.recordPayment', "To'lov qayd etish")}
+      </Button>
+    );
+  }
+  return (
+    <section className="rounded-card border border-line bg-cream p-4">
+      <div className="mb-3 text-[11px] uppercase tracking-wider text-muted">{t('installments.recordPayment', "To'lov qayd etish")}</div>
+      <div className="grid gap-3">
+        <Field label={t('staffPayments.amount', 'Summa')} hint={t('billing.currency')}>
+          <MoneyInput value={amount} onChange={setAmount} />
+        </Field>
+        <Field label={t('staffPayments.method', "To'lov usuli")}>
+          <Select value={method} onChange={setMethod}
+                  options={['cash', 'card', 'transfer', 'click', 'payme'].map((m) => ({ value: m, label: m.toUpperCase() }))} />
+        </Field>
+        <Field label={t('staffPayments.receipt', 'Chek surati (ixtiyoriy)')}>
+          <ImageUploadField value={receipt} onChange={setReceipt} />
+        </Field>
+        {!canApprove && (
+          <p className="text-[12px] text-muted">{t('installments.recordPendingNote', "Bu to'lov egasi tasdig'iga yuboriladi.")}</p>
+        )}
+        <div className="flex gap-2">
+          <Button variant="primary" size="md" onClick={submit} disabled={record.isPending || amount <= 0}>
+            {record.isPending ? <Loader2 size={14} className="animate-spin" /> : <Banknote size={14} />}
+            {canApprove ? t('installments.recordApprove', 'Qayd etish va tasdiqlash') : t('staffPayments.record', "To'lov qabul qilish")}
+          </Button>
+          <Button variant="outline" size="md" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+        </div>
+      </div>
+    </section>
   );
 }
 

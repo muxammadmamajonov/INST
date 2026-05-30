@@ -479,6 +479,75 @@ export function useRemindInstallment() {
   });
 }
 
+function invalidateInstallments(qc: ReturnType<typeof useQueryClient>, id?: string) {
+  qc.invalidateQueries({ queryKey: ['tenant', 'installments'] });
+  if (id) qc.invalidateQueries({ queryKey: ['tenant', 'installment', id] });
+}
+
+export function useCancelInstallment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      api.post(`/tenant/installments/${id}/cancel`, { reason }).then((r) => r.data),
+    onSuccess: (_d, v) => invalidateInstallments(qc, v.id),
+  });
+}
+
+export function useRescheduleInstallment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, add_months, next_due_date }: { id: string; add_months?: number; next_due_date?: string | null }) =>
+      api.post(`/tenant/installments/${id}/reschedule`, { add_months, next_due_date }).then((r) => r.data),
+    onSuccess: (_d, v) => invalidateInstallments(qc, v.id),
+  });
+}
+
+export interface InstallmentWriteBody {
+  customer_id: string;
+  months: number;
+  down_payment: number;
+  interest_rate: number | null;
+  start_date: string | null;
+  notes: string | null;
+  guarantor_ids: string[];
+  items: InstallmentItemWrite[];
+}
+export function useReplaceInstallment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: InstallmentWriteBody }) =>
+      api.put(`/tenant/installments/${id}`, body).then((r) => r.data),
+    onSuccess: (_d, v) => invalidateInstallments(qc, v.id),
+  });
+}
+
+export function useMarkNotificationsRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post('/me/notifications/read').then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me', 'notifications'] }),
+  });
+}
+
+export interface RecordPaymentBody {
+  installment_id: string;
+  amount: number;
+  method: string;
+  receipt_image_url?: string | null;
+  mark_approved?: boolean;
+}
+export function useRecordTenantPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RecordPaymentBody) => api.post('/tenant/payments', body).then((r) => r.data),
+    onSuccess: (_d, vars) => {
+      qc.invalidateQueries({ queryKey: ['tenant', 'installments'] });
+      qc.invalidateQueries({ queryKey: ['tenant', 'installment', vars.installment_id] });
+      qc.invalidateQueries({ queryKey: ['tenant', 'payments'] });
+    },
+  });
+}
+
 export function useApprovePayment() {
   const qc = useQueryClient();
   return useMutation({

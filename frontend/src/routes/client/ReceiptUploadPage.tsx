@@ -7,6 +7,7 @@ import {
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
+import { formatMoney, MONEY_MAX } from '@/components/ui/FormFields';
 
 /** /me/installments/:id/receipt
  *
@@ -116,14 +117,21 @@ export default function ClientReceiptUploadPage() {
         <div className="text-[11px] uppercase tracking-wider text-muted">{t('client.amount', 'Summa')}</div>
         <div className="mt-1 flex items-baseline gap-2">
           <input
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+            inputMode="numeric"
+            value={amount ? formatMoney(Number(amount)) : ''}
+            onChange={(e) => {
+              const d = e.target.value.replace(/\D/g, '').slice(0, 12);
+              setAmount(d && Number(d) > MONEY_MAX ? String(MONEY_MAX) : d);
+            }}
             placeholder={money(i.monthly_amount)}
             className="w-full bg-transparent text-[28px] font-semibold tabular-nums leading-none outline-none"
           />
           <span className="text-sm">{t('billing.currency')}</span>
         </div>
+        <button type="button" onClick={() => setAmount(String(i.monthly_amount))}
+                className="mt-2 rounded-pill bg-cream px-3 py-1 text-[12px] font-medium text-ink-soft hover:bg-ink/5">
+          {t('client.amountMonthly', 'Oylik')}: {money(i.monthly_amount)}
+        </button>
       </div>
 
       {/* File picker */}

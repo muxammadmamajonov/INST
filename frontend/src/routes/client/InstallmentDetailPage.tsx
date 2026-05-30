@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, Check, CreditCard, FileText,
-  Loader2, ShoppingBag, TrendingDown,
+  AlertTriangle, ArrowLeft, Check, Clock, CreditCard, FileText,
+  Loader2, MapPin, Phone, Receipt, Send, ShoppingBag, TrendingDown,
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
@@ -10,6 +10,7 @@ import { money } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { ProgressRing } from '@/components/mobile/primitives';
 import { toast } from '@/lib/feedback';
+import { openExternalLink } from '@/lib/telegram';
 
 /** Mijoz · bitta kredit batafsil sahifa.
  *
@@ -116,6 +117,27 @@ export default function ClientInstallmentDetailPage() {
         </ul>
       </section>
 
+      {/* ── Shop contact (where to pay cash) ─────────────────────────── */}
+      {(inst.tenant.address || inst.tenant.phone || inst.tenant.telegram || inst.tenant.hours) && (
+        <section className="mt-5 rounded-card border border-line bg-surface p-4">
+          <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-kicker text-muted">{t('client.shopContact', 'Do\'kon ma\'lumotlari')}</h2>
+          <div className="space-y-2 text-sm">
+            {inst.tenant.address && (
+              <div className="flex items-start gap-2"><MapPin size={15} className="mt-0.5 shrink-0 text-muted" /><span>{inst.tenant.address}</span></div>
+            )}
+            {(inst.tenant.hours?.start || inst.tenant.hours?.end) && (
+              <div className="flex items-center gap-2"><Clock size={15} className="shrink-0 text-muted" /><span className="tabular-nums">{inst.tenant.hours?.start ?? '—'} – {inst.tenant.hours?.end ?? '—'}</span></div>
+            )}
+            {inst.tenant.phone && (
+              <a href={`tel:${inst.tenant.phone}`} className="flex items-center gap-2 text-accent"><Phone size={15} className="shrink-0" /><span className="tabular-nums">{inst.tenant.phone}</span></a>
+            )}
+            {inst.tenant.telegram && (
+              <a href={`https://t.me/${inst.tenant.telegram}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-accent"><Send size={15} className="shrink-0" />@{inst.tenant.telegram}</a>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* ── Schedule ─────────────────────────────────────────────────── */}
       <section className="mt-5">
         <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-kicker text-muted">{t('client.schedule', 'To\'lov jadvali')}</h2>
@@ -152,14 +174,23 @@ export default function ClientInstallmentDetailPage() {
           <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-kicker text-muted">{t('client.paymentsHistory', 'To\'lov tarixi')}</h2>
           <ul className="divide-y divide-line rounded-card border border-line bg-surface">
             {inst.payments.map((p) => (
-              <li key={p.id} className="flex items-center justify-between px-4 py-2.5">
+              <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                 <div className="text-[12px]">
                   <div>{p.paid_at ?? '—'}</div>
                   <div className="text-[11px] text-muted">{p.method.toUpperCase()}</div>
                 </div>
-                <div className="text-right">
-                  <div className="font-semibold tabular-nums">{money(p.amount)}</div>
-                  <PaymentStatusPill status={p.status} />
+                <div className="flex items-center gap-2">
+                  <div className="text-right">
+                    <div className="font-semibold tabular-nums">{money(p.amount)}</div>
+                    <PaymentStatusPill status={p.status} />
+                  </div>
+                  {p.status === 'approved' && (
+                    <button onClick={() => openPaymentReceiptPdf(p.id)}
+                            title={t('client.receiptPdf', 'Chek (PDF)')}
+                            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line text-ink-soft hover:bg-cream">
+                      <Receipt size={14} />
+                    </button>
+                  )}
                 </div>
               </li>
             ))}
@@ -243,12 +274,18 @@ function PaymentStatusPill({ status }: { status: string }) {
 }
 
 async function openCustomerContractPdf(installmentId: string): Promise<void> {
+  await openBlobPdf(`/tenant/installments/${installmentId}/contract.pdf`);
+}
+
+async function openPaymentReceiptPdf(paymentId: string): Promise<void> {
+  await openBlobPdf(`/tenant/payments/${paymentId}/receipt.pdf`);
+}
+
+async function openBlobPdf(path: string): Promise<void> {
   try {
-    const r = await api.get(`/tenant/installments/${installmentId}/contract.pdf`, {
-      responseType: 'blob',
-    });
+    const r = await api.get(path, { responseType: 'blob' });
     const url = URL.createObjectURL(r.data as Blob);
-    window.open(url, '_blank', 'noopener');
+    openExternalLink(url);
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   } catch (err) {
     const e = err as { response?: { data?: { detail?: string } }; message?: string };

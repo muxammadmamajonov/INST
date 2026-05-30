@@ -13,7 +13,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete as sa_delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
@@ -868,16 +868,29 @@ async def list_installments(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
+    q: str | None = None,
     limit: int = 50, offset: int = 0,
 ) -> dict:
     tenant, _ = ctx
-    q = select(Installment).where(Installment.tenant_id == tenant.id).order_by(Installment.created_at.desc())
+    stmt = select(Installment).where(Installment.tenant_id == tenant.id).order_by(Installment.created_at.desc())
     if status_filter:
         try:
-            q = q.where(Installment.status == InstallmentStatus(status_filter))
+            stmt = stmt.where(Installment.status == InstallmentStatus(status_filter))
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
-    rows = (await db.execute(q.offset(offset).limit(min(limit, 200)))).scalars().all()
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        # Match by contract/reference, or by the customer's name/phone.
+        cust_sub = select(Customer.id).where(
+            Customer.tenant_id == tenant.id,
+            or_(Customer.full_name.ilike(like), Customer.phone.ilike(like)),
+        )
+        stmt = stmt.where(or_(
+            Installment.contract_number.ilike(like),
+            Installment.reference.ilike(like),
+            Installment.customer_id.in_(cust_sub),
+        ))
+    rows = (await db.execute(stmt.offset(offset).limit(min(limit, 200)))).scalars().all()
     total = (await db.execute(
         select(func.count(Installment.id)).where(Installment.tenant_id == tenant.id)
     )).scalar_one()
@@ -1119,6 +1132,168 @@ async def update_installment(
     return _installment_dict(ins)
 
 
+class CancelIn(BaseModel):
+    reason: str = Field(default="", max_length=500)
+
+
+@router.post("/installments/{iid}/cancel")
+async def cancel_installment(
+    iid: UUID,
+    body: CancelIn,
+    user: Annotated[User, Depends(current_user)],
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Cancel an active/overdue contract with a reason (kept in notes + audit).
+    Unlike delete, this preserves the record."""
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    ins = (await db.execute(
+        select(Installment).where(Installment.id == iid, Installment.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if ins is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    if ins.status == InstallmentStatus.completed:
+        raise HTTPException(status.HTTP_409_CONFLICT, "already_completed")
+    if ins.status == InstallmentStatus.cancelled:
+        raise HTTPException(status.HTTP_409_CONFLICT, "already_cancelled")
+    ins.status = InstallmentStatus.cancelled
+    ins.closed_at = datetime.now(timezone.utc)
+    reason = (body.reason or "").strip()
+    if reason:
+        stamp = f"[bekor qilindi] {reason}"
+        ins.notes = f"{ins.notes}\n{stamp}" if ins.notes else stamp
+    from app.services import audit
+    await audit.record(
+        db, action="installment.cancel", tenant_id=tenant.id, actor_user_id=user.id,
+        entity_type="installment", entity_id=str(ins.id), after={"reason": reason},
+    )
+    await db.commit()
+    await db.refresh(ins)
+    return _installment_dict(ins)
+
+
+class RescheduleIn(BaseModel):
+    add_months:    int = Field(default=0, ge=0, le=60)
+    next_due_date: date | None = None
+
+
+@router.post("/installments/{iid}/reschedule")
+async def reschedule_installment(
+    iid: UUID,
+    body: RescheduleIn,
+    user: Annotated[User, Depends(current_user)],
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Restructure an open contract: extend the term and/or push the next due
+    date. Monthly is re-derived from the remaining balance over remaining months."""
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    ins = (await db.execute(
+        select(Installment).where(Installment.id == iid, Installment.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if ins is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    if ins.status in (InstallmentStatus.completed, InstallmentStatus.cancelled):
+        raise HTTPException(status.HTTP_409_CONFLICT, "not_open")
+    if body.add_months:
+        ins.months = min(120, (ins.months or 0) + body.add_months)
+    if body.next_due_date is not None:
+        ins.next_due_date = body.next_due_date
+    remaining_months = max(1, (ins.months or 1) - (ins.paid_count or 0))
+    remaining_principal = (ins.principal or Decimal("0")) - (ins.paid_amount or Decimal("0"))
+    ins.monthly_amount = (remaining_principal / remaining_months).quantize(Decimal("1")) if remaining_principal > 0 else Decimal("0")
+    # Pushed the due date into the future → no longer overdue.
+    if ins.status == InstallmentStatus.overdue and ins.next_due_date and ins.next_due_date >= date.today():
+        ins.status = InstallmentStatus.active
+    from app.services import audit
+    await audit.record(
+        db, action="installment.reschedule", tenant_id=tenant.id, actor_user_id=user.id,
+        entity_type="installment", entity_id=str(ins.id),
+        after={"add_months": body.add_months, "months": ins.months,
+               "next_due_date": ins.next_due_date.isoformat() if ins.next_due_date else None},
+    )
+    await db.commit()
+    await db.refresh(ins)
+    return _installment_dict(ins)
+
+
+@router.put("/installments/{iid}")
+async def replace_installment(
+    iid: UUID,
+    body: InstallmentIn,
+    user: Annotated[User, Depends(current_user)],
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Full edit of a not-yet-paid installment (fix a wrong price/term without
+    delete+recreate). Allowed only while no payment has been recorded."""
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    ins = (await db.execute(
+        select(Installment).where(Installment.id == iid, Installment.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if ins is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+    if (ins.paid_count or 0) > 0 or (ins.paid_amount or 0) > 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "has_payments")
+    if ins.status in (InstallmentStatus.completed, InstallmentStatus.cancelled):
+        raise HTTPException(status.HTTP_409_CONFLICT, "not_editable")
+
+    customer = (await db.execute(
+        select(Customer).where(Customer.id == body.customer_id, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if customer is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+
+    total = sum((it.unit_price * it.qty for it in body.items), Decimal("0"))
+    principal = total - body.down_payment
+    if principal <= 0:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "down_payment_too_high")
+    start = body.start_date or ins.start_date or date.today()
+
+    ins.customer_id = customer.id
+    ins.total_amount = total
+    ins.down_payment = body.down_payment
+    ins.principal = principal
+    ins.months = body.months
+    ins.monthly_amount = (principal / body.months).quantize(Decimal("1"))
+    ins.interest_rate = body.interest_rate
+    ins.start_date = start
+    ins.next_due_date = date(start.year + ((start.month) // 12), ((start.month) % 12) + 1, min(start.day, 28))
+    ins.notes = body.notes
+
+    # Replace items + guarantors (products are catalog/free-text now → no stock).
+    await db.execute(sa_delete(InstallmentItem).where(InstallmentItem.installment_id == ins.id))
+    await db.execute(sa_delete(InstallmentGuarantor).where(InstallmentGuarantor.installment_id == ins.id))
+    for it in body.items:
+        db.add(InstallmentItem(
+            installment_id=ins.id, product_id=it.product_id, catalog_model_id=it.catalog_model_id,
+            product_name_snapshot=it.product_name_snapshot, variant_label=it.variant_label,
+            serial_number=it.serial_number, qty=it.qty, unit_price=it.unit_price,
+            line_total=it.unit_price * it.qty,
+        ))
+    if body.guarantor_ids:
+        valid_ids = set((await db.execute(
+            select(Guarantor.id).where(
+                Guarantor.tenant_id == tenant.id, Guarantor.id.in_(body.guarantor_ids),
+            )
+        )).scalars().all())
+        for seq, gid in enumerate(body.guarantor_ids, start=1):
+            if gid in valid_ids:
+                db.add(InstallmentGuarantor(installment_id=ins.id, guarantor_id=gid, sequence=seq))
+
+    from app.services import audit
+    await audit.record(
+        db, action="installment.edit", tenant_id=tenant.id, actor_user_id=user.id,
+        entity_type="installment", entity_id=str(ins.id), after={"principal": int(principal)},
+    )
+    await db.commit()
+    await db.refresh(ins)
+    return _installment_dict(ins)
+
+
 @router.delete("/installments/{iid}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_installment(
     iid: UUID,
@@ -1147,6 +1322,9 @@ class PaymentIn(BaseModel):
     method:            PaymentMethod
     receipt_image_url: str | None = None
     notes:             str | None = None
+    # When an owner/manager records a payment directly they can mark it approved
+    # in one step (staff submissions stay pending for owner review).
+    mark_approved:     bool = False
 
 
 def _payment_dict(p: Payment, customer_name: str | None = None) -> dict:
@@ -1232,19 +1410,41 @@ async def create_payment(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    tenant, _ = ctx
+    tenant, membership = ctx
     ins = (await db.execute(
         select(Installment).where(Installment.id == body.installment_id, Installment.tenant_id == tenant.id)
     )).scalar_one_or_none()
     if ins is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
+
+    # Owners/managers can record-and-approve in one step; everyone else (sales)
+    # submits a pending payment the owner reviews.
+    approve = body.mark_approved and membership.role in (TenantRole.owner, TenantRole.manager)
+    now = datetime.now(timezone.utc)
     payment = Payment(
         tenant_id=tenant.id, installment_id=ins.id, customer_id=ins.customer_id,
-        amount=body.amount, method=body.method, status=PaymentStatus.pending,
+        amount=body.amount, method=body.method,
+        status=PaymentStatus.approved if approve else PaymentStatus.pending,
         receipt_image_url=body.receipt_image_url, notes=body.notes,
-        submitted_by_user_id=user.id, paid_at=datetime.now(timezone.utc),
+        submitted_by_user_id=user.id, paid_at=now,
+        approved_by_user_id=user.id if approve else None,
+        approved_at=now if approve else None,
     )
     db.add(payment)
+
+    if approve:
+        ins.paid_amount = (ins.paid_amount or Decimal("0")) + payment.amount
+        ins.paid_count = (ins.paid_count or 0) + 1
+        if ins.paid_amount >= ins.principal:
+            ins.status = InstallmentStatus.completed
+            ins.closed_at = now
+        from app.services import audit
+        await audit.record(
+            db, action="payment.record_approved", tenant_id=tenant.id,
+            actor_user_id=user.id, entity_type="payment", entity_id=str(ins.id),
+            after={"amount": int(payment.amount or 0), "installment_id": str(ins.id)},
+        )
+
     await db.commit()
     await db.refresh(payment)
     return _payment_dict(payment)
