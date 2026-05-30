@@ -36,6 +36,10 @@ export default function TermsPage() {
             heading: '7. O\'zgartirishlar',
             body: "Shartlarga sezilarli o'zgarish kiritilganda kamida 30 kun oldin xabar beramiz. O'zgartirishdan keyin xizmatdan foydalanish — yangi shartlarga rozilik hisoblanadi.",
           },
+          {
+            heading: "8. Amaldagi qonun va nizolar",
+            body: "Ushbu shartlarga O'zbekiston Respublikasi qonunchiligi qo'llaniladi. Muzokaralar yo'li bilan hal etilmagan nizolar Toshkent shahridagi vakolatli sudda ko'rib chiqiladi.",
+          },
         ],
       }}
       ru={{
@@ -48,8 +52,9 @@ export default function TermsPage() {
           { heading: '3. Оплата и отмена', body: 'Демо — 14 дней бесплатно. После демо тариф не активируется автоматически. Отменить подписку можно в любой момент.' },
           { heading: '4. Лимиты использования', body: 'Спам, незаконные товары/услуги или нарушения прав третьих лиц приводят к блокировке. Лимиты указаны на странице тарифов.' },
           { heading: '5. Право собственности на данные', body: 'Все загруженные вами данные клиентов и платежей остаются вашей собственностью. Экспорт CSV/PDF доступен в любой момент.' },
-          { heading: '6. Ограничение ответственности', body: 'Сервис предоставляется «как есть». Maximum ответственности не превышает суммы, уплаченной за последние 12 месяцев.' },
+          { heading: '6. Ограничение ответственности', body: 'Сервис предоставляется «как есть». Muddato не несёт ответственности за прямой или косвенный ущерб; максимальный предел нашей ответственности не превышает суммы, уплаченной вами за последние 12 месяцев.' },
           { heading: '7. Изменения', body: 'О существенных изменениях уведомим минимум за 30 дней. Продолжение использования после изменений = согласие.' },
+          { heading: '8. Применимое право и споры', body: 'К настоящим условиям применяется законодательство Республики Узбекистан. Споры, не урегулированные путём переговоров, рассматриваются в компетентном суде г. Ташкента.' },
         ],
       }}
     />

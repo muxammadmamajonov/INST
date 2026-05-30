@@ -6,9 +6,27 @@ import { PublicShell } from '@/components/marketing/PublicLayout';
 interface Props {
   uz: { kicker: string; title: string; intro: string; sections: Array<{ heading: string; body: string }> };
   ru: { kicker: string; title: string; intro: string; sections: Array<{ heading: string; body: string }> };
+  /** Effective / last-updated date (ISO yyyy-mm-dd). Shown at the foot of the page. */
+  updated?: string;
 }
 
-export function LegalPage({ uz, ru }: Props): ReactNode {
+// Default effective date for the legal documents. Bump this when the text of
+// any policy materially changes.
+const DEFAULT_UPDATED = '2026-05-30';
+
+function formatUpdated(iso: string, lng: 'uz' | 'ru'): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const months = lng === 'ru'
+    ? ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+    : ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+  const day = d.getDate();
+  const month = months[d.getMonth()];
+  const year = d.getFullYear();
+  return lng === 'ru' ? `${day} ${month} ${year} г.` : `${year}-yil ${day}-${month}`;
+}
+
+export function LegalPage({ uz, ru, updated = DEFAULT_UPDATED }: Props): ReactNode {
   const { locale } = useParams<{ locale?: string }>();
   const lng = (locale ?? 'uz') as 'uz' | 'ru';
   const data = lng === 'ru' ? ru : uz;
@@ -34,8 +52,8 @@ export function LegalPage({ uz, ru }: Props): ReactNode {
           </div>
           <p className="mt-12 text-[12px] text-muted">
             {lng === 'ru'
-              ? 'Это рабочая версия. Окончательная редакция готовится юристами.'
-              : "Bu ishchi versiya. Yakuniy matn yuristlar tomonidan tayyorlanmoqda."}
+              ? `Действует с ${formatUpdated(updated, 'ru')}.`
+              : `${formatUpdated(updated, 'uz')}dan kuchga kiradi.`}
           </p>
         </Container>
       </section>
