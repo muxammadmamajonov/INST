@@ -219,7 +219,7 @@ export function PublicFooter({ lng }: { lng: 'uz' | 'ru' }) {
         </div>
         <div className="mt-12 flex flex-col justify-between gap-3 border-t border-line pt-6 text-[12px] text-muted sm:flex-row">
           <span>© Muddato {new Date().getFullYear()} · {lng === 'ru' ? 'Все права защищены' : 'Barcha huquqlar himoyalangan'}</span>
-          <span>Sharof Rashidov 93A · Yunusobod · Toshkent</span>
+          <span>{lng === 'ru' ? 'Ташкент, Узбекистан' : "Toshkent, O'zbekiston"}</span>
         </div>
       </Container>
     </footer>

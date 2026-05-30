@@ -10,7 +10,7 @@ export default function PrivacyPage() {
         sections: [
           { heading: "1. Yig'adigan ma'lumotlar", body: "Telegram ID, ism, foydalanuvchi nomi, foto URL (kirish uchun). Tenantning mijozlari va to'lovlari (tenant tomonidan kiritilganlari)." },
           { heading: '2. Maqsad', body: "Hisob faolligini ushlab turish, eslatmalar yuborish, hisobotlar tayyorlash. Reklama va marketing uchun uchinchi tomonga sotmaymiz." },
-          { heading: '3. Saqlash', body: "Ma'lumotlar Supabase (Postgres, Tokyo region) va Cloudflare CDN'da saqlanadi. Hisobni o'chirsangiz 30 kun ichida butunlay yo'q qilinadi." },
+          { heading: '3. Xavfsizlik va saqlash', body: "Ma'lumotlaringiz shifrlash va zamonaviy xavfsizlik choralari bilan himoyalangan serverlarda saqlanadi. Ularga faqat vakolatli xodimlar cheklangan tarzda kira oladi. Hisobni o'chirsangiz, ma'lumotlar 30 kun ichida butunlay yo'q qilinadi." },
           { heading: '4. Sizning huquqlaringiz', body: "Ma'lumotlarni eksport qilish, tuzatish yoki o'chirish so'rovini @MuddatoSupport'ga yuboring — 7 ish kuni ichida amalga oshiramiz." },
           { heading: '5. Cookie va lokal saqlash', body: "Kuzatuv cookie'laridan foydalanmaymiz. Sessiya va tilni brauzeringizning localStorage'ida saqlaymiz, xolos. Batafsil — Cookie siyosati sahifasida." },
           { heading: '6. Aloqalar', body: "Maxfiylik bo'yicha savol bo'lsa: privacy@muddato.uz yoki @MuddatoSupport." },
@@ -23,7 +23,7 @@ export default function PrivacyPage() {
         sections: [
           { heading: '1. Какие данные собираем', body: 'Telegram ID, имя, username, фото (для входа). Клиенты и платежи тенанта (вводимые тенантом).' },
           { heading: '2. Цели', body: 'Поддержание работы аккаунта, напоминания, отчёты. Не продаём третьим лицам.' },
-          { heading: '3. Хранение', body: 'Supabase (Postgres, Tokyo) и Cloudflare CDN. При удалении аккаунта — полное удаление в течение 30 дней.' },
+          { heading: '3. Безопасность и хранение', body: 'Ваши данные хранятся на защищённых серверах с шифрованием и современными мерами безопасности. Доступ ограничен и предоставляется только уполномоченным сотрудникам. При удалении аккаунта данные полностью удаляются в течение 30 дней.' },
           { heading: '4. Ваши права', body: 'Экспорт, исправление или удаление — заявка в @MuddatoSupport, выполняем в течение 7 рабочих дней.' },
           { heading: '5. Cookies и локальное хранилище', body: 'Отслеживающие cookies не используем. Сессию и язык храним только в localStorage браузера. Подробнее — на странице «Политика Cookies».' },
           { heading: '6. Контакты', body: 'privacy@muddato.uz или @MuddatoSupport.' },
