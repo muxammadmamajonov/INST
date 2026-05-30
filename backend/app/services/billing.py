@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Installment, Invoice, Plan, Tenant
 from app.models.enums import (
-    InstallmentStatus, InvoiceStatus, PlanCode, TenantStatus,
+    InstallmentStatus, InvoiceStatus, TenantStatus,
 )
 
 log = logging.getLogger("muddato.billing")
@@ -64,35 +64,44 @@ async def active_installment_count(db: AsyncSession, tenant_id: UUID) -> int:
 # ── amount math ──────────────────────────────────────────────────────────────
 
 def compute_amount(
-    plan: Plan, active_count: int,
+    plan: Plan, active_count: int, *,
+    price_monthly: int | None = None,
+    contract_overage: dict | None = None,
+    included_contracts: int | None = "__plan__",  # type: ignore[assignment]
 ) -> tuple[Decimal, dict]:
-    """Return ``(amount, line_items)`` for one billing period.
+    """Subscription + overage math for one period.
 
-    Fixed plans → flat ``price_monthly``. Custom → ``active × unit_price``.
-    ``line_items`` is a JSON-serialisable breakdown for the PDF / UI.
+    ``amount = base monthly + (active contracts above the included quota) ×
+    per-contract overage``. Flex (included = 0) bills every active contract;
+    unlimited plans (included = None) never add contract overage. No plan-name
+    hardcoding — behaviour comes from the limit + overage config. Per-tenant
+    overrides may pass ``price_monthly`` / ``contract_overage`` / ``included``.
     """
-    if plan.code == PlanCode.custom:
-        unit = Decimal(plan.price_per_installment or 0)
-        amount = (unit * active_count).quantize(Decimal("0.01"))
-        items = [{
-            "label": "Faol bo'lib-to'lovlar",
-            "qty": active_count,
-            "unit_price": str(unit),
-            "total": str(amount),
-        }]
-        return amount, {"lines": items, "model": "per_installment"}
-
-    amount = Decimal(plan.price_monthly or 0).quantize(Decimal("0.01"))
-    items = [{
+    base = Decimal(price_monthly if price_monthly is not None else (plan.price_monthly or 0))
+    lines = [{
         "label": f"{plan.name_uz} — oylik obuna",
-        "qty": 1,
-        "unit_price": str(amount),
-        "total": str(amount),
+        "qty": 1, "unit_price": str(base), "total": str(base),
     }]
-    return amount, {"lines": items, "model": "fixed"}
+    total = base
+
+    included = plan.max_active_installments if included_contracts == "__plan__" else included_contracts
+    ov = contract_overage if contract_overage is not None else (plan.overage or {}).get("contract")
+    ov = ov or {}
+    if ov.get("enabled") and str(ov.get("mode")) == "soft" and included is not None:
+        extra = max(0, active_count - int(included))
+        if extra:
+            unit = Decimal(ov.get("price") or 0)
+            amt = (unit * extra).quantize(Decimal("0.01"))
+            lines.append({
+                "label": "Qo'shimcha faol shartnomalar",
+                "qty": extra, "unit_price": str(unit), "total": str(amt),
+            })
+            total += amt
+
+    return total.quantize(Decimal("0.01")), {"lines": lines, "model": "subscription_overage"}
 
 
-async def _plan_for(db: AsyncSession, code: PlanCode) -> Plan | None:
+async def _plan_for(db: AsyncSession, code: str) -> Plan | None:
     return (await db.execute(
         select(Plan).where(Plan.code == code, Plan.is_active.is_(True))
     )).scalar_one_or_none()
@@ -123,7 +132,7 @@ async def generate_invoice(
     Idempotent per (tenant, period_start): returns the existing row if one
     was already issued for that period. Trial tenants are not billed.
     """
-    if tenant.plan_code == PlanCode.trial:
+    if tenant.plan_code == "trial":
         return None
 
     today = (issued_at or datetime.now(timezone.utc)).date()
@@ -139,14 +148,21 @@ async def generate_invoice(
     if existing is not None:
         return existing
 
-    plan = await _plan_for(db, tenant.plan_code)
-    if plan is None:
+    from app.services.plan_limits import effective_config
+    cfg = await effective_config(db, tenant)
+    if cfg.plan is None:
         log.warning("billing: no active plan %s for tenant %s",
                     tenant.plan_code, tenant.id)
         return None
 
     active_count = await active_installment_count(db, tenant.id)
-    amount, line_items = compute_amount(plan, active_count)
+    c_ov = cfg.overage.get("contract") or {}
+    amount, line_items = compute_amount(
+        cfg.plan, active_count,
+        price_monthly=cfg.price_monthly,
+        contract_overage=c_ov,
+        included_contracts=cfg.limits.get("contract"),
+    )
 
     issued = issued_at or datetime.now(timezone.utc)
     inv = Invoice(
@@ -154,12 +170,8 @@ async def generate_invoice(
         plan_code=tenant.plan_code,
         period_start=period_start,
         period_end=period_end,
-        active_installments_count=(
-            active_count if tenant.plan_code == PlanCode.custom else None
-        ),
-        unit_price=(
-            plan.price_per_installment if tenant.plan_code == PlanCode.custom else None
-        ),
+        active_installments_count=active_count,
+        unit_price=(c_ov.get("price") if c_ov.get("enabled") else None),
         amount=amount,
         status=InvoiceStatus.open,
         line_items=line_items,
@@ -172,36 +184,72 @@ async def generate_invoice(
 
 # ── plan-change suggestion ───────────────────────────────────────────────────
 
-async def suggest_custom_switch(db: AsyncSession, tenant: Tenant) -> dict | None:
-    """If a Pro tenant would pay less on Custom, return a savings nudge.
-
-    Returns ``None`` when no switch is worthwhile (or tenant isn't on Pro).
-    """
-    if tenant.plan_code != PlanCode.pro:
+async def projected_monthly(db: AsyncSession, tenant: Tenant) -> dict | None:
+    """Current projected monthly charge (base + contract overage) for the tenant,
+    plus a per-contract breakdown. ``None`` for trial tenants."""
+    from app.services.plan_limits import effective_config
+    cfg = await effective_config(db, tenant)
+    if cfg.plan is None:
         return None
-
     active_count = await active_installment_count(db, tenant.id)
-    if active_count < SUGGEST_CUSTOM_MIN_ACTIVE:
-        return None
-
-    pro = await _plan_for(db, PlanCode.pro)
-    custom = await _plan_for(db, PlanCode.custom)
-    if pro is None or custom is None or custom.price_per_installment is None:
-        return None
-
-    pro_cost = Decimal(pro.price_monthly or 0)
-    custom_cost = Decimal(custom.price_per_installment) * active_count
-    if custom_cost >= pro_cost:
-        return None
-
+    c_ov = cfg.overage.get("contract") or {}
+    amount, line_items = compute_amount(
+        cfg.plan, active_count,
+        price_monthly=cfg.price_monthly,
+        contract_overage=c_ov,
+        included_contracts=cfg.limits.get("contract"),
+    )
     return {
-        "from_plan": PlanCode.pro.value,
-        "to_plan": PlanCode.custom.value,
+        "amount": str(amount),
         "active_count": active_count,
-        "current_monthly": str(pro_cost.quantize(Decimal("0.01"))),
-        "projected_monthly": str(custom_cost.quantize(Decimal("0.01"))),
-        "savings": str((pro_cost - custom_cost).quantize(Decimal("0.01"))),
+        "included_contracts": cfg.limits.get("contract"),
+        "contract_overage_price": int(c_ov.get("price") or 0) if c_ov.get("enabled") else None,
+        "line_items": line_items,
     }
+
+
+async def suggest_upgrade(db: AsyncSession, tenant: Tenant) -> dict | None:
+    """If the tenant's projected monthly cost (with overage) exceeds a higher,
+    public, fixed-price plan that would cover their current usage, recommend it.
+
+    Generic — no plan-name hardcoding. Returns the cheapest qualifying plan.
+    """
+    proj = await projected_monthly(db, tenant)
+    if proj is None:
+        return None
+    projected = Decimal(proj["amount"])
+    active_count = int(proj["active_count"])
+
+    plans = (await db.execute(
+        select(Plan).where(
+            Plan.is_active.is_(True), Plan.is_public.is_(True),
+            Plan.is_contact_sales.is_(False),
+        ).order_by(Plan.price_monthly)
+    )).scalars().all()
+
+    best: Plan | None = None
+    for p in plans:
+        if p.code == tenant.plan_code:
+            continue
+        price = Decimal(p.price_monthly or 0)
+        # Only recommend a plan that is cheaper than the current projection and
+        # whose included contract quota covers current usage (no overage needed).
+        covers = p.max_active_installments is None or active_count <= p.max_active_installments
+        if price < projected and covers and (best is None or price < Decimal(best.price_monthly or 0)):
+            best = p
+    if best is None:
+        return None
+    return {
+        "to_plan": best.code,
+        "to_plan_name": best.name_uz,
+        "current_projected": str(projected.quantize(Decimal("0.01"))),
+        "plan_price": str(Decimal(best.price_monthly or 0).quantize(Decimal("0.01"))),
+        "message": "Siz uchun Business yoki Pro tarifiga o'tish foydaliroq bo'lishi mumkin.",
+    }
+
+
+# Back-compat alias (the tenant billing endpoint historically imported this).
+suggest_custom_switch = suggest_upgrade
 
 
 # ── cron entry points ────────────────────────────────────────────────────────
@@ -212,7 +260,7 @@ async def run_billing_cycle(db: AsyncSession, *, today: date | None = None) -> i
     period_start, period_end = _period_bounds(today)
     tenants = (await db.execute(
         select(Tenant).where(
-            Tenant.plan_code != PlanCode.trial,
+            Tenant.plan_code != "trial",
             Tenant.status.in_([TenantStatus.active, TenantStatus.suspended]),
         )
     )).scalars().all()

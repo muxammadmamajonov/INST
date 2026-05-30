@@ -16,6 +16,7 @@ import {
 import { PhoneInput, MoneyInput } from '@/components/ui/FormFields';
 import { phoneOrEmpty } from '@/lib/phone';
 import { money } from '@/lib/format';
+import { toast } from '@/lib/feedback';
 import { cn } from '@/lib/cn';
 import { canScanQr, scanQr } from '@/lib/telegram';
 import { ProductPickerModal, type PickedProduct } from './ProductPickerModal';
@@ -243,12 +244,19 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
     };
 
     try {
-      if (isEdit && editing) await replace.mutateAsync({ id: editing.id, body: payload });
-      else await create.mutateAsync(payload);
+      if (isEdit && editing) {
+        await replace.mutateAsync({ id: editing.id, body: payload });
+      } else {
+        // A soft overage returns the contract with an `overage` note; surface it.
+        const created = await create.mutateAsync(payload) as { overage?: { extra_message?: string } };
+        if (created?.overage?.extra_message) toast.info(created.overage.extra_message);
+      }
       onClose();
     } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } }; message?: string };
-      setErr(e.response?.data?.detail ?? e.message ?? 'failed');
+      const e = ex as { response?: { data?: { detail?: string | { message?: string } } }; message?: string };
+      const detail = e.response?.data?.detail;
+      // A hard plan limit returns a structured detail with a clear uz message.
+      setErr(typeof detail === 'object' ? (detail?.message ?? 'failed') : (detail ?? e.message ?? 'failed'));
     }
   };
 

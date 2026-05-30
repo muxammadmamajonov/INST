@@ -23,8 +23,10 @@ router = APIRouter(prefix="/plans", tags=["plans"])
 async def public_plans(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
+    # Only plans flagged for the landing page, in display order.
     rows = (await db.execute(
-        select(Plan).where(Plan.is_active.is_(True)).order_by(Plan.sort_order)
+        select(Plan).where(Plan.is_active.is_(True), Plan.is_public.is_(True))
+        .order_by(Plan.sort_order)
     )).scalars().all()
     return {
         "items": [
@@ -38,7 +40,11 @@ async def public_plans(
                 ),
                 "max_active_installments": p.max_active_installments,
                 "max_staff": p.max_staff,
+                "max_branches": p.max_branches,
                 "badge": p.badge,
+                "is_popular": p.is_popular,
+                "is_contact_sales": p.is_contact_sales,
+                "overage": p.overage or {},
                 "features": p.features,
                 "caps": {
                     "allow_custom_domain": p.allow_custom_domain,

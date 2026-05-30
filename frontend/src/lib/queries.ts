@@ -98,6 +98,7 @@ export interface TenantDetail {
   plan_code: string;
   locale: string; contact_phone: string | null; billing_email: string | null;
   balance: number; created_at: string; trial_ends_at: string | null;
+  plan_overrides?: { price_monthly?: number; limits?: Record<string, number | null>; overage?: Record<string, OverageRule> };
   stats: { customers: number; active_contracts: number; financed: number; received: number; staff: number };
 }
 
@@ -125,6 +126,9 @@ export function usePlatformTenants(params?: { status?: string; limit?: number })
   });
 }
 
+export interface OverageRule { price: number; enabled: boolean; mode: 'soft' | 'hard' }
+export type LimitKey = 'contract' | 'staff' | 'branch' | 'custom_field' | 'broadcast';
+
 export interface PlanRow {
   id: string;
   code: string;   // free-form (R36): owner-chosen slug, no longer a fixed enum
@@ -134,14 +138,20 @@ export interface PlanRow {
   description_ru: string | null;
   price_monthly: number;
   max_active_installments: number | null;
-  features: Record<string, unknown>;
+  features: Record<string, boolean>;
   is_active: boolean;
   // Capability flags — admin can rebalance per plan
   bot_mode: 'shared' | 'tenant';
   allow_custom_domain: boolean;
-  max_custom_fields: number;
-  max_staff: number;
-  broadcasts_per_month: number;
+  max_custom_fields: number | null;
+  max_staff: number | null;
+  broadcasts_per_month: number | null;
+  // Round 39 — subscription + overage model
+  max_branches: number | null;
+  overage: Record<string, OverageRule>;
+  is_popular: boolean;
+  is_public: boolean;
+  is_contact_sales: boolean;
   // Round 26 capability flags + marketing badge + custom-plan unit price
   allow_pdf_template_upload: boolean;
   allow_api_keys: boolean;
@@ -158,7 +168,7 @@ export interface PlanRow {
 
 // Public marketing-landing plan (GET /plans/public, no auth)
 export interface PublicPlan {
-  code: 'trial' | 'lite' | 'pro' | 'custom';
+  code: string;
   name_uz: string;
   name_ru: string;
   description_uz: string | null;
@@ -166,9 +176,13 @@ export interface PublicPlan {
   price_monthly: number;
   price_per_installment: number | null;
   max_active_installments: number | null;
-  max_staff: number;
+  max_staff: number | null;
+  max_branches: number | null;
   badge: 'limited' | 'most_popular' | 'full' | 'custom' | null;
-  features: Record<string, unknown>;
+  is_popular: boolean;
+  is_contact_sales: boolean;
+  overage: Record<string, OverageRule>;
+  features: Record<string, boolean>;
   caps: {
     allow_custom_domain: boolean;
     allow_pdf_template_upload: boolean;
@@ -179,8 +193,8 @@ export interface PublicPlan {
     multi_branch: boolean;
     risk_network_access: boolean;
     reports_advanced: boolean;
-    max_custom_fields: number;
-    broadcasts_per_month: number;
+    max_custom_fields: number | null;
+    broadcasts_per_month: number | null;
   };
 }
 
@@ -1072,13 +1086,12 @@ export interface InvoiceRow {
   payment_method: string | null;
 }
 
-export interface CustomSwitchSuggestion {
-  from_plan: string;
+export interface UpgradeSuggestion {
   to_plan: string;
-  active_count: number;
-  current_monthly: string;
-  projected_monthly: string;
-  savings: string;
+  to_plan_name: string;
+  current_projected: string;
+  plan_price: string;
+  message: string;
 }
 
 export interface TenantBilling {
@@ -1086,8 +1099,17 @@ export interface TenantBilling {
   status: string;
   trial_ends_at: string | null;
   active_installments: number;
-  projected: { amount: string; line_items: InvoiceRow['line_items'] } | null;
-  suggestion: CustomSwitchSuggestion | null;
+  limits: Record<string, number | null>;
+  overage: Record<string, OverageRule>;
+  base_price: number;
+  projected: {
+    amount: string;
+    active_count: number;
+    included_contracts: number | null;
+    contract_overage_price: number | null;
+    line_items: InvoiceRow['line_items'];
+  } | null;
+  suggestion: UpgradeSuggestion | null;
   last_invoice: InvoiceRow | null;
 }
 

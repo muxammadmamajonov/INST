@@ -124,6 +124,17 @@ export function useTopupBalance() {
   });
 }
 
+export function useSetPlanOverrides() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { price_monthly?: number | null; limits?: Record<string, number | null>; overage?: Record<string, { price: number; enabled: boolean; mode: 'soft' | 'hard' }> } }) =>
+      api.put(`/platform/tenants/${id}/plan-overrides`, body).then((r) => r.data),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['platform', 'tenant-detail', v.id] });
+    },
+  });
+}
+
 export function useSetTenantPlan() {
   const qc = useQueryClient();
   return useMutation({

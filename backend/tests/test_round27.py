@@ -32,29 +32,34 @@ def test_invoice_status_enum() -> None:
     assert {s.value for s in InvoiceStatus} == {"open", "paid", "overdue", "void"}
 
 
-def test_compute_amount_fixed_plan() -> None:
+def test_compute_amount_within_included_limit() -> None:
+    """R39: subscription + overage — no overage while under the included quota."""
     from app.services import billing
 
     plan = SimpleNamespace(
-        code=PlanCode.pro, name_uz="Pro",
-        price_monthly=Decimal("299000"), price_per_installment=None,
+        code="business", name_uz="Business",
+        price_monthly=Decimal("199000"), max_active_installments=500,
+        overage={"contract": {"price": 700, "enabled": True, "mode": "soft"}},
     )
     amount, items = billing.compute_amount(plan, active_count=42)
-    assert amount == Decimal("299000.00")
-    assert items["model"] == "fixed"
+    assert amount == Decimal("199000.00")
+    assert items["model"] == "subscription_overage"
 
 
-def test_compute_amount_custom_plan() -> None:
+def test_compute_amount_with_contract_overage() -> None:
+    """Flex-style: included 0, every active contract billed at the overage rate
+    on top of the base fee (49 000 + 3 × 1 500 = 53 500)."""
     from app.services import billing
 
     plan = SimpleNamespace(
-        code=PlanCode.custom, name_uz="Custom",
-        price_monthly=Decimal("0"), price_per_installment=Decimal("2500"),
+        code="flex", name_uz="Flex",
+        price_monthly=Decimal("49000"), max_active_installments=0,
+        overage={"contract": {"price": 1500, "enabled": True, "mode": "soft"}},
     )
-    amount, items = billing.compute_amount(plan, active_count=200)
-    assert amount == Decimal("500000.00")
-    assert items["model"] == "per_installment"
-    assert items["lines"][0]["qty"] == 200
+    amount, items = billing.compute_amount(plan, active_count=3)
+    assert amount == Decimal("53500.00")
+    assert items["model"] == "subscription_overage"
+    assert items["lines"][1]["qty"] == 3
 
 
 def test_period_bounds_calendar_month() -> None:
