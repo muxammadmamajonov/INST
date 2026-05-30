@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { ImageUploadField } from '@/components/ui/ImageUploadField';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { api } from '@/lib/api';
@@ -274,15 +275,9 @@ function CreateBrandModal({ open, onClose, categoryId, editing }: { open: boolea
         <Field label={t('platformCatalog.brandName')} required hint={t('platformCatalog.brandNameHint', 'Bitta nom (masalan Apple) — tarjima shart emas')}>
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Apple" />
         </Field>
-        <Field label={t('platformCatalog.logoUrl', 'Logo (PNG havolasi)')} hint="https://…">
-          <input className={inputCls} value={logo} onChange={(e) => setLogo(e.target.value)} placeholder="https://archive.org/download/…/apple.png" inputMode="url" />
+        <Field label={t('platformCatalog.logoUrl', 'Logo (PNG)')} hint={t('platformCatalog.uploadOrUrl', 'Yuklang yoki havola qo‘ying')}>
+          <ImageUploadField value={logo} onChange={setLogo} round placeholder="https://…/apple.png" />
         </Field>
-        {logo.trim() && (
-          <div className="flex items-center gap-2 rounded-xl border border-line bg-cream px-3 py-2">
-            <img src={logo} alt="logo" className="h-8 w-8 rounded object-contain" onError={(e) => { (e.currentTarget.style.display = 'none'); }} />
-            <span className="truncate text-[12px] text-muted">{t('platformCatalog.logoPreview', 'Logo ko‘rinishi')}</span>
-          </div>
-        )}
         {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
       </div>
     </Modal>
@@ -361,15 +356,9 @@ function CreateModelModal({ open, onClose, brandId, editing }: { open: boolean; 
           <input type="number" className={inputCls} value={price} onChange={(e) => setPrice(e.target.value === '' ? '' : Number(e.target.value))} placeholder="11500000" />
         </Field>
         <div className="md:col-span-2">
-          <Field label={t('platformCatalog.imageUrl', 'Rasm (havola)')} hint="https://…">
-            <input className={inputCls} value={image} onChange={(e) => setImage(e.target.value)} placeholder="https://archive.org/download/…/iphone-15-pro.png" inputMode="url" />
+          <Field label={t('platformCatalog.imageUrl', 'Rasm')} hint={t('platformCatalog.uploadOrUrl', 'Yuklang yoki havola qo‘ying')}>
+            <ImageUploadField value={image} onChange={setImage} placeholder="https://…/iphone-15-pro.png" />
           </Field>
-          {image.trim() && (
-            <div className="mt-2 flex items-center gap-2 rounded-xl border border-line bg-cream px-3 py-2">
-              <img src={image} alt="model" className="h-10 w-10 rounded object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-              <span className="truncate text-[12px] text-muted">{t('platformCatalog.imagePreview', 'Rasm ko‘rinishi')}</span>
-            </div>
-          )}
         </div>
         <div className="md:col-span-2">
           <Field label={t('platformCatalog.attributesTemplate')}

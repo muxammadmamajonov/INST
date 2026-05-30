@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { Plus, Trash2, X } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { ImageUploadField } from '@/components/ui/ImageUploadField';
 import { cn } from '@/lib/cn';
 import { useCreateCategory, useUpdateCategory } from '@/lib/mutations';
 import {
@@ -142,8 +143,8 @@ export function CategorySchemaModal({ open, onClose, editing }: {
             <input className={inputCls} value={slug}
                    onChange={(e) => { setSlug(e.target.value); setSlugTouched(true); }} placeholder="phone" />
           </Field>
-          <Field label={t('platformCatalog.iconUrl', 'Rasm havolasi (ixtiyoriy)')}>
-            <input className={inputCls} value={iconUrl} onChange={(e) => setIconUrl(e.target.value)} placeholder="https://…" />
+          <Field label={t('platformCatalog.iconImage', 'Rasm (emoji o‘rniga, ixtiyoriy)')}>
+            <ImageUploadField value={iconUrl} onChange={setIconUrl} placeholder="https://…" />
           </Field>
         </div>
 

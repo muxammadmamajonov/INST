@@ -64,6 +64,13 @@ class Settings(BaseSettings):
     # bills per 160-char GSM part / 70-char unicode part).
     sms_cost_per_part_uzs: int = Field(default=45)
 
+    # archive.org IAS3 keys for hosting global catalog media (brand logos,
+    # category/model images). Set as Fly secrets ARCHIVE_S3_ACCESS / _SECRET —
+    # never committed. When unset, the in-app upload endpoint returns 503 and
+    # admins can still paste an external URL.
+    archive_s3_access: str | None = Field(default=None)
+    archive_s3_secret: str | None = Field(default=None)
+
     sentry_dsn: str | None = Field(default=None)
 
     # cross-tenant risk network (Round 23) — salt for hashing JSHSHIR before

@@ -7,10 +7,12 @@ Write endpoints (`POST/PATCH/DELETE`) are platform-admin only.
 """
 from __future__ import annotations
 
+import secrets as pysecrets
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import httpx
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +28,58 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 def _require_platform_admin(user: User) -> None:
     if user.platform_role not in (PlatformRole.super_admin, PlatformRole.support):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "platform_admin_only")
+
+
+# ── media upload → archive.org (IAS3) ────────────────────────────────────────
+# Uploads a single image to archive.org and returns its permanent public URL.
+# The S3 secret lives only in settings (a Fly secret) — never the client.
+_IMG_EXT = {
+    "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg",
+    "image/webp": "webp", "image/svg+xml": "svg", "image/gif": "gif",
+}
+_MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+@router.post("/upload-image")
+async def upload_image(
+    user: Annotated[User, Depends(current_user)],
+    file: Annotated[UploadFile, File()],
+) -> dict:
+    _require_platform_admin(user)
+    from app.config import settings
+
+    access, secret = settings.archive_s3_access, settings.archive_s3_secret
+    if not access or not secret:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "media_upload_not_configured")
+
+    ct = (file.content_type or "").lower()
+    if ct not in _IMG_EXT:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "unsupported_image_type")
+    data = await file.read()
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "empty_file")
+    if len(data) > _MAX_IMAGE_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "file_too_large")
+
+    ident = f"muddato-img-{pysecrets.token_hex(6)}"
+    fname = f"image.{_IMG_EXT[ct]}"
+    put_url = f"https://s3.us.archive.org/{ident}/{fname}"
+    headers = {
+        "authorization": f"LOW {access}:{secret}",
+        "x-amz-auto-make-bucket": "1",
+        "x-archive-meta-mediatype": "image",
+        "x-archive-meta-collection": "opensource_media",
+        "x-archive-meta-title": ident,
+        "content-type": ct,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=90) as client:
+            r = await client.put(put_url, content=data, headers=headers)
+    except httpx.HTTPError:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "upload_transport_error") from None
+    if r.status_code not in (200, 201):
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"upload_failed_{r.status_code}")
+    return {"url": f"https://archive.org/download/{ident}/{fname}"}
 
 
 # ── public reads ─────────────────────────────────────────────────────────────
