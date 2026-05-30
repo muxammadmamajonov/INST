@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, FileText, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { Button } from '@/components/ui/Button';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
@@ -22,7 +24,10 @@ const PLAN_NAME: Record<string, string> = {
 };
 
 export default function BillingPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { locale } = useParams();
+  const lng = (locale ?? i18n.language ?? 'uz') as 'uz' | 'ru';
+  const planName = (p: { name_uz: string; name_ru?: string | null }) => (lng === 'ru' && p.name_ru) ? p.name_ru : p.name_uz;
   const qc = useQueryClient();
   const billing = useTenantBilling();
   const invoices = useTenantInvoices();
@@ -56,11 +61,16 @@ export default function BillingPage() {
 
   return (
     <div>
-      <PageHeader
-        kicker={t('billing.kicker', 'Hisob-kitob')}
-        title={t('billing.title', 'Tarif va to’lovlar')}
-        subtitle={t('billing.subtitle', 'Joriy tarifingiz, foydalanish va hisob-fakturalar tarixi.')}
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={t('billing.kicker', 'Hisob-kitob')}
+          title={t('billing.title', 'Tarif va to’lovlar')}
+          subtitle={t('billing.subtitle', 'Joriy tarifingiz, foydalanish va hisob-fakturalar tarixi.')}
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('billing.title', 'Tarif va to’lovlar')} subtitle={t('billing.kicker', 'Hisob-kitob')} />
+      </div>
 
       {/* current plan + usage */}
       <section className="grid gap-4 md:grid-cols-3">
@@ -70,7 +80,7 @@ export default function BillingPage() {
             <span className="text-2xl font-semibold tracking-tight">
               {PLAN_NAME[b?.plan_code ?? 'trial'] ?? b?.plan_code}
             </span>
-            {b && <Badge tone={b.status === 'active' ? 'success' : 'warn'}>{b.status}</Badge>}
+            {b && <Badge tone={b.status === 'active' ? 'success' : 'warn'}>{t(`status.${b.status}`, b.status)}</Badge>}
           </div>
           {b?.trial_ends_at && (
             <p className="mt-2 text-[12px] text-muted">
@@ -128,7 +138,7 @@ export default function BillingPage() {
             return (
               <div key={p.code} className="card flex flex-col p-5">
                 <div className="flex items-center justify-between">
-                  <span className="text-lg font-semibold">{p.name_uz}</span>
+                  <span className="text-lg font-semibold">{planName(p)}</span>
                   {p.badge === 'most_popular' && <Badge tone="accent">{t('billing.popular', 'Mashhur')}</Badge>}
                 </div>
                 <div className="mt-2 text-2xl font-semibold tracking-tight">
@@ -136,7 +146,7 @@ export default function BillingPage() {
                     ? <>{money(p.price_per_installment)}<span className="text-sm text-muted">/{t('billing.perCredit', 'bo’lib-to’lov')}</span></>
                     : <>{money(p.price_monthly)}<span className="text-sm text-muted">/{t('billing.perMonth', 'oy')}</span></>}
                 </div>
-                {p.description_uz && <p className="mt-2 text-[13px] text-ink-soft">{p.description_uz}</p>}
+                {(() => { const d = lng === 'ru' ? (p.description_ru ?? p.description_uz) : p.description_uz; return d ? <p className="mt-2 text-[13px] text-ink-soft">{d}</p> : null; })()}
                 <div className="mt-4 pt-2">
                   <Button
                     block
@@ -173,7 +183,7 @@ export default function BillingPage() {
                   <tr key={inv.id} className="border-b border-line/60 last:border-0">
                     <td className="px-5 py-3">{shortDate(inv.period_start)} – {shortDate(inv.period_end)}</td>
                     <td className="px-5 py-3 font-medium">{money(inv.amount)}</td>
-                    <td className="px-5 py-3"><Badge tone={INVOICE_TONE[inv.status]}>{inv.status}</Badge></td>
+                    <td className="px-5 py-3"><Badge tone={INVOICE_TONE[inv.status]}>{t(`status.${inv.status}`, inv.status)}</Badge></td>
                     <td className="px-5 py-3 text-muted">{inv.due_at ? shortDate(inv.due_at) : '—'}</td>
                     <td className="px-5 py-3 text-right">
                       <Button variant="ghost" size="sm" disabled={dlId === inv.id} onClick={() => download(inv.id)}>
@@ -196,7 +206,7 @@ export default function BillingPage() {
       <Modal
         open={picking !== null}
         title={t('billing.confirmTitle', 'Tarifni o’zgartirish')}
-        subtitle={picking ? `${PLAN_NAME[b?.plan_code ?? ''] ?? b?.plan_code} → ${picking.name_uz}` : undefined}
+        subtitle={picking ? `${PLAN_NAME[b?.plan_code ?? ''] ?? b?.plan_code} → ${planName(picking)}` : undefined}
         onClose={() => !busy && setPicking(null)}
         footer={
           <div className="flex justify-end gap-2">

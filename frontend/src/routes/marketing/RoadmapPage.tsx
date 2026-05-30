@@ -10,16 +10,15 @@ const ROADMAP: Record<'uz' | 'ru', Milestone[]> = {
   uz: [
     {
       quarter: '2026 · 1-chorak',
-      title: 'MVP va platforma poydevori',
+      title: 'Platforma poydevori',
       state: 'done',
       items: [
-        "Multi-tenant Postgres schema (21 jadval, 12 enum)",
-        "Telegram OAuth 2.0 + Mini-App initData kirish",
-        "Landing, Demo formasi, Bog'lanish formasi",
-        "Cloudflare Pages + Fly.io + Supabase + Upstash Redis deploy",
-        "Tenant Settings (5 tab) + Xodim CRUD + Notification servisi",
-        "Plan capability flags + Taklif havolalari (mijoz + xodim)",
-        "Mahsulot katalogi: kategoriya → brend → model ierarxiyasi",
+        "Telegram orqali xavfsiz kirish — bot va WebApp",
+        "Brendlangan landing, demo va bog'lanish sahifalari",
+        "Ishonchli bulutli infratuzilma — 24/7 ishlaydi",
+        "Biznes sozlamalari, xodimlar boshqaruvi va bildirishnomalar",
+        "Tarif imkoniyatlari + mijoz va xodim taklif havolalari",
+        "Mahsulot katalogi: kategoriya → brend → model",
       ],
     },
     {
@@ -27,26 +26,26 @@ const ROADMAP: Record<'uz' | 'ru', Milestone[]> = {
       title: "Avtomatlashtirish va shartnoma",
       state: 'in-progress',
       items: [
-        "Kunlik cron: muddati o'tgan kreditni belgilash + jarima qo'shish",
-        "Avto-eslatma scheduler (3 / 1 / 0 kun oldin)",
-        "O'zbekiston bayramlari kalendari (eslatmani o'tkazib yuborish)",
-        "Shartnoma PDF generator (UZ huquqiy template)",
-        "Pro tarif uchun: o'z shartnoma template'ini yuklash",
-        "Chek PDF (A4 + termal 80mm print)",
+        "Muddati o'tgan to'lovlarni avtomatik belgilash + jarima",
+        "Avto-eslatma: 3 / 1 / 0 kun oldin",
+        "O'zbekiston bayramlari kalendari (eslatmalarni moslashtirish)",
+        "Shartnoma PDF — O'zbekiston huquqiy shabloni",
+        "Pro tarif: o'z shartnoma shablonini yuklash",
+        "Chek PDF — A4 va termal 80mm chop etish",
       ],
     },
     {
       quarter: '2026 · 3-chorak',
-      title: "Mijoz Mini-App + Click/Payme",
+      title: "Mijoz ilovasi + Click/Payme",
       state: 'planned',
       items: [
-        "Click + Payme to'liq integratsiya (sandbox + prod)",
-        "Mijoz Mini-App: \"Mening to'lovlarim\" + countdown",
-        "Hozir to'lash: Click / Payme / Humo / Uzcard bir tugmada",
-        "Chek foto yuborish (offline naqd to'lov uchun)",
+        "Click va Payme to'liq integratsiyasi",
+        "Mijoz ilovasi: \"Mening to'lovlarim\" + muddat sanog'i",
+        "Bir tugmada to'lash: Click / Payme / Humo / Uzcard",
+        "Chek rasmini yuborish (naqd to'lov uchun)",
         "Muddatdan oldin yopish kalkulyatori",
-        "Shartnoma PDF mijoz tomonidan yuklab olish",
-        "Telefon do'koni paketi: IMEI tracking + Kafil + Ish joyi / oylik",
+        "Shartnomani mijoz o'zi yuklab olishi",
+        "Telefon do'koni paketi: IMEI, kafil, ish joyi / oylik",
       ],
     },
     {
@@ -54,25 +53,25 @@ const ROADMAP: Record<'uz' | 'ru', Milestone[]> = {
       title: 'Risk tarmog\'i + Hisobotlar',
       state: 'planned',
       items: [
-        "Cross-tenant qora ro'yxat (opt-in tarmoq) — JSHSHIR hash bilan",
-        "Mijoz risk skori: ichki tarix + tashqi signal'lar",
-        "Hisobotlar paketi: aging, cash flow, sotuvchi performance, margin",
-        "Sotuvchi komissiya hisobi + smena boshqaruvi",
-        "PDF + CSV + Excel eksport har bir hisobotda",
-        "SMS fallback (Eskiz.uz) — Telegram'siz mijozlar uchun",
+        "Do'konlararo qora ro'yxat — ixtiyoriy va maxfiy tarmoq",
+        "Mijoz risk bahosi: ichki tarix + tashqi signallar",
+        "Hisobotlar: muddat, pul oqimi, sotuvchi, margin",
+        "Sotuvchi komissiyasi + smena boshqaruvi",
+        "Har bir hisobotda PDF / CSV / Excel eksport",
+        "SMS eslatma — Telegramsiz mijozlar uchun",
       ],
     },
     {
       quarter: '2027 · 1-chorak',
-      title: "Plan editor + O'sish",
+      title: "O'sish va tariflar",
       state: 'planned',
       items: [
-        "Self-service signup + 14 kun trial avtomatik provision",
-        "Platform admin plan editor (capability flag toggle)",
-        "Per-installment Custom tarif: avto-taklif + self-service switch",
-        "Billing avtomatlashtirish: invoice / dunning / suspend",
-        "Stock movements + Excel/CSV import (mavjud bazadan ko'chish)",
-        "Mahsulot kam qoldi alert (minimum stock threshold)",
+        "O'zini-o'zi ro'yxatdan o'tkazish + 14 kunlik trial",
+        "Moslashuvchan tarif sozlamalari",
+        "Har bir bo'lib to'lash uchun individual tarif",
+        "Avtomatik billing: hisob-faktura, eslatma, to'xtatish",
+        "Ombor harakati + Excel/CSV import",
+        "Kam qoldiq haqida ogohlantirish",
       ],
     },
     {
@@ -80,27 +79,26 @@ const ROADMAP: Record<'uz' | 'ru', Milestone[]> = {
       title: 'Integratsiyalar va kengayish',
       state: 'planned',
       items: [
-        "1C / SmartUp eksport + REST API + outbound webhook",
-        "Soliq Komiteti fiskalizatsiyasi (online chek)",
-        "Refund / restructuring / partial payment flow",
-        "Murabaha (Islamic finance) hisob-kitobi",
-        "Multi-filial (branches) bitta tenant ostida",
-        "Telegram Stars to'lovi va React Native mobil ilova",
+        "1C / SmartUp eksport + integratsiya imkoniyatlari",
+        "Soliq qo'mitasi fiskalizatsiyasi (onlayn chek)",
+        "Qaytarish / qayta tuzish / qisman to'lov",
+        "Murabaha (islomiy moliya) hisob-kitobi",
+        "Ko'p filial bitta biznes ostida",
+        "Telegram Stars to'lovi va mobil ilova",
       ],
     },
   ],
   ru: [
     {
       quarter: '2026 · Q1',
-      title: 'MVP и фундамент платформы',
+      title: 'Фундамент платформы',
       state: 'done',
       items: [
-        'Мульти-тенант Postgres схема (21 таблица, 12 enum)',
-        'Вход через Telegram OAuth 2.0 + Mini-App initData',
-        'Лендинг, форма Demo, форма Контакты',
-        'Деплой на Cloudflare Pages + Fly.io + Supabase + Upstash Redis',
-        'Настройки тенанта (5 вкладок) + CRUD сотрудников + сервис уведомлений',
-        'Capability-флаги тарифов + приглашения (клиент + сотрудник)',
+        'Безопасный вход через Telegram — бот и WebApp',
+        'Брендированные лендинг, демо и страница контактов',
+        'Надёжная облачная инфраструктура — работает 24/7',
+        'Настройки бизнеса, управление сотрудниками и уведомления',
+        'Возможности тарифов + приглашения клиентов и сотрудников',
         'Каталог товаров: категория → бренд → модель',
       ],
     },
@@ -109,26 +107,26 @@ const ROADMAP: Record<'uz' | 'ru', Milestone[]> = {
       title: 'Автоматизация и договор',
       state: 'in-progress',
       items: [
-        'Ежедневный cron: пометка просрочки + начисление пени',
-        'Авто-напоминания (за 3 / 1 / 0 дней)',
-        'Календарь праздников Узбекистана (пропуск напоминаний)',
-        'Генератор PDF договора (юридический шаблон UZ)',
+        'Автоматическая пометка просрочки + начисление пени',
+        'Авто-напоминания: за 3 / 1 / 0 дней',
+        'Календарь праздников Узбекистана (адаптация напоминаний)',
+        'PDF договора — юридический шаблон Узбекистана',
         'Pro: загрузка собственного шаблона договора',
-        'PDF чека (A4 + термопринтер 80мм)',
+        'PDF чека — A4 и термопечать 80мм',
       ],
     },
     {
       quarter: '2026 · Q3',
-      title: 'Клиентское Mini-App + Click/Payme',
+      title: 'Клиентское приложение + Click/Payme',
       state: 'planned',
       items: [
-        'Полная интеграция Click + Payme (sandbox + prod)',
-        'Mini-App клиента: «Мои рассрочки» + обратный отсчёт',
-        'Оплатить сейчас: Click / Payme / Humo / Uzcard одной кнопкой',
-        'Отправка фото чека (для офлайн оплаты наличными)',
+        'Полная интеграция Click и Payme',
+        'Приложение клиента: «Мои рассрочки» + обратный отсчёт',
+        'Оплата одной кнопкой: Click / Payme / Humo / Uzcard',
+        'Отправка фото чека (для оплаты наличными)',
         'Калькулятор досрочного погашения',
-        'Скачивание PDF договора клиентом',
-        'Пакет для телефонных магазинов: IMEI + поручитель + место работы',
+        'Скачивание договора клиентом',
+        'Пакет для телефонных магазинов: IMEI, поручитель, место работы',
       ],
     },
     {
@@ -136,25 +134,25 @@ const ROADMAP: Record<'uz' | 'ru', Milestone[]> = {
       title: 'Сеть рисков + Отчёты',
       state: 'planned',
       items: [
-        'Кросс-тенант чёрный список (opt-in сеть) — по хешу ЖШШИР',
-        'Скоринг риска: внутренняя история + внешние сигналы',
-        'Отчёты: aging, cash flow, продавцы, маржа',
+        'Межмагазинный чёрный список — добровольная и конфиденциальная сеть',
+        'Оценка риска клиента: внутренняя история + внешние сигналы',
+        'Отчёты: просрочка, денежный поток, продавцы, маржа',
         'Расчёт комиссий продавцов + управление сменой',
-        'Экспорт PDF + CSV + Excel в каждом отчёте',
-        'SMS fallback (Eskiz.uz) — для клиентов без Telegram',
+        'Экспорт PDF / CSV / Excel в каждом отчёте',
+        'SMS-напоминания — для клиентов без Telegram',
       ],
     },
     {
       quarter: '2027 · Q1',
-      title: 'Редактор тарифов + Рост',
+      title: 'Рост и тарифы',
       state: 'planned',
       items: [
-        'Self-service регистрация + автоматический 14-дневный trial',
-        'Редактор тарифов в админке (toggle capability-флагов)',
-        'Per-installment Custom тариф: авто-предложение + self-service переход',
-        'Автоматизация биллинга: счета / dunning / suspend',
+        'Самостоятельная регистрация + 14-дневный триал',
+        'Гибкая настройка тарифов',
+        'Индивидуальный тариф для каждой рассрочки',
+        'Автоматизация биллинга: счета, напоминания, приостановка',
         'Движения склада + импорт из Excel/CSV',
-        'Алерт о низком остатке (минимальный порог)',
+        'Оповещение о низком остатке',
       ],
     },
     {
@@ -162,12 +160,12 @@ const ROADMAP: Record<'uz' | 'ru', Milestone[]> = {
       title: 'Интеграции и расширение',
       state: 'planned',
       items: [
-        '1С / SmartUp экспорт + REST API + исходящие webhook',
+        '1С / SmartUp экспорт + возможности интеграции',
         'Фискализация Налогового комитета (онлайн-чек)',
         'Возврат / реструктуризация / частичные платежи',
         'Расчёт «Мурабаха» (исламский финансинг)',
-        'Мультифилиал (несколько точек одного тенанта)',
-        'Оплата Telegram Stars и мобильное приложение (React Native)',
+        'Несколько филиалов в одном бизнесе',
+        'Оплата Telegram Stars и мобильное приложение',
       ],
     },
   ],
@@ -190,7 +188,7 @@ export default function RoadmapPage() {
 
       <section className="py-12">
         <Container className="max-w-3xl">
-          <ol className="relative space-y-10 pl-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-line">
+          <ol className="relative space-y-10 before:absolute before:left-[9px] before:top-2 before:bottom-2 before:w-px before:bg-line">
             {ROADMAP[lng].map((m) => <Step key={m.quarter} m={m} lng={lng} />)}
           </ol>
         </Container>
@@ -201,9 +199,9 @@ export default function RoadmapPage() {
 
 function Step({ m, lng }: { m: Milestone; lng: 'uz' | 'ru' }) {
   return (
-    <li className="relative">
+    <li className="relative flex gap-4">
       <span className={cn(
-        'absolute -left-[19px] top-1 grid h-5 w-5 place-items-center rounded-full ring-4 ring-cream',
+        'relative z-10 mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full ring-4 ring-cream',
         m.state === 'done' && 'bg-success text-white',
         m.state === 'in-progress' && 'bg-accent text-white',
         m.state === 'planned' && 'bg-line text-muted',
@@ -212,22 +210,24 @@ function Step({ m, lng }: { m: Milestone; lng: 'uz' | 'ru' }) {
         {m.state === 'in-progress' && <Sparkles size={11} />}
         {m.state === 'planned' && <Circle size={9} />}
       </span>
-      <div className="flex flex-wrap items-baseline gap-3">
-        <span className="font-mono text-[12px] uppercase tracking-wider text-muted">{m.quarter}</span>
-        <h2 className="text-xl font-semibold tracking-tight">{m.title}</h2>
-        <StateBadge state={m.state} lng={lng} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <span className="font-mono text-[12px] uppercase tracking-wider text-muted">{m.quarter}</span>
+          <h2 className="text-xl font-semibold tracking-tight">{m.title}</h2>
+          <StateBadge state={m.state} lng={lng} />
+        </div>
+        <ul className="mt-4 space-y-2 text-sm text-ink-soft">
+          {m.items.map((it) => (
+            <li key={it} className="flex items-start gap-2">
+              <span className={cn(
+                'mt-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full',
+                m.state === 'done' ? 'bg-success' : m.state === 'in-progress' ? 'bg-accent' : 'bg-ink/30',
+              )} />
+              <span>{it}</span>
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul className="mt-4 space-y-2 text-sm text-ink-soft">
-        {m.items.map((it) => (
-          <li key={it} className="flex items-start gap-2">
-            <span className={cn(
-              'mt-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full',
-              m.state === 'done' ? 'bg-success' : m.state === 'in-progress' ? 'bg-accent' : 'bg-ink/30',
-            )} />
-            <span>{it}</span>
-          </li>
-        ))}
-      </ul>
     </li>
   );
 }

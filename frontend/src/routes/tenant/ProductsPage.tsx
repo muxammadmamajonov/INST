@@ -10,6 +10,7 @@ import { useTenantProducts, type ProductRow } from '@/lib/queries';
 import { useDeleteProduct } from '@/lib/mutations';
 import { money } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { ProductModal } from './_modals/ProductModal';
 import { StockModal } from './_modals/StockModal';
 
@@ -28,11 +29,11 @@ export default function TenantProductsPage() {
   const openEdit = (p: ProductRow) => { setEditing(p); setOpen(true); };
 
   const onDelete = async (p: ProductRow) => {
-    if (!confirm(t('products.deleteConfirm', { name: p.name_uz }))) return;
+    if (!(await confirmDialog({ message: t('products.deleteConfirm', { name: p.name_uz }), danger: true, confirmLabel: t('common.delete') }))) return;
     try { await del.mutateAsync(p.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 

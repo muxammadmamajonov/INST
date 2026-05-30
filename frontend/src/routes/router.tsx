@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Suspense, lazy } from 'react';
 
 import { AppShell } from '@/components/layout/AppShell';
+import { ClientShell as ClientFrame } from '@/components/layout/ClientShell';
 import { TrialBanner, BlockedGate } from '@/components/layout/TrialBanner';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { useMe } from '@/hooks/useMe';
@@ -48,6 +49,8 @@ const PlatformCatalogPage   = lazy(() => import('./platform/CatalogPage'));
 const TenantOverviewPage    = lazy(() => import('./tenant/OverviewPage'));
 const TenantCustomersPage   = lazy(() => import('./tenant/CustomersPage'));
 const TenantInstallmentsPage= lazy(() => import('./tenant/InstallmentsPage'));
+const TenantPaymentsPage    = lazy(() => import('./tenant/PaymentsPage'));
+const TenantBroadcastsPage  = lazy(() => import('./tenant/BroadcastsPage'));
 const TenantProductsPage    = lazy(() => import('./tenant/ProductsPage'));
 const TenantSettingsPage    = lazy(() => import('./tenant/SettingsPage'));
 const TenantStaffPage       = lazy(() => import('./tenant/StaffPage'));
@@ -57,6 +60,9 @@ const TenantImportPage      = lazy(() => import('./tenant/ImportPage'));
 const JoinPage              = lazy(() => import('./m/JoinPage'));
 const ClientWelcomePage     = lazy(() => import('./client/WelcomePage'));
 const StaffTodayPage        = lazy(() => import('./staff/TodayPage'));
+const StaffCustomersPage    = lazy(() => import('./staff/CustomersPage'));
+const StaffSalesPage        = lazy(() => import('./staff/SalesPage'));
+const StaffPaymentsPage     = lazy(() => import('./staff/PaymentsPage'));
 const ClientHomePage        = lazy(() => import('./client/HomePage'));
 const ClientInstallmentDetailPage = lazy(() => import('./client/InstallmentDetailPage'));
 const ClientPayPage         = lazy(() => import('./client/PayPage'));
@@ -73,16 +79,6 @@ const PageLoading = ({ label }: { label?: string } = {}) => (
     </span>
   </div>
 );
-
-const Placeholder = ({ title }: { title: string }) => {
-  const { t } = useTranslation();
-  return (
-    <div className="card p-10 text-center">
-      <h2 className="text-xl font-semibold">{title}</h2>
-      <p className="mt-2 text-sm text-muted">{t('common.comingSoon')}</p>
-    </div>
-  );
-};
 
 // ── Auth guard (no global bootstrap — never blocks the router) ─────────────
 
@@ -181,8 +177,8 @@ function TenantShell() {
           <Route path="customers"    element={<TenantCustomersPage />} />
           <Route path="products"     element={<TenantProductsPage />} />
           <Route path="installments" element={<TenantInstallmentsPage />} />
-          <Route path="payments"     element={<Placeholder title={t('nav.payments')} />} />
-          <Route path="broadcasts"   element={<Placeholder title={t('nav.broadcasts')} />} />
+          <Route path="payments"     element={<TenantPaymentsPage />} />
+          <Route path="broadcasts"   element={<TenantBroadcastsPage />} />
           <Route path="staff"        element={<TenantStaffPage />} />
           <Route path="reports"      element={<TenantReportsPage />} />
           <Route path="billing"      element={<TenantBillingPage />} />
@@ -208,9 +204,9 @@ function StaffShell() {
         <Routes>
           <Route index element={<Navigate to="today" replace />} />
           <Route path="today"        element={<StaffTodayPage />} />
-          <Route path="customers"    element={<Placeholder title={t('nav.customers')} />} />
-          <Route path="installments" element={<Placeholder title={t('nav.installments')} />} />
-          <Route path="payments"     element={<Placeholder title={t('nav.payments')} />} />
+          <Route path="customers"    element={<StaffCustomersPage />} />
+          <Route path="installments" element={<StaffSalesPage />} />
+          <Route path="payments"     element={<StaffPaymentsPage />} />
         </Routes>
       </Suspense>
     </AppShell>
@@ -221,10 +217,7 @@ function ClientShell() {
   const { t, i18n } = useTranslation();
   const locale = (useParams<{ locale: Locale }>().locale ?? i18n.language) as Locale;
   return (
-    <AppShell
-      sidebarItems={sidebarFor('client', locale, t)}
-      bottomNavItems={bottomNavFor('client', locale, t)}
-    >
+    <ClientFrame navItems={bottomNavFor('client', locale, t)}>
       <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route index element={<Navigate to="home" replace />} />
@@ -236,12 +229,10 @@ function ClientShell() {
           <Route path="installments/:id/pay" element={<ClientPayPage />} />
           <Route path="installments/:id/receipt" element={<ClientReceiptUploadPage />} />
           <Route path="installments/:id/payoff" element={<ClientPayoffPage />} />
-          <Route path="products" element={<Placeholder title={t('nav.products')} />} />
-          <Route path="plans"    element={<Placeholder title={t('nav.installments')} />} />
           <Route path="profile"  element={<ProfilePage />} />
         </Routes>
       </Suspense>
-    </AppShell>
+    </ClientFrame>
   );
 }
 

@@ -24,14 +24,16 @@ const PLATFORM: Item[] = [
   { key: 'profile',   label: 'nav.profile',   icon: CircleUser,    slug: 'profile'   },
 ];
 
+// Payments & Broadcasts are not built yet (route to a "coming soon" placeholder),
+// so they're intentionally omitted from the nav — no dead clicks. Re-add when shipped.
 const TENANT: Item[] = [
   { key: 'overview',     label: 'nav.overview',         icon: LayoutGrid, slug: 'overview'     },
   { key: 'customers',    label: 'nav.customers',        icon: Users,      slug: 'customers'    },
   { key: 'products',     label: 'nav.products',         icon: ShoppingBag, slug: 'products'    },
   { key: 'installments', label: 'nav.installments',     icon: CreditCard, slug: 'installments' },
   { key: 'payments',     label: 'nav.payments',         icon: Wallet,     slug: 'payments'     },
-  { key: 'broadcasts',   label: 'nav.broadcasts',       icon: Megaphone,  slug: 'broadcasts'   },
   { key: 'staff',        label: 'nav.staff',            icon: Users,      slug: 'staff'        },
+  { key: 'broadcasts',   label: 'nav.broadcasts',       icon: Megaphone,  slug: 'broadcasts'   },
   { key: 'reports',      label: 'nav.reports',          icon: BarChart3,  slug: 'reports'      },
   { key: 'billing',      label: 'nav.billing',          icon: Receipt,    slug: 'billing'      },
   { key: 'import',       label: 'nav.import',           icon: Upload,     slug: 'import'       },
@@ -51,11 +53,11 @@ const STAFF_LOCKED: Item[] = [
   { key: 'settings',   label: 'nav.businessSettings', icon: Settings,    slug: 'settings',   locked: true },
 ];
 
+// Products/Plans browsing isn't part of the customer model (the shop creates
+// sales) — so the customer app is just their installments + profile.
 const CLIENT: Item[] = [
-  { key: 'home',     label: 'nav.overview',     icon: Home,        slug: 'home'     },
-  { key: 'products', label: 'nav.products',     icon: ShoppingBag, slug: 'products' },
-  { key: 'plans',    label: 'nav.installments', icon: CreditCard,  slug: 'plans'    },
-  { key: 'profile',  label: 'nav.profile',      icon: CircleUser,  slug: 'profile'  },
+  { key: 'home',     label: 'nav.overview', icon: Home,       slug: 'home'    },
+  { key: 'profile',  label: 'nav.profile',  icon: CircleUser, slug: 'profile' },
 ];
 
 function buildSidebar(locale: string, persona: string, items: Item[], t: (k: string) => string): SidebarItem[] {
@@ -89,10 +91,14 @@ export function sidebarFor(persona: 'platform' | 'tenant' | 'staff' | 'client', 
 
 export function bottomNavFor(persona: 'platform' | 'tenant' | 'staff' | 'client', locale: string, t: (k: string) => string): BottomNavItem[] {
   if (persona === 'platform') {
-    return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[2]!, PLATFORM[3]!], t);
+    // Mobile quick tabs = the owner's daily monitoring needs, not the first 4
+    // sidebar items. Config-heavy pages (Payments stub, Catalog, Plans, Settings)
+    // stay reachable via the "More" sheet. → overview, tenants, admins, audit
+    return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[8]!, PLATFORM[9]!], t);
   }
   if (persona === 'tenant') {
-    return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[3]!, TENANT[4]!], t);
+    // overview, customers, products, installments — the daily operational pages
+    return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[2]!, TENANT[3]!], t);
   }
   if (persona === 'staff') return buildBottom(locale, 'staff', STAFF_OPEN, t);
   return buildBottom(locale, 'me', CLIENT, t);

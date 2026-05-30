@@ -1,6 +1,64 @@
-import type { ReactNode } from 'react';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ArrowLeft, Plus, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/cn';
+
+/**
+ * Collapsed status filter — a single button that opens an advanced panel.
+ * Replaces always-open chip rows so lists aren't crowded by filter UI.
+ * The first option is treated as the neutral "all" state (no active styling).
+ */
+export function FilterMenu<T extends string>({
+  value, onChange, options, label,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { key: T; label: string; count?: number }[];
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const neutral = options[0]?.key;
+  const isActive = value !== neutral;
+  const current = options.find((o) => o.key === value);
+  return (
+    <div className="relative mb-4 w-fit">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          'inline-flex h-10 items-center gap-2 rounded-pill border px-4 text-sm font-medium transition',
+          isActive ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink-soft hover:text-ink',
+        )}
+      >
+        <SlidersHorizontal size={15} />
+        {label}
+        {isActive && current && (
+          <span className="rounded-pill bg-white/20 px-2 py-0.5 text-[11px] font-semibold">{current.label}</span>
+        )}
+      </button>
+      {open && (
+        <>
+          <button type="button" aria-hidden onClick={() => setOpen(false)} className="fixed inset-0 z-20 cursor-default" />
+          <div className="absolute left-0 z-30 mt-2 w-60 rounded-card border border-line bg-surface p-2 shadow-pop">
+            {options.map((o) => (
+              <button
+                key={o.key}
+                onClick={() => { onChange(o.key); setOpen(false); }}
+                className={cn(
+                  'flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm transition',
+                  value === o.key ? 'bg-ink text-white' : 'text-ink-soft hover:bg-ink/5',
+                )}
+              >
+                <span>{o.label}</span>
+                {o.count != null && (
+                  <span className={cn('text-[11px] tabular-nums', value === o.key ? 'text-white/70' : 'text-muted')}>{o.count}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 /**
  * Compact mobile page header — optional back button, subtitle kicker + title,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, FileSpreadsheet, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
@@ -87,11 +88,19 @@ export default function TenantReportsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={t('reports.kicker', 'OWNER · REPORTS')}
-        title={t('nav.reports', 'Hisobotlar')}
-        subtitle={t('reports.subtitle', 'Biznesingizning to‘liq moliyaviy ko‘rinishi — eksport qiling, tahlil qiling.')}
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={t('reports.kicker', 'OWNER · REPORTS')}
+          title={t('nav.reports', 'Hisobotlar')}
+          subtitle={t('reports.subtitle', 'Biznesingizning to‘liq moliyaviy ko‘rinishi — eksport qiling, tahlil qiling.')}
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('nav.reports', 'Hisobotlar')} />
+        <div className="mb-3 rounded-card border border-dashed border-line bg-surface px-4 py-2.5 text-[12px] text-muted">
+          {t('reports.bestOnDesktop', 'Hisobotlar kompyuterda qulayroq — keng jadvallar va eksport uchun.')}
+        </div>
+      </div>
 
       {/* Filter bar */}
       <section className="card mb-6 flex flex-wrap items-end gap-4 p-4">

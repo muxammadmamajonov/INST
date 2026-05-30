@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/Badge';
 import { usePlatformReferrals, type ReferralRow } from '@/lib/queries';
 import { useCreateReferral } from '@/lib/mutations';
 import { money, shortDate } from '@/lib/format';
+import { MobileHeader } from '@/components/mobile/primitives';
+import { toast } from '@/lib/feedback';
 
 export default function PlatformReferralsPage() {
   const { t } = useTranslation();
@@ -24,7 +26,7 @@ export default function PlatformReferralsPage() {
       setLink(res.share_url);
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 
@@ -36,37 +38,55 @@ export default function PlatformReferralsPage() {
   };
 
   const columns: Column<ReferralRow>[] = [
-    { key: 'referrer', label: 'Tavsiya qiluvchi', width: '1fr',
-      render: (r) => <span className="font-mono text-xs">{r.referrer_user_id.slice(0, 12)}</span> },
-    { key: 'referee', label: 'Tenant', width: '1fr',
-      render: (r) => <span className="font-mono text-xs">{r.referee_tenant_id?.slice(0, 12) ?? '—'}</span> },
-    { key: 'status', label: 'Status', width: '140px',
+    { key: 'referrer', label: t('platformReferrals.colReferrer'), width: '1fr',
+      render: (r) => <span className="truncate font-medium">{r.referrer_name ?? '—'}</span> },
+    { key: 'referee', label: t('platformReferrals.colReferee'), width: '1fr',
+      render: (r) => <span className="truncate">{r.referee_name ?? '—'}</span> },
+    { key: 'status', label: t('platformReferrals.colStatus'), width: '140px',
       render: (r) => (
         <Badge tone={r.status === 'converted' ? 'success' : 'warn'}>
-          {r.status.toUpperCase()}
+          {t(`platformReferrals.status.${r.status}`, r.status)}
         </Badge>
       ) },
-    { key: 'credit', label: 'Kredit', width: '140px',
+    { key: 'credit', label: t('platformReferrals.colCredit'), width: '140px',
       render: (r) => <span className="tabular-nums">{money(r.credit_amount)} UZS</span> },
-    { key: 'date', label: 'Sana', width: '140px', align: 'right',
+    { key: 'date', label: t('platformReferrals.colDate'), width: '140px', align: 'right', sortValue: (r) => r.created_at,
       render: (r) => <span className="text-muted">{shortDate(r.created_at)}</span> },
   ];
 
   return (
     <>
-      <PageHeader
-        kicker={`PLATFORM · ${t('nav.referrals').toUpperCase()}`}
-        title={t('nav.referrals')}
-        subtitle={`${rows.length} ta tavsiya`}
-        actions={
-          <DesktopActionBar>
-            <Button variant="primary" size="md" disabled={createRef.isPending} onClick={generate}>
-              {createRef.isPending ? <Loader2 size={16} className="animate-spin" /> : <Gift size={16} />}
-              {t('platformReferrals.getLink', 'Taklif havolasini olish')}
-            </Button>
-          </DesktopActionBar>
-        }
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`PLATFORM · ${t('nav.referrals').toUpperCase()}`}
+          title={t('nav.referrals')}
+          subtitle={t('platformReferrals.subtitle', { count: rows.length })}
+          actions={
+            <DesktopActionBar>
+              <Button variant="primary" size="md" disabled={createRef.isPending} onClick={generate}>
+                {createRef.isPending ? <Loader2 size={16} className="animate-spin" /> : <Gift size={16} />}
+                {t('platformReferrals.getLink', 'Taklif havolasini olish')}
+              </Button>
+            </DesktopActionBar>
+          }
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader
+          title={t('nav.referrals')}
+          subtitle={t('platformReferrals.subtitle', { count: rows.length })}
+          action={
+            <button
+              onClick={generate}
+              disabled={createRef.isPending}
+              aria-label={t('platformReferrals.getLink', 'Taklif havolasini olish')}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-pop disabled:opacity-50"
+            >
+              {createRef.isPending ? <Loader2 size={18} className="animate-spin" /> : <Gift size={18} />}
+            </button>
+          }
+        />
+      </div>
 
       {link && (
         <div className="card mb-5 p-4">
@@ -89,8 +109,8 @@ export default function PlatformReferralsPage() {
         isLoading={q.isLoading}
         isError={q.isError}
         rowKey={(r) => r.id}
-        emptyTitle="Hali referral yo'q"
-        emptyBody="Mavjud tenantlar yangi biznesni Muddato'ga jalb qilganlarida shu yerda ko'rinadi."
+        emptyTitle={t('platformReferrals.emptyTitle')}
+        emptyBody={t('platformReferrals.emptyBody')}
       />
     </>
   );

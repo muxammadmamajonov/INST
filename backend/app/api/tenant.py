@@ -19,12 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    CatalogModel, Customer, Guarantor, Installment, InstallmentGuarantor,
-    InstallmentItem, Payment, Product, StockMovement, Tenant, TenantUser, User,
+    Broadcast, BroadcastRecipient, CatalogModel, Customer, Guarantor,
+    Installment, InstallmentGuarantor, InstallmentItem, Payment, Product,
+    StockMovement, Tenant, TenantUser, User,
 )
 from app.models.enums import (
-    CustomerStatus, InstallmentStatus, PaymentMethod, PaymentStatus,
-    PlanCode, StockMovementKind, TenantRole, TenantStatus,
+    BroadcastStatus, BroadcastTarget, CustomerStatus, InstallmentStatus,
+    PaymentMethod, PaymentStatus, PlanCode, StockMovementKind, TenantRole,
+    TenantStatus,
 )
 
 router = APIRouter(prefix="/tenant", tags=["tenant"])
@@ -794,12 +796,13 @@ class InstallmentPatch(BaseModel):
     notes:         str | None = None
 
 
-def _installment_dict(ins: Installment) -> dict:
+def _installment_dict(ins: Installment, customer_name: str | None = None) -> dict:
     return {
         "id":              str(ins.id),
         "reference":       ins.reference,
         "contract_number": ins.contract_number,
         "customer_id":     str(ins.customer_id),
+        "customer_name":   customer_name,
         "status":          ins.status.value,
         "total_amount":    int(ins.total_amount or 0),
         "down_payment":    int(ins.down_payment or 0),
@@ -844,7 +847,12 @@ async def list_installments(
     total = (await db.execute(
         select(func.count(Installment.id)).where(Installment.tenant_id == tenant.id)
     )).scalar_one()
-    return {"items": [_installment_dict(i) for i in rows], "total": total}
+    names: dict = {}
+    cust_ids = {i.customer_id for i in rows if i.customer_id}
+    if cust_ids:
+        for c in (await db.execute(select(Customer).where(Customer.id.in_(cust_ids)))).scalars():
+            names[c.id] = c.full_name
+    return {"items": [_installment_dict(i, names.get(i.customer_id)) for i in rows], "total": total}
 
 
 @router.get("/installments/{iid}")
@@ -1033,11 +1041,12 @@ class PaymentIn(BaseModel):
     notes:             str | None = None
 
 
-def _payment_dict(p: Payment) -> dict:
+def _payment_dict(p: Payment, customer_name: str | None = None) -> dict:
     return {
         "id":                str(p.id),
         "installment_id":    str(p.installment_id),
         "customer_id":       str(p.customer_id),
+        "customer_name":     customer_name,
         "amount":            int(p.amount or 0),
         "method":            p.method.value,
         "status":            p.status.value,
@@ -1065,7 +1074,47 @@ async def list_payments(
     total = (await db.execute(
         select(func.count(Payment.id)).where(Payment.tenant_id == tenant.id)
     )).scalar_one()
-    return {"items": [_payment_dict(p) for p in rows], "total": total}
+    # Resolve customer names so the UI shows who paid, not a UUID.
+    names: dict = {}
+    cust_ids = {p.customer_id for p in rows if p.customer_id}
+    if cust_ids:
+        for c in (await db.execute(select(Customer).where(Customer.id.in_(cust_ids)))).scalars():
+            names[c.id] = c.full_name
+    return {"items": [_payment_dict(p, names.get(p.customer_id)) for p in rows], "total": total}
+
+
+@router.get("/staff-today")
+async def staff_today(
+    user: Annotated[User, Depends(current_user)],
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """A salesperson's shift snapshot: what *they* collected today, the shop's
+    pending-approval queue, and customers added today."""
+    tenant, _ = ctx
+    day_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    received = (await db.execute(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(
+            Payment.tenant_id == tenant.id,
+            Payment.submitted_by_user_id == user.id,
+            Payment.created_at >= day_start,
+        )
+    )).scalar_one()
+    pending = (await db.execute(
+        select(func.count(Payment.id)).where(
+            Payment.tenant_id == tenant.id, Payment.status == PaymentStatus.pending,
+        )
+    )).scalar_one()
+    new_customers = (await db.execute(
+        select(func.count(Customer.id)).where(
+            Customer.tenant_id == tenant.id, Customer.created_at >= day_start,
+        )
+    )).scalar_one()
+    return {
+        "received_today": int(received or 0),
+        "pending_count": int(pending or 0),
+        "new_customers_today": int(new_customers or 0),
+    }
 
 
 @router.post("/payments", status_code=status.HTTP_201_CREATED)
@@ -1560,3 +1609,129 @@ async def import_customers(
 
     await db.commit()
     return {"created": created, "skipped": len(errors), "errors": errors[:20]}
+
+
+# ── broadcasts ───────────────────────────────────────────────────────────────
+# A tenant pushes a one-off message to its customers over the Telegram bot.
+# Customers without a linked telegram_id are recorded as failed recipients so
+# the owner can see reach. Sending is synchronous — fine at our per-tenant
+# customer volumes; a queue can replace this later without changing the API.
+
+def _broadcast_dict(b: Broadcast) -> dict:
+    return {
+        "id": str(b.id),
+        "title": b.title,
+        "body_uz": b.body_uz,
+        "body_ru": b.body_ru,
+        "media_url": b.media_url,
+        "button_label": b.button_label,
+        "button_url": b.button_url,
+        "target": b.target.value if hasattr(b.target, "value") else str(b.target),
+        "status": b.status.value if hasattr(b.status, "value") else str(b.status),
+        "sent_count": b.sent_count,
+        "failed_count": b.failed_count,
+        "created_at": b.created_at.isoformat() if b.created_at else None,
+        "finished_at": b.finished_at.isoformat() if b.finished_at else None,
+    }
+
+
+class BroadcastIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    body_uz: str = Field(min_length=1, max_length=4000)
+    body_ru: str | None = Field(default=None, max_length=4000)
+    media_url: str | None = Field(default=None, max_length=500)
+    button_label: str | None = Field(default=None, max_length=64)
+    button_url: str | None = Field(default=None, max_length=500)
+    target: BroadcastTarget = BroadcastTarget.all
+
+
+@router.get("/broadcasts")
+async def list_broadcasts(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    tenant, _ = ctx
+    rows = (await db.execute(
+        select(Broadcast)
+        .where(Broadcast.tenant_id == tenant.id)
+        .order_by(Broadcast.created_at.desc())
+        .limit(100)
+    )).scalars().all()
+    return {"items": [_broadcast_dict(b) for b in rows], "total": len(rows)}
+
+
+@router.post("/broadcasts", status_code=status.HTTP_201_CREATED)
+async def create_broadcast(
+    payload: BroadcastIn,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Compose and immediately deliver a broadcast to the tenant's customers."""
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+
+    # Resolve the audience by target. Overdue/custom need contract joins we
+    # don't expose yet — fall back to active so a send is never silently empty.
+    cq = select(Customer).where(Customer.tenant_id == tenant.id)
+    if payload.target == BroadcastTarget.all:
+        cq = cq.where(Customer.status != CustomerStatus.blocked)
+    else:
+        cq = cq.where(Customer.status == CustomerStatus.active)
+    customers = (await db.execute(cq)).scalars().all()
+
+    b = Broadcast(
+        tenant_id=tenant.id,
+        title=payload.title.strip(),
+        body_uz=payload.body_uz.strip(),
+        body_ru=(payload.body_ru or None),
+        media_url=payload.media_url or None,
+        button_label=payload.button_label or None,
+        button_url=payload.button_url or None,
+        target=payload.target,
+        status=BroadcastStatus.sending,
+        created_by_user_id=membership.user_id,
+        started_at=datetime.now(timezone.utc),
+    )
+    db.add(b)
+    await db.flush()  # assign b.id before recipients reference it
+
+    from app.services.notifications import send_to_telegram
+
+    button = (
+        (payload.button_label, payload.button_url)
+        if payload.button_label and payload.button_url else None
+    )
+    sent = failed = 0
+    for c in customers:
+        text = f"<b>{b.title}</b>\n\n{b.body_uz}"
+        ok = False
+        if c.telegram_id:
+            ok = await send_to_telegram(
+                c.telegram_id, text,
+                photo_url=b.media_url, button=button,
+            )
+        db.add(BroadcastRecipient(
+            broadcast_id=b.id, customer_id=c.id, telegram_id=c.telegram_id,
+            status="sent" if ok else "failed",
+            delivered_at=datetime.now(timezone.utc) if ok else None,
+            error=None if ok else ("no_telegram" if not c.telegram_id else "send_failed"),
+        ))
+        if ok:
+            sent += 1
+        else:
+            failed += 1
+
+    b.sent_count = sent
+    b.failed_count = failed
+    b.finished_at = datetime.now(timezone.utc)
+    b.status = BroadcastStatus.sent if failed == 0 or sent > 0 else BroadcastStatus.failed
+
+    from app.services import audit
+    await audit.record(
+        db, action="broadcast.send", tenant_id=tenant.id,
+        actor_user_id=membership.user_id, entity_type="broadcast", entity_id=str(b.id),
+        after={"sent": sent, "failed": failed, "target": b.target.value},
+    )
+    await db.commit()
+    await db.refresh(b)
+    return _broadcast_dict(b)

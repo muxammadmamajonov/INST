@@ -8,6 +8,7 @@ import {
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
+import { toast } from '@/lib/feedback';
 
 interface PayoffQuote {
   installment_id: string;
@@ -71,7 +72,7 @@ export default function ClientPayoffPage() {
       nav(`/${locale}/me/installments/${id}/pay?payment_id=${data.payment_id}&method=${chosen}`);
     } catch (err) {
       const e = err as { response?: { data?: { detail?: string } }; message?: string };
-      alert(e.response?.data?.detail ?? e.message ?? 'failed');
+      toast.error(e.response?.data?.detail ?? e.message ?? 'failed');
     } finally {
       setPaying(false);
     }

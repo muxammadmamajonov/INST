@@ -10,6 +10,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { toast } from '@/lib/feedback';
 import { useSession } from '@/store/session';
 import { setSessionToken } from '@/lib/api';
 import { useUpdateProfile } from '@/lib/mutations';
@@ -67,7 +68,7 @@ export default function ProfilePage() {
       setTimeout(() => setSaved(false), 2000);
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 

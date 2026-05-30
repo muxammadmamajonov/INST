@@ -35,10 +35,10 @@ export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
   return (
     <header
       className={cn(
-        'sticky top-0 z-40 border-b backdrop-blur-md transition-colors duration-200',
+        'sticky top-0 z-40 border-b bg-surface transition-shadow duration-200',
         scrolled
-          ? 'border-line bg-surface/85 shadow-[0_1px_0_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.18)]'
-          : 'border-line/60 bg-cream/80',
+          ? 'border-line shadow-[0_1px_0_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.18)]'
+          : 'border-line/70',
       )}
     >
       <Container className="flex h-16 items-center gap-3 sm:gap-6">

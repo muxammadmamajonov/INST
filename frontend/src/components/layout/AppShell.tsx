@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Sidebar, type SidebarItem } from './Sidebar';
 import { MobileBottomNav, type BottomNavItem } from './MobileBottomNav';
 import { TopBar } from './TopBar';
+import { isInsideTelegramClient } from '@/lib/telegram';
 
 interface Props {
   sidebarItems: SidebarItem[];
@@ -16,6 +17,13 @@ interface Props {
  *  • <  md → topbar + main + bottom nav
  */
 export function AppShell({ sidebarItems, bottomNavItems, contextCard, children }: Props) {
+  const insideTg = isInsideTelegramClient();
+  // Inside Telegram the mobile <TopBar> is hidden, so reserve clearance here so
+  // the first content row (and MobileHeader's back/＋ controls) never sits under
+  // Telegram's floating Close / Minimize / ⋮ buttons in the top corners.
+  const mainPaddingTop = insideTg
+    ? 'calc(env(safe-area-inset-top) + 3.5rem)'
+    : 'max(1.5rem, calc(env(safe-area-inset-top) + 0.5rem))';
   return (
     <div className="flex min-h-screen w-full bg-cream">
       <Sidebar items={sidebarItems} contextCard={contextCard} />
@@ -24,7 +32,7 @@ export function AppShell({ sidebarItems, bottomNavItems, contextCard, children }
         <TopBar />
         <main
           className="flex-1 px-4 pb-24 pt-6 md:px-10 md:pb-10 md:pt-10"
-          style={{ paddingTop: 'max(1.5rem, calc(env(safe-area-inset-top) + 0.5rem))' }}
+          style={{ paddingTop: mainPaddingTop }}
         >
           <div className="mx-auto w-full max-w-content">{children}</div>
         </main>

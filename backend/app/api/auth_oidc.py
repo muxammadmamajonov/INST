@@ -59,6 +59,32 @@ TOKEN_URL     = "https://oauth.telegram.org/token"
 SCOPES        = "openid"
 STATE_TTL_SECONDS = 600  # 10 min — plenty for the user to authorize
 
+INT64_MAX = 2**63 - 1  # users.telegram_id is BIGINT — values above this overflow
+
+
+def _telegram_id_from_claims(claims: dict) -> int:
+    """Resolve the genuine Telegram user id from id_token claims.
+
+    A real Telegram user id always fits in int64. Telegram's OIDC ``sub`` is
+    sometimes an *opaque, per-client* subject identifier that exceeds int64 —
+    feeding it straight into the BIGINT ``telegram_id`` column raises a DB
+    DataError (the original 500). So we scan the common claim names and accept
+    the first value that is a valid positive int64; otherwise we fail with a
+    clean 4xx and log the full claim set for diagnosis.
+    """
+    for key in ("sub", "id", "user_id", "telegram_id", "uid"):
+        raw = claims.get(key)
+        if raw is None:
+            continue
+        try:
+            val = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if 0 < val <= INT64_MAX:
+            return val
+    log.error("oidc.telegram_id_unresolved claims=%r", claims)
+    raise HTTPException(status.HTTP_400_BAD_REQUEST, "telegram_id_unresolved")
+
 
 def _b64url(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
@@ -226,10 +252,8 @@ async def telegram_callback(
         # don't reject — Telegram occasionally drops nonce; the code+state+PKCE
         # already binds the session to this browser
 
-    try:
-        tg_id = int(claims["sub"])
-    except (KeyError, TypeError, ValueError):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sub_missing") from None
+    log.info("oidc.claims keys=%s sub=%r id=%r", list(claims.keys()), claims.get("sub"), claims.get("id"))
+    tg_id = _telegram_id_from_claims(claims)
 
     user = await _upsert_user(
         db,
@@ -248,10 +272,8 @@ async def _login_from_userinfo(
 ) -> LoginResponse:
     """Token endpoint returned a userinfo-shaped JSON instead of an id_token."""
     u = body.get("user") if isinstance(body.get("user"), dict) else body
-    try:
-        tg_id = int(u.get("id") or u.get("sub"))
-    except (TypeError, ValueError):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sub_missing_in_userinfo") from None
+    log.info("oidc.userinfo keys=%s id=%r sub=%r", list(u.keys()), u.get("id"), u.get("sub"))
+    tg_id = _telegram_id_from_claims(u)
     user = await _upsert_user(
         db,
         telegram_id=tg_id,

@@ -6,10 +6,12 @@ import {
   ExternalLink, FileText, Loader2, MessageSquare, Package, Plus, Send, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { MobileHeader } from '@/components/mobile/primitives';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
+import { confirmDialog } from '@/lib/feedback';
 import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
 import {
@@ -51,12 +53,17 @@ export default function TenantSettingsPage() {
 
   return (
     <>
-      <PageHeader
-        kicker={`BUSINESS · ${t('nav.businessSettings').toUpperCase()}`}
-        title={t('nav.businessSettings')}
-        subtitle={t('tenantSettings.subtitle')}
-        actions={<DesktopActionBar />}
-      />
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={`BUSINESS · ${t('nav.businessSettings').toUpperCase()}`}
+          title={t('nav.businessSettings')}
+          subtitle={t('tenantSettings.subtitle')}
+          actions={<DesktopActionBar />}
+        />
+      </div>
+      <div className="md:hidden">
+        <MobileHeader title={t('nav.businessSettings')} />
+      </div>
 
       {/* Tab strip */}
       <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -463,7 +470,7 @@ function BotTab({ data }: { data: TenantSettingsBundle }) {
   };
 
   const deactivateClick = async () => {
-    if (!confirm(t('tenantSettings.bot_deactivateConfirm'))) return;
+    if (!(await confirmDialog({ message: t('tenantSettings.bot_deactivateConfirm'), danger: true }))) return;
     try { await deactivate.mutateAsync(); setOk(t('tenantSettings.bot_deactivated')); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };

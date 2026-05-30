@@ -12,6 +12,7 @@ import { useTenantStaff, type StaffRow } from '@/lib/queries';
 import { useInviteStaff, useUpdateStaff, useRevokeStaff } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 
 /**
  * Tenant Staff (xodimlar) — full CRUD.
@@ -86,7 +87,7 @@ function StaffRowItem({ s }: { s: StaffRow }) {
     try { await upd.mutateAsync({ id: s.id, body: { role } }); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? 'failed');
+      toast.error(e.response?.data?.detail ?? 'failed');
     }
   };
 
@@ -94,16 +95,16 @@ function StaffRowItem({ s }: { s: StaffRow }) {
     try { await upd.mutateAsync({ id: s.id, body: { is_active: !s.is_active } }); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? 'failed');
+      toast.error(e.response?.data?.detail ?? 'failed');
     }
   };
 
   const onDelete = async () => {
-    if (!confirm(t('tenantStaff.revokeConfirm', { name: s.first_name ?? s.telegram_username ?? s.telegram_id }))) return;
+    if (!(await confirmDialog({ message: t('tenantStaff.revokeConfirm', { name: s.first_name ?? s.telegram_username ?? s.telegram_id }), danger: true }))) return;
     try { await del.mutateAsync(s.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? 'failed');
+      toast.error(e.response?.data?.detail ?? 'failed');
     }
   };
 

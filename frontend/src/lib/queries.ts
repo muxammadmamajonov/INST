@@ -332,6 +332,7 @@ export interface InstallmentRow {
   reference: string | null;
   contract_number: string | null;
   customer_id: string;
+  customer_name: string | null;
   status: 'draft' | 'active' | 'overdue' | 'completed' | 'cancelled';
   total_amount: number;
   down_payment: number;
@@ -356,6 +357,7 @@ export interface PaymentRow {
   id: string;
   installment_id: string;
   customer_id: string;
+  customer_name: string | null;
   amount: number;
   method: 'cash' | 'card' | 'click' | 'payme' | 'transfer';
   status: 'pending' | 'approved' | 'rejected' | 'refunded';
@@ -369,6 +371,43 @@ export function useTenantPayments() {
     queryKey: ['tenant', 'payments'],
     queryFn: async () => (await api.get<{ items: PaymentRow[]; total: number }>('/tenant/payments')).data,
     staleTime: 15_000,
+  });
+}
+
+export interface BroadcastRow {
+  id: string;
+  title: string;
+  body_uz: string;
+  body_ru: string | null;
+  media_url: string | null;
+  button_label: string | null;
+  button_url: string | null;
+  target: 'all' | 'active' | 'overdue' | 'custom';
+  status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';
+  sent_count: number;
+  failed_count: number;
+  created_at: string | null;
+  finished_at: string | null;
+}
+
+export function useTenantBroadcasts() {
+  return useQuery({
+    queryKey: ['tenant', 'broadcasts'],
+    queryFn: async () => (await api.get<{ items: BroadcastRow[]; total: number }>('/tenant/broadcasts')).data,
+    staleTime: 15_000,
+  });
+}
+
+export interface StaffTodaySummary {
+  received_today: number;
+  pending_count: number;
+  new_customers_today: number;
+}
+export function useStaffToday() {
+  return useQuery({
+    queryKey: ['tenant', 'staff-today'],
+    queryFn: async () => (await api.get<StaffTodaySummary>('/tenant/staff-today')).data,
+    staleTime: 30_000,
   });
 }
 
@@ -608,7 +647,8 @@ export function usePlatformAds() {
 }
 
 export interface ReferralRow {
-  id: string; referrer_user_id: string; referee_tenant_id: string | null;
+  id: string; referrer_user_id: string; referrer_name: string | null;
+  referee_tenant_id: string | null; referee_name: string | null;
   status: string; credit_amount: number; notes: string | null; created_at: string;
 }
 export function usePlatformReferrals() {

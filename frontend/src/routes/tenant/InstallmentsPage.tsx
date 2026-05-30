@@ -10,7 +10,8 @@ import { useDeleteInstallment } from '@/lib/mutations';
 import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { SegmentBar } from '@/components/mobile/primitives';
+import { SegmentBar, FilterMenu, MobileHeader } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { EmptyCard } from './CustomersPage';
 import { InstallmentModal } from './_modals/InstallmentModal';
 
@@ -30,14 +31,20 @@ export default function TenantInstallmentsPage() {
     overdue: rows.filter((r) => r.status === 'overdue').length,
     completed: rows.filter((r) => r.status === 'completed').length,
   };
-  const mobileRows = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
+  const filteredRows = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
+  const filterOptions: { key: StatusFilter; label: string; count: number }[] = [
+    { key: 'all',       label: t('common.all', 'Hammasi'), count: counts.all },
+    { key: 'active',    label: t('status.active'),         count: counts.active },
+    { key: 'overdue',   label: t('status.overdue'),        count: counts.overdue },
+    { key: 'completed', label: t('status.completed'),      count: counts.completed },
+  ];
 
   const onDelete = async (i: InstallmentRow) => {
-    if (!confirm(t('installments.deleteConfirm', { ref: i.contract_number ?? i.id.slice(0, 8) }))) return;
+    if (!(await confirmDialog({ message: t('installments.deleteConfirm', { ref: i.contract_number ?? i.id.slice(0, 8) }), danger: true, confirmLabel: t('common.delete') }))) return;
     try { await del.mutateAsync(i.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 
@@ -58,52 +65,25 @@ export default function TenantInstallmentsPage() {
         />
       </div>
 
-      {/* ── Mobile: header + filter chips + card list (mockup-style) ─── */}
+      {/* ── Mobile: header + filter + card list (mockup-style) ─── */}
       <div className="md:hidden">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <div className="text-[12px] text-muted">
-              {t('installments.mobileSub', { active: counts.active, overdue: counts.overdue, defaultValue: '{{active}} faol · {{overdue}} o\'tgan' })}
-            </div>
-            <div className="text-2xl font-semibold tracking-tight">{t('nav.installments')}</div>
-          </div>
-          <button
-            onClick={() => setOpen(true)}
-            className="grid h-11 w-11 place-items-center rounded-xl bg-accent text-white shadow-pop"
-            aria-label={t('common.newInstallment')}
-          >
-            <Plus size={20} />
-          </button>
-        </div>
+        <MobileHeader
+          title={t('nav.installments')}
+          subtitle={t('installments.mobileSub', { active: counts.active, overdue: counts.overdue, defaultValue: '{{active}} faol · {{overdue}} o\'tgan' })}
+          onAdd={() => setOpen(true)}
+          addLabel={t('common.newInstallment')}
+        />
 
-        <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">
-          {([
-            ['all', t('common.all', 'Hammasi')],
-            ['active', t('status.active')],
-            ['overdue', t('status.overdue')],
-            ['completed', t('status.completed')],
-          ] as [StatusFilter, string][]).map(([k, label]) => (
-            <button
-              key={k}
-              onClick={() => setFilter(k)}
-              className={cn(
-                'shrink-0 rounded-pill px-3.5 py-1.5 text-[12px] font-semibold transition',
-                filter === k ? 'bg-ink text-white' : 'border border-line bg-surface text-ink-soft',
-              )}
-            >
-              {label} <span className={filter === k ? 'text-white/60' : 'text-muted'}>{counts[k]}</span>
-            </button>
-          ))}
-        </div>
+        <FilterMenu value={filter} onChange={setFilter} label={t('common.filter')} options={filterOptions} />
 
         {query.isLoading && <div className="rounded-card border border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
-        {!query.isLoading && mobileRows.length === 0 && (
+        {!query.isLoading && filteredRows.length === 0 && (
           <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center text-sm text-muted">
             {t('installments.emptyTitle')}
           </div>
         )}
         <ul className="space-y-2.5">
-          {mobileRows.map((i) => {
+          {filteredRows.map((i) => {
             const overdue = i.status === 'overdue';
             const remaining = Math.max(0, i.principal - i.paid_amount);
             return (
@@ -134,6 +114,10 @@ export default function TenantInstallmentsPage() {
         </ul>
       </div>
 
+      <div className="hidden md:block">
+        <FilterMenu value={filter} onChange={setFilter} label={t('common.filter')} options={filterOptions} />
+      </div>
+
       <div className="hidden md:block card overflow-hidden p-0">
         <div className="hidden grid-cols-[180px_140px_120px_180px_140px_120px_64px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
           <span>{t('installments.colContract')}</span>
@@ -145,7 +129,7 @@ export default function TenantInstallmentsPage() {
           <span></span>
         </div>
         {query.isLoading && <div className="px-6 py-12 text-center text-sm text-muted">{t('common.loading')}</div>}
-        {!query.isLoading && rows.length === 0 && (
+        {!query.isLoading && filteredRows.length === 0 && (
           <EmptyCard
             icon={<CreditCard size={20} className="text-muted" />}
             title={t('installments.emptyTitle')}
@@ -153,7 +137,7 @@ export default function TenantInstallmentsPage() {
           />
         )}
         <ul>
-          {rows.map((i) => (
+          {filteredRows.map((i) => (
             <li key={i.id}
                 className="grid grid-cols-1 gap-2 border-b border-line px-5 py-4 last:border-0 md:grid-cols-[180px_140px_120px_180px_140px_120px_64px] md:items-center md:gap-4">
               <span className="font-mono text-[13px]">{i.contract_number ?? i.reference ?? i.id.slice(0, 8)}</span>
@@ -203,6 +187,6 @@ async function openContractPdf(installmentId: string): Promise<void> {
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   } catch (err) {
     const e = err as { response?: { data?: { detail?: string } }; message?: string };
-    alert(e.response?.data?.detail ?? e.message ?? 'PDF render failed');
+    toast.error(e.response?.data?.detail ?? e.message ?? 'PDF render failed');
   }
 }

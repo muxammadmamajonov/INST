@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Plus, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { Donut } from '@/components/ui/Donut';
+import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { useTenantOverview, useTenantPayments, useLowStock, type TenantOverview } from '@/lib/queries';
@@ -14,11 +16,32 @@ import { InstallmentModal } from './_modals/InstallmentModal';
 
 export default function TenantOverviewPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { locale } = useParams();
   const overview = useTenantOverview();
   const payments = useTenantPayments();
   const lowStock = useLowStock();
   const o = overview.data;
   const [open, setOpen] = useState(false);
+
+  // Real income trend from the last 14 days of payments (sum by day) — beats
+  // the old empty placeholder card. Falls back to a zero-state when no data.
+  const incomeSeries = useMemo(() => {
+    const items = payments.data?.items ?? [];
+    const today = new Date();
+    const buckets = new Map<string, number>();
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      buckets.set(d.toISOString().slice(0, 10), 0);
+    }
+    for (const p of items) {
+      const key = (p.created_at ?? '').slice(0, 10);
+      if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + (p.amount ?? 0));
+    }
+    return [...buckets.entries()].map(([k, v]) => ({ x: shortDate(k), y: v }));
+  }, [payments.data]);
+  const hasIncome = incomeSeries.some((p) => p.y > 0);
 
   const statusSlices = [
     { key: 'active',    label: t('status.active'),    value: o?.installments_by_status.active ?? 0,    color: '#2f8a5b' },
@@ -36,7 +59,9 @@ export default function TenantOverviewPage() {
           subtitle={t('tenantOverview.subtitle', { count: total })}
           actions={
             <DesktopActionBar>
-              <Button variant="outline" size="md"><FileText size={16} /> {t('common.report')}</Button>
+              <Button variant="outline" size="md" onClick={() => navigate(`/${locale ?? 'uz'}/tenant/reports`)}>
+                <FileText size={16} /> {t('common.report')}
+              </Button>
               <Button variant="primary" size="md" onClick={() => setOpen(true)}>
                 <Plus size={16} /> {t('common.newInstallment')}
               </Button>
@@ -48,6 +73,22 @@ export default function TenantOverviewPage() {
       {/* ── Mobile hero (mockup-style) ──────────────────────────────── */}
       <MobileOverview o={o} onAdd={() => setOpen(true)} />
 
+      {/* Mobile-only actionable alerts: low stock (the owner's on-the-go nudge). */}
+      {(lowStock.data?.length ?? 0) > 0 && (
+        <button
+          onClick={() => navigate(`/${locale ?? 'uz'}/tenant/products`)}
+          className="mt-3 flex w-full items-center justify-between gap-3 rounded-card border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-left md:hidden"
+        >
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium uppercase tracking-kicker text-danger/80">{t('stock.lowTitle', 'Past qoldiq')}</div>
+            <div className="mt-0.5 truncate text-sm font-semibold text-danger">
+              {t('stock.lowCount', { count: lowStock.data!.length, defaultValue: '{{count}} ta mahsulot kam qoldi' })}
+            </div>
+          </div>
+          <span className="shrink-0 text-[12px] font-semibold text-danger">{t('platformOverview.review', 'Ko\'rib chiqish')} ›</span>
+        </button>
+      )}
+
       <section className="hidden grid-cols-1 gap-4 sm:grid-cols-2 md:grid xl:grid-cols-4">
         <KpiCard label={t('tenantOverview.kpiDebt')}    value={o?.debt_total_uzs ?? 0}  unit={t('billing.currency')} hint={t('tenantOverview.kpiDebtHint')} />
         <KpiCard label={t('tenantOverview.kpiOverdue')} value={o?.overdue_uzs ?? 0}     unit={t('billing.currency')} tone="danger" />
@@ -56,9 +97,13 @@ export default function TenantOverviewPage() {
       </section>
 
       <section className="mt-6 hidden grid-cols-1 gap-4 md:grid xl:grid-cols-2">
-        <div className="card p-5 min-h-[300px]">
-          <h3 className="text-base font-semibold">{t('tenantOverview.incomeChart')}</h3>
-          <p className="mt-2 text-sm text-muted">{t('tenantOverview.incomeChartNote')}</p>
+        <div className="card p-5">
+          <h3 className="mb-4 text-base font-semibold">{t('tenantOverview.incomeChart')}</h3>
+          {hasIncome
+            ? <Spark data={incomeSeries} />
+            : <div className="grid h-[200px] place-items-center rounded-xl border border-dashed border-line text-center text-sm text-muted">
+                {t('tenantOverview.incomeChartNote')}
+              </div>}
         </div>
         <div className="card p-5">
           <h3 className="mb-4 text-base font-semibold">{t('tenantOverview.byStatus')}</h3>
@@ -78,7 +123,7 @@ export default function TenantOverviewPage() {
         <ul>
           {payments.data?.items.slice(0, 5).map((p) => (
             <li key={p.id} className="grid grid-cols-[1fr_120px_100px_80px] gap-4 border-b border-line px-5 py-3 last:border-0 text-sm">
-              <span className="truncate">{p.method.toUpperCase()} · {p.customer_id.slice(0, 8)}</span>
+              <span className="truncate"><span className="font-medium">{p.customer_name ?? '—'}</span> <span className="text-muted">· {p.method.toUpperCase()}</span></span>
               <span className="tabular-nums text-right">{money(p.amount)} {t('billing.currency')}</span>
               <StatusBadge status={p.status} />
               <span className="text-muted text-right tabular-nums">{shortDate(p.created_at)}</span>

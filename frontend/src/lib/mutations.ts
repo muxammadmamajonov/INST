@@ -162,6 +162,50 @@ export function useDeleteAd() {
   });
 }
 
+export function useUpdateCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { slug: string; name_uz: string; name_ru: string } }) =>
+      api.patch(`/catalog/categories/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useUpdateBrand() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { category_id: string; slug: string; name: string } }) =>
+      api.patch(`/catalog/brands/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useUpdateCatalogModel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      api.patch(`/catalog/models/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
+  });
+}
+
+export function useUpdateAdmin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { role?: string; is_active?: boolean } }) =>
+      api.patch(`/platform/admins/${id}`, body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'admins'] }),
+  });
+}
+
+export function useRemoveAdmin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/platform/admins/${id}`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'admins'] }),
+  });
+}
+
 export function useCreateReferral() {
   const qc = useQueryClient();
   return useMutation({
@@ -397,6 +441,24 @@ export function useRejectPayment() {
   return useMutation({
     mutationFn: (id: string) => api.post(`/tenant/payments/${id}/reject`).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'payments'] }),
+  });
+}
+
+export interface BroadcastCreateIn {
+  title: string;
+  body_uz: string;
+  body_ru?: string | null;
+  media_url?: string | null;
+  button_label?: string | null;
+  button_url?: string | null;
+  target?: 'all' | 'active';
+}
+
+export function useCreateBroadcast() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BroadcastCreateIn) => api.post('/tenant/broadcasts', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'broadcasts'] }),
   });
 }
 

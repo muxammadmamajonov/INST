@@ -10,6 +10,7 @@ import { usePlatformAds, type AdRow } from '@/lib/queries';
 import { useDeleteAd } from '@/lib/mutations';
 import { money, shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { CreateAdModal } from './_modals/CreateAdModal';
 
 export default function PlatformAdsPage() {
@@ -21,31 +22,31 @@ export default function PlatformAdsPage() {
   const del = useDeleteAd();
 
   const onDelete = async (a: AdRow) => {
-    if (!confirm(t('platformAds.deleteConfirm', `"${a.name}" kampaniyasini o'chirishni istaysizmi?`))) return;
+    if (!(await confirmDialog({ message: t('platformAds.deleteConfirm', { name: a.name }), danger: true, confirmLabel: t('common.delete') }))) return;
     try { await del.mutateAsync(a.id); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      alert(e.response?.data?.detail ?? t('common.errorLoading'));
+      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
 
   const columns: Column<AdRow>[] = [
-    { key: 'name', label: 'Kampaniya', width: '1.5fr',
+    { key: 'name', label: t('platformAds.colCampaign'), width: '1.5fr',
       render: (a) => (
         <span className="min-w-0">
           <div className="truncate font-medium">{a.name}</div>
           <div className="text-[12px] text-muted">{a.channel}</div>
         </span>
       ) },
-    { key: 'status', label: 'Status', width: '110px',
-      render: (a) => <Badge tone={a.status === 'active' ? 'success' : 'neutral'}>{a.status}</Badge> },
-    { key: 'budget', label: 'Byudjet', width: '160px',
+    { key: 'status', label: t('platformAds.colStatus'), width: '110px',
+      render: (a) => <Badge tone={a.status === 'active' ? 'success' : 'neutral'}>{t(`platformAds.status.${a.status}`, a.status)}</Badge> },
+    { key: 'budget', label: t('platformAds.colBudget'), width: '160px', sortValue: (a) => a.budget,
       render: (a) => <span className="tabular-nums">{money(a.budget)} / {money(a.spent)}</span> },
-    { key: 'leads', label: 'Lead', width: '80px',
+    { key: 'leads', label: t('platformAds.colLeads'), width: '80px', sortValue: (a) => a.leads_count,
       render: (a) => <span className="tabular-nums">{a.leads_count}</span> },
-    { key: 'conv', label: 'Konversiya', width: '110px',
+    { key: 'conv', label: t('platformAds.colConv'), width: '110px',
       render: (a) => <span className="tabular-nums">{a.converted_tenants}</span> },
-    { key: 'start', label: 'Boshlangan', width: '130px',
+    { key: 'start', label: t('platformAds.colStarted'), width: '130px',
       render: (a) => <span className="text-muted">{shortDate(a.started_at)}</span> },
     { key: 'actions', label: '', width: '110px', align: 'right',
       render: (a) => (
@@ -68,25 +69,22 @@ export default function PlatformAdsPage() {
         <PageHeader
           kicker={`PLATFORM · ${t('nav.ads').toUpperCase()}`}
           title={t('nav.ads')}
-          subtitle={`${rows.length} ta kampaniya`}
+          subtitle={t('platformAds.subtitle', { count: rows.length })}
           actions={
             <DesktopActionBar>
               <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-                <Plus size={16} /> Yangi kampaniya
+                <Plus size={16} /> {t('platformAds.newCampaign')}
               </Button>
             </DesktopActionBar>
           }
         />
       </div>
       <div className="md:hidden">
-        <MobileHeader title={t('nav.ads')} subtitle={`${rows.length} ta kampaniya`} onAdd={() => setOpen(true)} addLabel="Yangi kampaniya" />
+        <MobileHeader title={t('nav.ads')} subtitle={t('platformAds.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('platformAds.newCampaign')} />
       </div>
 
       <div className="card mb-5 p-4 text-sm text-ink-soft">
-        Bu yerda Muddato'ni reklama qilish kampaniyalari kuzatiladi — har bir
-        kanal (Telegram, Instagram va h.k.) bo'yicha byudjet, sarflangan mablag',
-        kelgan lead'lar va ro'yxatdan o'tgan bizneslar (konversiya) yoziladi.
-        Shunda qaysi kanal arzonroq mijoz keltirayotganini ko'rasiz.
+        {t('platformAds.explainer')}
       </div>
 
       <DataTable
@@ -95,12 +93,15 @@ export default function PlatformAdsPage() {
         isLoading={q.isLoading}
         isError={q.isError}
         rowKey={(r) => r.id}
-        emptyTitle="Hali kampaniya yo'q"
-        emptyBody="Telegram kanal/Instagram kampaniyalari shu yerda kuzatiladi."
+        emptyTitle={t('platformAds.emptyTitle')}
+        emptyBody={t('platformAds.emptyBody')}
       />
 
-      <CreateAdModal open={open} onClose={() => setOpen(false)} />
-      <CreateAdModal open={!!editing} onClose={() => setEditing(null)} editing={editing} />
+      <CreateAdModal
+        open={open || !!editing}
+        editing={editing}
+        onClose={() => { setOpen(false); setEditing(null); }}
+      />
     </>
   );
 }
