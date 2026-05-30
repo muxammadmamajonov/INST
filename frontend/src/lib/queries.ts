@@ -286,7 +286,10 @@ export function useTenantProducts(params?: { q?: string }) {
 
 export interface CatalogCategoryRow {
   id: string; slug: string; name_uz: string; name_ru: string;
-  icon_key: string | null; sort_order: number; is_active: boolean;
+  icon_key: string | null; icon_emoji: string | null; icon_url: string | null;
+  attribute_schema: import('./catalogSchema').AttrField[];
+  identifier_schema: import('./catalogSchema').IdField[];
+  sort_order: number; is_active: boolean;
   brand_count: number;
 }
 export interface CatalogBrandRow {

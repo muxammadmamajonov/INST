@@ -172,10 +172,22 @@ export function useDeleteAd() {
   });
 }
 
+export interface CategoryWrite {
+  slug: string;
+  name_uz: string;
+  name_ru: string;
+  icon_emoji?: string | null;
+  icon_url?: string | null;
+  attribute_schema?: import('./catalogSchema').AttrField[];
+  identifier_schema?: import('./catalogSchema').IdField[];
+  sort_order?: number;
+  is_active?: boolean;
+}
+
 export function useUpdateCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: { slug: string; name_uz: string; name_ru: string } }) =>
+    mutationFn: ({ id, body }: { id: string; body: CategoryWrite }) =>
       api.patch(`/catalog/categories/${id}`, body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });
@@ -576,7 +588,7 @@ export function useDeactivateTenantBot() {
 export function useCreateCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { slug: string; name_uz: string; name_ru: string; icon_key?: string | null; sort_order?: number; is_active?: boolean }) =>
+    mutationFn: (body: CategoryWrite) =>
       api.post('/catalog/categories', body).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog'] }),
   });

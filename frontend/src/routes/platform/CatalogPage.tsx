@@ -13,13 +13,14 @@ import {
   useCatalogCategories, useCatalogBrands, useCatalogModels,
 } from '@/lib/queries';
 import {
-  useCreateCategory, useCreateBrand, useCreateCatalogModel,
-  useUpdateCategory, useUpdateBrand, useUpdateCatalogModel,
+  useCreateBrand, useCreateCatalogModel,
+  useUpdateBrand, useUpdateCatalogModel,
   useDeleteCatalogCategory, useDeleteCatalogBrand, useDeleteCatalogModel,
 } from '@/lib/mutations';
+import { CategorySchemaModal, type CategoryFull } from './_modals/CategorySchemaModal';
 
 type Pane = 'category' | 'brand' | 'model';
-type CatItem = { id: string; slug: string; name_uz: string; name_ru: string };
+type CatItem = CategoryFull;
 type BrandItem = { id: string; slug: string; name: string };
 type ModelItem = { id: string; slug: string; name: string; release_year: number | null; suggested_price: number | null };
 
@@ -94,7 +95,11 @@ export default function PlatformCatalogPage() {
             secondary: `${c.brand_count} ${t('common.brands')}`,
             selected: catId === c.id,
             onSelect: () => { setCatId(c.id); setCatSlug(c.slug); setBrandId(null); },
-            onEdit: () => setEditCat({ id: c.id, slug: c.slug, name_uz: c.name_uz, name_ru: c.name_ru }),
+            onEdit: () => setEditCat({
+              id: c.id, slug: c.slug, name_uz: c.name_uz, name_ru: c.name_ru,
+              icon_emoji: c.icon_emoji, icon_url: c.icon_url,
+              attribute_schema: c.attribute_schema ?? [], identifier_schema: c.identifier_schema ?? [],
+            }),
           }))}
           deleteHook={useDeleteCatalogCategory}
         />
@@ -141,7 +146,7 @@ export default function PlatformCatalogPage() {
         </div>
       </div>
 
-      <CreateCategoryModal open={modalFor === 'category' || !!editCat} editing={editCat} onClose={() => { setModalFor(null); setEditCat(null); }} />
+      <CategorySchemaModal open={modalFor === 'category' || !!editCat} editing={editCat} onClose={() => { setModalFor(null); setEditCat(null); }} />
       <CreateBrandModal open={modalFor === 'brand' || !!editBrand} editing={editBrand} onClose={() => { setModalFor(null); setEditBrand(null); }} categoryId={catId} />
       <CreateModelModal open={modalFor === 'model' || !!editModel} editing={editModel} onClose={() => { setModalFor(null); setEditModel(null); }} brandId={brandId} />
     </>
@@ -221,60 +226,6 @@ function DimPane({ label }: { label: string }) {
 }
 
 // ── Create modals ─────────────────────────────────────────────────────────
-
-function CreateCategoryModal({ open, onClose, editing }: { open: boolean; onClose: () => void; editing?: CatItem | null }) {
-  const { t } = useTranslation();
-  const create = useCreateCategory();
-  const update = useUpdateCategory();
-  const busy = create.isPending || update.isPending;
-  const [slug, setSlug] = useState('');
-  const [uz, setUz] = useState('');
-  const [ru, setRu] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    if (editing) { setSlug(editing.slug); setUz(editing.name_uz); setRu(editing.name_ru); }
-    else { setSlug(''); setUz(''); setRu(''); }
-    setErr(null);
-  }, [open, editing]);
-
-  const submit = async () => {
-    setErr(null);
-    try {
-      const body = { slug: slug.trim(), name_uz: uz.trim(), name_ru: ru.trim() };
-      if (editing) await update.mutateAsync({ id: editing.id, body });
-      else await create.mutateAsync(body);
-      onClose();
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      setErr(e.response?.data?.detail ?? 'failed');
-    }
-  };
-
-  return (
-    <Modal open={open} onClose={onClose} title={editing ? t('common.edit') : t('platformCatalog.newCategory')}
-           footer={
-             <>
-               <Button variant="outline" size="md" onClick={onClose}>{t('common.cancel')}</Button>
-               <Button variant="primary" size="md" onClick={submit} disabled={busy}>{t('common.save')}</Button>
-             </>
-           }>
-      <div className="grid gap-3">
-        <Field label={t('platformCatalog.slug')} required hint="lowercase, dashes only">
-          <input className={inputCls} value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="phone" />
-        </Field>
-        <Field label={t('platformCatalog.nameUz')} required>
-          <input className={inputCls} value={uz} onChange={(e) => setUz(e.target.value)} placeholder="Telefon" />
-        </Field>
-        <Field label={t('platformCatalog.nameRu')} required>
-          <input className={inputCls} value={ru} onChange={(e) => setRu(e.target.value)} placeholder="Телефон" />
-        </Field>
-        {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
-      </div>
-    </Modal>
-  );
-}
 
 function CreateBrandModal({ open, onClose, categoryId, editing }: { open: boolean; onClose: () => void; categoryId: string | null; editing?: BrandItem | null }) {
   const { t } = useTranslation();
