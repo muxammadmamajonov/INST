@@ -39,6 +39,7 @@ from fastapi import APIRouter, Depends, Form
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.crypto import decrypt_secret
 from app.db import get_db
 from app.models import Installment, Payment, TenantSettings
 from app.models.enums import PaymentMethod, PaymentStatus
@@ -138,7 +139,7 @@ async def prepare(
     expected_sign = _click_sign(
         click_trans_id=click_trans_id,
         service_id=service_id,
-        secret_key=settings_row.click_secret_key,
+        secret_key=decrypt_secret(settings_row.click_secret_key) or "",
         merchant_trans_id=merchant_trans_id,
         amount=amount,
         action=action,
@@ -219,7 +220,7 @@ async def complete(
     expected_sign = _click_sign(
         click_trans_id=click_trans_id,
         service_id=service_id,
-        secret_key=settings_row.click_secret_key,
+        secret_key=decrypt_secret(settings_row.click_secret_key) or "",
         merchant_trans_id=merchant_trans_id,
         merchant_prepare_id=merchant_prepare_id,
         amount=amount,

@@ -41,6 +41,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.crypto import decrypt_secret
 from app.db import get_db
 from app.models import Installment, Payment, TenantSettings
 from app.models.enums import (
@@ -111,7 +112,7 @@ async def _tenant_settings_by_payme_secret(
         select(TenantSettings).where(TenantSettings.payme_secret_key.is_not(None))
     )).scalars().all()
     for s in rows:
-        if hmac.compare_digest(s.payme_secret_key or "", secret):
+        if hmac.compare_digest(decrypt_secret(s.payme_secret_key) or "", secret):
             return s
     return None
 

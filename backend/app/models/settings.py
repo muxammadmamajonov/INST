@@ -68,9 +68,9 @@ class TenantSettings(Base, TimestampMixin):
     )
     click_merchant_id: Mapped[str | None] = mapped_column(String(64))
     click_service_id:  Mapped[str | None] = mapped_column(String(64))
-    click_secret_key:  Mapped[str | None] = mapped_column(String(255))
+    click_secret_key:  Mapped[str | None] = mapped_column(String(512))  # encrypted at rest
     payme_merchant_id: Mapped[str | None] = mapped_column(String(64))
-    payme_secret_key:  Mapped[str | None] = mapped_column(String(255))
+    payme_secret_key:  Mapped[str | None] = mapped_column(String(512))  # encrypted at rest
     card_payment_instructions: Mapped[str | None] = mapped_column(String(2000))
 
     # ── bot strategy override + tenant's own bot ───────────────────

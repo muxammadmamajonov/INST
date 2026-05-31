@@ -259,6 +259,10 @@ async def patch_settings(
             # Don't overwrite stored secrets with their masked echo.
             if k.endswith("secret_key") and isinstance(v, str) and v.startswith("*"):
                 continue
+            # Encrypt provider secrets at rest before storing.
+            if k.endswith("secret_key") and isinstance(v, str) and v:
+                from app.core.crypto import encrypt_secret
+                v = encrypt_secret(v)
             # Handled on the Tenant row above — not a TenantSettings column.
             if k in ("business_type", "business_type_other"):
                 continue
