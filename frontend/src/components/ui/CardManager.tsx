@@ -9,6 +9,8 @@ import uzcardLogo from '@/assets/card-schemes/uzcard.png';
 import visaLogo from '@/assets/card-schemes/visa.png';
 import unionpayLogo from '@/assets/card-schemes/unionpay.png';
 import mastercardLogo from '@/assets/card-schemes/mastercard.png';
+import mirLogo from '@/assets/card-schemes/mir.png';
+import maestroLogo from '@/assets/card-schemes/maestro.png';
 
 export interface PayoutCard {
   id: string;
@@ -27,6 +29,8 @@ function localScheme(digits: string): string | null {
   if (digits.startsWith('8600') || digits.startsWith('5614')) return 'uzcard';
   if (digits.startsWith('9860')) return 'humo';
   if (digits.startsWith('62') || digits.startsWith('81')) return 'unionpay';
+  if (/^220[0-4]/.test(digits)) return 'mir';
+  if (/^(5018|5020|5038|5893|6304|6759|676[0-3])/.test(digits)) return 'maestro';
   if (digits.startsWith('4')) return 'visa';
   if (/^5[1-5]/.test(digits)) return 'mastercard';
   return null;
@@ -40,6 +44,8 @@ function normScheme(s?: string): string | undefined {
   if (v.startsWith('humo')) return 'humo';
   if (v.startsWith('uzcard')) return 'uzcard';
   if (v.includes('union')) return 'unionpay';
+  if (v.includes('maestro')) return 'maestro';
+  if (v.startsWith('mir')) return 'mir';
   if (v.includes('visa')) return 'visa';
   if (v.includes('master')) return 'mastercard';
   return v;
@@ -87,6 +93,8 @@ const SCHEMES: Record<string, SchemeStyle> = {
   visa:       { bg: 'linear-gradient(135deg,#243b8f 0%,#16265f 55%,#0a1640 100%)', logo: visaLogo, logoH: 26 },
   mastercard: { bg: 'linear-gradient(135deg,#34353b 0%,#1a1b1f 60%,#050507 100%)', logo: mastercardLogo, logoH: 30 },
   unionpay:   { bg: 'linear-gradient(135deg,#2a416f 0%,#1a2a50 55%,#0d1730 100%)', logo: unionpayLogo, logoH: 26 },
+  mir:        { bg: 'linear-gradient(135deg,#33414f 0%,#1d2733 55%,#0e151e 100%)', logo: mirLogo, logoH: 22 },
+  maestro:    { bg: 'linear-gradient(135deg,#2c3340 0%,#181c24 60%,#0a0d12 100%)', logo: maestroLogo, logoH: 30 },
   default:    { bg: 'linear-gradient(135deg,#3a3f47 0%,#23262b 100%)', logoH: 26 },
 };
 
