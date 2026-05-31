@@ -134,9 +134,12 @@ export default function TelegramCallbackPage() {
             <h1 className="mt-4 text-xl font-semibold">{t('auth.errSign')}</h1>
             <p className="mt-2 text-sm text-ink-soft">{detail}</p>
             {debug && (
-              <pre className="mt-3 max-h-32 overflow-auto rounded-lg bg-cream p-2 text-left text-[11px] font-mono text-muted">
-                {debug}
-              </pre>
+              <details className="mt-3 text-left">
+                <summary className="cursor-pointer text-[12px] text-muted">{t('auth.errDetails', 'Texnik tafsilotlar')}</summary>
+                <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-cream p-2 text-[11px] font-mono text-muted">
+                  {debug}
+                </pre>
+              </details>
             )}
             <button
               onClick={() => nav('/auth/login', { replace: true })}
