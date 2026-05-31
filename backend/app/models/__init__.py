@@ -16,7 +16,7 @@ from .installment import Installment, InstallmentItem
 from .invitation import Invitation, TenantRole as TenantCustomRole
 from .messaging import NotificationChannel, SmsMessage
 from .notification import Notification
-from .payment import Payment, TenantPaymentProvider
+from .payment import Payment, ReceiptBlob, TenantPaymentProvider
 from .product import Product
 from .promotion import AdCampaign, PromoCode, Referral
 from .risk import CustomerRiskSignal
@@ -37,7 +37,7 @@ __all__ = (
     "Invitation", "TenantCustomRole",
     "NotificationChannel", "SmsMessage",
     "Notification",
-    "Payment", "TenantPaymentProvider",
+    "Payment", "ReceiptBlob", "TenantPaymentProvider",
     "Product",
     "AdCampaign", "PromoCode", "Referral",
     "CustomerRiskSignal",

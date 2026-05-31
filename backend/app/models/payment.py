@@ -5,7 +5,9 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Index, String, UniqueConstraint, text
+from sqlalchemy import (
+    JSON, Boolean, ForeignKey, Index, LargeBinary, String, UniqueConstraint, text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -98,3 +100,21 @@ class TenantPaymentProvider(Base, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("tenant_id", "provider", name="uq_tenant_provider"),
     )
+
+
+class ReceiptBlob(Base, TimestampMixin):
+    """Binary store for customer-uploaded cash-payment receipt images.
+
+    Kept in its own table (not on ``payments``) so payment lists/queries stay
+    light — the row only holds a short capability URL. The image is served
+    lazily by an HMAC-signed endpoint, so it loads only when actually rendered.
+    """
+
+    __tablename__ = "receipt_blobs"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True,
+    )
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)

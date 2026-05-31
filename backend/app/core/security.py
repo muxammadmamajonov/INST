@@ -1,6 +1,8 @@
 """JWT session tokens — short-lived bearer issued after Telegram login."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
@@ -18,6 +20,23 @@ ALGORITHM = "HS256"
 TOKEN_TTL = timedelta(days=14)
 
 bearer = OAuth2PasswordBearer(tokenUrl="/api/auth/telegram", auto_error=False)
+
+
+def sign_receipt(blob_id: str) -> str:
+    """Stable, unguessable capability token for a receipt blob.
+
+    The receipt-serve endpoint is rendered directly via ``<img src>`` / ``<a
+    href>``, which can't carry the bearer token, so access is gated by this
+    HMAC instead. No expiry: the URL is stored once and only ever handed out
+    inside authenticated API responses.
+    """
+    return hmac.new(
+        settings.secret_key.encode(), f"receipt:{blob_id}".encode(), hashlib.sha256,
+    ).hexdigest()[:32]
+
+
+def verify_receipt_sig(blob_id: str, sig: str | None) -> bool:
+    return bool(sig) and hmac.compare_digest(sign_receipt(blob_id), sig)
 
 
 def issue_token(*, user_id: str, extra: dict | None = None) -> str:

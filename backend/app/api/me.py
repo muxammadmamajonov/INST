@@ -621,9 +621,10 @@ async def upload_receipt(
     if len(content) > RECEIPT_MAX_BYTES:
         raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "file_too_large")
 
-    # Storage layer: prefer Supabase Storage when configured; otherwise
-    # embed as data: URL (works fine for MVP; ~5 MB cap covers it).
-    receipt_url = await _store_receipt(content, file.content_type or "image/jpeg", installment_id)
+    # Persist the bytes in receipt_blobs and get back a short signed URL.
+    receipt_url = await _store_receipt(
+        db, content, file.content_type or "image/jpeg", tenant_id=inst.tenant_id,
+    )
 
     customer = next(c for c in customers if c.id == inst.customer_id)
     payment = Payment(
@@ -669,19 +670,20 @@ async def upload_receipt(
     }
 
 
-async def _store_receipt(content: bytes, content_type: str, installment_id: UUID) -> str:
-    """Persist receipt bytes; return a URL the tenant can render.
+async def _store_receipt(
+    db: AsyncSession, content: bytes, content_type: str, *, tenant_id: UUID,
+) -> str:
+    """Persist receipt bytes in ``receipt_blobs`` and return a short, signed
+    capability URL (``/api/receipts/<id>?s=<hmac>``) that the receipt-serve
+    endpoint authorizes. Keeps the bytes off the hot ``payments`` row, so
+    payment lists stay light and the image loads lazily only when rendered."""
+    from app.api.receipts import receipt_url
+    from app.models import ReceiptBlob
 
-    Supabase Storage path (when env supabase_* is set and a service-role
-    key is available) is the production target — public bucket
-    `receipts/<installment_id>/<uuid>.<ext>`. Fallback is `data:` URL
-    which works on every browser/Telegram WebView but bloats Postgres
-    rows. Acceptable for MVP volume; Round 27+ moves to signed URLs.
-    """
-    import base64
-    # TODO Round 27: real Supabase Storage SDK call. For now, data URL.
-    _ = installment_id  # would be used as the upload path prefix
-    return f"data:{content_type};base64,{base64.b64encode(content).decode()}"
+    blob = ReceiptBlob(tenant_id=tenant_id, content_type=content_type, data=content)
+    db.add(blob)
+    await db.flush()  # assign blob.id within the caller's transaction
+    return receipt_url(str(blob.id))
 
 
 # ╭─────────────────────────────────────────────────────────────────────╮
