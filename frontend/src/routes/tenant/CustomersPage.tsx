@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Copy, Plus, Send, Users, X } from 'lucide-react';
+import { Check, Plus, Send, Users, X } from 'lucide-react';
+import { shareViaTelegram } from '@/lib/telegram';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -69,12 +70,14 @@ export default function TenantCustomersPage() {
 
   const onDelete = async (c: CustomerRow) => {
     if (!(await confirmDialog({ message: t('customers.deleteConfirm', { name: c.full_name }), danger: true, confirmLabel: t('common.delete') }))) return;
+    // Close the profile immediately so the delete button's loading/size-shift
+    // flicker is never shown; the request finishes in the background.
+    setDetail(null);
     try {
       await del.mutateAsync(c.id);
-      setDetail(null);
       toast.success(t('customers.deleted', { defaultValue: "Mijoz o'chirildi" }));
     } catch (ex) {
-      if (isNotFound(ex)) { setDetail(null); toast.info(t('customers.alreadyDeleted', { defaultValue: "Mijoz allaqachon o'chirilgan" })); return; }
+      if (isNotFound(ex)) { toast.info(t('customers.alreadyDeleted', { defaultValue: "Mijoz allaqachon o'chirilgan" })); return; }
       toast.error(apiErrorMessage(ex));
     }
   };
@@ -318,11 +321,15 @@ function ResendInvite({ customerId, resend }: { customerId: string; resend: Retu
             {t('customers.inviteLinkNote', { defaultValue: 'Bu havolani mijozga yuboring — u ochgach Telegram orqali ulanadi.' })}
           </p>
           <div className="flex items-center gap-2">
-            <input readOnly value={url} onFocus={(e) => e.currentTarget.select()}
-                   className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[12px]" />
-            <Button variant="outline" size="md" onClick={copy}>
-              {copied ? <Check size={15} /> : <Copy size={15} />}
-              {copied ? t('common.copied', { defaultValue: 'Nusxalandi' }) : t('common.copy', { defaultValue: 'Nusxalash' })}
+            <button type="button" onClick={copy} title={t('common.copy', { defaultValue: 'Nusxalash' }) ?? ''}
+                    className="flex-1 cursor-pointer truncate rounded-lg border border-line bg-surface px-3 py-2 text-left font-mono text-[12px]">
+              {copied
+                ? <span className="inline-flex items-center gap-1 text-success"><Check size={13} /> {t('common.copied', { defaultValue: 'Nusxalandi' })}</span>
+                : url}
+            </button>
+            <Button variant="primary" size="md"
+                    onClick={() => shareViaTelegram(url, t('customers.inviteShareText', { defaultValue: 'Muddato — bo‘lib to‘lashga qo‘shiling' }))}>
+              <Send size={15} /> {t('common.share', { defaultValue: 'Ulashish' })}
             </Button>
           </div>
         </div>

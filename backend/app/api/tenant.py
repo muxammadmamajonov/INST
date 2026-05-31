@@ -344,6 +344,7 @@ async def _mint_customer_invite(db: AsyncSession, tenant: Tenant, customer_id: U
     import secrets
     from datetime import timedelta
 
+    from app.api.invitations import _tenant_bot_username
     from app.config import settings
     from app.models import Invitation
 
@@ -353,8 +354,16 @@ async def _mint_customer_invite(db: AsyncSession, tenant: Tenant, customer_id: U
         expires_at=datetime.now(timezone.utc) + timedelta(days=30),
     ))
     await db.flush()
+    bot = await _tenant_bot_username(db, tenant)
     base = settings.frontend_url.rstrip("/")
-    return {"token": token, "url": f"{base}/i/{token}"}
+    # Primary link is the BOT deep link (opens the Mini-App in Telegram via
+    # startapp=inv_<token>, the same scheme regular invites use); web_url is a
+    # browser fallback.
+    return {
+        "token": token,
+        "url": f"https://t.me/{bot}?startapp=inv_{token}",
+        "web_url": f"{base}/i/{token}",
+    }
 
 
 @router.post("/customers", status_code=status.HTTP_201_CREATED)

@@ -168,6 +168,9 @@ export function sanitizePassport(raw: string): string {
   let out = '';
   let i = 0;
   while (i < up.length && out.length < 2 && up[i] >= 'A' && up[i] <= 'Z') { out += up[i]; i++; }
+  // Digits are only valid AFTER the 2-letter series — ignore any typed digits
+  // until both letters are present (so a number-first entry does nothing).
+  if (out.length < 2) return out;
   let digits = '';
   for (; i < up.length && digits.length < 7; i++) {
     if (up[i] >= '0' && up[i] <= '9') digits += up[i];
@@ -187,7 +190,9 @@ export function PassportInput({ value, onChange, id = 'passport', className }: {
     <input
       id={id}
       type="text"
-      inputMode="text"
+      // Letters first → text keyboard; once the 2-letter series is in, switch the
+      // mobile keyboard to numeric for the 7 digits.
+      inputMode={value.length >= 2 ? 'numeric' : 'text'}
       autoCapitalize="characters"
       autoCorrect="off"
       spellCheck={false}

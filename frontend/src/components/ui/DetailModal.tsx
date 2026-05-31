@@ -48,7 +48,7 @@ export function DetailModal({
         </Button>
       )}
       {onEdit && (
-        <Button variant="primary" size="md" onClick={onEdit}>
+        <Button variant="dark" size="md" onClick={onEdit}>
           <Pencil size={15} /> {editLabel ?? t('common.edit', 'Tahrirlash')}
         </Button>
       )}

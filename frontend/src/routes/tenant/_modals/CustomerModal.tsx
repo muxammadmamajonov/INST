@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Loader2 } from 'lucide-react';
+import { Check, Loader2, Send } from 'lucide-react';
+import { shareViaTelegram } from '@/lib/telegram';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { PhoneInput, PassportInput, MoneyInput, joinPassport } from '@/components/ui/FormFields';
@@ -234,11 +235,15 @@ function InviteLinkPanel({ url }: { url: string }) {
         {t('customers.inviteLinkNote', { defaultValue: 'Bu havolani mijozga yuboring — u ochgach Telegram orqali ulanadi.' })}
       </p>
       <div className="flex items-center gap-2">
-        <input readOnly value={url} onFocus={(e) => e.currentTarget.select()}
-               className={inputCls + ' flex-1 font-mono text-[12px]'} />
-        <Button variant="outline" size="md" type="button" onClick={copy}>
-          {copied ? <Check size={15} /> : <Copy size={15} />}
-          {copied ? t('common.copied', { defaultValue: 'Nusxalandi' }) : t('common.copy', { defaultValue: 'Nusxalash' })}
+        <button type="button" onClick={copy} title={t('common.copy', { defaultValue: 'Nusxalash' }) ?? ''}
+                className={inputCls + ' flex-1 cursor-pointer truncate text-left font-mono text-[12px]'}>
+          {copied
+            ? <span className="inline-flex items-center gap-1 text-success"><Check size={13} /> {t('common.copied', { defaultValue: 'Nusxalandi' })}</span>
+            : url}
+        </button>
+        <Button variant="primary" size="md" type="button"
+                onClick={() => shareViaTelegram(url, t('customers.inviteShareText', { defaultValue: 'Muddato — bo‘lib to‘lashga qo‘shiling' }))}>
+          <Send size={15} /> {t('common.share', { defaultValue: 'Ulashish' })}
         </Button>
       </div>
     </div>
