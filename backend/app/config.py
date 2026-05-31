@@ -4,7 +4,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -90,6 +90,31 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @model_validator(mode="after")
+    def _enforce_production_secrets(self) -> Settings:
+        """Fail fast at startup if production is running on insecure defaults.
+
+        ``secret_key`` signs every session JWT (and the bot webhook secret is
+        derived from it), so a leftover ``change-me`` means anyone can forge a
+        token for any user. ``risk_hash_salt`` must be stable & non-default in
+        prod or the cross-tenant risk network is trivially de-anonymisable.
+        These are dev-only defaults; refuse to boot with them in production.
+        """
+        if not self.is_production:
+            return self
+
+        weak: list[str] = []
+        if self.secret_key in {"", "change-me"} or len(self.secret_key) < 32:
+            weak.append("SECRET_KEY (must be set to a 32+ char random value)")
+        if self.risk_hash_salt in {"", "muddato-risk-dev-salt"}:
+            weak.append("RISK_HASH_SALT (must be set to a stable non-default value)")
+        if weak:
+            raise ValueError(
+                "Refusing to start in production with insecure config: "
+                + "; ".join(weak)
+            )
+        return self
 
 
 @lru_cache(maxsize=1)
