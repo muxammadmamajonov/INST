@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { KpiCard } from '@/components/ui/KpiCard';
+import { SkeletonKpis } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
 import { MobileHeader, StatTile } from '@/components/mobile/primitives';
@@ -13,7 +14,8 @@ import { InstallmentModal } from '../tenant/_modals/InstallmentModal';
 export default function StaffTodayPage() {
   const { t } = useTranslation();
   const [saleOpen, setSaleOpen] = useState(false);
-  const s = useStaffToday().data;
+  const todayQ = useStaffToday();
+  const s = todayQ.data;
   const payments = useTenantPayments();
   const recent = payments.data?.items.slice(0, 5) ?? [];
 
@@ -44,11 +46,15 @@ export default function StaffTodayPage() {
         </div>
       </div>
 
+      {todayQ.isLoading ? (
+        <div className="hidden md:block"><SkeletonKpis count={3} /></div>
+      ) : (
       <section className="hidden grid-cols-1 gap-4 sm:grid-cols-3 md:grid">
         <KpiCard label={t('staffToday.receivedLabel')}  value={s?.received_today ?? 0} unit={t('billing.currency')} hint={t('staffToday.receivedHint')}  tone="success" />
         <KpiCard label={t('staffToday.toApprove')}      value={s?.pending_count ?? 0}                               hint={t('staffToday.pendingHint')}   tone="warn" />
         <KpiCard label={t('staffToday.customersLabel')} value={s?.new_customers_today ?? 0}                         hint={t('staffToday.customersHint')} tone="accent" />
       </section>
+      )}
 
       <section className="mt-6 card p-0 overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
