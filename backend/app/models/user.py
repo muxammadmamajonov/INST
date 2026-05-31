@@ -41,6 +41,9 @@ class User(Base, TimestampMixin):
     # "male" | "female" | None
     gender: Mapped[str | None] = mapped_column(String(8))
     locale: Mapped[str] = mapped_column(String(8), default="uz", nullable=False)
+    # Short, stable referral code used in the shareable invite deep link
+    # (?startapp=ref_<code>). Backfilled for existing users; minted lazily.
+    ref_code: Mapped[str | None] = mapped_column(String(16), unique=True, index=True)
 
     # Global (platform-wide) role. NULL = regular tenant user.
     platform_role: Mapped[PlatformRole | None] = mapped_column(

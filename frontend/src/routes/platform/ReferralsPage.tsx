@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Copy, Share2 } from 'lucide-react';
+import { Check, Copy, Share2, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
 import { usePlatformReferrals, usePlatformReferralLink, type ReferralRow } from '@/lib/queries';
+import { useDeleteReferral } from '@/lib/mutations';
 import { money, shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
 
@@ -17,6 +18,13 @@ export default function PlatformReferralsPage() {
   const linkQ = usePlatformReferralLink();
   const link = linkQ.data?.share_url ?? '';
   const [copied, setCopied] = useState(false);
+  const del = useDeleteReferral();
+
+  const remove = (r: ReferralRow) => {
+    if (del.isPending) return;
+    if (!window.confirm(t('platformReferrals.confirmDelete', "Bu referalni o'chirilsinmi?"))) return;
+    del.mutate(r.id);
+  };
 
   const share = async () => {
     if (!link) return;
@@ -46,8 +54,20 @@ export default function PlatformReferralsPage() {
       ) },
     { key: 'credit', label: t('platformReferrals.colCredit'), width: '140px',
       render: (r) => <span className="tabular-nums">{money(r.credit_amount)} UZS</span> },
-    { key: 'date', label: t('platformReferrals.colDate'), width: '140px', align: 'right', sortValue: (r) => r.created_at,
+    { key: 'date', label: t('platformReferrals.colDate'), width: '140px', sortValue: (r) => r.created_at,
       render: (r) => <span className="text-muted">{shortDate(r.created_at)}</span> },
+    { key: 'actions', label: '', width: '56px', align: 'right',
+      render: (r) => (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); remove(r); }}
+          title={t('common.delete', "O'chirish")}
+          className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+          disabled={del.isPending}
+        >
+          <Trash2 size={15} />
+        </button>
+      ) },
   ];
 
   return (

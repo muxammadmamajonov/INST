@@ -231,9 +231,6 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
                   <ProductThumb photo={m.image_url} category={catName} brand={brandName} size={40} rounded="lg" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold">{m.name}</div>
-                    <div className="truncate text-[12px] text-muted">
-                      {m.release_year ?? '—'}
-                    </div>
                   </div>
                   <ChevronRight size={16} className="shrink-0 text-muted" />
                 </button>

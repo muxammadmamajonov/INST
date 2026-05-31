@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ImageIcon, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft, Boxes, ChevronRight, FolderTree, ImageIcon, Loader2, Pencil, Plus, Search, Tag, Trash2,
+} from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { MultiSelect } from '@/components/ui/MultiSelect';
+import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { api } from '@/lib/api';
@@ -18,22 +21,21 @@ import {
 import {
   useCreateBrand, useCreateCatalogModel, useUpdateBrand, useUpdateCatalogModel,
   useDeleteCatalogCategory, useDeleteCatalogBrand, useDeleteCatalogModel,
-  useCreateColor, useUpdateColor, useDeleteColor,
 } from '@/lib/mutations';
 import { colorHex, slugify, type AttrField } from '@/lib/catalogSchema';
 import { CategorySchemaModal, type CategoryFull } from './_modals/CategorySchemaModal';
 
-type Tab = 'categories' | 'brands' | 'models' | 'colors';
+type Section = 'categories' | 'brands' | 'models';
 
 /**
- * Catalog manager — three subpages (Categories / Brands / Models). Each is a
- * card grid; tapping a card opens a read-only detail popup whose footer carries
- * Edit + Delete (the Modal's own X closes it).
+ * Catalog manager — a list/detail (drill-down) layout: a menu of sections
+ * (Categories / Brands / Products); tapping one opens its sub-page (card grid
+ * + detail popups) with a back button, like Settings/Profile.
  */
 export default function PlatformCatalogPage() {
   const { t, i18n } = useTranslation();
   const lng = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
-  const [tab, setTab] = useState<Tab>('categories');
+  const [section, setSection] = useState<Section | null>(null);
 
   const cats = useCatalogCategories();
   const catName = (id: string | null | undefined) => {
@@ -41,164 +43,97 @@ export default function PlatformCatalogPage() {
     return c ? (lng === 'ru' ? c.name_ru : c.name_uz) : '—';
   };
 
-  const TABS: { key: Tab; label: string }[] = [
-    { key: 'categories', label: t('platformCatalog.categories', 'Kategoriyalar') },
-    { key: 'brands',     label: t('platformCatalog.brands', 'Brendlar') },
-    { key: 'models',     label: t('platformCatalog.models', 'Mahsulotlar') },
-    { key: 'colors',     label: t('platformCatalog.colors', 'Ranglar') },
+  const SECTIONS: { key: Section; label: string; sub: string; icon: typeof FolderTree }[] = [
+    { key: 'categories', label: t('platformCatalog.categories', 'Kategoriyalar'), sub: t('platformCatalog.categoriesSub', 'Maydonlar va variantlar sxemasi'), icon: FolderTree },
+    { key: 'brands',     label: t('platformCatalog.brands', 'Brendlar'),          sub: t('platformCatalog.brandsSub', 'Brendlar va ularning kategoriyalari'), icon: Tag },
+    { key: 'models',     label: t('platformCatalog.models', 'Mahsulotlar'),        sub: t('platformCatalog.modelsSub', 'Modellar — kategoriya va brend bo‘yicha'), icon: Boxes },
   ];
+  const current = SECTIONS.find((s) => s.key === section);
 
   return (
     <>
       <div className="hidden md:block">
-        <PageHeader kicker={`PLATFORM · ${t('nav.catalog').toUpperCase()}`} title={t('nav.catalog')}
-                    subtitle={t('platformCatalog.subtitle')} actions={<DesktopActionBar />} />
+        <PageHeader kicker={`PLATFORM · ${t('nav.catalog').toUpperCase()}`}
+                    title={current ? current.label : t('nav.catalog')}
+                    subtitle={current ? current.sub : t('platformCatalog.subtitle')}
+                    actions={<DesktopActionBar />} />
       </div>
-      <div className="md:hidden"><MobileHeader title={t('nav.catalog')} /></div>
+      <div className="md:hidden"><MobileHeader title={current ? current.label : t('nav.catalog')} /></div>
 
-      <div className="mb-4 inline-flex rounded-card border border-line bg-surface p-1">
-        {TABS.map((tt) => (
-          <button key={tt.key} onClick={() => setTab(tt.key)}
-                  className={cn('rounded-xl px-4 py-1.5 text-sm font-medium transition',
-                    tab === tt.key ? 'bg-ink text-white' : 'text-ink-soft hover:bg-ink/5')}>
-            {tt.label}
-          </button>
-        ))}
-      </div>
+      {/* Menu list */}
+      {!section && (
+        <section className="mx-auto w-full max-w-lg card overflow-hidden p-0">
+          <ul className="divide-y divide-line">
+            {SECTIONS.map((s) => (
+              <li key={s.key}>
+                <button onClick={() => setSection(s.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><s.icon size={17} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{s.label}</span>
+                    <span className="block truncate text-[12px] text-muted">{s.sub}</span>
+                  </span>
+                  <ChevronRight size={16} className="text-muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      {tab === 'categories' && <CategoriesTab cats={cats} lng={lng} />}
-      {tab === 'brands' && <BrandsTab cats={cats} lng={lng} catName={catName} />}
-      {tab === 'models' && <ModelsTab cats={cats} lng={lng} catName={catName} />}
-      {tab === 'colors' && <ColorsTab lng={lng} />}
+      {/* Sub-page */}
+      {section === 'categories' && <CategoriesTab cats={cats} lng={lng} onBack={() => setSection(null)} />}
+      {section === 'brands' && <BrandsTab cats={cats} lng={lng} catName={catName} onBack={() => setSection(null)} />}
+      {section === 'models' && <ModelsTab cats={cats} lng={lng} catName={catName} onBack={() => setSection(null)} />}
     </>
   );
 }
 
-// ── Colors ─────────────────────────────────────────────────────────────────
+// ── shared list primitives ───────────────────────────────────────────────────
 
-function ColorsTab({ lng }: { lng: 'uz' | 'ru' }) {
+/** Sub-page top bar: back button (left) + the Add action button (right), on one
+ *  line — like the Settings/Profile sub-pages. */
+function SubHeader({ onBack, onAdd, addLabel }: { onBack: () => void; onAdd: () => void; addLabel: string }) {
   const { t } = useTranslation();
-  const colors = useCatalogColors();
-  const create = useCreateColor();
-  const update = useUpdateColor();
-  const del = useDeleteColor();
-  const [editing, setEditing] = useState<CatalogColorRow | null>(null);
-  const [creating, setCreating] = useState(false);
-
   return (
-    <>
-      <CardGrid loading={colors.isLoading} empty={colors.data?.length === 0} emptyText={t('platformCatalog.noColors', 'Rang yo‘q')}
-                onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newColor', 'Yangi rang')}>
-        {(colors.data ?? []).map((c) => (
-          <Card key={c.id}
-                media={<span className="h-12 w-12 rounded-xl border border-black/10" style={{ background: c.hex ?? colorHex(c.slug) }} />}
-                title={lng === 'ru' ? c.name_ru : c.name_uz}
-                subtitle={c.slug}
-                onClick={() => setEditing(c)} />
-        ))}
-      </CardGrid>
-      <ColorModal open={creating || !!editing} editing={editing}
-                  onClose={() => { setCreating(false); setEditing(null); }}
-                  onDelete={editing ? () => confirmDelete(t, () => del.mutateAsync(editing.id)).then(() => setEditing(null)) : undefined}
-                  create={create} update={update} deleting={del.isPending} />
-    </>
-  );
-}
-
-function ColorModal({ open, onClose, editing, onDelete, create, update, deleting }: {
-  open: boolean; onClose: () => void; editing: CatalogColorRow | null; onDelete?: () => void;
-  create: ReturnType<typeof useCreateColor>; update: ReturnType<typeof useUpdateColor>; deleting: boolean;
-}) {
-  const { t } = useTranslation();
-  const [nameUz, setNameUz] = useState('');
-  const [nameRu, setNameRu] = useState('');
-  const [hex, setHex] = useState('#000000');
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    setErr(null);
-    if (editing) { setNameUz(editing.name_uz); setNameRu(editing.name_ru); setHex(editing.hex ?? '#000000'); }
-    else { setNameUz(''); setNameRu(''); setHex('#000000'); }
-  }, [open, editing]);
-
-  const submit = async () => {
-    setErr(null);
-    const slug = editing?.slug ?? slugify(nameUz);
-    try {
-      if (editing) await update.mutateAsync({ id: editing.id, body: { slug, name_uz: nameUz.trim(), name_ru: nameRu.trim(), hex } });
-      else await create.mutateAsync({ slug, name_uz: nameUz.trim(), name_ru: nameRu.trim(), hex });
-      onClose();
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      setErr(e.response?.data?.detail ?? 'failed');
-    }
-  };
-
-  return (
-    <Modal open={open} onClose={onClose} size="sm" title={editing ? t('common.edit') : t('platformCatalog.newColor', 'Yangi rang')}
-           footer={<>
-             {onDelete && (
-               <Button variant="outline" size="md" className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]"
-                       disabled={deleting} onClick={onDelete}>
-                 {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-               </Button>
-             )}
-             <Button variant="outline" size="md" onClick={onClose}>{t('common.cancel')}</Button>
-             <Button variant="primary" size="md" onClick={submit} disabled={create.isPending || update.isPending || !nameUz.trim() || !nameRu.trim()}>{t('common.save')}</Button>
-           </>}>
-      <div className="grid gap-3">
-        <div className="flex items-center gap-3">
-          <input type="color" value={hex} onChange={(e) => setHex(e.target.value)}
-                 className="h-12 w-12 cursor-pointer rounded-lg border border-line" />
-          <input className={inputCls} value={hex} onChange={(e) => setHex(e.target.value)} placeholder="#000000" />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t('platformCatalog.nameUz', 'Nomi (uz)')} required>
-            <input className={inputCls} value={nameUz} onChange={(e) => setNameUz(e.target.value)} placeholder="Qora" />
-          </Field>
-          <Field label={t('platformCatalog.nameRu', 'Nomi (ru)')} required>
-            <input className={inputCls} value={nameRu} onChange={(e) => setNameRu(e.target.value)} placeholder="Чёрный" />
-          </Field>
-        </div>
-        {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
-      </div>
-    </Modal>
-  );
-}
-
-// ── shared card primitives ───────────────────────────────────────────────────
-
-function CardGrid({ loading, empty, emptyText, onAdd, addLabel, children }: {
-  loading: boolean; empty?: boolean; emptyText: string; onAdd: () => void; addLabel: string; children: React.ReactNode;
-}) {
-  const { t } = useTranslation();
-  if (loading) return <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>;
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-      {children}
-      <button onClick={onAdd}
-              className="flex min-h-[8.5rem] flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line p-4 text-ink-soft transition hover:border-accent hover:text-accent">
-        <span className="grid h-10 w-10 place-items-center rounded-full bg-cream"><Plus size={18} /></span>
-        <span className="text-[12px] font-medium">{addLabel}</span>
+    <div className="mb-4 flex items-center justify-between gap-3">
+      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
+        <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
       </button>
-      {empty && <div className="col-span-full -mt-1 px-1 text-center text-[12px] text-muted">{emptyText}</div>}
+      <Button variant="primary" size="sm" onClick={onAdd}>
+        <Plus size={15} /> {addLabel}
+      </Button>
     </div>
   );
 }
 
-function Card({ media, title, subtitle, onClick }: {
+/** A list of tappable rows; each opens its detail popup. */
+function ItemList({ loading, empty, emptyText, children }: {
+  loading: boolean; empty?: boolean; emptyText: string; children: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  if (loading) return <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>;
+  if (empty) return <div className="card p-12 text-center text-sm text-muted">{emptyText}</div>;
+  return (
+    <div className="card overflow-hidden p-0">
+      <ul className="divide-y divide-line">{children}</ul>
+    </div>
+  );
+}
+
+function Row({ media, title, subtitle, onClick }: {
   media: React.ReactNode; title: string; subtitle: string; onClick: () => void;
 }) {
   return (
-    <button onClick={onClick}
-            className="flex min-h-[8.5rem] flex-col items-start gap-2.5 rounded-card border border-line bg-surface p-4 text-left transition hover:border-ink/20 hover:shadow-pop">
-      {media}
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-semibold">{title}</span>
-        <span className="block truncate text-[12px] text-muted">{subtitle}</span>
-      </span>
-    </button>
+    <li>
+      <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-ink/5 md:px-5">
+        <span className="shrink-0">{media}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{title}</span>
+          <span className="block truncate text-[12px] text-muted">{subtitle}</span>
+        </span>
+        <ChevronRight size={16} className="shrink-0 text-muted" />
+      </button>
+    </li>
   );
 }
 
@@ -231,7 +166,7 @@ async function confirmDelete(t: ReturnType<typeof useTranslation>['t'], run: () 
 
 // ── Categories ─────────────────────────────────────────────────────────────
 
-function CategoriesTab({ cats, lng }: { cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru' }) {
+function CategoriesTab({ cats, lng, onBack }: { cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; onBack: () => void }) {
   const { t } = useTranslation();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<CategoryFull | null>(null);
@@ -247,16 +182,16 @@ function CategoriesTab({ cats, lng }: { cats: ReturnType<typeof useCatalogCatego
 
   return (
     <>
-      <CardGrid loading={cats.isLoading} empty={cats.data?.length === 0} emptyText={t('platformCatalog.noCategories')}
-                onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newCategory')}>
+      <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newCategory')} />
+      <ItemList loading={cats.isLoading} empty={cats.data?.length === 0} emptyText={t('platformCatalog.noCategories')}>
         {(cats.data ?? []).map((c) => (
-          <Card key={c.id}
-                media={<span className="grid h-12 w-12 place-items-center rounded-xl bg-cream text-2xl">{c.icon_emoji || '📦'}</span>}
-                title={lng === 'ru' ? c.name_ru : c.name_uz}
-                subtitle={`${c.brand_count} ${t('common.brands')} · ${(c.attribute_schema ?? []).length} ${t('platformCatalog.fieldsShort', 'maydon')}`}
-                onClick={() => setDetail(c)} />
+          <Row key={c.id}
+               media={<span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-xl">{c.icon_emoji || '📦'}</span>}
+               title={lng === 'ru' ? c.name_ru : c.name_uz}
+               subtitle={`${c.brand_count} ${t('common.brands')} · ${(c.attribute_schema ?? []).length} ${t('platformCatalog.fieldsShort', 'maydon')}`}
+               onClick={() => setDetail(c)} />
         ))}
-      </CardGrid>
+      </ItemList>
 
       {detail && (
         <Modal open onClose={() => setDetail(null)} size="md"
@@ -297,8 +232,8 @@ function CategoriesTab({ cats, lng }: { cats: ReturnType<typeof useCatalogCatego
 
 // ── Brands ───────────────────────────────────────────────────────────────────
 
-function BrandsTab({ cats, lng, catName }: {
-  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string;
+function BrandsTab({ cats, lng, catName, onBack }: {
+  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string; onBack: () => void;
 }) {
   const { t } = useTranslation();
   const brands = useAllCatalogBrands();
@@ -309,16 +244,16 @@ function BrandsTab({ cats, lng, catName }: {
 
   return (
     <>
-      <CardGrid loading={brands.isLoading} empty={brands.data?.length === 0} emptyText={t('platformCatalog.noBrands')}
-                onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')}>
+      <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')} />
+      <ItemList loading={brands.isLoading} empty={brands.data?.length === 0} emptyText={t('platformCatalog.noBrands')}>
         {(brands.data ?? []).map((b) => (
-          <Card key={b.id}
-                media={<span className="grid h-12 w-12 place-items-center rounded-xl bg-cream text-lg font-semibold text-ink-soft">{b.name.slice(0, 1)}</span>}
-                title={b.name}
-                subtitle={`${(b.category_ids ?? []).length} ${t('platformCatalog.categories', 'kategoriya').toLowerCase()}`}
-                onClick={() => setDetail(b)} />
+          <Row key={b.id}
+               media={<span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-base font-semibold text-ink-soft">{b.name.slice(0, 1)}</span>}
+               title={b.name}
+               subtitle={`${(b.category_ids ?? []).length} ${t('platformCatalog.categories', 'kategoriya').toLowerCase()}`}
+               onClick={() => setDetail(b)} />
         ))}
-      </CardGrid>
+      </ItemList>
 
       {detail && (
         <Modal open onClose={() => setDetail(null)} size="md" title={detail.name}
@@ -399,8 +334,8 @@ function BrandModal({ open, onClose, editing, cats, lng }: {
 
 // ── Models (Products) ──────────────────────────────────────────────────────
 
-function ModelsTab({ cats, lng, catName }: {
-  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string;
+function ModelsTab({ cats, lng, catName, onBack }: {
+  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string; onBack: () => void;
 }) {
   const { t } = useTranslation();
   const brands = useAllCatalogBrands();
@@ -413,7 +348,9 @@ function ModelsTab({ cats, lng, catName }: {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<CatalogModelRow | null>(null);
   const [detail, setDetail] = useState<CatalogModelRow | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
   const del = useDeleteCatalogModel();
+  const activeFilters = fCats.length + fBrands.length + (q ? 1 : 0);
 
   const brandName = (id: string) => brands.data?.find((b) => b.id === id)?.name ?? '—';
 
@@ -424,39 +361,40 @@ function ModelsTab({ cats, lng, catName }: {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-end gap-2">
-        <div className="min-w-[180px] flex-1">
-          <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('platformCatalog.categories', 'Kategoriyalar')}</div>
-          <MultiSelect value={fCats} onChange={setFCats} placeholder={t('common.all', 'Hammasi') ?? ''}
-                       options={(cats.data ?? []).map((c) => ({ value: c.id, label: lng === 'ru' ? c.name_ru : c.name_uz }))} />
-        </div>
-        <div className="min-w-[160px] flex-1">
-          <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('platformCatalog.brands', 'Brendlar')}</div>
-          <MultiSelect value={fBrands} onChange={setFBrands} placeholder={t('common.all', 'Hammasi') ?? ''}
-                       options={(brands.data ?? []).map((b) => ({ value: b.id, label: b.name }))} />
-        </div>
-        <div className="min-w-[180px] flex-1">
-          <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('common.search', 'Qidirish')}</div>
+      <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newModel')} />
+      <div className="mb-4 flex justify-end">
+        <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
+      </div>
+
+      <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)}
+                    onClear={() => { setFCats([]); setFBrands([]); setQ(''); }}>
+        <div>
+          <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{t('common.search', 'Qidirish')}</div>
           <div className="relative">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input className={cn(inputCls, 'pl-9')} value={q} onChange={(e) => setQ(e.target.value)}
                    placeholder={t('platformCatalog.searchModels', 'Model nomi…') ?? ''} />
           </div>
         </div>
-      </div>
+        <CheckGroup label={t('platformCatalog.categories', 'Kategoriyalar')}
+                    value={fCats} onChange={setFCats}
+                    options={(cats.data ?? []).map((c) => ({ value: c.id, label: lng === 'ru' ? c.name_ru : c.name_uz }))} />
+        <CheckGroup label={t('platformCatalog.brands', 'Brendlar')}
+                    value={fBrands} onChange={setFBrands}
+                    options={(brands.data ?? []).map((b) => ({ value: b.id, label: b.name }))} />
+      </FilterDrawer>
 
-      <CardGrid loading={models.isLoading} empty={shown.length === 0} emptyText={t('platformCatalog.noModels')}
-                onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newModel')}>
+      <ItemList loading={models.isLoading} empty={shown.length === 0} emptyText={t('platformCatalog.noModels')}>
         {shown.map((m) => (
-          <Card key={m.id}
-                media={m.image_url
-                  ? <img src={m.image_url} alt="" className="h-12 w-12 rounded-xl object-contain" />
-                  : <span className="grid h-12 w-12 place-items-center rounded-xl bg-cream text-muted"><ImageIcon size={18} /></span>}
-                title={m.name}
-                subtitle={`${brandName(m.brand_id)} · ${m.release_year ?? '—'}`}
-                onClick={() => setDetail(m)} />
+          <Row key={m.id}
+               media={m.image_url
+                 ? <img src={m.image_url} alt="" className="h-10 w-10 rounded-xl object-contain" />
+                 : <span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-muted"><ImageIcon size={16} /></span>}
+               title={m.name}
+               subtitle={`${brandName(m.brand_id)} · ${catName(m.category_id)}`}
+               onClick={() => setDetail(m)} />
         ))}
-      </CardGrid>
+      </ItemList>
 
       {detail && (
         <Modal open onClose={() => setDetail(null)} size="md" title={detail.name}
@@ -465,7 +403,6 @@ function ModelsTab({ cats, lng, catName }: {
                           onDelete={() => confirmDelete(t, () => del.mutateAsync(detail.id)).then(() => setDetail(null))}
                           onEdit={() => { setEditing(detail); setDetail(null); }} />}>
           <div className="space-y-2 text-sm">
-            <KV k={t('platformCatalog.year', 'Yil')} v={String(detail.release_year ?? '—')} />
             <KV k={t('platformCatalog.brands', 'Brend')} v={brandName(detail.brand_id)} />
             <KV k={t('platformCatalog.categories', 'Kategoriya')} v={catName(detail.category_id)} />
             {Object.keys(detail.attributes_template ?? {}).length > 0 && (
@@ -500,7 +437,6 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
   const [catId, setCatId] = useState('');
   const [brandId, setBrandId] = useState('');
   const [name, setName] = useState('');
-  const [year, setYear] = useState<number | ''>('');
   const [image, setImage] = useState('');
   const [variants, setVariants] = useState<Record<string, string[]>>({});
   const [err, setErr] = useState<string | null>(null);
@@ -510,12 +446,12 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
     setErr(null);
     if (editing) {
       setCatId(editing.category_id ?? ''); setBrandId(editing.brand_id);
-      setName(editing.name); setYear(editing.release_year ?? ''); setImage(editing.image_url ?? '');
+      setName(editing.name); setImage(editing.image_url ?? '');
       api.get(`/catalog/models/${editing.id}`)
         .then((r) => setVariants((r.data as { attributes_template?: Record<string, string[]> }).attributes_template ?? {}))
         .catch(() => setVariants({}));
     } else {
-      setCatId(''); setBrandId(''); setName(''); setYear(''); setImage(''); setVariants({});
+      setCatId(''); setBrandId(''); setName(''); setImage(''); setVariants({});
     }
   }, [open, editing]);
 
@@ -543,7 +479,6 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
     try {
       const body = {
         brand_id: brandId, category_id: catId, slug, name: name.trim(),
-        release_year: year === '' ? null : Number(year),
         image_url: image.trim() || null, attributes_template: tpl,
       };
       if (editing) await update.mutateAsync({ id: editing.id, body });
@@ -575,9 +510,6 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
         </Field>
         <Field label={t('platformCatalog.modelName')} required>
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="iPhone 15 Pro" />
-        </Field>
-        <Field label={t('platformCatalog.year')}>
-          <input type="number" className={inputCls} value={year} onChange={(e) => setYear(e.target.value === '' ? '' : Number(e.target.value))} placeholder="2024" />
         </Field>
         <div className="md:col-span-2">
           <Field label={t('platformCatalog.imageUrl', 'Rasm (havola)')}>

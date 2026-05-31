@@ -93,8 +93,14 @@ export default function PlatformPlansPage() {
             </div>
 
             <div className="mt-4 flex items-baseline gap-1 font-mono">
-              <span className="text-[26px] font-semibold tabular-nums tracking-tight">{money(p.price_monthly)}</span>
-              <span className="text-xs text-muted">UZS/{t('platformPlans.perMonthShort', 'oy')}</span>
+              {p.is_contact_sales ? (
+                <span className="text-[20px] font-semibold tracking-tight">{t('platformPlans.contactPrice', 'Kelishiladi')}</span>
+              ) : (
+                <>
+                  <span className="text-[26px] font-semibold tabular-nums tracking-tight">{money(p.price_monthly)}</span>
+                  <span className="text-xs text-muted">UZS/{t('platformPlans.perMonthShort', 'oy')}</span>
+                </>
+              )}
             </div>
             <div className="mt-1 text-[12px] text-muted">
               {p.max_active_installments != null

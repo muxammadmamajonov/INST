@@ -1,0 +1,82 @@
+import { useTranslation } from 'react-i18next';
+import { Check, SlidersHorizontal, X } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
+import { isInsideTelegramClient } from '@/lib/telegram';
+
+/** A "Filtr" trigger button with an active-count badge. */
+export function FilterButton({ count, onClick, label }: { count: number; onClick: () => void; label?: string }) {
+  const { t } = useTranslation();
+  return (
+    <button onClick={onClick}
+            className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink-soft hover:border-ink/30 hover:text-ink">
+      <SlidersHorizontal size={15} />
+      {label ?? t('common.filter', 'Filtr')}
+      {count > 0 && (
+        <span className="grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold text-white">{count}</span>
+      )}
+    </button>
+  );
+}
+
+/** Right-side slide-in filter panel (works on mobile). Children are the filter
+ *  controls; the footer has Clear + Apply. */
+export function FilterDrawer({ open, onClose, onClear, children, title }: {
+  open: boolean; onClose: () => void; onClear?: () => void; children: React.ReactNode; title?: string;
+}) {
+  const { t } = useTranslation();
+  if (!open) return null;
+  // Clear Telegram's floating controls at the very top.
+  const topPad = isInsideTelegramClient() ? 'calc(env(safe-area-inset-top) + 3.75rem)' : '0px';
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
+      <button className="absolute inset-0 bg-ink/30 backdrop-blur-sm" aria-label={t('common.close', 'Yopish')} onClick={onClose} />
+      <aside className="relative flex h-full w-[min(22rem,92vw)] flex-col border-l border-line bg-cream shadow-pop"
+             style={{ paddingTop: topPad }}>
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+          <h2 className="text-base font-semibold">{title ?? t('common.filter', 'Filtr')}</h2>
+          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl border border-line text-ink-soft hover:text-ink">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex items-center justify-between gap-2 border-t border-line px-5 py-3">
+          <Button variant="ghost" size="md" onClick={onClear}>{t('common.clear', 'Tozalash')}</Button>
+          <Button variant="primary" size="md" onClick={onClose}>{t('common.apply', 'Qo‘llash')}</Button>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+/** A labelled group of checkable option rows (no dropdown). */
+export function CheckGroup({ label, options, value, onChange }: {
+  label: string;
+  options: { value: string; label: string }[];
+  value: string[];
+  onChange: (v: string[]) => void;
+}) {
+  const toggle = (v: string) =>
+    onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
+  return (
+    <div>
+      <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{label}</div>
+      <div className="space-y-1">
+        {options.map((o) => {
+          const sel = value.includes(o.value);
+          return (
+            <button key={o.value} type="button" onClick={() => toggle(o.value)}
+                    className={cn('flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm transition',
+                      sel ? 'border-ink bg-ink/5 text-ink' : 'border-line text-ink-soft hover:border-ink/30')}>
+              <span className="min-w-0 truncate">{o.label}</span>
+              <span className={cn('grid h-4 w-4 shrink-0 place-items-center rounded border', sel ? 'border-ink bg-ink text-white' : 'border-line')}>
+                {sel && <Check size={12} />}
+              </span>
+            </button>
+          );
+        })}
+        {options.length === 0 && <div className="text-[12px] text-muted">—</div>}
+      </div>
+    </div>
+  );
+}

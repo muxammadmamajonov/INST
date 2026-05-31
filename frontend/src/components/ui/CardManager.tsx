@@ -1,80 +1,211 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CreditCard, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Check, Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { inputCls } from '@/components/ui/Modal';
+import { cn } from '@/lib/cn';
+import humoLogo from '@/assets/card-schemes/humo.png';
+import uzcardLogo from '@/assets/card-schemes/uzcard.png';
+import visaLogo from '@/assets/card-schemes/visa.png';
+import unionpayLogo from '@/assets/card-schemes/unionpay.png';
+import mastercardLogo from '@/assets/card-schemes/mastercard.png';
+import mirLogo from '@/assets/card-schemes/mir.png';
+import maestroLogo from '@/assets/card-schemes/maestro.png';
 
 export interface PayoutCard {
   id: string;
   number: string;          // digits only, full PAN (receiving card, shown to payers)
   holder?: string;
-  expiry?: string;         // "MM/YY"
-  scheme?: string;         // uzcard | humo | visa | mastercard | ...
-  bank?: string;
+  scheme?: string;         // uzcard | humo | visa | mastercard | unionpay | ...
+  bank?: string;           // issuing bank name (Aloqabank, TBC, …)
 }
 
 const onlyDigits = (s: string) => s.replace(/\D/g, '');
 const groups = (digits: string) => digits.replace(/(.{4})/g, '$1 ').trim();
 const rid = () => Math.random().toString(36).slice(2, 10);
 
-// Uzbek national schemes aren't in binlist; detect them locally by prefix.
+// Local prefix detection — used only as an offline fallback for the scheme.
 function localScheme(digits: string): string | null {
   if (digits.startsWith('8600') || digits.startsWith('5614')) return 'uzcard';
   if (digits.startsWith('9860')) return 'humo';
+  if (digits.startsWith('62') || digits.startsWith('81')) return 'unionpay';
+  if (/^220[0-4]/.test(digits)) return 'mir';
+  if (/^(5018|5020|5038|5893|6304|6759|676[0-3])/.test(digits)) return 'maestro';
   if (digits.startsWith('4')) return 'visa';
   if (/^5[1-5]/.test(digits)) return 'mastercard';
   return null;
 }
 
+// binlist returns scheme names like "humocard"/"uzcard"/"unionpay" — normalise
+// to the keys our card designs use.
+function normScheme(s?: string): string | undefined {
+  if (!s) return undefined;
+  const v = s.toLowerCase();
+  if (v.startsWith('humo')) return 'humo';
+  if (v.startsWith('uzcard')) return 'uzcard';
+  if (v.includes('union')) return 'unionpay';
+  if (v.includes('maestro')) return 'maestro';
+  if (v.startsWith('mir')) return 'mir';
+  if (v.includes('visa')) return 'visa';
+  if (v.includes('master')) return 'mastercard';
+  return v;
+}
+
+// Cache BIN lookups by 8-digit prefix so retyping a card doesn't re-hit binlist.
+const binCache = new Map<string, { scheme?: string; bank?: string }>();
+
+/** Scheme + issuing-bank lookup via binlist. binlist DOES cover the Uzbek
+ *  schemes (UZCARD → e.g. "Nbu", HUMO → e.g. "Ipoteka Bank"), so we always
+ *  query it; local prefix detection is only an offline scheme fallback. We
+ *  never invent a bank name — if binlist has none, bank stays empty. */
 async function lookupBin(digits: string): Promise<{ scheme?: string; bank?: string }> {
+  const bin = digits.slice(0, 8);
+  const cached = binCache.get(bin);
+  if (cached) return cached;
   const local = localScheme(digits);
-  // For UZCARD/HUMO, binlist has nothing useful — return the local scheme only.
-  if (local === 'uzcard' || local === 'humo') return { scheme: local };
   try {
-    const res = await fetch(`https://lookup.binlist.net/${digits.slice(0, 8)}`, {
+    const res = await fetch(`https://lookup.binlist.net/${bin}`, {
       headers: { 'Accept-Version': '3' },
     });
     if (!res.ok) return { scheme: local ?? undefined };
     const j = (await res.json()) as { scheme?: string; bank?: { name?: string } };
-    return { scheme: j.scheme || local || undefined, bank: j.bank?.name };
+    const out = { scheme: normScheme(j.scheme) || local || undefined, bank: j.bank?.name };
+    binCache.set(bin, out);
+    return out;
   } catch {
     return { scheme: local ?? undefined };
   }
 }
 
-const SCHEME_STYLE: Record<string, string> = {
-  uzcard: 'bg-[#1e3a8a] text-white',
-  humo:   'bg-[#0d9488] text-white',
-  visa:   'bg-[#1a1f71] text-white',
-  mastercard: 'bg-[#eb001b] text-white',
+interface SchemeStyle {
+  bg: string;        // card background (CSS gradient)
+  light?: boolean;   // light card → use dark text
+  logo?: string;     // network logo, bundled internally
+  logoH: number;     // rendered logo height in px
+}
+
+// Each scheme gets a distinct, brand-appropriate card whose background is chosen
+// to make its (internally bundled) logo read clearly — the logo sits directly on
+// the card like a real one, no white chips.
+const SCHEMES: Record<string, SchemeStyle> = {
+  uzcard:     { bg: 'linear-gradient(135deg,#eef1f7 0%,#cfd8ea 55%,#aebbd8 100%)', light: true, logo: uzcardLogo, logoH: 40 },
+  humo:       { bg: 'linear-gradient(135deg,#0fa192 0%,#0a6c64 55%,#063f3a 100%)', logo: humoLogo, logoH: 26 },
+  visa:       { bg: 'linear-gradient(135deg,#243b8f 0%,#16265f 55%,#0a1640 100%)', logo: visaLogo, logoH: 26 },
+  mastercard: { bg: 'linear-gradient(135deg,#34353b 0%,#1a1b1f 60%,#050507 100%)', logo: mastercardLogo, logoH: 30 },
+  unionpay:   { bg: 'linear-gradient(135deg,#2a416f 0%,#1a2a50 55%,#0d1730 100%)', logo: unionpayLogo, logoH: 26 },
+  mir:        { bg: 'linear-gradient(135deg,#33414f 0%,#1d2733 55%,#0e151e 100%)', logo: mirLogo, logoH: 22 },
+  maestro:    { bg: 'linear-gradient(135deg,#2c3340 0%,#181c24 60%,#0a0d12 100%)', logo: maestroLogo, logoH: 30 },
+  default:    { bg: 'linear-gradient(135deg,#3a3f47 0%,#23262b 100%)', logoH: 26 },
 };
 
-function SchemeChip({ scheme }: { scheme?: string }) {
-  if (!scheme) return null;
+/** EMV contact chip — gold, with the characteristic contact pads. */
+function Chip({ className }: { className?: string }) {
   return (
-    <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${SCHEME_STYLE[scheme] ?? 'bg-ink text-white'}`}>
-      {scheme}
-    </span>
+    <svg viewBox="0 0 40 31" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="emvchip" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#e9c976" />
+          <stop offset="1" stopColor="#b8923f" />
+        </linearGradient>
+      </defs>
+      <rect x="0.5" y="0.5" width="39" height="30" rx="5" fill="url(#emvchip)" stroke="#9c7a35" strokeWidth="0.75" />
+      <g stroke="#9c7a35" strokeWidth="1" opacity="0.7" fill="none">
+        <line x1="13" y1="0" x2="13" y2="31" />
+        <line x1="27" y1="0" x2="27" y2="31" />
+        <line x1="0" y1="11" x2="40" y2="11" />
+        <line x1="0" y1="20" x2="40" y2="20" />
+        <rect x="13" y="11" width="14" height="9" />
+      </g>
+    </svg>
+  );
+}
+
+/** A realistic bank-card tile at true ID-1 proportions (85.6×54mm ≈ 1.586:1).
+ *  Tap anywhere to copy the card number. */
+export function BankCard({ card, onDelete }: { card: PayoutCard; onDelete?: () => void }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const s = SCHEMES[card.scheme ?? ''] ?? SCHEMES.default;
+  const dark = !s.light;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(card.number);
+      setCopied(true); setTimeout(() => setCopied(false), 1500);
+    } catch { /* clipboard blocked — no-op */ }
+  };
+
+  return (
+    <div className="relative">
+      <button
+        type="button" onClick={copy} style={{ background: s.bg }}
+        className={cn(
+          'block w-full overflow-hidden rounded-2xl text-left shadow-card transition active:scale-[0.99]',
+          'aspect-[1.586/1] p-[5.5%]',
+          dark ? 'text-white' : 'text-[#1b2436]',
+        )}
+      >
+        <div className="flex h-full flex-col justify-between">
+          {/* Top: bank name + EMV chip */}
+          <div className="flex items-start justify-between gap-2">
+            <span className={cn('truncate text-[13px] font-semibold uppercase tracking-wide sm:text-sm',
+                                 dark ? 'text-white/90' : 'text-[#1b2436]/80')}>
+              {card.bank || ' '}
+            </span>
+            <Chip className="h-[34px] w-[44px] shrink-0 drop-shadow-sm" />
+          </div>
+
+          {/* Middle: card number */}
+          <div className="font-mono text-[clamp(15px,5.2vw,21px)] tabular-nums tracking-[0.16em]">
+            {groups(card.number) || '•••• •••• •••• ••••'}
+          </div>
+
+          {/* Bottom: holder + network logo */}
+          <div className="flex items-end justify-between gap-3">
+            <span className={cn('min-w-0 flex-1 truncate text-[11px] uppercase tracking-wide sm:text-[12px]',
+                                 dark ? 'text-white/75' : 'text-[#1b2436]/65')}>
+              {card.holder || (copied
+                ? t('common.copied', 'Nusxalandi')
+                : t('cards.tapCopy', 'Nusxalash uchun bosing'))}
+            </span>
+            {s.logo
+              ? <img src={s.logo} alt={card.scheme ?? ''} style={{ height: s.logoH }}
+                     className="w-auto shrink-0 object-contain drop-shadow-sm" draggable={false} />
+              : null}
+          </div>
+        </div>
+      </button>
+
+      {copied && (
+        <span className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+          <Check size={11} className="mr-1 inline" />{t('common.copied', 'Nusxalandi')}
+        </span>
+      )}
+      {onDelete && (
+        <button type="button" onClick={onDelete} title={t('common.delete', "O'chirish")}
+                className="absolute right-2.5 top-2.5 grid h-7 w-7 place-items-center rounded-lg bg-black/25 text-white backdrop-blur-sm hover:bg-black/45">
+          <Trash2 size={13} />
+        </button>
+      )}
+    </div>
   );
 }
 
 interface Props {
   cards: PayoutCard[];
   onChange: (cards: PayoutCard[]) => void;
-  /** Heading shown above the list (optional). */
   title?: string;
 }
 
-/** Reusable receiving-card manager: list saved cards (scheme + bank auto-detected
- *  via local prefix + binlist.net), add a new one, delete existing. Used for both
- *  the platform's billing cards and a tenant's customer-facing payout cards. */
+/** Receiving-card manager: shows saved cards as real bank-card tiles, with a
+ *  live preview while adding. Scheme is auto-detected; bank is auto-filled when
+ *  binlist knows it, otherwise typed. No expiry — these are payout cards. */
 export function CardManager({ cards, onChange, title }: Props) {
   const { t } = useTranslation();
   const [num, setNum] = useState('');
   const [holder, setHolder] = useState('');
-  const [expiry, setExpiry] = useState('');
+  const [bank, setBank] = useState<string | undefined>();   // auto from binlist only
   const [scheme, setScheme] = useState<string | undefined>();
-  const [bank, setBank] = useState<string | undefined>();
   const [looking, setLooking] = useState(false);
 
   const digits = onlyDigits(num);
@@ -83,79 +214,61 @@ export function CardManager({ cards, onChange, title }: Props) {
   const onNum = async (v: string) => {
     const d = onlyDigits(v).slice(0, 19);
     setNum(groups(d));
-    if (d.length >= 6) {
+    if (d.length >= 8) {
       setLooking(true);
-      const info = await lookupBin(d);
+      const info = await lookupBin(d);          // scheme + issuing bank, both auto
       setScheme(info.scheme);
       setBank(info.bank);
       setLooking(false);
+    } else if (d.length >= 1) {
+      setScheme(localScheme(d) ?? undefined);   // instant scheme from prefix; bank waits for BIN
+      setBank(undefined);
     } else {
       setScheme(undefined); setBank(undefined);
     }
   };
 
-  const onExpiry = (v: string) => {
-    const d = onlyDigits(v).slice(0, 4);
-    setExpiry(d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d);
-  };
-
   const add = () => {
     if (!canAdd) return;
-    onChange([...cards, { id: rid(), number: digits, holder: holder.trim() || undefined, expiry: expiry || undefined, scheme, bank }]);
-    setNum(''); setHolder(''); setExpiry(''); setScheme(undefined); setBank(undefined);
+    onChange([...cards, {
+      id: rid(), number: digits,
+      holder: holder.trim() || undefined,
+      bank: bank || undefined,
+      scheme,
+    }]);
+    setNum(''); setHolder(''); setBank(undefined); setScheme(undefined);
   };
 
   const remove = (id: string) => onChange(cards.filter((c) => c.id !== id));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {title && <div className="text-[11px] uppercase tracking-wider text-muted">{title}</div>}
 
       {cards.length > 0 && (
-        <ul className="space-y-2">
-          {cards.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3">
-              <CreditCard size={18} className="shrink-0 text-muted" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-[14px] tabular-nums tracking-wide">{groups(c.number)}</span>
-                  <SchemeChip scheme={c.scheme} />
-                </div>
-                <div className="mt-0.5 truncate text-[12px] text-muted">
-                  {[c.holder, c.bank, c.expiry].filter(Boolean).join(' · ') || '—'}
-                </div>
-              </div>
-              <button type="button" onClick={() => remove(c.id)} title={t('common.delete', "O'chirish")}
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]">
-                <Trash2 size={14} />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {cards.map((c) => <BankCard key={c.id} card={c} onDelete={() => remove(c.id)} />)}
+        </div>
       )}
 
-      {/* Add new card */}
+      {/* Add new card — live preview + inputs */}
       <div className="rounded-card border border-dashed border-line p-3">
-        <div className="relative">
-          <input
-            value={num} onChange={(e) => onNum(e.target.value)}
-            className={inputCls} inputMode="numeric" autoComplete="off"
-            placeholder="0000 0000 0000 0000"
-          />
-          <div className="absolute right-3 top-1/2 -translate-y-1/2">
-            {looking ? <Loader2 size={14} className="animate-spin text-muted" /> : <SchemeChip scheme={scheme} />}
-          </div>
+        <div className="mx-auto max-w-[340px]">
+          <BankCard card={{ id: 'preview', number: digits, holder, bank, scheme }} />
         </div>
-        {bank && <div className="mt-1 px-1 text-[12px] text-muted">{bank}</div>}
-        <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="mt-3 space-y-2">
+          <div className="relative">
+            <input value={num} onChange={(e) => onNum(e.target.value)}
+                   className={inputCls} inputMode="numeric" autoComplete="off"
+                   placeholder="0000 0000 0000 0000" />
+            {looking && <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted" />}
+          </div>
           <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
                  className={inputCls} placeholder={t('cards.holder', 'Karta egasi')} autoComplete="off" />
-          <input value={expiry} onChange={(e) => onExpiry(e.target.value)}
-                 className={inputCls} inputMode="numeric" placeholder={t('cards.expiry', 'OO/YY')} />
+          <Button variant="outline" size="md" className="w-full" type="button" disabled={!canAdd} onClick={add}>
+            <Plus size={14} /> {t('cards.add', "Karta qo'shish")}
+          </Button>
         </div>
-        <Button variant="outline" size="md" className="mt-2 w-full" type="button" disabled={!canAdd} onClick={add}>
-          <Plus size={14} /> {t('cards.add', "Karta qo'shish")}
-        </Button>
       </div>
     </div>
   );
