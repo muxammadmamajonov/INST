@@ -10,14 +10,18 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import current_user
+from app.api.tenant import resolve_tenant
+from app.core.security import current_user, decode_token
 from app.db import get_db
-from app.models import CatalogBrand, CatalogCategory, CatalogColor, CatalogModel, User
+from app.models import (
+    CatalogBrand, CatalogCategory, CatalogColor, CatalogModel, Tenant, TenantUser, User,
+)
 from app.models.enums import PlatformRole
 from app.services.media import upload_image as _store_image
 
@@ -27,6 +31,38 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 def _require_platform_admin(user: User) -> None:
     if user.platform_role not in (PlatformRole.super_admin, PlatformRole.support):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "platform_admin_only")
+
+
+def _slugify(s: str) -> str:
+    import re
+    return re.sub(r"-{2,}", "-", re.sub(r"[^a-z0-9]+", "-", s.lower().strip())).strip("-")[:80] or "model"
+
+
+async def _optional_tenant_id(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: str | None = Header(default=None),
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+) -> UUID | None:
+    """Resolve the caller's active tenant for catalog reads — best-effort, never
+    raises. Used so the picker can include a tenant's own *proposed* models
+    without leaking other tenants' proposals. Public/anonymous callers get None
+    (global catalog only)."""
+    if not authorization or not authorization.lower().startswith("bearer ") or not x_tenant_id:
+        return None
+    try:
+        uid = decode_token(authorization.split(" ", 1)[1]).get("sub")
+        tid = UUID(x_tenant_id)
+    except Exception:
+        return None
+    if not uid:
+        return None
+    member = (await db.execute(
+        select(TenantUser.id).where(
+            TenantUser.user_id == uid, TenantUser.tenant_id == tid,
+            TenantUser.is_active.is_(True),
+        )
+    )).first()
+    return tid if member else None
 
 
 @router.post("/upload-image")
@@ -163,11 +199,14 @@ async def list_brands_for_category(
 async def list_models_for_brand(
     brand_id: UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
+    tenant_id: Annotated[UUID | None, Depends(_optional_tenant_id)],
     category_id: UUID | None = None,
 ) -> list[dict]:
     q = select(CatalogModel).where(
         CatalogModel.brand_id == brand_id,
         CatalogModel.is_active.is_(True),
+        # Global models (tenant_id NULL) + the caller's own proposed models.
+        or_(CatalogModel.tenant_id.is_(None), CatalogModel.tenant_id == tenant_id),
     )
     if category_id is not None:
         q = q.where(CatalogModel.category_id == category_id)
@@ -187,7 +226,9 @@ async def list_models(
 ) -> list[dict]:
     """Flat model list for the platform Products subpage — filter by category /
     brand and free-text search the name/slug."""
-    query = select(CatalogModel)
+    # Flat list is platform-admin oriented but reachable by tenants; only show
+    # global models here (proposed models surface in the brand-scoped picker).
+    query = select(CatalogModel).where(CatalogModel.tenant_id.is_(None))
     if category_id is not None:
         query = query.where(CatalogModel.category_id == category_id)
     if brand_id is not None:
@@ -373,6 +414,64 @@ async def create_model(
     m = CatalogModel(**body.model_dump())
     db.add(m)
     await db.commit()
+    await db.refresh(m)
+    return _model_dict(m)
+
+
+class ModelProposeIn(BaseModel):
+    """A tenant adds a model that's missing from the global catalog (e.g. a
+    brand-new phone). It's saved as a tenant-scoped 'proposed' model — visible
+    only to that tenant until the platform promotes it to global."""
+    brand_id:            UUID
+    category_id:         UUID
+    name:                str = Field(min_length=1, max_length=120)
+    release_year:        int | None = None
+    attributes_template: dict = Field(default_factory=dict)
+
+
+@router.post("/models/propose", status_code=status.HTTP_201_CREATED)
+async def propose_model(
+    body: ModelProposeIn,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+) -> dict:
+    tenant, membership = ctx
+    brand = (await db.execute(
+        select(CatalogBrand).where(CatalogBrand.id == body.brand_id)
+    )).scalar_one_or_none()
+    if brand is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "brand_not_found")
+    cat = (await db.execute(
+        select(CatalogCategory).where(CatalogCategory.id == body.category_id)
+    )).scalar_one_or_none()
+    if cat is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "category_not_found")
+
+    slug = _slugify(body.name)
+    m = CatalogModel(
+        brand_id=body.brand_id, category_id=body.category_id,
+        slug=slug, name=body.name.strip(), release_year=body.release_year,
+        attributes_template=body.attributes_template or {},
+        tenant_id=tenant.id, status="proposed", proposed_by_user_id=membership.user_id,
+        is_active=True,
+    )
+    db.add(m)
+    try:
+        await db.commit()
+    except IntegrityError:
+        # This tenant already proposed a model with this slug under this brand —
+        # return the existing one so the picker can just select it.
+        await db.rollback()
+        existing = (await db.execute(
+            select(CatalogModel).where(
+                CatalogModel.brand_id == body.brand_id,
+                CatalogModel.slug == slug,
+                CatalogModel.tenant_id == tenant.id,
+            )
+        )).scalar_one_or_none()
+        if existing is not None:
+            return _model_dict(existing)
+        raise
     await db.refresh(m)
     return _model_dict(m)
 

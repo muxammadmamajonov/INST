@@ -22,7 +22,7 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -584,6 +584,7 @@ RECEIPT_ALLOWED_TYPES = {"image/jpeg", "image/png", "image/heic", "image/webp"}
 
 @router.post("/payments/upload-receipt", dependencies=[payment_init_limit()])
 async def upload_receipt(
+    background: BackgroundTasks,
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     installment_id: Annotated[UUID, Form()],
@@ -603,7 +604,7 @@ async def upload_receipt(
     Tenant approves via the existing `/tenant/payments/{id}/approve`
     endpoint (Round 17.4 — already wired).
     """
-    from app.services.notifications import notify_tenant_target
+    from app.services.notifications import notify_tenant_target_bg
 
     if file.content_type not in RECEIPT_ALLOWED_TYPES:
         raise HTTPException(
@@ -648,28 +649,20 @@ async def upload_receipt(
     await db.commit()
     await db.refresh(payment)
 
-    # Notify tenant owner — Telegram message with the customer name + amount
-    # and a deep-link to the approval page.
-    approve_url = (
-        f"{app_settings.frontend_url.rstrip('/')}/uz/tenant/installments"
-        # The tenant UI lists pending receipts on the installments page;
-        # we don't have a per-payment screen yet so we point at the listing.
+    # Notify the tenant owner in the BACKGROUND — the customer gets an instant
+    # response instead of waiting on the owner's Telegram round-trip(s).
+    approve_url = f"{app_settings.frontend_url.rstrip('/')}/uz/tenant/installments"
+    background.add_task(
+        notify_tenant_target_bg,
+        tenant_id=inst.tenant_id,
+        kind="receipt.uploaded",
+        title="📸 Yangi chek",
+        body=(
+            f"{customer.full_name or 'Mijoz'} {amount:,.0f} so'm chek yubordi.\n"
+            f"Shartnoma: {inst.contract_number or inst.id}\n"
+            f"Tasdiqlash: {approve_url}"
+        ),
     )
-    try:
-        await notify_tenant_target(
-            db,
-            tenant_id=inst.tenant_id,
-            kind="receipt.uploaded",
-            title="📸 Yangi chek",
-            body=(
-                f"{customer.full_name or 'Mijoz'} {amount:,.0f} so'm chek yubordi.\n"
-                f"Shartnoma: {inst.contract_number or inst.id}\n"
-                f"Tasdiqlash: {approve_url}"
-            ),
-        )
-    except Exception:  # noqa: BLE001
-        # Notification failures shouldn't block the upload.
-        pass
 
     return {
         "payment_id":         str(payment.id),

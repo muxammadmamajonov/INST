@@ -14,6 +14,7 @@ cron's job. This is the pure "send" primitive.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 from uuid import UUID
@@ -72,12 +73,15 @@ async def send_to_telegram(
             InlineKeyboardButton(text=label, url=url),
         ]])
     try:
-        if photo_url:
-            await bot.send_photo(chat_id, photo=photo_url, caption=text, reply_markup=markup)
-        else:
-            await bot.send_message(chat_id, text=text, reply_markup=markup)
+        # Hard timeout so a slow/unreachable Telegram API never hangs a request
+        # (notifications are best-effort; the caller shouldn't wait forever).
+        async with asyncio.timeout(8):
+            if photo_url:
+                await bot.send_photo(chat_id, photo=photo_url, caption=text, reply_markup=markup)
+            else:
+                await bot.send_message(chat_id, text=text, reply_markup=markup)
         return True
-    except TelegramAPIError as e:
+    except (TelegramAPIError, asyncio.TimeoutError) as e:
         log.warning("notifications.send_failed chat=%s err=%s", chat_id, e)
         return False
 
@@ -165,3 +169,20 @@ async def notify_tenant_target(
         if await send_to_telegram(chat, full, photo_url=photo_url):
             ok += 1
     return ok
+
+
+async def notify_tenant_target_bg(
+    *, tenant_id: UUID, kind: str, title: str, body: str, photo_url: str | None = None,
+) -> None:
+    """Background-safe variant: opens its own DB session so it can run *after*
+    the HTTP response is sent (FastAPI BackgroundTasks). Keeps Telegram latency
+    off the request's critical path — e.g. a customer uploading a cash receipt
+    gets an instant response instead of waiting on the owner's Telegram send."""
+    from app.db import SessionLocal
+    try:
+        async with SessionLocal() as db:
+            await notify_tenant_target(
+                db, tenant_id=tenant_id, kind=kind, title=title, body=body, photo_url=photo_url,
+            )
+    except Exception:  # background best-effort; never crash the worker
+        log.exception("notifications.bg_failed tenant=%s kind=%s", tenant_id, kind)
