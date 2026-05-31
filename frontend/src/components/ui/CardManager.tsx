@@ -17,7 +17,7 @@ const onlyDigits = (s: string) => s.replace(/\D/g, '');
 const groups = (digits: string) => digits.replace(/(.{4})/g, '$1 ').trim();
 const rid = () => Math.random().toString(36).slice(2, 10);
 
-// National schemes aren't in binlist; detect them locally by prefix.
+// Local prefix detection — used only as an offline fallback for the scheme.
 function localScheme(digits: string): string | null {
   if (digits.startsWith('8600') || digits.startsWith('5614')) return 'uzcard';
   if (digits.startsWith('9860')) return 'humo';
@@ -26,19 +26,39 @@ function localScheme(digits: string): string | null {
   return null;
 }
 
-/** Best-effort scheme + bank lookup. UZCARD/HUMO aren't in binlist, so the bank
- *  is left for the user to type (we never guess a bank name). Visa/Mastercard
- *  fall back to binlist for the issuing bank. */
+// binlist returns scheme names like "humocard"/"uzcard"/"visa" — normalise to
+// the keys our gradients/labels use.
+function normScheme(s?: string): string | undefined {
+  if (!s) return undefined;
+  const v = s.toLowerCase();
+  if (v.startsWith('humo')) return 'humo';
+  if (v.startsWith('uzcard')) return 'uzcard';
+  if (v.includes('visa')) return 'visa';
+  if (v.includes('master')) return 'mastercard';
+  return v;
+}
+
+// Cache BIN lookups by 8-digit prefix so retyping a card doesn't re-hit binlist.
+const binCache = new Map<string, { scheme?: string; bank?: string }>();
+
+/** Scheme + issuing-bank lookup via binlist. binlist DOES cover the Uzbek
+ *  schemes (UZCARD → e.g. "Nbu", HUMO → e.g. "Ipoteka Bank"), so we always
+ *  query it; local prefix detection is only an offline scheme fallback. We
+ *  never invent a bank name — if binlist has none, bank stays empty. */
 async function lookupBin(digits: string): Promise<{ scheme?: string; bank?: string }> {
+  const bin = digits.slice(0, 8);
+  const cached = binCache.get(bin);
+  if (cached) return cached;
   const local = localScheme(digits);
-  if (local === 'uzcard' || local === 'humo') return { scheme: local };
   try {
-    const res = await fetch(`https://lookup.binlist.net/${digits.slice(0, 8)}`, {
+    const res = await fetch(`https://lookup.binlist.net/${bin}`, {
       headers: { 'Accept-Version': '3' },
     });
     if (!res.ok) return { scheme: local ?? undefined };
     const j = (await res.json()) as { scheme?: string; bank?: { name?: string } };
-    return { scheme: j.scheme || local || undefined, bank: j.bank?.name };
+    const out = { scheme: normScheme(j.scheme) || local || undefined, bank: j.bank?.name };
+    binCache.set(bin, out);
+    return out;
   } catch {
     return { scheme: local ?? undefined };
   }
@@ -117,12 +137,15 @@ export function CardManager({ cards, onChange, title }: Props) {
   const onNum = async (v: string) => {
     const d = onlyDigits(v).slice(0, 19);
     setNum(groups(d));
-    if (d.length >= 6) {
+    if (d.length >= 8) {
       setLooking(true);
-      const info = await lookupBin(d);          // scheme + bank, both auto
+      const info = await lookupBin(d);          // scheme + issuing bank, both auto
       setScheme(info.scheme);
       setBank(info.bank);
       setLooking(false);
+    } else if (d.length >= 1) {
+      setScheme(localScheme(d) ?? undefined);   // instant scheme from prefix; bank waits for BIN
+      setBank(undefined);
     } else {
       setScheme(undefined); setBank(undefined);
     }
