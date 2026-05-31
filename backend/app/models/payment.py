@@ -1,18 +1,24 @@
 """Payments (receipts) + per-tenant provider credentials."""
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import (
-    JSON, Boolean, ForeignKey, Index, LargeBinary, String, UniqueConstraint, text,
+    JSON,
+    Boolean,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    String,
+    UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-from .base import TimestampMixin, money, uuid_pk
+from .base import TimestampMixin, dt_aware, money, uuid_pk
 from .enums import PaymentMethod, PaymentProvider, PaymentStatus, pg_enum
 
 if TYPE_CHECKING:
@@ -49,21 +55,21 @@ class Payment(Base, TimestampMixin):
     external_ref: Mapped[str | None] = mapped_column(String(128), index=True)
     provider_payload: Mapped[dict | None] = mapped_column(JSON)
 
-    paid_at: Mapped[datetime | None]
+    paid_at: Mapped[dt_aware]
     submitted_by_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
     )
     approved_by_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
     )
-    approved_at: Mapped[datetime | None]
+    approved_at: Mapped[dt_aware]
     notes: Mapped[str | None] = mapped_column(String(500))
 
-    tenant: Mapped["Tenant"] = relationship()
-    installment: Mapped["Installment"] = relationship(back_populates="payments")
-    customer: Mapped["Customer"] = relationship()
-    submitted_by: Mapped["User | None"] = relationship(foreign_keys=[submitted_by_user_id])
-    approved_by: Mapped["User | None"] = relationship(foreign_keys=[approved_by_user_id])
+    tenant: Mapped[Tenant] = relationship()
+    installment: Mapped[Installment] = relationship(back_populates="payments")
+    customer: Mapped[Customer] = relationship()
+    submitted_by: Mapped[User | None] = relationship(foreign_keys=[submitted_by_user_id])
+    approved_by: Mapped[User | None] = relationship(foreign_keys=[approved_by_user_id])
 
     __table_args__ = (
         # Provider transaction ids must be unique (cash payments leave it NULL;

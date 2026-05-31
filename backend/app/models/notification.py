@@ -1,7 +1,6 @@
 """In-app notifications (bell icon in the topbar)."""
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -10,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 
-from .base import TimestampMixin, uuid_pk
+from .base import TimestampMixin, dt_aware, uuid_pk
 
 if TYPE_CHECKING:
     pass
@@ -30,4 +29,4 @@ class Notification(Base, TimestampMixin):
     title: Mapped[str] = mapped_column(String(160), nullable=False)
     body: Mapped[str | None] = mapped_column(String(1000))
     link: Mapped[str | None] = mapped_column(String(500))
-    read_at: Mapped[datetime | None]
+    read_at: Mapped[dt_aware]

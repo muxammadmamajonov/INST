@@ -19,6 +19,10 @@ uuid_pk = Annotated[
 uuid_fk = Annotated[UUID, mapped_column(PgUUID(as_uuid=True))]
 
 money = Annotated[Decimal, mapped_column(Numeric(14, 2), default=Decimal("0"))]
+# Nullable, timezone-aware event timestamp. The app always writes UTC-aware
+# datetimes; a naive column makes asyncpg reject the bind. Use this for every
+# *_at event column so the whole schema is consistently tz-aware.
+dt_aware = Annotated[datetime | None, mapped_column(DateTime(timezone=True))]
 text_short = Annotated[str, mapped_column(String(120))]
 slug_t = Annotated[str, mapped_column(String(64))]
 phone_t = Annotated[str | None, mapped_column(String(32))]
@@ -55,6 +59,14 @@ class SoftDeleteMixin:
 telegram_id_t = Annotated[int | None, mapped_column(BigInteger, index=True, unique=False)]
 
 __all__ = (
-    "uuid_pk", "uuid_fk", "money", "text_short", "slug_t", "phone_t",
-    "TimestampMixin", "SoftDeleteMixin", "telegram_id_t",
+    "SoftDeleteMixin",
+    "TimestampMixin",
+    "dt_aware",
+    "money",
+    "phone_t",
+    "slug_t",
+    "telegram_id_t",
+    "text_short",
+    "uuid_fk",
+    "uuid_pk",
 )

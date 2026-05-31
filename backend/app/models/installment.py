@@ -1,7 +1,7 @@
 """Installment plans + their per-month schedule items."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-from .base import TimestampMixin, money, uuid_pk
+from .base import TimestampMixin, dt_aware, money, uuid_pk
 from .enums import InstallmentStatus, pg_enum
 
 if TYPE_CHECKING:
@@ -60,17 +60,17 @@ class Installment(Base, TimestampMixin):
 
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     next_due_date: Mapped[date | None] = mapped_column(Date, index=True)
-    closed_at: Mapped[datetime | None]
+    closed_at: Mapped[dt_aware]
 
     notes: Mapped[str | None] = mapped_column(String(1500))
 
-    tenant: Mapped["Tenant"] = relationship(back_populates="installments")
-    customer: Mapped["Customer"] = relationship(back_populates="installments")
-    sold_by: Mapped["User | None"] = relationship()
-    items: Mapped[list["InstallmentItem"]] = relationship(
+    tenant: Mapped[Tenant] = relationship(back_populates="installments")
+    customer: Mapped[Customer] = relationship(back_populates="installments")
+    sold_by: Mapped[User | None] = relationship()
+    items: Mapped[list[InstallmentItem]] = relationship(
         back_populates="installment", cascade="all, delete-orphan",
     )
-    payments: Mapped[list["Payment"]] = relationship(
+    payments: Mapped[list[Payment]] = relationship(
         back_populates="installment", cascade="all, delete-orphan",
     )
 
@@ -99,5 +99,5 @@ class InstallmentItem(Base, TimestampMixin):
     unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     line_total: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
 
-    installment: Mapped["Installment"] = relationship(back_populates="items")
-    product: Mapped["Product | None"] = relationship()
+    installment: Mapped[Installment] = relationship(back_populates="items")
+    product: Mapped[Product | None] = relationship()

@@ -1,7 +1,6 @@
 """Broadcasts — tenant or platform-wide messages delivered via the bot."""
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -10,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-from .base import TimestampMixin, uuid_pk
+from .base import TimestampMixin, dt_aware, uuid_pk
 from .enums import BroadcastStatus, BroadcastTarget, pg_enum
 
 if TYPE_CHECKING:
@@ -41,9 +40,9 @@ class Broadcast(Base, TimestampMixin):
         pg_enum(BroadcastStatus, "broadcast_status"),
         default=BroadcastStatus.draft, nullable=False, index=True,
     )
-    scheduled_at: Mapped[datetime | None]
-    started_at: Mapped[datetime | None]
-    finished_at: Mapped[datetime | None]
+    scheduled_at: Mapped[dt_aware]
+    started_at: Mapped[dt_aware]
+    finished_at: Mapped[dt_aware]
     sent_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     failed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
@@ -51,7 +50,7 @@ class Broadcast(Base, TimestampMixin):
         ForeignKey("users.id", ondelete="SET NULL"),
     )
 
-    recipients: Mapped[list["BroadcastRecipient"]] = relationship(
+    recipients: Mapped[list[BroadcastRecipient]] = relationship(
         back_populates="broadcast", cascade="all, delete-orphan",
     )
 
@@ -68,8 +67,8 @@ class BroadcastRecipient(Base):
     )
     telegram_id: Mapped[int | None]
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
-    delivered_at: Mapped[datetime | None]
+    delivered_at: Mapped[dt_aware]
     error: Mapped[str | None] = mapped_column(String(500))
 
-    broadcast: Mapped["Broadcast"] = relationship(back_populates="recipients")
-    customer: Mapped["Customer | None"] = relationship()
+    broadcast: Mapped[Broadcast] = relationship(back_populates="recipients")
+    customer: Mapped[Customer | None] = relationship()

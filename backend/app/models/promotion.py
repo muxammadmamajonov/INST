@@ -1,7 +1,6 @@
 """Platform-side growth machinery — promo codes, referrals, ad campaigns."""
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -11,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 
-from .base import TimestampMixin, money, uuid_pk
+from .base import TimestampMixin, dt_aware, money, uuid_pk
 
 if TYPE_CHECKING:
     pass
@@ -28,8 +27,8 @@ class PromoCode(Base, TimestampMixin):
     max_uses: Mapped[int | None] = mapped_column(Integer)
     used_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     plan_id: Mapped[UUID | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"))
-    valid_from: Mapped[datetime | None]
-    valid_until: Mapped[datetime | None]
+    valid_from: Mapped[dt_aware]
+    valid_until: Mapped[dt_aware]
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
@@ -59,6 +58,6 @@ class AdCampaign(Base, TimestampMixin):
     spent: Mapped[money]
     leads_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     converted_tenants: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    started_at: Mapped[datetime | None]
-    ended_at: Mapped[datetime | None]
+    started_at: Mapped[dt_aware]
+    ended_at: Mapped[dt_aware]
     notes: Mapped[str | None] = mapped_column(String(1000))

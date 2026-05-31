@@ -8,7 +8,7 @@ tenant raised them. See ``app/services/risk.py``.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-from .base import TimestampMixin, uuid_pk
+from .base import TimestampMixin, dt_aware, uuid_pk
 from .enums import RiskSeverity, RiskSignalSource, RiskSignalStatus, pg_enum
 
 if TYPE_CHECKING:
@@ -62,9 +62,9 @@ class CustomerRiskSignal(Base, TimestampMixin):
     # job promotes ``pending_appeal`` → ``published``.
     appeal_deadline: Mapped[date | None] = mapped_column(Date)
     # Optional natural expiry (e.g. signals age out after N months).
-    expires_at: Mapped[datetime | None]
+    expires_at: Mapped[dt_aware]
 
     # Non-PII evidence: {"days_overdue": 63, "remaining": "2550000", ...}.
     evidence_json: Mapped[dict] = mapped_column(JSON, default=dict)
 
-    source_tenant: Mapped["Tenant | None"] = relationship()
+    source_tenant: Mapped[Tenant | None] = relationship()
