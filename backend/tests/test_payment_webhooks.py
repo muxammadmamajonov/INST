@@ -17,6 +17,7 @@ from app.api.webhooks.click import _click_sign
 from app.api.webhooks.payme import (
     ERR_AUTH,
     ERR_TRANSACTION_NOT_FOUND,
+    STATE_COMPLETED,
     _cancel_transaction,
     _check_transaction,
     _now_ms,
@@ -25,6 +26,7 @@ from app.api.webhooks.payme import (
     _rpc_error,
     _rpc_result,
 )
+from app.models.enums import PaymentStatus
 
 # ── Click ────────────────────────────────────────────────────────────────
 
@@ -161,6 +163,34 @@ def test_payme_check_rejects_cross_tenant() -> None:
     ts, db = _cross_tenant_payment()
     res = asyncio.run(_check_transaction(db, ts, "rpc-1", {"id": "tx-1"}))
     assert res["error"]["code"] == ERR_TRANSACTION_NOT_FOUND
+
+
+# ── C5 — idempotency / double-credit guard ────────────────────────────────
+
+def test_payme_perform_idempotent_when_already_approved() -> None:
+    """An already-approved payment must short-circuit (no second counter bump)
+    rather than re-applying. Combined with row-locking this is what prevents
+    Payme's aggressive retries from double-crediting an installment."""
+    import datetime as _dt
+
+    ts = _Obj(tenant_id="tenant-A")
+    pay = _Obj(
+        tenant_id="tenant-A", external_ref="tx-1", id="pay-1",
+        status=PaymentStatus.approved,
+        paid_at=_dt.datetime(2026, 1, 1, tzinfo=_dt.UTC),
+    )
+    res = asyncio.run(_perform_transaction(_FakeDB(pay), ts, "rpc-1", {"id": "tx-1"}))
+    assert "error" not in res
+    assert res["result"]["state"] == STATE_COMPLETED
+
+
+def test_payment_model_has_partial_unique_external_ref_index() -> None:
+    """DB-level idempotency guard (R57): unique among non-NULL external_ref."""
+    from app.models import Payment
+
+    idx = {ix.name: ix for ix in Payment.__table__.indexes}
+    assert "uq_payments_external_ref" in idx
+    assert idx["uq_payments_external_ref"].unique is True
 
 
 def test_now_ms_returns_milliseconds() -> None:

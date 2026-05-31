@@ -92,11 +92,15 @@ async def _tenant_settings_by_service(
     )).scalar_one_or_none()
 
 
-async def _load_payment(db: AsyncSession, payment_id: str) -> Payment | None:
+async def _load_payment(db: AsyncSession, payment_id: str, *, for_update: bool = False) -> Payment | None:
     try:
-        return (await db.execute(
-            select(Payment).where(Payment.id == UUID(payment_id))
-        )).scalar_one_or_none()
+        stmt = select(Payment).where(Payment.id == UUID(payment_id))
+        if for_update:
+            # Serialize concurrent webhook deliveries for the same payment so
+            # two near-simultaneous `complete` calls can't both pass the
+            # "not yet approved" guard and double-credit the installment.
+            stmt = stmt.with_for_update()
+        return (await db.execute(stmt)).scalar_one_or_none()
     except ValueError:
         return None
 
@@ -227,7 +231,7 @@ async def complete(
     if expected_sign != sign_string.lower():
         return _err(click_trans_id, merchant_trans_id, merchant_prepare_id, ERR_SIGN_CHECK_FAILED, "sign_failed")
 
-    payment = await _load_payment(db, merchant_trans_id)
+    payment = await _load_payment(db, merchant_trans_id, for_update=True)
     if payment is None:
         return _err(click_trans_id, merchant_trans_id, merchant_prepare_id, ERR_TRANSACTION_NOT_FOUND, "payment_not_found")
     # Tenant isolation (see /prepare) — payment must belong to the signing tenant.
@@ -253,9 +257,10 @@ async def complete(
         payment.paid_at = datetime.now(timezone.utc)
         payment.approved_at = datetime.now(timezone.utc)
         payment.method = PaymentMethod.click
-        # Bump the installment counters.
+        # Bump the installment counters (locked so concurrent payments on the
+        # same installment serialize their counter updates).
         inst = (await db.execute(
-            select(Installment).where(Installment.id == payment.installment_id)
+            select(Installment).where(Installment.id == payment.installment_id).with_for_update()
         )).scalar_one_or_none()
         if inst is not None:
             inst.paid_amount = (inst.paid_amount or Decimal("0")) + (payment.amount or Decimal("0"))

@@ -38,6 +38,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
@@ -238,7 +239,22 @@ async def _create_transaction(
         provider_payload={"params": params},
     )
     db.add(pay)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Concurrent CreateTransaction for the same tx_id raced us to the
+        # unique(external_ref) index. Roll back and return the row that won.
+        await db.rollback()
+        existing = (await db.execute(
+            select(Payment).where(Payment.external_ref == tx_id)
+        )).scalar_one_or_none()
+        if existing is not None:
+            return _rpc_result(rpc_id, {
+                "transaction": str(existing.id),
+                "state": STATE_CREATED,
+                "create_time": int((existing.created_at.timestamp() if existing.created_at else 0) * 1000),
+            })
+        raise
     await db.refresh(pay)
 
     return _rpc_result(rpc_id, {
@@ -250,8 +266,10 @@ async def _create_transaction(
 
 async def _perform_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any, params: dict) -> dict:
     tx_id = str(params.get("id") or "")
+    # Lock the payment row so concurrent Payme retries serialize and can't both
+    # pass the "not yet approved" guard and double-credit the installment.
     pay = (await db.execute(
-        select(Payment).where(Payment.external_ref == tx_id)
+        select(Payment).where(Payment.external_ref == tx_id).with_for_update()
     )).scalar_one_or_none()
     if pay is None or pay.tenant_id != ts.tenant_id:
         return _rpc_error(rpc_id, ERR_TRANSACTION_NOT_FOUND, "transaction_not_found")
@@ -273,9 +291,9 @@ async def _perform_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any
     pay.approved_at = now
     pay.method = PaymentMethod.payme
 
-    # Apply to installment.
+    # Apply to installment (locked to serialize counter updates).
     inst = (await db.execute(
-        select(Installment).where(Installment.id == pay.installment_id)
+        select(Installment).where(Installment.id == pay.installment_id).with_for_update()
     )).scalar_one_or_none()
     if inst is not None:
         inst.paid_amount = (inst.paid_amount or Decimal("0")) + (pay.amount or Decimal("0"))
@@ -301,7 +319,7 @@ async def _perform_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any
 async def _cancel_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any, params: dict) -> dict:
     tx_id = str(params.get("id") or "")
     pay = (await db.execute(
-        select(Payment).where(Payment.external_ref == tx_id)
+        select(Payment).where(Payment.external_ref == tx_id).with_for_update()
     )).scalar_one_or_none()
     if pay is None or pay.tenant_id != ts.tenant_id:
         return _rpc_error(rpc_id, ERR_TRANSACTION_NOT_FOUND, "transaction_not_found")
@@ -326,7 +344,7 @@ async def _cancel_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any,
     # Reverse installment counters if we already counted it.
     if was_completed:
         inst = (await db.execute(
-            select(Installment).where(Installment.id == pay.installment_id)
+            select(Installment).where(Installment.id == pay.installment_id).with_for_update()
         )).scalar_one_or_none()
         if inst is not None:
             inst.paid_amount = max(Decimal("0"), (inst.paid_amount or Decimal("0")) - (pay.amount or Decimal("0")))

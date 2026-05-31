@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, Boolean, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -62,6 +62,15 @@ class Payment(Base, TimestampMixin):
     customer: Mapped["Customer"] = relationship()
     submitted_by: Mapped["User | None"] = relationship(foreign_keys=[submitted_by_user_id])
     approved_by: Mapped["User | None"] = relationship(foreign_keys=[approved_by_user_id])
+
+    __table_args__ = (
+        # Provider transaction ids must be unique (cash payments leave it NULL;
+        # multiple NULLs are allowed). DB-level idempotency for webhook retries.
+        Index(
+            "uq_payments_external_ref", "external_ref",
+            unique=True, postgresql_where=text("external_ref IS NOT NULL"),
+        ),
+    )
 
 
 class TenantPaymentProvider(Base, TimestampMixin):
