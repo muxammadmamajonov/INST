@@ -286,6 +286,9 @@
     "audit": "Журнал аудита",
     "settings": "Настройки",
     "businessSettings": "Настройки бизнеса",
+    "secOperate": "Операции",
+    "secGrow": "Рост",
+    "secManage": "Управление",
     "profile": "Профиль",
     "billing": "Подписка",
     "import": "Импорт"

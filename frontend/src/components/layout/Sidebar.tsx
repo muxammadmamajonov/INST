@@ -13,6 +13,8 @@ export interface SidebarItem {
   label: string;
   icon: LucideIcon;
   locked?: boolean;
+  /** Section label — a header is rendered above the first item of each group. */
+  section?: string;
 }
 
 interface Props {
@@ -46,8 +48,12 @@ export function Sidebar({ items, contextCard }: Props) {
 
       <nav className="flex-1 overflow-y-auto px-3 pb-4">
         <ul className="space-y-0.5">
-          {items.map(({ key, to, label, icon: Icon, locked }) => (
+          {items.map((it, i) => {
+            const { key, to, label, icon: Icon, locked, section } = it;
+            const showHeader = !!section && section !== items[i - 1]?.section;
+            return (
             <li key={key}>
+              {showHeader && <div className="kicker px-3 pb-1 pt-3 first:pt-0">{section}</div>}
               {locked ? (
                 <div className="flex h-10 items-center gap-3 rounded-xl px-3 text-[14px] text-muted">
                   <Icon size={18} />
@@ -70,7 +76,8 @@ export function Sidebar({ items, contextCard }: Props) {
                 </NavLink>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       </nav>
 

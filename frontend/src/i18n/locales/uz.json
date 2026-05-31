@@ -326,6 +326,9 @@
     "audit": "Audit jurnali",
     "settings": "Sozlamalar",
     "businessSettings": "Biznes sozlamasi",
+    "secOperate": "Operatsiya",
+    "secGrow": "O'sish",
+    "secManage": "Boshqaruv",
     "profile": "Profil",
     "billing": "Obuna",
     "import": "Import"

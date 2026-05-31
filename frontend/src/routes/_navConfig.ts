@@ -7,39 +7,41 @@ import {
 import type { SidebarItem } from '@/components/layout/Sidebar';
 import type { BottomNavItem } from '@/components/layout/MobileBottomNav';
 
-type Item = { key: string; label: string; icon: LucideIcon; slug: string; locked?: boolean };
+type Item = { key: string; label: string; icon: LucideIcon; slug: string; locked?: boolean; section?: string };
 
+// Grouped into sections (rendered as headers in the sidebar). Order is kept
+// contiguous per section; the mobile bottom-nav picks items by key, so this
+// ordering is free to change without breaking the tabs.
 const PLATFORM: Item[] = [
-  { key: 'overview',  label: 'nav.overview',  icon: LayoutGrid,    slug: 'overview'  },
-  { key: 'tenants',   label: 'nav.tenants',   icon: Building2,     slug: 'tenants'   },
-  { key: 'payments',  label: 'nav.payments',  icon: Wallet,        slug: 'payments'  },
-  { key: 'catalog',   label: 'nav.catalog',   icon: Boxes,         slug: 'catalog'   },
-  { key: 'plans',     label: 'nav.plans',     icon: CreditCard,    slug: 'plans'     },
-  { key: 'ads',       label: 'nav.ads',       icon: Megaphone,     slug: 'ads'       },
-  // Promos hidden from nav until there's a customer-facing redemption surface.
-  { key: 'referrals', label: 'nav.referrals', icon: Gift,          slug: 'referrals' },
-  { key: 'admins',    label: 'nav.admins',    icon: ShieldCheck,   slug: 'admins'    },
-  { key: 'audit',     label: 'nav.audit',     icon: ClipboardList, slug: 'audit'     },
-  { key: 'settings',  label: 'nav.settings',  icon: Settings,      slug: 'settings'  },
-  { key: 'profile',   label: 'nav.profile',   icon: CircleUser,    slug: 'profile'   },
+  { key: 'overview',  label: 'nav.overview',  icon: LayoutGrid,    slug: 'overview',  section: 'nav.secOperate' },
+  { key: 'tenants',   label: 'nav.tenants',   icon: Building2,     slug: 'tenants',   section: 'nav.secOperate' },
+  { key: 'payments',  label: 'nav.payments',  icon: Wallet,        slug: 'payments',  section: 'nav.secOperate' },
+  { key: 'ads',       label: 'nav.ads',       icon: Megaphone,     slug: 'ads',       section: 'nav.secGrow'    },
+  { key: 'referrals', label: 'nav.referrals', icon: Gift,          slug: 'referrals', section: 'nav.secGrow'    },
+  { key: 'catalog',   label: 'nav.catalog',   icon: Boxes,         slug: 'catalog',   section: 'nav.secManage'  },
+  { key: 'plans',     label: 'nav.plans',     icon: CreditCard,    slug: 'plans',     section: 'nav.secManage'  },
+  { key: 'admins',    label: 'nav.admins',    icon: ShieldCheck,   slug: 'admins',    section: 'nav.secManage'  },
+  { key: 'audit',     label: 'nav.audit',     icon: ClipboardList, slug: 'audit',     section: 'nav.secManage'  },
+  { key: 'settings',  label: 'nav.settings',  icon: Settings,      slug: 'settings',  section: 'nav.secManage'  },
+  { key: 'profile',   label: 'nav.profile',   icon: CircleUser,    slug: 'profile',   section: 'nav.secManage'  },
 ];
 
 // Payments & Broadcasts are not built yet (route to a "coming soon" placeholder),
 // so they're intentionally omitted from the nav — no dead clicks. Re-add when shipped.
+// Products page intentionally removed (products are created via the catalog
+// picker during a sale). Grouped: Operatsiya / O'sish / Boshqaruv.
 const TENANT: Item[] = [
-  { key: 'overview',     label: 'nav.overview',         icon: LayoutGrid, slug: 'overview'     },
-  { key: 'customers',    label: 'nav.customers',        icon: Users,      slug: 'customers'    },
-  // Products are created via the catalog picker during a sale, not a standalone
-  // CRUD page — the tenant Products page is intentionally removed from nav+routes.
-  { key: 'installments', label: 'nav.installments',     icon: CreditCard, slug: 'installments' },
-  { key: 'payments',     label: 'nav.payments',         icon: Wallet,     slug: 'payments'     },
-  { key: 'staff',        label: 'nav.staff',            icon: Users,      slug: 'staff'        },
-  { key: 'broadcasts',   label: 'nav.broadcasts',       icon: Megaphone,  slug: 'broadcasts'   },
-  { key: 'reports',      label: 'nav.reports',          icon: BarChart3,  slug: 'reports'      },
-  { key: 'billing',      label: 'nav.billing',          icon: Receipt,    slug: 'billing'      },
-  { key: 'import',       label: 'nav.import',           icon: Upload,     slug: 'import'       },
-  { key: 'settings',     label: 'nav.businessSettings', icon: Settings,   slug: 'settings'     },
-  { key: 'profile',      label: 'nav.profile',          icon: CircleUser, slug: 'profile'      },
+  { key: 'overview',     label: 'nav.overview',         icon: LayoutGrid, slug: 'overview',     section: 'nav.secOperate' },
+  { key: 'customers',    label: 'nav.customers',        icon: Users,      slug: 'customers',    section: 'nav.secOperate' },
+  { key: 'installments', label: 'nav.installments',     icon: CreditCard, slug: 'installments', section: 'nav.secOperate' },
+  { key: 'payments',     label: 'nav.payments',         icon: Wallet,     slug: 'payments',     section: 'nav.secOperate' },
+  { key: 'broadcasts',   label: 'nav.broadcasts',       icon: Megaphone,  slug: 'broadcasts',   section: 'nav.secGrow'    },
+  { key: 'reports',      label: 'nav.reports',          icon: BarChart3,  slug: 'reports',      section: 'nav.secGrow'    },
+  { key: 'staff',        label: 'nav.staff',            icon: Users,      slug: 'staff',        section: 'nav.secManage'  },
+  { key: 'billing',      label: 'nav.billing',          icon: Receipt,    slug: 'billing',      section: 'nav.secManage'  },
+  { key: 'import',       label: 'nav.import',           icon: Upload,     slug: 'import',       section: 'nav.secManage'  },
+  { key: 'settings',     label: 'nav.businessSettings', icon: Settings,   slug: 'settings',     section: 'nav.secManage'  },
+  { key: 'profile',      label: 'nav.profile',          icon: CircleUser, slug: 'profile',      section: 'nav.secManage'  },
 ];
 
 const STAFF_OPEN: Item[] = [
@@ -67,6 +69,7 @@ function buildSidebar(locale: string, persona: string, items: Item[], t: (k: str
     icon: it.icon,
     to: `/${locale}/${persona}/${it.slug}`,
     locked: it.locked,
+    section: it.section ? t(it.section) : undefined,
   }));
 }
 
@@ -89,16 +92,19 @@ export function sidebarFor(persona: 'platform' | 'tenant' | 'staff' | 'client', 
   return buildSidebar(locale, 'me', CLIENT, t);
 }
 
+/** Pick items by key (in the given order), tolerant of missing keys — lets the
+ *  nav arrays be reordered for sectioning without shifting the bottom-nav tabs. */
+const pickByKey = (items: Item[], keys: string[]): Item[] =>
+  keys.map((k) => items.find((i) => i.key === k)).filter((i): i is Item => !!i);
+
 export function bottomNavFor(persona: 'platform' | 'tenant' | 'staff' | 'client', locale: string, t: (k: string) => string): BottomNavItem[] {
   if (persona === 'platform') {
-    // Mobile quick tabs = the owner's daily needs. Admins is secondary (moves to
-    // "More"); Catalog + Payments are used far more often.
-    // → overview, tenants, catalog, payments
-    return buildBottom(locale, 'platform', [PLATFORM[0]!, PLATFORM[1]!, PLATFORM[3]!, PLATFORM[2]!], t);
+    // Daily quick tabs: overview, tenants, catalog, payments.
+    return buildBottom(locale, 'platform', pickByKey(PLATFORM, ['overview', 'tenants', 'catalog', 'payments']), t);
   }
   if (persona === 'tenant') {
-    // overview, customers, installments, payments — the daily operational pages
-    return buildBottom(locale, 'tenant', [TENANT[0]!, TENANT[1]!, TENANT[2]!, TENANT[3]!], t);
+    // Daily operational pages: overview, customers, installments, payments.
+    return buildBottom(locale, 'tenant', pickByKey(TENANT, ['overview', 'customers', 'installments', 'payments']), t);
   }
   if (persona === 'staff') return buildBottom(locale, 'staff', STAFF_OPEN, t);
   return buildBottom(locale, 'me', CLIENT, t);
