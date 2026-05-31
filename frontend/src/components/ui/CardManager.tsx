@@ -107,10 +107,9 @@ export function CardManager({ cards, onChange, title }: Props) {
   const { t } = useTranslation();
   const [num, setNum] = useState('');
   const [holder, setHolder] = useState('');
-  const [bank, setBank] = useState('');
+  const [bank, setBank] = useState<string | undefined>();   // auto from binlist only
   const [scheme, setScheme] = useState<string | undefined>();
   const [looking, setLooking] = useState(false);
-  const [bankTouched, setBankTouched] = useState(false);
 
   const digits = onlyDigits(num);
   const canAdd = digits.length >= 16 && digits.length <= 19;
@@ -120,12 +119,12 @@ export function CardManager({ cards, onChange, title }: Props) {
     setNum(groups(d));
     if (d.length >= 6) {
       setLooking(true);
-      const info = await lookupBin(d);
+      const info = await lookupBin(d);          // scheme + bank, both auto
       setScheme(info.scheme);
-      if (info.bank && !bankTouched) setBank(info.bank);   // prefill, don't overwrite typed
+      setBank(info.bank);
       setLooking(false);
     } else {
-      setScheme(undefined);
+      setScheme(undefined); setBank(undefined);
     }
   };
 
@@ -134,10 +133,10 @@ export function CardManager({ cards, onChange, title }: Props) {
     onChange([...cards, {
       id: rid(), number: digits,
       holder: holder.trim() || undefined,
-      bank: bank.trim() || undefined,
+      bank: bank || undefined,
       scheme,
     }]);
-    setNum(''); setHolder(''); setBank(''); setScheme(undefined); setBankTouched(false);
+    setNum(''); setHolder(''); setBank(undefined); setScheme(undefined);
   };
 
   const remove = (id: string) => onChange(cards.filter((c) => c.id !== id));
@@ -162,12 +161,8 @@ export function CardManager({ cards, onChange, title }: Props) {
                    placeholder="0000 0000 0000 0000" />
             {looking && <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted" />}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
-                   className={inputCls} placeholder={t('cards.holder', 'Karta egasi')} autoComplete="off" />
-            <input value={bank} onChange={(e) => { setBank(e.target.value); setBankTouched(true); }}
-                   className={inputCls} placeholder={t('cards.bank', 'Bank nomi')} autoComplete="off" />
-          </div>
+          <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
+                 className={inputCls} placeholder={t('cards.holder', 'Karta egasi')} autoComplete="off" />
           <Button variant="outline" size="md" className="w-full" type="button" disabled={!canAdd} onClick={add}>
             <Plus size={14} /> {t('cards.add', "Karta qo'shish")}
           </Button>
