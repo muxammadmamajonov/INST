@@ -121,7 +121,7 @@ export default function ClientReceiptUploadPage() {
             value={amount ? formatMoney(Number(amount)) : ''}
             onChange={(e) => {
               const d = e.target.value.replace(/\D/g, '').slice(0, 12);
-              setAmount(d && Number(d) > MONEY_MAX ? String(MONEY_MAX) : d);
+              setAmount(d ? String(Math.min(Number(d), (Number(i.remaining) || MONEY_MAX), MONEY_MAX)) : d);
             }}
             placeholder={money(i.monthly_amount)}
             className="w-full bg-transparent text-[28px] font-semibold tabular-nums leading-none outline-none"

@@ -18,12 +18,22 @@
   --c-accent-soft:  rgba(224, 115, 71, 0.12);      /* tinted bg for accent badges */
   --c-accent-ink:   #ffffff;                       /* text on accent surfaces */
 
+  /* WCAG AA (>=4.5:1) variants. Bright hues above stay for fills, chart series,
+   * status dots and large/decorative use; tokens below are for small TEXT:
+   * `-strong` = coloured text on the matching *-soft tint; `--c-accent-fill` =
+   * a solid fill that white text passes AA on (primary button). */
+  --c-accent-strong:  #9a4a23;                     /* on accent-soft  -> 5.48:1 */
+  --c-accent-fill:    #b8521f;                     /* white-on-fill   -> 4.92:1 */
+
   --c-success:      #2f8a5b;
   --c-success-soft: rgba(47, 138, 91, 0.14);
+  --c-success-strong: #1f6b46;                     /* on success-soft -> 5.46:1 */
   --c-warn:         #c98b2e;
   --c-warn-soft:    rgba(201, 139, 46, 0.16);
+  --c-warn-strong:  #80560f;                       /* on warn-soft    -> 5.52:1 */
   --c-danger:       #c0473d;
   --c-danger-soft:  rgba(192, 71, 61, 0.14);
+  --c-danger-strong: #9c362c;                      /* on danger-soft  -> 5.79:1 */
 }
 
 /* Cross-browser baseline */

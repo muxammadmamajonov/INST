@@ -19,7 +19,9 @@ export function MultiSelect({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -27,11 +29,32 @@ export function MultiSelect({
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener('mousedown', onDoc);
+    setActive(0);
     return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
 
+  // Keep the active option scrolled into view as the user arrows through.
+  useEffect(() => {
+    if (!open) return;
+    (listRef.current?.children[active] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' });
+  }, [active, open]);
+
   const toggle = (v: string) =>
     onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
+
+  // Keyboard parity with <Select>, but Enter/Space TOGGLE without closing (multi).
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) {
+      e.preventDefault(); setOpen(true); return;
+    }
+    if (!open) return;
+    if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(options.length - 1, a + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
+    else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
+    else if (e.key === 'End') { e.preventDefault(); setActive(options.length - 1); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const o = options[active]; if (o) toggle(o.value); }
+  };
 
   const summary = value.length === 0
     ? (placeholder ?? '—')
@@ -40,11 +63,14 @@ export function MultiSelect({
       : `${value.length} tanlangan`;
 
   return (
-    <div ref={ref} className={cn('relative', className)}>
+    <div ref={ref} className={cn('relative', className)} onKeyDown={onKeyDown}>
       <button
         type="button"
         id={id}
         disabled={disabled}
+        role="combobox"
+        aria-expanded={open}
+        aria-haspopup="listbox"
         onClick={() => setOpen((v) => !v)}
         className={cn(inputCls, 'flex items-center justify-between gap-2 text-left disabled:opacity-50', value.length === 0 && 'text-muted')}
       >
@@ -53,17 +79,18 @@ export function MultiSelect({
       </button>
 
       {open && (
-        <ul className="absolute left-0 right-0 z-40 mt-2 max-h-60 overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-pop">
-          {options.map((o) => {
+        <ul ref={listRef} role="listbox" aria-multiselectable="true" className="absolute left-0 right-0 z-40 mt-2 max-h-60 overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-pop">
+          {options.map((o, i) => {
             const sel = value.includes(o.value);
             return (
-              <li key={o.value}>
+              <li key={o.value} role="option" aria-selected={sel}>
                 <button
                   type="button"
+                  onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => { e.preventDefault(); toggle(o.value); }}
                   className={cn(
                     'flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition',
-                    sel ? 'bg-ink/5 text-ink' : 'text-ink-soft hover:bg-ink/5',
+                    sel ? 'bg-ink/5 text-ink' : i === active ? 'bg-ink/5 text-ink' : 'text-ink-soft hover:bg-ink/5',
                   )}
                 >
                   <span className="min-w-0">

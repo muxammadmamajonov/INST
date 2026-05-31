@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useId, isValidElement, cloneElement, type ReactNode, type ReactElement } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -110,13 +110,25 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
 export function Field({
   label, required, hint, error, children,
 }: { label: string; required?: boolean; hint?: string; error?: string | null; children: ReactNode }) {
+  // The wrapping <label> already associates the label with its control; here we
+  // additionally wire the hint/error text to the control via aria-describedby so
+  // screen-reader users hear it. Purely additive — no structural change.
+  const descId = useId();
+  const control = isValidElement(children) && (error || hint)
+    ? cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, {
+        'aria-describedby': [
+          (children as ReactElement<{ 'aria-describedby'?: string }>).props['aria-describedby'],
+          descId,
+        ].filter(Boolean).join(' '),
+      })
+    : children;
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium">
       <span>{label} {required && <span className="text-accent">*</span>}</span>
-      {children}
+      {control}
       {error
-        ? <span className="text-[11px] font-medium text-danger">{error}</span>
-        : hint && <span className="text-[11px] font-normal text-muted">{hint}</span>}
+        ? <span id={descId} className="text-[11px] font-medium text-danger">{error}</span>
+        : hint && <span id={descId} className="text-[11px] font-normal text-muted">{hint}</span>}
     </label>
   );
 }

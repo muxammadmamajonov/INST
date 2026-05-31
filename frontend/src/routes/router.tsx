@@ -177,6 +177,7 @@ function PlatformShell() {
           <Route path="audit"     element={<PlatformAuditPage />} />
           <Route path="settings"  element={<PlatformSettingsPage />} />
           <Route path="profile"   element={<ProfilePage />} />
+          <Route path="*" element={<Navigate to="overview" replace />} />
         </Routes>
       </Suspense>
     </AppShell>
@@ -212,6 +213,7 @@ function TenantShell() {
           <Route path="import"       element={<TenantImportPage />} />
           <Route path="settings"     element={<TenantSettingsPage />} />
           <Route path="profile"      element={<ProfilePage />} />
+          <Route path="*" element={<Navigate to="overview" replace />} />
         </Routes>
       </Suspense>
       )}
@@ -234,6 +236,7 @@ function StaffShell() {
           <Route path="customers"    element={<StaffCustomersPage />} />
           <Route path="installments" element={<StaffSalesPage />} />
           <Route path="payments"     element={<StaffPaymentsPage />} />
+          <Route path="*" element={<Navigate to="today" replace />} />
         </Routes>
       </Suspense>
     </AppShell>
@@ -257,6 +260,7 @@ function ClientShell() {
           <Route path="installments/:id/receipt" element={<ClientReceiptUploadPage />} />
           <Route path="installments/:id/payoff" element={<ClientPayoffPage />} />
           <Route path="profile"  element={<ProfilePage />} />
+          <Route path="*" element={<Navigate to="home" replace />} />
         </Routes>
       </Suspense>
     </ClientFrame>

@@ -834,7 +834,9 @@ class InstallmentItemIn(BaseModel):
 
 class InstallmentIn(BaseModel):
     customer_id:   UUID
-    months:        int = Field(ge=1, le=60)
+    # Upper bound matches TenantSettings.default_max_months (le=120) and the
+    # reschedule ceiling — a tenant configured for >60 months must not 422 here.
+    months:        int = Field(ge=1, le=120)
     down_payment:  Decimal = Decimal("0")
     interest_rate: Decimal | None = None
     # Financing model. When omitted, the tenant's default_calc_formula /
@@ -1399,7 +1401,7 @@ async def replace_installment(
     from app.services import audit
     await audit.record(
         db, action="installment.edit", tenant_id=tenant.id, actor_user_id=user.id,
-        entity_type="installment", entity_id=str(ins.id), after={"principal": int(principal)},
+        entity_type="installment", entity_id=str(ins.id), after={"principal": int(sched.principal)},
     )
     await db.commit()
     await db.refresh(ins)

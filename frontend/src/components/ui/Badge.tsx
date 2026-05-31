@@ -6,10 +6,10 @@ export type BadgeTone =
 
 const tones: Record<BadgeTone, string> = {
   neutral: 'bg-line text-ink-soft',
-  accent:  'bg-[color:var(--c-accent-soft)] text-accent',
-  success: 'bg-[color:var(--c-success-soft)] text-success',
-  warn:    'bg-[color:var(--c-warn-soft)]    text-warn',
-  danger:  'bg-[color:var(--c-danger-soft)]  text-danger',
+  accent:  'bg-[color:var(--c-accent-soft)] text-[color:var(--c-accent-strong)]',
+  success: 'bg-[color:var(--c-success-soft)] text-[color:var(--c-success-strong)]',
+  warn:    'bg-[color:var(--c-warn-soft)]    text-[color:var(--c-warn-strong)]',
+  danger:  'bg-[color:var(--c-danger-soft)]  text-[color:var(--c-danger-strong)]',
   dark:    'bg-ink text-white',
 };
 

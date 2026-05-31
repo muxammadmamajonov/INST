@@ -67,6 +67,10 @@ export function ProductModal({ open, onClose, existing }: Props) {
         min_stock_level:  existing.min_stock_level ?? undefined,
         photo_urls:       existing.photo_urls ?? [],
         is_active:        existing.is_active,
+        // Carry the stored attributes forward so a routine edit doesn't wipe the
+        // picker-set variant/variant_label (backend PATCH replaces this JSON
+        // wholesale; named fields are re-layered on top in onSubmit).
+        attributes:       (existing.attributes as Record<string, unknown> | undefined) ?? undefined,
       });
       const raw = (existing.attributes ?? {}) as Record<string, unknown>;
       const v = raw.variant_label;

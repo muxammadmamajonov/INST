@@ -26,13 +26,15 @@ interface Props<T> {
   pageSize?: number;
   /** Optional retry callback — renders a "try again" button on the error state. */
   onRetry?: () => void;
+  /** Make rows clickable (e.g. open a detail view). Adds hover + keyboard support. */
+  onRowClick?: (row: T) => void;
 }
 
 /** Compact, mobile-friendly admin list. Headers collapse on phones; rows
  *  become cards stacking column label + value. */
 export function DataTable<T>({
   columns, rows, isLoading, isError, emptyTitle,
-  emptyBody, rowKey, pageSize = 25, onRetry,
+  emptyBody, rowKey, pageSize = 25, onRetry, onRowClick,
 }: Props<T>) {
   const { t } = useTranslation();
   const gridTemplate = columns.map((c) => c.width ?? '1fr').join(' ');
@@ -102,6 +104,12 @@ export function DataTable<T>({
             <button
               key={c.key}
               onClick={() => toggleSort(c.key)}
+              aria-label={
+                sort?.key === c.key
+                  ? t(sort.dir === 'asc' ? 'table.sortedAsc' : 'table.sortedDesc',
+                      { col: c.label, defaultValue: `${c.label} — ${sort.dir === 'asc' ? "o'sish bo'yicha" : 'kamayish bo\'yicha'} saralangan` })
+                  : t('table.sortBy', { col: c.label, defaultValue: `${c.label} bo'yicha saralash` })
+              }
               className={cn('inline-flex items-center gap-1 uppercase tracking-wider hover:text-ink', c.align === 'right' && 'justify-end')}
             >
               {c.label}
@@ -118,7 +126,18 @@ export function DataTable<T>({
         {pageRows.map((r, i) => (
           <li
             key={rowKey?.(r) ?? i}
-            className="grid grid-cols-1 gap-2 rounded-card border border-line bg-surface px-4 py-4 last:md:border-0 md:gap-4 md:rounded-none md:border-x-0 md:border-b md:border-t-0 md:bg-transparent md:px-5"
+            {...(onRowClick ? {
+              role: 'button',
+              tabIndex: 0,
+              onClick: () => onRowClick(r),
+              onKeyDown: (e: React.KeyboardEvent) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRowClick(r); }
+              },
+            } : {})}
+            className={cn(
+              'grid grid-cols-1 gap-2 rounded-card border border-line bg-surface px-4 py-4 last:md:border-0 md:gap-4 md:rounded-none md:border-x-0 md:border-b md:border-t-0 md:bg-transparent md:px-5',
+              onRowClick && 'cursor-pointer transition hover:border-ink/15 hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/20 md:hover:shadow-none md:hover:bg-ink/[0.03]',
+            )}
             style={{ gridTemplateColumns: undefined } as React.CSSProperties}
           >
             <div

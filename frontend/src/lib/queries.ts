@@ -494,11 +494,17 @@ export interface InstallmentRow {
   paid_amount: number;
   start_date: string | null;
   next_due_date: string | null;
+  // Financing model the contract was written with. The backend already emits
+  // these (see _installment_dict); surfacing them lets the edit modal rehydrate
+  // the real terms instead of silently reverting to the tenant defaults.
+  calc_formula: 'none' | 'markup' | 'annuity' | 'differentiated' | null;
+  markup_pct: number | null;
+  interest_rate: number | null;       // stored as a fraction (0.03 = 3%/mo)
 }
 
 export interface InstallmentDetail extends InstallmentRow {
   guarantors: { id: string; sequence: number; full_name: string; phone: string; relationship: string | null }[];
-  items: { id: string; product_name_snapshot: string; variant_label: string | null; serial_number: string | null; qty: number; unit_price: number; line_total: number }[];
+  items: { id: string; product_id: string | null; catalog_model_id: string | null; product_name_snapshot: string; variant_label: string | null; serial_number: string | null; qty: number; unit_price: number; line_total: number }[];
   payments: { id: string; amount: number; method: string; status: string; paid_at: string | null }[];
 }
 export function useTenantInstallmentDetail(id: string | null) {
@@ -785,6 +791,7 @@ export interface AuditRow {
 }
 export interface AuditFilters {
   action?: string; tenant_id?: string; date_from?: string; date_to?: string;
+  limit?: number; offset?: number;
 }
 export function usePlatformAudit(filters?: AuditFilters) {
   return useQuery({
@@ -796,6 +803,8 @@ export function usePlatformAudit(filters?: AuditFilters) {
         tenant_id: filters?.tenant_id || undefined,
         date_from: filters?.date_from || undefined,
         date_to: filters?.date_to || undefined,
+        limit: filters?.limit ?? undefined,
+        offset: filters?.offset ?? undefined,
       } },
     )).data,
     staleTime: 30_000,

@@ -21,7 +21,7 @@ export default function PlatformAuditPage() {
   const [to, setTo] = useState('');
 
   const [filterOpen, setFilterOpen] = useState(false);
-  const q = usePlatformAudit({ action: actions.join(','), tenant_id: tenantIds.join(','), date_from: from, date_to: to });
+  const q = usePlatformAudit({ action: actions.join(','), tenant_id: tenantIds.join(','), date_from: from, date_to: to, limit: 200 });
   const tenants = usePlatformTenants({ limit: 200 });
   const rows = q.data?.items ?? [];
   const [detail, setDetail] = useState<AuditRow | null>(null);
@@ -65,7 +65,7 @@ export default function PlatformAuditPage() {
         <PageHeader
           kicker={`PLATFORM · ${t('nav.audit').toUpperCase()}`}
           title={t('nav.audit')}
-          subtitle={`${q.data?.total ?? 0} ta yozuv · so'nggi 50 tasi`}
+          subtitle={t('audit.showing', { shown: rows.length, total: q.data?.total ?? 0, defaultValue: "{{total}} ta yozuv · {{shown}} tasi ko'rsatildi" })}
           actions={
             <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-muted">
               <Lock size={13} /> {t('audit.appendOnly', "Faqat qo'shiladi · o'zgartirib bo'lmaydi")}
@@ -76,7 +76,7 @@ export default function PlatformAuditPage() {
       <div className="md:hidden">
         <MobileHeader
           title={t('nav.audit')}
-          subtitle={`${q.data?.total ?? 0} ta yozuv`}
+          subtitle={t('audit.showing', { shown: rows.length, total: q.data?.total ?? 0, defaultValue: "{{total}} ta yozuv · {{shown}} tasi ko'rsatildi" })}
         />
       </div>
       <div className="mb-4 rounded-card border border-line bg-surface p-3 md:p-4">{filterBar}</div>

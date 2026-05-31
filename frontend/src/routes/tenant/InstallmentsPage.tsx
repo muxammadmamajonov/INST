@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
+import { DataTable, type Column } from '@/components/ui/DataTable';
 import { SkeletonList } from '@/components/ui/Skeleton';
 import { useTenantInstallments, useTenantInstallmentDetail, type InstallmentRow, type InstallmentDetail as InstallmentDetailType } from '@/lib/queries';
 import {
@@ -33,6 +34,14 @@ import { InstallmentModal } from './_modals/InstallmentModal';
 
 type StatusFilter = 'all' | 'active' | 'overdue' | 'completed';
 type SortKey = 'new' | 'due' | 'remaining' | 'overdue';
+
+/** Whole days a contract is past its next due date (0 unless overdue). */
+function overdueDays(r: InstallmentRow): number {
+  if (r.status !== 'overdue' || !r.next_due_date) return 0;
+  const due = new Date(r.next_due_date).getTime();
+  if (Number.isNaN(due)) return 0;
+  return Math.max(0, Math.floor((Date.now() - due) / 86_400_000));
+}
 
 export default function TenantInstallmentsPage() {
   const { t } = useTranslation();
@@ -106,6 +115,49 @@ export default function TenantInstallmentsPage() {
 
   const activeFilters = (filter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0) + (sort !== 'new' ? 1 : 0);
 
+  // Desktop (md+) dense table columns. Mobile keeps the RowCard list below.
+  const cols: Column<InstallmentRow>[] = [
+    {
+      key: 'customer', label: t('installments.colCustomer', { defaultValue: 'Mijoz' }), width: '1.5fr',
+      render: (r) => <span className="block truncate font-medium">{r.customer_name ?? (r.contract_number ?? r.reference ?? r.id.slice(0, 8))}</span>,
+      sortValue: (r) => (r.customer_name ?? '').toLowerCase(),
+    },
+    {
+      key: 'contract', label: t('installments.colContract', { defaultValue: 'Shartnoma' }), width: '1fr',
+      render: (r) => <span className="block truncate font-mono text-[12px] text-muted">{r.contract_number ?? r.reference ?? r.id.slice(0, 8)}</span>,
+    },
+    {
+      key: 'status', label: t('installments.colStatus', 'Holat'), width: '116px',
+      render: (r) => <StatusBadge status={r.status} />, sortValue: (r) => r.status,
+    },
+    {
+      key: 'progress', label: t('installments.colProgress', { defaultValue: "To'lov" }), width: '84px',
+      render: (r) => <span className="tabular-nums text-[13px]">{r.paid_count}/{r.months}</span>,
+      sortValue: (r) => r.paid_count / Math.max(1, r.months),
+    },
+    {
+      key: 'remaining', label: t('installments.remainingShort', 'qoldi'), width: '130px', align: 'right',
+      render: (r) => <span className="tabular-nums">{money(remainingOf(r))}</span>, sortValue: (r) => remainingOf(r),
+    },
+    {
+      key: 'due', label: t('installments.colDue', { defaultValue: 'Muddat' }), width: '124px', align: 'right',
+      sortValue: (r) => r.next_due_date ?? '9999',
+      render: (r) => {
+        const od = overdueDays(r);
+        return (
+          <span className="block">
+            <span className="block tabular-nums text-[12px] text-muted">{shortDate(r.next_due_date)}</span>
+            {od > 0 && (
+              <span className="block text-[11px] font-medium text-[color:var(--c-danger-strong)]">
+                {t('installments.overdueDays', { n: od, defaultValue: `${od} kun kechikkan` })}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+  ];
+
   return (
     <>
       <div className="hidden md:block">
@@ -174,23 +226,36 @@ export default function TenantInstallmentsPage() {
           body={debouncedSearch || activeFilters ? '' : t('installments.emptyBody')}
         />
       ) : (
-        <ul className="space-y-2">
-          {filteredRows.map((i) => {
-            const remaining = Math.max(0, i.principal - i.paid_amount);
-            return (
-              <li key={i.id}>
-                <RowCard
-                  initial={i.customer_name ?? i.contract_number ?? '#'}
-                  title={i.customer_name ?? (i.contract_number ?? i.reference ?? i.id.slice(0, 8))}
-                  subtitle={`${i.contract_number ?? i.reference ?? i.id.slice(0, 8)} · ${i.paid_count}/${i.months} · ${t('installments.remainingShort', 'qoldi')} ${money(remaining)}`}
-                  leftBadge={<StatusBadge status={i.status} />}
-                  trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(i.next_due_date)}</span>}
-                  onClick={() => setDetailId(i.id)}
-                />
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          {/* Desktop (md+): dense, sortable, paginated table — full-width scannable. */}
+          <div className="hidden md:block">
+            <DataTable<InstallmentRow>
+              columns={cols}
+              rows={filteredRows}
+              rowKey={(r) => r.id}
+              onRowClick={(r) => setDetailId(r.id)}
+              pageSize={25}
+            />
+          </div>
+          {/* Mobile (<md): rich cards (unchanged). */}
+          <ul className="space-y-2 md:hidden">
+            {filteredRows.map((i) => {
+              const remaining = Math.max(0, i.principal - i.paid_amount);
+              return (
+                <li key={i.id}>
+                  <RowCard
+                    initial={i.customer_name ?? i.contract_number ?? '#'}
+                    title={i.customer_name ?? (i.contract_number ?? i.reference ?? i.id.slice(0, 8))}
+                    subtitle={`${i.contract_number ?? i.reference ?? i.id.slice(0, 8)} · ${i.paid_count}/${i.months} · ${t('installments.remainingShort', 'qoldi')} ${money(remaining)}`}
+                    leftBadge={<StatusBadge status={i.status} />}
+                    trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(i.next_due_date)}</span>}
+                    onClick={() => setDetailId(i.id)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
 
       <InstallmentModal open={open || !!editing} editing={editing}

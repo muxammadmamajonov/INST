@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Layers, Loader2, Plus, ScanLine, Trash2, UserPlus } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
@@ -18,7 +18,7 @@ import {
 import { PhoneInput, MoneyInput } from '@/components/ui/FormFields';
 import { phoneOrEmpty } from '@/lib/phone';
 import { money } from '@/lib/format';
-import { toast } from '@/lib/feedback';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { cn } from '@/lib/cn';
 import { canScanQr, scanQr } from '@/lib/telegram';
 import { ProductPickerModal, type PickedProduct } from './ProductPickerModal';
@@ -90,11 +90,13 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
   const calcCfg = settings.data?.calc;
 
   // Seed formula/markup from tenant defaults once, until the user edits them.
+  // Skipped entirely when editing — an existing contract carries its own
+  // financing model (rehydrated below); re-seeding would silently re-amortize it.
   useEffect(() => {
-    if (!open || calcTouched || !calcCfg) return;
+    if (!open || calcTouched || !calcCfg || editing) return;
     setCalcFormula(calcCfg.default_calc_formula);
     if (calcCfg.default_markup_pct) setMarkup(String(calcCfg.default_markup_pct));
-  }, [open, calcCfg, calcTouched]);
+  }, [open, calcCfg, calcTouched, editing]);
 
   // Non-blocking risk warning for the selected customer.
   const risk = useRiskScore(customerId || undefined);
@@ -127,11 +129,19 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
     setCustomerId(editing.customer_id);
     setMonths(editing.months);
     setDown(editing.down_payment);
-    setInterest('');
+    // Rehydrate the contract's real financing model (interest_rate is stored as
+    // a fraction; the UI field is a monthly %, so ×100). calcTouched=true keeps
+    // the tenant-default seeding effect from clobbering these.
+    setCalcFormula(editing.calc_formula ?? 'none');
+    setMarkup(editing.markup_pct != null ? String(editing.markup_pct) : '');
+    setInterest(editing.interest_rate != null ? String(Number((editing.interest_rate * 100).toFixed(4))) : '');
+    setCalcTouched(true);
     setStartDate(editing.start_date ?? '');
     setItems(editing.items.length
       ? editing.items.map((it) => ({
           key: crypto.randomUUID(),
+          product_id: it.product_id ?? null,
+          catalog_model_id: it.catalog_model_id ?? null,
           product_name: it.product_name_snapshot,
           variant_label: it.variant_label ?? undefined,
           serial_number: it.serial_number ?? undefined,
@@ -229,6 +239,34 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
   const minDown = Math.round((goodsTotal * minDownPct) / 100);
   const downTooLow = minDownPct > 0 && down < minDown;
 
+  // ── Unsaved-changes guard ──────────────────────────────────────────────────
+  // Signature of the editable draft, compared against a baseline captured just
+  // AFTER open (i.e. after the reset/prefill effects apply), so closing a dirty
+  // wizard via Esc / backdrop / Cancel prompts before discarding entered work.
+  const draftSig = JSON.stringify({
+    customerId, months, down, interest, calcFormula, markup, startDate, notes, guarantorIds,
+    items: items.map((i) => [i.product_name, i.qty, i.unit_price, i.serial_number ?? '', i.catalog_model_id ?? '', i.variant_label ?? '']),
+  });
+  const baselineSig = useRef('');
+  const [armBaseline, setArmBaseline] = useState(0);
+  useEffect(() => { if (open) setArmBaseline((n) => n + 1); }, [open]);
+  // Captures the baseline on the render AFTER reset/prefill have applied.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open && armBaseline) baselineSig.current = draftSig; }, [armBaseline]);
+  const requestClose = async () => {
+    if (open && baselineSig.current && draftSig !== baselineSig.current) {
+      const ok = await confirmDialog({
+        title: t('installments.discardTitle', { defaultValue: "Saqlanmagan o'zgarishlar" }),
+        message: t('installments.discardMsg', { defaultValue: "Kiritilgan ma'lumotlar saqlanmaydi. Yopilsinmi?" }),
+        confirmLabel: t('common.discardClose', { defaultValue: 'Yopish' }),
+        cancelLabel: t('common.keepEditing', { defaultValue: 'Davom ettirish' }),
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
+
   const patchItem = (key: string, patch: Partial<DraftItem>) =>
     setItems((arr) => arr.map((it) => it.key === key ? { ...it, ...patch } : it));
 
@@ -252,6 +290,20 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
     if (!customerId) { setStep(0); setErr(t('installments.errCustomerRequired')); return; }
     const validItems = items.filter((it) => it.product_name.trim() && it.unit_price > 0 && it.qty > 0);
     if (validItems.length === 0) { setErr(t('installments.errItemRequired')); return; }
+    // Down payment must leave something to finance (mirrors backend
+    // calc.py:down_payment_too_high) — caught inline before the generic check
+    // so the owner gets a specific message on the Terms step, not a raw 400.
+    if (down >= goodsTotal) {
+      setStep(3);
+      setErr(t('installments.errDownTooHigh', { defaultValue: "Boshlang'ich to'lov tovar narxidan kam bo'lishi kerak" }));
+      return;
+    }
+    // Interest-bearing formulas need a rate, else they silently degrade to 0%.
+    if ((calcFormula === 'annuity' || calcFormula === 'differentiated') && (interest === '' || Number(interest) <= 0)) {
+      setStep(3);
+      setErr(t('installments.errInterestRequired', { defaultValue: 'Bu hisoblash usuli uchun oylik foizni kiriting' }));
+      return;
+    }
     if (principal <= 0) { setErr(t('installments.errPrincipalTooLow')); return; }
     if (downTooLow) {
       setStep(3);
@@ -310,13 +362,13 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
     : true;
   const busy = create.isPending || replace.isPending;
   const goNext = () => { if (step < STEP_COUNT - 1) setStep((s) => s + 1); else void onSubmit(); };
-  const goBack = () => { if (step === 0) onClose(); else setStep((s) => s - 1); };
+  const goBack = () => { if (step === 0) void requestClose(); else setStep((s) => s - 1); };
 
   return (
     <>
       <Modal
         open={open}
-        onClose={onClose}
+        onClose={requestClose}
         title={isEdit ? t('installments.edit', 'Shartnomani tahrirlash') : t('installments.create')}
         subtitle={`${step + 1}/${STEP_COUNT} · ${STEP_LABELS[step]}`}
         size="lg"
@@ -467,7 +519,12 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                         className={inputCls}
                         placeholder={t('installments.itemNamePh')}
                         value={it.product_name}
-                        onChange={(e) => patchItem(it.key, { product_name: e.target.value })}
+                        // Hand-editing the name after a catalog pick detaches the
+                        // catalog linkage so the snapshot can't contradict the
+                        // model/variant it claims to be.
+                        onChange={(e) => patchItem(it.key, it.catalog_model_id
+                          ? { product_name: e.target.value, catalog_model_id: null, variant_label: undefined }
+                          : { product_name: e.target.value })}
                       />
                       {it.variant_label && (
                         <div className="mt-1 text-[11px] text-muted">{it.variant_label}</div>
@@ -634,7 +691,7 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                   <DatePicker value={startDate} onChange={(iso) => setStartDate(iso)} />
                 </Field>
               ) : (
-                <Field label={t('installments.interestPct')} hint={t('installments.monthlyPctHint', 'oylik %')}>
+                <Field label={t('installments.interestPct')} required hint={t('installments.monthlyPctHint', 'oylik %')}>
                   <input type="number" min={0} max={1000} step={0.1} className={inputCls} inputMode="decimal"
                          value={interest}
                          onChange={(e) => {

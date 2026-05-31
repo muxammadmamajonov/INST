@@ -269,7 +269,7 @@ function Stats({ lng }: { lng: 'uz' | 'ru' }) {
 // ── Pricing ────────────────────────────────────────────────────────────────
 export function Pricing({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?: 'full' | 'teaser' }) {
   // Fully data-driven from the DB (GET /plans/public → only is_public plans).
-  const { data: live } = usePublicPlans();
+  const { data: live, isLoading, isError, refetch } = usePublicPlans();
   const plans = live ?? [];
   const planName = (p: PublicPlan) => (lng === 'ru' ? p.name_ru : p.name_uz);
   const fmt = (n: number | null | undefined) => (n == null ? '∞' : new Intl.NumberFormat('uz').format(n));
@@ -285,6 +285,29 @@ export function Pricing({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?:
         </h2>
         <p className="mt-4 max-w-2xl text-ink-soft">{tCopy(lng, 'pricing.sub')}</p>
 
+        {isLoading && !live ? (
+          <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-[420px] animate-pulse rounded-card border border-line bg-surface"
+              />
+            ))}
+          </div>
+        ) : isError && (!live || live.length === 0) ? (
+          <div className="mt-12 grid grid-cols-1">
+            <div className="mx-auto flex max-w-md flex-col items-center gap-4 rounded-card border border-line bg-surface p-8 text-center">
+              <p className="text-ink-soft">
+                {lng === 'ru'
+                  ? 'Не удалось загрузить тарифы. Попробуйте ещё раз.'
+                  : "Tariflarni yuklab bo'lmadi. Qayta urinib ko'ring."}
+              </p>
+              <Button variant="outline" size="md" onClick={() => refetch()}>
+                {lng === 'ru' ? 'Повторить' : 'Qayta urinish'}
+              </Button>
+            </div>
+          </div>
+        ) : (
         <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {plans.map((p) => {
             const popular = p.is_popular;
@@ -361,6 +384,7 @@ export function Pricing({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?:
             );
           })}
         </div>
+        )}
 
         {/* Subscription + overage explanation */}
         <div className="mt-8 grid gap-2 text-sm text-ink-soft sm:grid-cols-2">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft, ArrowRight, Banknote, CheckCircle2, CreditCard,
   Loader2, RefreshCw, ShoppingBag,
@@ -37,6 +38,7 @@ export default function ClientPayPage() {
   const nav = useNavigate();
 
   const inst = useMyInstallment(id);
+  const qc = useQueryClient();
   const [methods, setMethods] = useState<MethodRow[] | null>(null);
   const [methodsErr, setMethodsErr] = useState<string | null>(null);
   const [chosen, setChosen] = useState<MethodRow['method'] | null>(null);
@@ -97,6 +99,13 @@ export default function ClientPayPage() {
 
   // Manual "check again" — restarts the bounded poll after a timeout.
   const recheck = () => { setPollExhausted(false); setPollNonce((n) => n + 1); };
+
+  // On the 'approved' transition, drop stale balances so the detail/home
+  // screens refetch. The ['me'] prefix covers ['me','installment',id],
+  // ['me','summary'] and ['me','installments'].
+  useEffect(() => {
+    if (status === 'approved') qc.invalidateQueries({ queryKey: ['me'] });
+  }, [status, qc]);
 
   // ── handlers ────────────────────────────────────────────────────────
   const onInitiate = async () => {

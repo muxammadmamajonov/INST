@@ -35,7 +35,7 @@ export default function PlatformTenantsPage() {
   const [debouncedQ, setDebouncedQ] = useState('');
   useEffect(() => { const id = setTimeout(() => setDebouncedQ(q.trim().toLowerCase()), 250); return () => clearTimeout(id); }, [q]);
 
-  const query = usePlatformTenants({ status: tab === 'all' ? undefined : tab, limit: 100 });
+  const query = usePlatformTenants({ status: tab === 'all' ? undefined : tab, limit: 200 });
   const allRows = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
 
@@ -109,6 +109,13 @@ export default function PlatformTenantsPage() {
         </div>
       ) : (
         <ul className="space-y-2">
+          {allRows.length < total && (
+            <li>
+              <div className="card px-4 py-3 text-center text-sm text-muted">
+                {t('platformTenants.truncatedNote', { shown: allRows.length, total, defaultValue: 'Faqat {{total}} dan {{shown}} tasi yuklandi — filtr/qidiruv yuklangan ro\'yxatga ta\'sir qiladi.' })}
+              </div>
+            </li>
+          )}
           {rows.map((r) => (
             <li key={r.id}>
               <RowCard
