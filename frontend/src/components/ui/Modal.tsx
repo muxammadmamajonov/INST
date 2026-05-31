@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -18,66 +18,111 @@ const SIZES = {
   lg: 'max-w-2xl',
 } as const;
 
-/** Centred modal with backdrop + Esc-to-close + body-scroll lock. */
+const FOCUSABLE =
+  'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+/**
+ * Dialog with backdrop + Esc-to-close + body-scroll lock + focus trap.
+ * Mobile (`<sm`): a bottom-sheet anchored to the bottom edge (thumb-reachable,
+ * keyboard-safe). Desktop: a centered card. The footer is sticky so the primary
+ * action stays visible above a long scrolling body.
+ */
 export function Modal({ open, title, subtitle, onClose, children, footer, size = 'md' }: Props) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab') return;
+      // Focus trap — keep Tab inside the dialog.
+      const nodes = panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
+      if (!nodes || nodes.length === 0) return;
+      const first = nodes[0]!;
+      const last = nodes[nodes.length - 1]!;
+      const active = document.activeElement;
+      if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener('keydown', onKey);
+    // Move focus into the dialog on open.
+    const id = window.setTimeout(() => {
+      panelRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    }, 0);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
+      window.clearTimeout(id);
     };
   }, [open, onClose]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center px-4 py-8">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:px-4 sm:py-8">
       <button
         type="button"
         aria-label="Close"
         onClick={onClose}
         className="absolute inset-0 bg-ink/55 backdrop-blur-sm"
       />
-      <div className={cn(
-        'relative w-full max-h-[90vh] overflow-hidden rounded-card border border-line bg-surface shadow-pop',
-        SIZES[size],
-      )}>
-        <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-5">
-          <div>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        className={cn(
+          'relative flex w-full max-h-[92vh] flex-col overflow-hidden border border-line bg-surface shadow-pop',
+          'rounded-t-card sm:rounded-card',          // sheet on mobile, card on desktop
+          'sm:max-h-[90vh]',
+          SIZES[size],
+        )}
+      >
+        {/* grab handle (mobile sheet affordance) */}
+        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line sm:hidden" />
+        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6 sm:py-5">
+          <div className="min-w-0">
             <h2 className="text-lg font-semibold leading-tight">{title}</h2>
             {subtitle && <p className="mt-1 text-sm text-ink-soft">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
-            className="grid h-9 w-9 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"
             aria-label="Close"
           >
             <X size={18} />
           </button>
         </div>
-        <div className="max-h-[60vh] overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex items-center justify-end gap-2 border-t border-line bg-cream/60 px-6 py-4">{footer}</div>}
+        <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
+        {footer && (
+          <div className="flex items-center justify-end gap-2 border-t border-line bg-cream/60 px-5 py-3 sm:px-6 sm:py-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-/** Standardised form field — label + input/select stacked. */
+/** Standardised form field — label + control + optional hint, with an inline
+ *  error slot rendered directly under the control (close to the offending input). */
 export function Field({
-  label, required, hint, children,
-}: { label: string; required?: boolean; hint?: string; children: ReactNode }) {
+  label, required, hint, error, children,
+}: { label: string; required?: boolean; hint?: string; error?: string | null; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium">
       <span>{label} {required && <span className="text-accent">*</span>}</span>
       {children}
-      {hint && <span className="text-[11px] text-muted">{hint}</span>}
+      {error
+        ? <span className="text-[11px] font-medium text-danger">{error}</span>
+        : hint && <span className="text-[11px] font-normal text-muted">{hint}</span>}
     </label>
   );
 }
 
 export const inputCls =
-  'h-11 w-full rounded-xl border border-line bg-cream px-3 text-base placeholder:text-muted focus:border-ink/30 focus:outline-none focus:bg-white';
+  'h-11 w-full rounded-xl border border-line bg-cream px-3 text-base placeholder:text-muted focus:border-ink/30 focus:outline-none focus:ring-2 focus:ring-ink/15 focus:bg-white';
+
+/** Apply to an input when its field is in an error state. */
+export const inputErrCls = 'border-danger/60 focus:border-danger focus:ring-danger/20';

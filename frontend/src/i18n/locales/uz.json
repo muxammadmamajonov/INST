@@ -67,7 +67,10 @@
     "helpPrompt": "Yordam kerakmi?",
     "welcomeTitle": "Xush kelibsiz!",
     "redirecting": "Panelingizga yo'naltirilmoqda…",
-    "retry": "Qaytadan urinish"
+    "retry": "Qaytadan urinish",
+    "loadFailed": "Ma'lumot olinmadi.",
+    "emptyTitle": "Hozircha bo'sh",
+    "emptyBody": "Birinchi yozuv kelganda shu yerda paydo bo'ladi."
   },
   "home": {
     "welcome": "Muddato",

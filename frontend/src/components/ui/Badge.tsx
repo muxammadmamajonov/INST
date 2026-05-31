@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 
 export type BadgeTone =
@@ -26,21 +27,18 @@ export function Badge({
   );
 }
 
-/** Three-letter capsule like the design uses (ACT / DEM / SUS / BLK). */
-const STATUS_LABEL: Record<string, { label: string; tone: BadgeTone }> = {
-  active:    { label: 'ACT',  tone: 'success' },
-  demo:      { label: 'DEM',  tone: 'accent'  },
-  suspended: { label: 'SUS',  tone: 'warn'    },
-  blocked:   { label: 'BLK',  tone: 'danger'  },
-  pending:   { label: 'PND',  tone: 'warn'    },
-  approved:  { label: 'OK',   tone: 'success' },
-  rejected:  { label: 'REJ',  tone: 'danger'  },
-  overdue:   { label: 'OVD',  tone: 'danger'  },
-  completed: { label: 'DONE', tone: 'neutral' },
-  draft:     { label: 'DRF',  tone: 'neutral' },
+/** Localized status capsule — full words from the i18n `status.*` block with
+ *  semantic tone colors. (Previously cryptic 3-letter mono codes like OVD/DONE.) */
+const STATUS_TONE: Record<string, BadgeTone> = {
+  active: 'success', demo: 'accent', suspended: 'warn', blocked: 'danger',
+  pending: 'warn', approved: 'success', paid: 'success', sent: 'success',
+  rejected: 'danger', failed: 'danger', refunded: 'danger', overdue: 'danger',
+  completed: 'neutral', cancelled: 'neutral', void: 'neutral', expired: 'neutral',
+  draft: 'neutral', open: 'accent', grace: 'warn', scheduled: 'accent', sending: 'accent',
 };
 
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
-  const entry = STATUS_LABEL[status] ?? { label: status.slice(0, 3).toUpperCase(), tone: 'neutral' as BadgeTone };
-  return <Badge tone={entry.tone} className={cn('font-mono tracking-wider', className)}>{entry.label}</Badge>;
+  const { t } = useTranslation();
+  const tone = STATUS_TONE[status] ?? 'neutral';
+  return <Badge tone={tone} className={cn('whitespace-nowrap', className)}>{t(`status.${status}`, status)}</Badge>;
 }

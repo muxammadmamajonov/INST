@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, RotateCw } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { SkeletonList } from './Skeleton';
 
 export interface Column<T> {
   key: string;
@@ -22,14 +24,17 @@ interface Props<T> {
   rowKey?: (row: T) => string;
   /** Rows per page; pagination controls appear only when rows exceed it. */
   pageSize?: number;
+  /** Optional retry callback — renders a "try again" button on the error state. */
+  onRetry?: () => void;
 }
 
 /** Compact, mobile-friendly admin list. Headers collapse on phones; rows
  *  become cards stacking column label + value. */
 export function DataTable<T>({
-  columns, rows, isLoading, isError, emptyTitle = "Hozircha bo'sh",
-  emptyBody = "Birinchi yozuv kelganda shu yerda paydo bo'ladi.", rowKey, pageSize = 25,
+  columns, rows, isLoading, isError, emptyTitle,
+  emptyBody, rowKey, pageSize = 25, onRetry,
 }: Props<T>) {
+  const { t } = useTranslation();
   const gridTemplate = columns.map((c) => c.width ?? '1fr').join(' ');
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
@@ -57,20 +62,28 @@ export function DataTable<T>({
     setSort((s) => s?.key === key ? (s.dir === 'asc' ? { key, dir: 'desc' } : null) : { key, dir: 'asc' });
 
   if (isLoading) {
-    return <div className="card p-10 text-center text-sm text-muted">Yuklanmoqda…</div>;
+    return <SkeletonList rows={Math.min(pageSize, 8)} />;
   }
   if (isError) {
     return (
-      <div className="card p-10 text-center text-sm text-danger">
-        Ma'lumot olinmadi.
+      <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
+        <p className="text-sm text-danger">{t('common.loadFailed', "Ma'lumot olinmadi.")}</p>
+        {onRetry && (
+          <button
+            onClick={onRetry}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft hover:bg-ink/5"
+          >
+            <RotateCw size={14} /> {t('common.retry', 'Qayta urinish')}
+          </button>
+        )}
       </div>
     );
   }
   if (!rows || rows.length === 0) {
     return (
       <div className="card flex flex-col items-center gap-2 px-6 py-16 text-center">
-        <h3 className="text-lg font-semibold">{emptyTitle}</h3>
-        <p className="max-w-md text-sm text-muted">{emptyBody}</p>
+        <h3 className="text-lg font-semibold">{emptyTitle ?? t('common.emptyTitle', "Hozircha bo'sh")}</h3>
+        <p className="max-w-md text-sm text-muted">{emptyBody ?? t('common.emptyBody', "Birinchi yozuv kelganda shu yerda paydo bo'ladi.")}</p>
       </div>
     );
   }

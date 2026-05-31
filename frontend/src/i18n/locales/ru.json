@@ -1,6 +1,9 @@
 {
   "common": {
     "appKicker": "MUDDATO · CRM РАССРОЧКИ",
+    "loadFailed": "Не удалось загрузить данные.",
+    "emptyTitle": "Пока пусто",
+    "emptyBody": "Здесь появится первая запись.",
     "search": "Поиск…",
     "help": "Помощь",
     "export": "Экспорт",
