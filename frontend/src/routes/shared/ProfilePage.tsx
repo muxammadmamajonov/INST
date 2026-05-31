@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2, ChevronRight, Globe, HelpCircle, Loader2, LogOut, Mail, Phone,
   Send, User as UserIcon, ArrowLeft, Check,
@@ -16,7 +15,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { toast } from '@/lib/feedback';
 import { useSession } from '@/store/session';
 import type { MeResponse } from '@/types';
-import { setSessionToken } from '@/lib/api';
+import { logout } from '@/lib/auth';
 import { useUpdateProfile } from '@/lib/mutations';
 import { phoneOrEmpty } from '@/lib/phone';
 import { SUPPORT_USERNAME, CHANNEL_USERNAME, isInsideTelegramClient } from '@/lib/telegram';
@@ -26,7 +25,6 @@ type View = 'menu' | 'details' | 'language' | 'help';
 export default function ProfilePage() {
   const { t, i18n } = useTranslation();
   const me = useSession((s) => s.me);
-  const nav = useNavigate();
   const update = useUpdateProfile();
   const [view, setView] = useState<View>('menu');
   const [saved, setSaved] = useState(false);
@@ -48,7 +46,7 @@ export default function ProfilePage() {
     });
   }, [me]);
 
-  const signOut = () => { setSessionToken(null); nav('/auth/login', { replace: true }); };
+  const signOut = () => { logout(); };
 
   const saveDetails = async () => {
     try {

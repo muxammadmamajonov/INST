@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { LogOut } from 'lucide-react';
 import { Logo } from './Logo';
-import { setSessionToken } from '@/lib/api';
+import { logout } from '@/lib/auth';
 import { isInsideTelegramClient } from '@/lib/telegram';
 
 /**
@@ -34,8 +34,7 @@ export function TopBar() {
 }
 
 function handleLogout() {
-  setSessionToken(null);
-  location.assign('/auth/login');
+  logout();
 }
 
 /**

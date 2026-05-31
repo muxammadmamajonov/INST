@@ -10,7 +10,9 @@ import { useMe } from '@/hooks/useMe';
 import { getSessionToken, setSessionToken } from '@/lib/api';
 import { isInsideTelegramClient } from '@/lib/telegram';
 import { sidebarFor, bottomNavFor } from './_navConfig';
+import { useSession } from '@/store/session';
 import type { Locale } from '@/i18n';
+import type { Persona } from '@/types';
 
 // Eager — these are the critical paths the user lands on first; Suspense
 // fallbacks on these would re-introduce the "Yuklanmoqda…" loop seen in
@@ -122,6 +124,31 @@ function RequireAuth() {
     }
   }
   return <Outlet />;
+}
+
+// ── Persona gate ─────────────────────────────────────────────────────────────
+// The backend enforces authorization (403s), but the SPA must not *render* a
+// persona's control surface to the wrong user. Each privileged shell is wrapped
+// so a user whose real role doesn't match the URL persona is redirected to
+// their own home instead of seeing (and firing queries for) another role's UI.
+
+function personaHome(persona: Persona, locale: string): string {
+  switch (persona) {
+    case 'platform': return `/${locale}/platform/overview`;
+    case 'tenant':   return `/${locale}/tenant/overview`;
+    case 'staff':    return `/${locale}/staff/today`;
+    default:         return `/${locale}/me/home`;
+  }
+}
+
+function PersonaGuard({ allow, children }: { allow: Persona[]; children: React.ReactNode }) {
+  const { i18n } = useTranslation();
+  const locale = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
+  const persona = useSession((s) => s.resolvePersona());
+  if (!allow.includes(persona)) {
+    return <Navigate to={personaHome(persona, locale)} replace />;
+  }
+  return <>{children}</>;
 }
 
 // ── Persona shells ──────────────────────────────────────────────────────────
@@ -293,9 +320,9 @@ export function AppRouter() {
         <Route element={<RequireAuth />}>
           <Route path="/app" element={<PageLoading />} />
           <Route path="/:locale/app" element={<PageLoading />} />
-          <Route path="/:locale/platform/*" element={<PlatformShell />} />
-          <Route path="/:locale/tenant/*"   element={<TenantShell />} />
-          <Route path="/:locale/staff/*"    element={<StaffShell />} />
+          <Route path="/:locale/platform/*" element={<PersonaGuard allow={['platform']}><PlatformShell /></PersonaGuard>} />
+          <Route path="/:locale/tenant/*"   element={<PersonaGuard allow={['tenant']}><TenantShell /></PersonaGuard>} />
+          <Route path="/:locale/staff/*"    element={<PersonaGuard allow={['staff', 'tenant']}><StaffShell /></PersonaGuard>} />
           <Route path="/:locale/me/*"       element={<ClientShell />} />
         </Route>
 
