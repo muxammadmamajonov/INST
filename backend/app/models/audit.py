@@ -4,7 +4,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, ForeignKey, String
+from sqlalchemy import ForeignKey, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -28,7 +29,7 @@ class AuditLog(Base, TimestampMixin):
     action: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     entity_type: Mapped[str | None] = mapped_column(String(40), index=True)
     entity_id: Mapped[str | None] = mapped_column(String(64))
-    before_json: Mapped[dict | None] = mapped_column("before", JSON)
-    after_json: Mapped[dict | None] = mapped_column("after", JSON)
+    before_json: Mapped[dict | None] = mapped_column("before", JSONB)
+    after_json: Mapped[dict | None] = mapped_column("after", JSONB)
     ip: Mapped[str | None] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(String(255))

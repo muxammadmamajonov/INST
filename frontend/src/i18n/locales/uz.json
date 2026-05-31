@@ -1034,7 +1034,9 @@
     "plan_limit_reached": "Tarif limiti to'ldi",
     "rate_limited": "Juda tez-tez — biroz keyin urinib ko'ring",
     "no_tenant_membership": "Ruxsat yo'q",
-    "bad_mapping": "Ustunlar noto'g'ri moslangan"
+    "bad_mapping": "Ustunlar noto'g'ri moslangan",
+    "only_draft_installment_can_be_deleted": "Faqat qoralama shartnomani o'chirish mumkin — faol/yopilganlarni bekor qiling",
+    "contract_number_conflict": "Shartnoma raqamida to'qnashuv — qaytadan urinib ko'ring"
   },
   "filters": {
     "byTime": "Vaqt bo'yicha",

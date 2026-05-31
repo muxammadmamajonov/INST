@@ -15,7 +15,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -41,13 +42,13 @@ class CatalogCategory(Base, TimestampMixin):
     # axes (color/storage/…) with their type + constraints; ``identifier_schema``
     # lists the per-unit unique IDs (IMEI/VIN) captured by the seller at sale time.
     # See app/core/catalog_schema.py for the JSON shapes.
-    attribute_schema: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
-    identifier_schema: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    attribute_schema: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    identifier_schema: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
 
     # Business-type slugs this category belongs to (taxonomy in platform
     # settings). Empty = universal (shown to every segment). Drives the
     # segment-filtered catalog in the tenant product picker.
-    business_types: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    business_types: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
 
     sort_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -64,7 +65,7 @@ class CatalogBrand(Base, TimestampMixin):
         ForeignKey("catalog_categories.id", ondelete="CASCADE"),
         nullable=True, index=True,
     )
-    category_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    category_ids: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
     slug: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     logo_url: Mapped[str | None] = mapped_column(String(500))
@@ -100,7 +101,7 @@ class CatalogModel(Base, TimestampMixin):
     image_url: Mapped[str | None] = mapped_column(String(500))
     # Per-model selected values keyed by the category axis key, e.g.
     # {"color": ["black","white"], "storage": [128, 256, 512]}.
-    attributes_template: Mapped[dict] = mapped_column(JSON, default=dict)
+    attributes_template: Mapped[dict] = mapped_column(JSONB, default=dict)
     sort_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

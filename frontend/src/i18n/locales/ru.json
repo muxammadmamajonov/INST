@@ -1036,7 +1036,9 @@
     "plan_limit_reached": "Достигнут лимит тарифа",
     "rate_limited": "Слишком часто — попробуйте чуть позже",
     "no_tenant_membership": "Нет доступа",
-    "bad_mapping": "Колонки сопоставлены неверно"
+    "bad_mapping": "Колонки сопоставлены неверно",
+    "only_draft_installment_can_be_deleted": "Удалить можно только черновик — активные/закрытые отмените",
+    "contract_number_conflict": "Конфликт номера договора — попробуйте ещё раз"
   },
   "filters": {
     "byTime": "По времени",

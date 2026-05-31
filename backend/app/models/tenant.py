@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import (
-    JSON, Boolean, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint,
+    Boolean, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -37,7 +38,7 @@ class Plan(Base, TimestampMixin):
     description_ru: Mapped[str | None] = mapped_column(String(500))
     price_monthly: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     max_active_installments: Mapped[int | None] = mapped_column(Integer)
-    features: Mapped[dict] = mapped_column(JSON, default=dict)
+    features: Mapped[dict] = mapped_column(JSONB, default=dict)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -72,7 +73,7 @@ class Plan(Base, TimestampMixin):
     # mode "hard" = block when the included limit is reached; "soft" = allow and
     # bill the overage (only when ``enabled``). ``enabled`` false + "hard" = the
     # "not allowed" case.
-    overage: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    overage: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
     is_popular:       Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_public:        Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_contact_sales: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -95,7 +96,7 @@ class Tenant(Base, TimestampMixin):
     #   {"price_monthly": int, "limits": {<limit_key>: int|null},
     #    "overage": {<limit_key>: {"price": int, "enabled": bool, "mode": ...}}}
     # Empty = use the plan's defaults.
-    plan_overrides: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    plan_overrides: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
     billing_email: Mapped[str | None] = mapped_column(String(254))
     contact_phone: Mapped[str | None] = mapped_column(String(32))
     # Prepaid subscription balance in so'm. The platform tops it up (after the
@@ -105,7 +106,7 @@ class Tenant(Base, TimestampMixin):
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Tashkent", nullable=False)
     logo_url: Mapped[str | None] = mapped_column(String(500))
     bot_username: Mapped[str | None] = mapped_column(String(64))
-    onboarding_state: Mapped[dict] = mapped_column(JSON, default=dict)
+    onboarding_state: Mapped[dict] = mapped_column(JSONB, default=dict)
 
     # Segment + attribution captured by the onboarding wizard. ``business_type``
     # is a taxonomy slug (or "general"/"other"); ``*_other`` holds the free-text

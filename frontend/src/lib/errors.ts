@@ -17,6 +17,8 @@ const CODE_KEYS: Record<string, string> = {
   product_not_found: 'errors.product_not_found',
   amount_exceeds_remaining: 'errors.amount_exceeds_remaining',
   active_installment_cannot_be_deleted: 'errors.active_installment_cannot_be_deleted',
+  only_draft_installment_can_be_deleted: 'errors.only_draft_installment_can_be_deleted',
+  contract_number_conflict: 'errors.contract_number_conflict',
   plan_limit_reached: 'errors.plan_limit_reached',
   rate_limited: 'errors.rate_limited',
   no_tenant_membership: 'errors.no_tenant_membership',

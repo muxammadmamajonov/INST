@@ -5,15 +5,9 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import (
-    JSON,
-    Boolean,
-    ForeignKey,
-    Index,
-    LargeBinary,
-    String,
-    UniqueConstraint,
-    text,
+    Boolean, CheckConstraint, ForeignKey, Index, LargeBinary, String, UniqueConstraint, text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -53,7 +47,7 @@ class Payment(Base, TimestampMixin):
 
     receipt_image_url: Mapped[str | None] = mapped_column(String(500))
     external_ref: Mapped[str | None] = mapped_column(String(128), index=True)
-    provider_payload: Mapped[dict | None] = mapped_column(JSON)
+    provider_payload: Mapped[dict | None] = mapped_column(JSONB)
 
     paid_at: Mapped[dt_aware]
     submitted_by_user_id: Mapped[UUID | None] = mapped_column(
@@ -78,6 +72,12 @@ class Payment(Base, TimestampMixin):
             "uq_payments_external_ref", "external_ref",
             unique=True, postgresql_where=text("external_ref IS NOT NULL"),
         ),
+        # Hot query: WHERE tenant_id=? [AND status=?] ORDER BY created_at DESC.
+        Index("ix_payments_tenant_status_created", "tenant_id", "status", "created_at"),
+        # Unindexed FKs → user delete would seq-scan payments; "my approvals" JOIN.
+        Index("ix_payments_submitted_by", "submitted_by_user_id"),
+        Index("ix_payments_approved_by", "approved_by_user_id"),
+        CheckConstraint("amount > 0", name="amount_pos"),
     )
 
 

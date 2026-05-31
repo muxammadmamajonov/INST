@@ -7,7 +7,8 @@ from uuid import UUID
 
 from datetime import date
 
-from sqlalchemy import JSON, BigInteger, Date, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import BigInteger, Date, ForeignKey, Index, Numeric, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -39,23 +40,25 @@ class Customer(Base, TimestampMixin):
     # 14-digit individual taxpayer / national identifier.
     jshshir: Mapped[str | None] = mapped_column(String(14), index=True)
     birthdate: Mapped[date | None] = mapped_column(Date)
-    passport_photo_urls: Mapped[list[str]] = mapped_column(JSON, default=list)
+    passport_photo_urls: Mapped[list[str]] = mapped_column(JSONB, default=list)
     # ── employment / income (Round 22 — telefon-shop kit) ───────────
     employment_place: Mapped[str | None] = mapped_column(String(200))
     monthly_income:   Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     # "Mehnat daftarchasi" (employment record book) scan URLs.
-    mehnat_daftarchasi_photo_urls: Mapped[list[str]] = mapped_column(JSON, default=list)
+    mehnat_daftarchasi_photo_urls: Mapped[list[str]] = mapped_column(JSONB, default=list)
     address: Mapped[str | None] = mapped_column(String(500))
     notes: Mapped[str | None] = mapped_column(String(1000))
     status: Mapped[CustomerStatus] = mapped_column(
         pg_enum(CustomerStatus, "customer_status"),
         default=CustomerStatus.active, nullable=False, index=True,
     )
-    metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
+    metadata_json: Mapped[dict] = mapped_column("metadata", JSONB, default=dict)
 
     tenant: Mapped["Tenant"] = relationship(back_populates="customers")
     installments: Mapped[list["Installment"]] = relationship(back_populates="customer")
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "phone", name="uq_customer_tenant_phone"),
+        # Hot list query: WHERE tenant_id=? ORDER BY created_at DESC.
+        Index("ix_customers_tenant_created", "tenant_id", "created_at"),
     )

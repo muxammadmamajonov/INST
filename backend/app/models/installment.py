@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import Date, ForeignKey, Integer, Numeric, String
+from sqlalchemy import CheckConstraint, Date, ForeignKey, Index, Integer, Numeric, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -74,6 +74,27 @@ class Installment(Base, TimestampMixin):
         back_populates="installment", cascade="all, delete-orphan",
     )
 
+    __table_args__ = (
+        # Hot list query: WHERE tenant_id=? [AND status=?] ORDER BY next_due/created.
+        Index("ix_installments_tenant_status_due", "tenant_id", "status", "next_due_date"),
+        Index("ix_installments_tenant_created", "tenant_id", "created_at"),
+        # Unindexed FK → parent (user) delete would seq-scan installments.
+        Index("ix_installments_sold_by", "sold_by_user_id"),
+        # Contract numbers are unique per tenant (NULL drafts allowed).
+        Index(
+            "uq_installments_tenant_contract", "tenant_id", "contract_number",
+            unique=True, postgresql_where=text("contract_number IS NOT NULL"),
+        ),
+        # Money invariants — an app bug can't persist impossible balances.
+        CheckConstraint(
+            "total_amount >= 0 AND principal >= 0 AND down_payment >= 0 "
+            "AND monthly_amount >= 0 AND paid_amount >= 0",
+            name="amounts_nonneg",
+        ),
+        CheckConstraint("months > 0", name="months_pos"),
+        CheckConstraint("down_payment <= total_amount", name="down_le_total"),
+    )
+
 
 class InstallmentItem(Base, TimestampMixin):
     __tablename__ = "installment_items"
@@ -101,3 +122,9 @@ class InstallmentItem(Base, TimestampMixin):
 
     installment: Mapped[Installment] = relationship(back_populates="items")
     product: Mapped[Product | None] = relationship()
+
+    __table_args__ = (
+        Index("ix_items_product", "product_id"),
+        Index("ix_items_catalog_model", "catalog_model_id"),
+        CheckConstraint("qty > 0 AND unit_price >= 0 AND line_total >= 0", name="qty_price_valid"),
+    )

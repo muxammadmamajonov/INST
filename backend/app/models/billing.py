@@ -11,7 +11,8 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -46,7 +47,7 @@ class Invoice(Base, TimestampMixin):
         default=InvoiceStatus.open, nullable=False, index=True,
     )
     # Optional line-item breakdown for the PDF / UI.
-    line_items: Mapped[dict | list | None] = mapped_column(JSON)
+    line_items: Mapped[dict | list | None] = mapped_column(JSONB)
 
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)

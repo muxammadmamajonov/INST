@@ -4,7 +4,8 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import JSON, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -34,7 +35,7 @@ class TenantSettings(Base, TimestampMixin):
     contact_email:    Mapped[str | None] = mapped_column(String(160))
     contact_telegram: Mapped[str | None] = mapped_column(String(64))
     business_hours: Mapped[dict] = mapped_column(
-        JSON, default=lambda: {"start": "09:00", "end": "21:00"},
+        JSONB, default=lambda: {"start": "09:00", "end": "21:00"},
     )
     currency:       Mapped[str] = mapped_column(String(8), default="UZS", nullable=False)
     default_locale: Mapped[str] = mapped_column(String(8), default="uz", nullable=False)
@@ -45,10 +46,10 @@ class TenantSettings(Base, TimestampMixin):
     reminder_target: Mapped[str] = mapped_column(String(16), default="owner", nullable=False)
     reminder_channel_id: Mapped[str | None] = mapped_column(String(32))
     reminder_overdue_every_days: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
-    reminder_offsets_days: Mapped[list[int]] = mapped_column(JSON, default=lambda: [3, 1, 0])
+    reminder_offsets_days: Mapped[list[int]] = mapped_column(JSONB, default=lambda: [3, 1, 0])
     # Templates: {before_due, due_today, overdue, owner_overdue_alert}
-    reminder_templates: Mapped[dict] = mapped_column(JSON, default=dict)
-    notification_prefs: Mapped[dict] = mapped_column(JSON, default=dict)
+    reminder_templates: Mapped[dict] = mapped_column(JSONB, default=dict)
+    notification_prefs: Mapped[dict] = mapped_column(JSONB, default=dict)
 
     # ── default installment calc ───────────────────────────────────
     # "none" | "annuity" | "differentiated" | "markup"
@@ -63,7 +64,7 @@ class TenantSettings(Base, TimestampMixin):
 
     # ── payments ───────────────────────────────────────────────────
     payment_methods: Mapped[dict] = mapped_column(
-        JSON,
+        JSONB,
         default=lambda: {"cash": True, "card": True, "click": False, "payme": False, "transfer": True},
     )
     click_merchant_id: Mapped[str | None] = mapped_column(String(64))
@@ -83,7 +84,7 @@ class TenantSettings(Base, TimestampMixin):
 
     # ── customer-form custom fields + moderation ───────────────────
     # JSON array: [{"key","label","type","required","options"?,"order"}]
-    customer_form_fields:   Mapped[list[dict]] = mapped_column(JSON, default=list, nullable=False)
+    customer_form_fields:   Mapped[list[dict]] = mapped_column(JSONB, default=list, nullable=False)
     auto_approve_customers: Mapped[bool] = mapped_column(default=False, nullable=False)
 
     # ── catalog product custom fields (Round 29) ───────────────────
@@ -91,7 +92,7 @@ class TenantSettings(Base, TimestampMixin):
     # colour, IMEI 1/2...) instead of raw {} JSON. Each entry:
     # {"key","label","type","required","options"?,"max_length"?,"integer"?,"order"}
     # An empty list means "use the seeded defaults" (see DEFAULT_PRODUCT_FIELDS).
-    product_form_fields:    Mapped[list[dict]] = mapped_column(JSON, default=list, nullable=False)
+    product_form_fields:    Mapped[list[dict]] = mapped_column(JSONB, default=list, nullable=False)
 
     # Optional custom domain (Pro+ plans only).
     custom_domain:        Mapped[str | None] = mapped_column(String(160))
@@ -129,7 +130,7 @@ class TenantSettings(Base, TimestampMixin):
     # can't escape into config / request / dunders.
     contract_template_html: Mapped[str | None] = mapped_column(String(200_000))
 
-    extra: Mapped[dict] = mapped_column(JSON, default=dict)
+    extra: Mapped[dict] = mapped_column(JSONB, default=dict)
 
     __table_args__ = (
         UniqueConstraint("tenant_id", name="uq_tenant_settings_tenant"),
@@ -143,5 +144,5 @@ class PlatformSetting(Base, TimestampMixin):
 
     id: Mapped[uuid_pk]
     key: Mapped[str] = mapped_column(String(80), unique=True, nullable=False, index=True)
-    value: Mapped[dict] = mapped_column(JSON, default=dict)
+    value: Mapped[dict] = mapped_column(JSONB, default=dict)
     description: Mapped[str | None] = mapped_column(String(500))

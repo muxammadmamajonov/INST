@@ -1,4 +1,17 @@
-"""Native Postgres ENUM types — defined once, reused across models."""
+"""Native Postgres ENUM types — defined once, reused across models.
+
+Adding a value to a native PG enum (migration recipe)
+-----------------------------------------------------
+``ALTER TYPE ... ADD VALUE`` cannot run inside a transaction block on older
+PG and Alembic autogenerate does NOT detect enum changes. To add a value:
+
+    # in the migration, OUTSIDE the implicit transaction:
+    with op.get_context().autocommit_block():
+        op.execute("ALTER TYPE payment_method ADD VALUE IF NOT EXISTS 'uzcard'")
+
+Values can never be removed — to retire one, create a new type and migrate the
+column. Keep the Python enum and the DB type in lockstep.
+"""
 from __future__ import annotations
 
 import enum

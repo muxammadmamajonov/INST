@@ -13,7 +13,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete as sa_delete, func, or_, select
+from sqlalchemy import Integer, cast, delete as sa_delete, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
@@ -882,15 +883,25 @@ def _installment_dict(ins: Installment, customer_name: str | None = None,
 
 
 async def _next_contract_number(db: AsyncSession, tenant: Tenant) -> str:
-    """Generate ``MDD-{year}-{6digits}`` — globally unique on (year, sequence)."""
+    """Generate ``MDD-{year}-{6digits}`` — the next sequence for this tenant/year.
+
+    Uses ``MAX(sequence) + 1`` parsed from existing numbers rather than a row
+    COUNT: a COUNT reuses a number after any contract is deleted, which would
+    collide with the historical contract. Combined with the unique index on
+    ``(tenant_id, contract_number)`` and a retry at the insert site, this is
+    safe under concurrency too (the loser re-reads MAX and gets the next value).
+    """
     year = datetime.now(timezone.utc).year
-    count = (await db.execute(
-        select(func.count(Installment.id)).where(
+    prefix = f"MDD-{year}-"
+    last = (await db.execute(
+        select(func.coalesce(
+            func.max(cast(func.split_part(Installment.contract_number, "-", 3), Integer)), 0,
+        )).where(
             Installment.tenant_id == tenant.id,
-            func.extract("year", Installment.created_at) == year,
+            Installment.contract_number.like(f"{prefix}%"),
         )
     )).scalar_one()
-    return f"MDD-{year}-{count + 1:06d}"
+    return f"{prefix}{int(last) + 1:06d}"
 
 
 @router.get("/installments")
@@ -1137,10 +1148,20 @@ async def create_installment(
         start_date=start,
         next_due_date=date(start.year + ((start.month) // 12), ((start.month) % 12) + 1, min(start.day, 28)),
         paid_count=0, paid_amount=Decimal("0"), notes=body.notes,
-        contract_number=await _next_contract_number(db, tenant),
     )
     db.add(ins)
-    await db.flush()
+    # Allocate the contract number with a SAVEPOINT retry: if a concurrent sale
+    # grabbed the same number, the unique index rejects the flush, the savepoint
+    # rolls back (the outer tx survives), and we re-read MAX for the next value.
+    for attempt in range(5):
+        ins.contract_number = await _next_contract_number(db, tenant)
+        try:
+            async with db.begin_nested():
+                await db.flush()
+            break
+        except IntegrityError:
+            if attempt == 4:
+                raise HTTPException(status.HTTP_409_CONFLICT, "contract_number_conflict") from None
 
     from app.services import inventory
 
@@ -1398,9 +1419,11 @@ async def delete_installment(
     )).scalar_one_or_none()
     if ins is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
-    # Active installments can't be deleted — only cancelled.
-    if ins.status in (InstallmentStatus.active, InstallmentStatus.overdue):
-        raise HTTPException(status.HTTP_409_CONFLICT, "active_installment_cannot_be_deleted")
+    # Financial records are immutable history: only an unissued DRAFT may be
+    # hard-deleted. Active/overdue contracts must be cancelled; completed and
+    # cancelled contracts (with their payment ledger) are retained for audit.
+    if ins.status != InstallmentStatus.draft:
+        raise HTTPException(status.HTTP_409_CONFLICT, "only_draft_installment_can_be_deleted")
     await db.delete(ins)
     await db.commit()
 

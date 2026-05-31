@@ -4,7 +4,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, ForeignKey, Integer, String
+from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -34,7 +35,7 @@ class Broadcast(Base, TimestampMixin):
         pg_enum(BroadcastTarget, "broadcast_target"),
         default=BroadcastTarget.all, nullable=False,
     )
-    target_filter: Mapped[dict | None] = mapped_column(JSON)
+    target_filter: Mapped[dict | None] = mapped_column(JSONB)
 
     status: Mapped[BroadcastStatus] = mapped_column(
         pg_enum(BroadcastStatus, "broadcast_status"),

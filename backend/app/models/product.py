@@ -5,7 +5,8 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -41,8 +42,8 @@ class Product(Base, TimestampMixin):
     # Round 28 — when ``stock`` falls to/below this, the product surfaces in
     # the low-stock widget and the daily alert. NULL disables the alert.
     min_stock_level: Mapped[int | None] = mapped_column(Integer)
-    photo_urls: Mapped[list[str]] = mapped_column(JSON, default=list)
-    attributes: Mapped[dict] = mapped_column(JSON, default=dict)   # colour, RAM, storage…
+    photo_urls: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    attributes: Mapped[dict] = mapped_column(JSONB, default=dict)   # colour, RAM, storage…
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     tenant: Mapped["Tenant"] = relationship(back_populates="products")

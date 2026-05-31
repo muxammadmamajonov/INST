@@ -16,7 +16,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String
+from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -42,7 +43,7 @@ class Invitation(Base):
 
     # Pre-filled form data the tenant supplied when creating the invite
     # (e.g. the product they're about to sell to this customer).
-    preset: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    preset: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
 
     created_by_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -69,5 +70,5 @@ class TenantRole(Base, TimestampMixin):
     )
     slug: Mapped[str] = mapped_column(String(48), nullable=False)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
-    permissions: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    permissions: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
     is_builtin: Mapped[bool] = mapped_column(default=False, nullable=False)

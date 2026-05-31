@@ -12,7 +12,8 @@ from datetime import date
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, Date, ForeignKey, String
+from sqlalchemy import Date, ForeignKey, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -65,6 +66,6 @@ class CustomerRiskSignal(Base, TimestampMixin):
     expires_at: Mapped[dt_aware]
 
     # Non-PII evidence: {"days_overdue": 63, "remaining": "2550000", ...}.
-    evidence_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    evidence_json: Mapped[dict] = mapped_column(JSONB, default=dict)
 
     source_tenant: Mapped[Tenant | None] = relationship()

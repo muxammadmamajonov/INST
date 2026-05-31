@@ -10,7 +10,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, BigInteger, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -37,7 +38,7 @@ class Guarantor(Base, TimestampMixin):
     relationship_label: Mapped[str | None] = mapped_column("relationship", String(64))
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     address: Mapped[str | None] = mapped_column(String(500))
-    photo_urls: Mapped[list[str]] = mapped_column(JSON, default=list)
+    photo_urls: Mapped[list[str]] = mapped_column(JSONB, default=list)
 
     tenant: Mapped["Tenant"] = relationship()
 
