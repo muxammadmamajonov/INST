@@ -1955,6 +1955,18 @@ def _parse_upload(filename: str, raw: bytes) -> tuple[list[str], list[dict]]:
     return headers, rows
 
 
+def _import_row_error(row: int, e: Exception) -> dict:
+    """Compress a row failure into a concise, field-level message the UI can
+    render as a clean list (not a multi-line Pydantic dump)."""
+    from pydantic import ValidationError
+    if isinstance(e, ValidationError):
+        fields = [str(err.get("loc", ("field",))[0]) for err in e.errors()]
+        msgs = [f"{str(err.get('loc', ('field',))[0])}: {err.get('msg', 'invalid')}"
+                for err in e.errors()]
+        return {"row": row, "fields": fields, "error": "; ".join(msgs)}
+    return {"row": row, "fields": [], "error": str(e)}
+
+
 @router.post("/import/preview")
 async def import_preview(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
@@ -2017,12 +2029,14 @@ async def import_products(
     _, rows = _parse_upload(file.filename or "", raw)
     mapped = _apply_mapping(rows, mapping_dict)
 
-    created = 0
+    # Pass 1 — validate + build every row. Nothing is written until we know the
+    # whole file is clean, so a bad mapping never leaves a half-imported catalog.
+    specs: list[tuple[dict, int | None]] = []
     errors: list[dict] = []
     for i, m in enumerate(mapped, start=1):
         try:
             stock_val = int(float(m["stock"])) if m.get("stock") else None
-            product = Product(
+            kwargs = dict(
                 tenant_id=tenant.id,
                 name_uz=m["name_uz"],
                 name_ru=m.get("name_ru"),
@@ -2034,20 +2048,27 @@ async def import_products(
                 stock=stock_val,
                 min_stock_level=int(float(m["min_stock_level"])) if m.get("min_stock_level") else None,
             )
-            db.add(product)
-            await db.flush()
-            if stock_val and stock_val > 0:
-                await inventory.record_movement(
-                    db, tenant_id=tenant.id, product_id=product.id,
-                    qty=stock_val, kind=StockMovementKind.in_,
-                    reason="import", by_user_id=user.id,
-                )
-            created += 1
+            specs.append((kwargs, stock_val))
         except (KeyError, ValueError, ArithmeticError) as e:
-            errors.append({"row": i, "error": str(e)})
+            errors.append(_import_row_error(i, e))
 
+    if errors:
+        return {"ok": False, "created": 0, "skipped": len(errors),
+                "total": len(mapped), "errors": errors[:50]}
+
+    # Pass 2 — all rows valid → create products + opening stock movements.
+    for kwargs, stock_val in specs:
+        product = Product(**kwargs)
+        db.add(product)
+        await db.flush()
+        if stock_val and stock_val > 0:
+            await inventory.record_movement(
+                db, tenant_id=tenant.id, product_id=product.id,
+                qty=stock_val, kind=StockMovementKind.in_,
+                reason="import", by_user_id=user.id,
+            )
     await db.commit()
-    return {"created": created, "skipped": len(errors), "errors": errors[:20]}
+    return {"ok": True, "created": len(specs), "skipped": 0, "total": len(mapped), "errors": []}
 
 
 @router.post("/customers/import")
@@ -2073,7 +2094,10 @@ async def import_customers(
     _, rows = _parse_upload(file.filename or "", raw)
     mapped = _apply_mapping(rows, mapping_dict)
 
-    created = 0
+    # Validate every row first; only commit if ALL rows are valid. A bad file
+    # (e.g. wrong column mapping) imports nothing — the user fixes it and retries
+    # rather than ending up with half a customer list of garbage.
+    objs: list[Customer] = []
     errors: list[dict] = []
     for i, m in enumerate(mapped, start=1):
         try:
@@ -2090,13 +2114,17 @@ async def import_customers(
             data["passport_id"] = _derive_passport_id(
                 payload.passport_series, payload.passport_number, payload.passport_id,
             )
-            db.add(Customer(tenant_id=tenant.id, status=CustomerStatus.active, **data))
-            created += 1
+            objs.append(Customer(tenant_id=tenant.id, status=CustomerStatus.active, **data))
         except (KeyError, ValueError) as e:
-            errors.append({"row": i, "error": str(e)})
+            errors.append(_import_row_error(i, e))
 
+    if errors:
+        return {"ok": False, "created": 0, "skipped": len(errors),
+                "total": len(mapped), "errors": errors[:50]}
+
+    db.add_all(objs)
     await db.commit()
-    return {"created": created, "skipped": len(errors), "errors": errors[:20]}
+    return {"ok": True, "created": len(objs), "skipped": 0, "total": len(mapped), "errors": []}
 
 
 # ── broadcasts ───────────────────────────────────────────────────────────────

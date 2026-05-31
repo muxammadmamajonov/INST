@@ -349,7 +349,9 @@ export function useDeleteCustomer() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/tenant/customers/${id}`).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
+    // Refresh on settle (success OR error) so a row that's already gone on the
+    // server (404) can't linger in the list and trigger repeat "not found"s.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
   });
 }
 
@@ -451,7 +453,7 @@ export function useDeleteProduct() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/tenant/products/${id}`).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'products'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['tenant', 'products'] }),
   });
 }
 

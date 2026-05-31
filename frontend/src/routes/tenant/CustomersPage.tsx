@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { MobileHeader, FilterMenu } from '@/components/mobile/primitives';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { confirmDialog, toast } from '@/lib/feedback';
+import { apiErrorMessage, isNotFound } from '@/lib/errors';
 import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
 import {
   useApproveCustomer, useDeleteCustomer, useRejectCustomer,
@@ -50,27 +51,25 @@ export default function TenantCustomersPage() {
 
   const onDelete = async (c: CustomerRow) => {
     if (!(await confirmDialog({ message: t('customers.deleteConfirm', { name: c.full_name }), danger: true, confirmLabel: t('common.delete') }))) return;
-    try { await del.mutateAsync(c.id); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
+    try {
+      await del.mutateAsync(c.id);
+      toast.success(t('customers.deleted', { defaultValue: "Mijoz o'chirildi" }));
+    } catch (ex) {
+      // 404 → the customer is already gone; the list has been refreshed
+      // (onSettled), so treat it as a no-op rather than a scary error.
+      if (isNotFound(ex)) { toast.info(t('customers.alreadyDeleted', { defaultValue: "Mijoz allaqachon o'chirilgan" })); return; }
+      toast.error(apiErrorMessage(ex));
     }
   };
 
   const onApprove = async (c: CustomerRow) => {
     try { await approve.mutateAsync(c.id); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
-    }
+    catch (ex) { toast.error(apiErrorMessage(ex)); }
   };
   const onReject = async (c: CustomerRow) => {
     if (!(await confirmDialog({ message: t('customers.rejectConfirm', { name: c.full_name, defaultValue: `Reject ${c.full_name}?` }), danger: true, confirmLabel: t('customers.reject', { defaultValue: 'Rad etish' }) }))) return;
     try { await reject.mutateAsync(c.id); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
-    }
+    catch (ex) { toast.error(apiErrorMessage(ex)); }
   };
 
   return (

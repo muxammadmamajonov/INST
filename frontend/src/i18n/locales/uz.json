@@ -154,7 +154,9 @@
     "colJoined": "Qo'shildi",
     "deleteConfirm": "\"{{name}}\" mijozni o'chirib yubormoqchimisiz?",
     "emptyTitle": "Hali mijoz qo'shilmagan",
-    "emptyBody": "Birinchi mijozni qo'shing — Telegram orqali u bilan bog'lanasiz."
+    "emptyBody": "Birinchi mijozni qo'shing — Telegram orqali u bilan bog'lanasiz.",
+    "deleted": "Mijoz o'chirildi",
+    "alreadyDeleted": "Mijoz allaqachon o'chirilgan"
   },
   "products": {
     "create": "Yangi mahsulot",
@@ -179,7 +181,9 @@
     "emptyTitle": "Katalog bo'sh",
     "emptyBody": "Birinchi mahsulotni qo'shing — uni mijozga sotishingiz mumkin bo'ladi.",
     "errNameRequired": "Mahsulot nomini kiriting",
-    "errPriceRequired": "Narx noldan katta bo'lishi kerak"
+    "errPriceRequired": "Narx noldan katta bo'lishi kerak",
+    "deleted": "Mahsulot o'chirildi",
+    "alreadyDeleted": "Mahsulot allaqachon o'chirilgan"
   },
   "installments": {
     "create": "Yangi bo'lib to'lash",
@@ -378,7 +382,12 @@
       "passport_number": "Passport raqami",
       "address": "Manzil",
       "employment_place": "Ish joyi"
-    }
+    },
+    "rejectedTitle": "Import bekor qilindi",
+    "rejectedBody": "Hech narsa qo'shilmadi. {{count}} ta qatorda xatolik bor — to'g'rilab, qaytadan yuklang.",
+    "successBody": "{{created}} ta yozuv qo'shildi",
+    "errorsTitle": "Xatoliklar ({{count}})",
+    "fixRetry": "Tuzatib qaytadan"
   },
   "staffToday": {
     "kicker": "BUSINESS · BOSH SAHIFA",
@@ -637,7 +646,12 @@
     "emptyTitle": "Hali kampaniya yo'q",
     "emptyBody": "Telegram kanal / Instagram kampaniyalari shu yerda kuzatiladi.",
     "deleteConfirm": "\"{{name}}\" kampaniyasini o'chirishni istaysizmi?",
-    "status": { "active": "Faol", "paused": "To'xtatilgan", "draft": "Qoralama", "ended": "Tugagan" }
+    "status": {
+      "active": "Faol",
+      "paused": "To'xtatilgan",
+      "draft": "Qoralama",
+      "ended": "Tugagan"
+    }
   },
   "platformPromos": {
     "subtitle": "{{count}} ta promokod",
@@ -662,7 +676,10 @@
     "emptyBody": "Mavjud bizneslar yangi mijozni Muddato'ga jalb qilganda shu yerda ko'rinadi.",
     "getLink": "Taklif havolasini olish",
     "myLink": "Mening taklif havolam",
-    "status": { "pending": "Kutilmoqda", "converted": "Tasdiqlandi" }
+    "status": {
+      "pending": "Kutilmoqda",
+      "converted": "Tasdiqlandi"
+    }
   },
   "risk": {
     "clean": "Tarix toza",
@@ -995,5 +1012,19 @@
     "provisioning": "Hisob tayyorlanmoqda…",
     "errName": "Biznes nomini kiriting",
     "errGeneric": "Xatolik yuz berdi"
+  },
+  "errors": {
+    "customer_not_found": "Mijoz topilmadi",
+    "customer_has_open_installments": "Bu mijozda ochiq bo'lib to'lash bor — avval uni yoping",
+    "customer_pending_approval": "Mijoz hali tasdiqlanmagan",
+    "customer_blocked": "Mijoz bloklangan",
+    "installment_not_found": "Shartnoma topilmadi",
+    "product_not_found": "Mahsulot topilmadi",
+    "amount_exceeds_remaining": "Summa qoldiqdan oshib ketdi",
+    "active_installment_cannot_be_deleted": "Faol shartnomani o'chirib bo'lmaydi",
+    "plan_limit_reached": "Tarif limiti to'ldi",
+    "rate_limited": "Juda tez-tez — biroz keyin urinib ko'ring",
+    "no_tenant_membership": "Ruxsat yo'q",
+    "bad_mapping": "Ustunlar noto'g'ri moslangan"
   }
 }

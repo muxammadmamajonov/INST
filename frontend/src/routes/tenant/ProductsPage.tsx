@@ -14,6 +14,7 @@ import { useDeleteProduct } from '@/lib/mutations';
 import { money } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
+import { apiErrorMessage, isNotFound } from '@/lib/errors';
 import { ProductModal } from './_modals/ProductModal';
 import { StockModal } from './_modals/StockModal';
 
@@ -36,10 +37,12 @@ export default function TenantProductsPage() {
 
   const onDelete = async (p: ProductRow) => {
     if (!(await confirmDialog({ message: t('products.deleteConfirm', { name: p.name_uz }), danger: true, confirmLabel: t('common.delete') }))) return;
-    try { await del.mutateAsync(p.id); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
+    try {
+      await del.mutateAsync(p.id);
+      toast.success(t('products.deleted', { defaultValue: "Mahsulot o'chirildi" }));
+    } catch (ex) {
+      if (isNotFound(ex)) { toast.info(t('products.alreadyDeleted', { defaultValue: "Mahsulot allaqachon o'chirilgan" })); return; }
+      toast.error(apiErrorMessage(ex));
     }
   };
 

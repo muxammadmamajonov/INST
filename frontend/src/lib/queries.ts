@@ -1239,9 +1239,12 @@ export interface ImportPreview {
 }
 
 export interface ImportResult {
+  /** false → nothing was imported (the file had errors); fix and retry. */
+  ok?: boolean;
+  total?: number;
   created: number;
   skipped: number;
-  errors: { row: number; error: string }[];
+  errors: { row: number; error: string; fields?: string[] }[];
 }
 
 export async function importPreview(file: File): Promise<ImportPreview> {

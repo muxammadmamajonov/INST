@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, FileUp, Loader2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileUp, Loader2, Upload } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { Button } from '@/components/ui/Button';
@@ -205,23 +205,63 @@ export default function ImportPage() {
       )}
 
       {/* Step 3: result */}
-      {result && (
-        <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-          <CheckCircle2 size={32} className="text-[color:var(--c-success)]" />
-          <h3 className="text-lg font-semibold">{t('import.done', 'Tugadi')}</h3>
-          <p className="text-sm text-muted">
-            {t('import.summary', { created: result.created, skipped: result.skipped })}
-          </p>
-          {result.errors.length > 0 && (
-            <ul className="mx-auto mt-2 max-w-xl text-left text-[12px] text-danger">
-              {result.errors.map((e, i) => <li key={i}>{t('import.rowLabel', 'qator')} {e.row}: {e.error}</li>)}
-            </ul>
-          )}
-          <div className="mt-2 flex gap-2">
-            <Button variant="primary" size="md" onClick={reset}>{t('import.again', 'Yana import')}</Button>
+      {result && (() => {
+        const rejected = result.ok === false || (result.created === 0 && result.errors.length > 0);
+        return (
+          <div className="card overflow-hidden">
+            <div className="flex flex-col items-center gap-2 px-6 pt-10 pb-6 text-center">
+              {rejected ? (
+                <>
+                  <span className="grid h-12 w-12 place-items-center rounded-full bg-[color:var(--c-danger-soft)]">
+                    <AlertTriangle size={24} className="text-danger" />
+                  </span>
+                  <h3 className="text-lg font-semibold">{t('import.rejectedTitle', 'Import bekor qilindi')}</h3>
+                  <p className="max-w-md text-sm text-muted">
+                    {t('import.rejectedBody', {
+                      count: result.errors.length,
+                      defaultValue: "Hech narsa qo'shilmadi. {{count}} ta qatorda xatolik bor — to'g'rilab, qaytadan yuklang.",
+                    })}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <span className="grid h-12 w-12 place-items-center rounded-full bg-[color:var(--c-success-soft)]">
+                    <CheckCircle2 size={24} className="text-success" />
+                  </span>
+                  <h3 className="text-lg font-semibold">{t('import.done', 'Tugadi')}</h3>
+                  <p className="text-sm text-muted">
+                    {t('import.successBody', { created: result.created, defaultValue: '{{created}} ta yozuv qo\'shildi' })}
+                  </p>
+                </>
+              )}
+            </div>
+
+            {result.errors.length > 0 && (
+              <div className="border-t border-line">
+                <div className="border-b border-line bg-cream/60 px-5 py-2 text-[11px] font-medium uppercase tracking-wider text-muted">
+                  {t('import.errorsTitle', { count: result.errors.length, defaultValue: 'Xatoliklar ({{count}})' })}
+                </div>
+                <ul className="max-h-72 divide-y divide-line overflow-y-auto">
+                  {result.errors.map((e, i) => (
+                    <li key={i} className="flex items-start gap-3 px-5 py-2.5 text-sm">
+                      <span className="mt-0.5 shrink-0 rounded-md bg-[color:var(--c-danger-soft)] px-1.5 py-0.5 font-mono text-[11px] text-danger">
+                        {t('import.rowLabel', 'qator')} {e.row}
+                      </span>
+                      <span className="min-w-0 text-ink-soft">{e.error}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex justify-center gap-2 border-t border-line px-6 py-4">
+              <Button variant="primary" size="md" onClick={reset}>
+                {rejected ? t('import.fixRetry', 'Tuzatib qaytadan') : t('import.again', 'Yana import')}
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </>
   );
 }

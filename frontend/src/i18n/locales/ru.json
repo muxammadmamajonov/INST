@@ -146,7 +146,9 @@
     "emptyTitle": "Каталог пуст",
     "emptyBody": "Добавьте первый товар — его можно будет продать клиенту.",
     "errNameRequired": "Введите название товара",
-    "errPriceRequired": "Цена должна быть больше нуля"
+    "errPriceRequired": "Цена должна быть больше нуля",
+    "deleted": "Товар удалён",
+    "alreadyDeleted": "Товар уже удалён"
   },
   "installments": {
     "create": "Новая рассрочка",
@@ -346,7 +348,12 @@
       "passport_number": "Номер паспорта",
       "address": "Адрес",
       "employment_place": "Место работы"
-    }
+    },
+    "rejectedTitle": "Импорт отменён",
+    "rejectedBody": "Ничего не добавлено. Ошибок в строках: {{count}} — исправьте и загрузите снова.",
+    "successBody": "Добавлено записей: {{created}}",
+    "errorsTitle": "Ошибки ({{count}})",
+    "fixRetry": "Исправить и повторить"
   },
   "staffToday": {
     "kicker": "BUSINESS · ГЛАВНАЯ",
@@ -606,7 +613,12 @@
     "emptyTitle": "Пока нет кампаний",
     "emptyBody": "Кампании в Telegram-канале / Instagram отслеживаются здесь.",
     "deleteConfirm": "Удалить кампанию «{{name}}»?",
-    "status": { "active": "Активна", "paused": "Приостановлена", "draft": "Черновик", "ended": "Завершена" }
+    "status": {
+      "active": "Активна",
+      "paused": "Приостановлена",
+      "draft": "Черновик",
+      "ended": "Завершена"
+    }
   },
   "platformPromos": {
     "subtitle": "{{count}} промокодов",
@@ -631,7 +643,10 @@
     "emptyBody": "Появятся здесь, когда существующий бизнес приведёт нового клиента в Muddato.",
     "getLink": "Получить ссылку-приглашение",
     "myLink": "Моя ссылка-приглашение",
-    "status": { "pending": "Ожидает", "converted": "Подтверждён" }
+    "status": {
+      "pending": "Ожидает",
+      "converted": "Подтверждён"
+    }
   },
   "risk": {
     "clean": "История чистая",
@@ -917,7 +932,9 @@
     "colJoined": "Добавлен",
     "deleteConfirm": "Удалить клиента «{{name}}»?",
     "emptyTitle": "Клиенты ещё не добавлены",
-    "emptyBody": "Добавьте первого клиента — свяжитесь с ним через Telegram."
+    "emptyBody": "Добавьте первого клиента — свяжитесь с ним через Telegram.",
+    "deleted": "Клиент удалён",
+    "alreadyDeleted": "Клиент уже удалён"
   },
   "tenantStaff": {
     "subtitle": "{{count}} сотрудников. Приглашайте по Telegram ID.",
@@ -997,5 +1014,19 @@
     "provisioning": "Готовим аккаунт…",
     "errName": "Введите название бизнеса",
     "errGeneric": "Произошла ошибка"
+  },
+  "errors": {
+    "customer_not_found": "Клиент не найден",
+    "customer_has_open_installments": "У клиента есть открытая рассрочка — сначала закройте её",
+    "customer_pending_approval": "Клиент ещё не подтверждён",
+    "customer_blocked": "Клиент заблокирован",
+    "installment_not_found": "Договор не найден",
+    "product_not_found": "Товар не найден",
+    "amount_exceeds_remaining": "Сумма превышает остаток",
+    "active_installment_cannot_be_deleted": "Нельзя удалить активный договор",
+    "plan_limit_reached": "Достигнут лимит тарифа",
+    "rate_limited": "Слишком часто — попробуйте чуть позже",
+    "no_tenant_membership": "Нет доступа",
+    "bad_mapping": "Колонки сопоставлены неверно"
   }
 }
