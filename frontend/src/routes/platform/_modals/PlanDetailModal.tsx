@@ -71,8 +71,14 @@ export function PlanDetailModal({ plan, onClose, onEdit }: Props) {
       }
     >
       <div className="mb-4 flex items-baseline gap-1.5 font-mono">
-        <span className="text-[30px] font-semibold tabular-nums tracking-tight">{money(plan.price_monthly)}</span>
-        <span className="text-xs text-muted">UZS/{t('platformPlans.perMonthShort', 'oy')}</span>
+        {plan.is_contact_sales ? (
+          <span className="text-[24px] font-semibold tracking-tight">{t('platformPlans.contactPrice', 'Kelishiladi')}</span>
+        ) : (
+          <>
+            <span className="text-[30px] font-semibold tabular-nums tracking-tight">{money(plan.price_monthly)}</span>
+            <span className="text-xs text-muted">UZS/{t('platformPlans.perMonthShort', 'oy')}</span>
+          </>
+        )}
         <span className="ml-auto">
           {plan.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
         </span>
