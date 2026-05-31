@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ImageIcon, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft, Boxes, ChevronRight, FolderTree, ImageIcon, Loader2, Pencil, Plus, Search, Tag, Trash2,
+} from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -18,22 +20,21 @@ import {
 import {
   useCreateBrand, useCreateCatalogModel, useUpdateBrand, useUpdateCatalogModel,
   useDeleteCatalogCategory, useDeleteCatalogBrand, useDeleteCatalogModel,
-  useCreateColor, useUpdateColor, useDeleteColor,
 } from '@/lib/mutations';
 import { colorHex, slugify, type AttrField } from '@/lib/catalogSchema';
 import { CategorySchemaModal, type CategoryFull } from './_modals/CategorySchemaModal';
 
-type Tab = 'categories' | 'brands' | 'models' | 'colors';
+type Section = 'categories' | 'brands' | 'models';
 
 /**
- * Catalog manager — three subpages (Categories / Brands / Models). Each is a
- * card grid; tapping a card opens a read-only detail popup whose footer carries
- * Edit + Delete (the Modal's own X closes it).
+ * Catalog manager — a list/detail (drill-down) layout: a menu of sections
+ * (Categories / Brands / Products); tapping one opens its sub-page (card grid
+ * + detail popups) with a back button, like Settings/Profile.
  */
 export default function PlatformCatalogPage() {
   const { t, i18n } = useTranslation();
   const lng = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
-  const [tab, setTab] = useState<Tab>('categories');
+  const [section, setSection] = useState<Section | null>(null);
 
   const cats = useCatalogCategories();
   const catName = (id: string | null | undefined) => {
@@ -41,129 +42,55 @@ export default function PlatformCatalogPage() {
     return c ? (lng === 'ru' ? c.name_ru : c.name_uz) : '—';
   };
 
-  const TABS: { key: Tab; label: string }[] = [
-    { key: 'categories', label: t('platformCatalog.categories', 'Kategoriyalar') },
-    { key: 'brands',     label: t('platformCatalog.brands', 'Brendlar') },
-    { key: 'models',     label: t('platformCatalog.models', 'Mahsulotlar') },
-    { key: 'colors',     label: t('platformCatalog.colors', 'Ranglar') },
+  const SECTIONS: { key: Section; label: string; sub: string; icon: typeof FolderTree }[] = [
+    { key: 'categories', label: t('platformCatalog.categories', 'Kategoriyalar'), sub: t('platformCatalog.categoriesSub', 'Maydonlar va variantlar sxemasi'), icon: FolderTree },
+    { key: 'brands',     label: t('platformCatalog.brands', 'Brendlar'),          sub: t('platformCatalog.brandsSub', 'Brendlar va ularning kategoriyalari'), icon: Tag },
+    { key: 'models',     label: t('platformCatalog.models', 'Mahsulotlar'),        sub: t('platformCatalog.modelsSub', 'Modellar — kategoriya va brend bo‘yicha'), icon: Boxes },
   ];
+  const current = SECTIONS.find((s) => s.key === section);
 
   return (
     <>
       <div className="hidden md:block">
-        <PageHeader kicker={`PLATFORM · ${t('nav.catalog').toUpperCase()}`} title={t('nav.catalog')}
-                    subtitle={t('platformCatalog.subtitle')} actions={<DesktopActionBar />} />
+        <PageHeader kicker={`PLATFORM · ${t('nav.catalog').toUpperCase()}`}
+                    title={current ? current.label : t('nav.catalog')}
+                    subtitle={current ? current.sub : t('platformCatalog.subtitle')}
+                    actions={<DesktopActionBar />} />
       </div>
-      <div className="md:hidden"><MobileHeader title={t('nav.catalog')} /></div>
+      <div className="md:hidden"><MobileHeader title={current ? current.label : t('nav.catalog')} /></div>
 
-      <div className="mb-4 inline-flex rounded-card border border-line bg-surface p-1">
-        {TABS.map((tt) => (
-          <button key={tt.key} onClick={() => setTab(tt.key)}
-                  className={cn('rounded-xl px-4 py-1.5 text-sm font-medium transition',
-                    tab === tt.key ? 'bg-ink text-white' : 'text-ink-soft hover:bg-ink/5')}>
-            {tt.label}
+      {/* Menu list */}
+      {!section && (
+        <section className="mx-auto w-full max-w-lg card overflow-hidden p-0">
+          <ul className="divide-y divide-line">
+            {SECTIONS.map((s) => (
+              <li key={s.key}>
+                <button onClick={() => setSection(s.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><s.icon size={17} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{s.label}</span>
+                    <span className="block truncate text-[12px] text-muted">{s.sub}</span>
+                  </span>
+                  <ChevronRight size={16} className="text-muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Sub-page */}
+      {section && (
+        <div>
+          <button onClick={() => setSection(null)} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
+            <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
           </button>
-        ))}
-      </div>
-
-      {tab === 'categories' && <CategoriesTab cats={cats} lng={lng} />}
-      {tab === 'brands' && <BrandsTab cats={cats} lng={lng} catName={catName} />}
-      {tab === 'models' && <ModelsTab cats={cats} lng={lng} catName={catName} />}
-      {tab === 'colors' && <ColorsTab lng={lng} />}
-    </>
-  );
-}
-
-// ── Colors ─────────────────────────────────────────────────────────────────
-
-function ColorsTab({ lng }: { lng: 'uz' | 'ru' }) {
-  const { t } = useTranslation();
-  const colors = useCatalogColors();
-  const create = useCreateColor();
-  const update = useUpdateColor();
-  const del = useDeleteColor();
-  const [editing, setEditing] = useState<CatalogColorRow | null>(null);
-  const [creating, setCreating] = useState(false);
-
-  return (
-    <>
-      <CardGrid loading={colors.isLoading} empty={colors.data?.length === 0} emptyText={t('platformCatalog.noColors', 'Rang yo‘q')}
-                onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newColor', 'Yangi rang')}>
-        {(colors.data ?? []).map((c) => (
-          <Card key={c.id}
-                media={<span className="h-12 w-12 rounded-xl border border-black/10" style={{ background: c.hex ?? colorHex(c.slug) }} />}
-                title={lng === 'ru' ? c.name_ru : c.name_uz}
-                subtitle={c.slug}
-                onClick={() => setEditing(c)} />
-        ))}
-      </CardGrid>
-      <ColorModal open={creating || !!editing} editing={editing}
-                  onClose={() => { setCreating(false); setEditing(null); }}
-                  onDelete={editing ? () => confirmDelete(t, () => del.mutateAsync(editing.id)).then(() => setEditing(null)) : undefined}
-                  create={create} update={update} deleting={del.isPending} />
-    </>
-  );
-}
-
-function ColorModal({ open, onClose, editing, onDelete, create, update, deleting }: {
-  open: boolean; onClose: () => void; editing: CatalogColorRow | null; onDelete?: () => void;
-  create: ReturnType<typeof useCreateColor>; update: ReturnType<typeof useUpdateColor>; deleting: boolean;
-}) {
-  const { t } = useTranslation();
-  const [nameUz, setNameUz] = useState('');
-  const [nameRu, setNameRu] = useState('');
-  const [hex, setHex] = useState('#000000');
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    setErr(null);
-    if (editing) { setNameUz(editing.name_uz); setNameRu(editing.name_ru); setHex(editing.hex ?? '#000000'); }
-    else { setNameUz(''); setNameRu(''); setHex('#000000'); }
-  }, [open, editing]);
-
-  const submit = async () => {
-    setErr(null);
-    const slug = editing?.slug ?? slugify(nameUz);
-    try {
-      if (editing) await update.mutateAsync({ id: editing.id, body: { slug, name_uz: nameUz.trim(), name_ru: nameRu.trim(), hex } });
-      else await create.mutateAsync({ slug, name_uz: nameUz.trim(), name_ru: nameRu.trim(), hex });
-      onClose();
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      setErr(e.response?.data?.detail ?? 'failed');
-    }
-  };
-
-  return (
-    <Modal open={open} onClose={onClose} size="sm" title={editing ? t('common.edit') : t('platformCatalog.newColor', 'Yangi rang')}
-           footer={<>
-             {onDelete && (
-               <Button variant="outline" size="md" className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]"
-                       disabled={deleting} onClick={onDelete}>
-                 {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-               </Button>
-             )}
-             <Button variant="outline" size="md" onClick={onClose}>{t('common.cancel')}</Button>
-             <Button variant="primary" size="md" onClick={submit} disabled={create.isPending || update.isPending || !nameUz.trim() || !nameRu.trim()}>{t('common.save')}</Button>
-           </>}>
-      <div className="grid gap-3">
-        <div className="flex items-center gap-3">
-          <input type="color" value={hex} onChange={(e) => setHex(e.target.value)}
-                 className="h-12 w-12 cursor-pointer rounded-lg border border-line" />
-          <input className={inputCls} value={hex} onChange={(e) => setHex(e.target.value)} placeholder="#000000" />
+          {section === 'categories' && <CategoriesTab cats={cats} lng={lng} />}
+          {section === 'brands' && <BrandsTab cats={cats} lng={lng} catName={catName} />}
+          {section === 'models' && <ModelsTab cats={cats} lng={lng} catName={catName} />}
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t('platformCatalog.nameUz', 'Nomi (uz)')} required>
-            <input className={inputCls} value={nameUz} onChange={(e) => setNameUz(e.target.value)} placeholder="Qora" />
-          </Field>
-          <Field label={t('platformCatalog.nameRu', 'Nomi (ru)')} required>
-            <input className={inputCls} value={nameRu} onChange={(e) => setNameRu(e.target.value)} placeholder="Чёрный" />
-          </Field>
-        </div>
-        {err && <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-sm text-danger">{err}</div>}
-      </div>
-    </Modal>
+      )}
+    </>
   );
 }
 
