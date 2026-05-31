@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Plus, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { KpiCard } from '@/components/ui/KpiCard';
+import { SkeletonKpis } from '@/components/ui/Skeleton';
 import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
@@ -70,8 +71,18 @@ export default function TenantOverviewPage() {
       </div>
 
       {/* ── Mobile hero (mockup-style) ──────────────────────────────── */}
-      <MobileOverview o={o} />
+      {overview.isError && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
+          <span>{t('common.loadFailed')}</span>
+          <button onClick={() => overview.refetch()} className="shrink-0 rounded-lg border border-danger/30 px-2.5 py-1 text-[13px] font-medium hover:bg-danger/10">{t('common.retry')}</button>
+        </div>
+      )}
 
+      <MobileOverview o={o} loading={overview.isLoading} />
+
+      {overview.isLoading ? (
+        <div className="hidden md:block"><SkeletonKpis count={4} /></div>
+      ) : (
       <section className="hidden grid-cols-1 gap-4 sm:grid-cols-2 md:grid xl:grid-cols-4">
         <KpiCard label={t('tenantOverview.kpiDebt')}    value={o?.debt_total_uzs ?? 0}  unit={t('billing.currency')} hint={t('tenantOverview.kpiDebtHint')} />
         <button type="button" onClick={() => navigate(`/${locale ?? 'uz'}/tenant/installments?status=overdue`)} className="text-left transition hover:opacity-80">
@@ -82,6 +93,7 @@ export default function TenantOverviewPage() {
         </button>
         <KpiCard label={t('tenantOverview.kpiPending')} value={o?.pending_receipts ?? 0}                              tone="accent" />
       </section>
+      )}
 
       <section className="mt-6 hidden grid-cols-1 gap-4 md:grid xl:grid-cols-2">
         <div className="card p-5">
@@ -125,11 +137,22 @@ export default function TenantOverviewPage() {
 }
 
 /** Phone-width overview — dark outstanding hero + 2×2 stat grid (mockup-style). */
-function MobileOverview({ o }: { o?: TenantOverview }) {
+function MobileOverview({ o, loading }: { o?: TenantOverview; loading?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { locale } = useParams();
   const byStatus = o?.installments_by_status ?? {};
+  if (loading) {
+    return (
+      <div className="md:hidden">
+        <div className="mb-4">
+          <div className="text-[12px] text-muted">—</div>
+          <div className="text-2xl font-semibold tracking-tight">{t('tenantOverview.today', 'Bugun')}</div>
+        </div>
+        <SkeletonKpis count={2} />
+      </div>
+    );
+  }
   return (
     <div className="md:hidden">
       <div className="mb-4">

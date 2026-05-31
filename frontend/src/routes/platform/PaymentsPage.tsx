@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Check, ExternalLink, Loader2, X } from 'lucide-react';
+import { Check, ExternalLink, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { MobileHeader } from '@/components/mobile/primitives';
@@ -124,14 +124,18 @@ function TopupReviewSection() {
   const q = usePlatformTopups('pending');
   const review = useReviewTopup();
   const items = q.data ?? [];
+  // Track the specific row being acted on so we only disable that row, not all.
+  const [actingId, setActingId] = useState<string | null>(null);
   if (items.length === 0) return null;
 
   const act = async (id: string, action: 'approve' | 'reject') => {
+    setActingId(id);
     try { await review.mutateAsync({ id, action }); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
       toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
+    finally { setActingId(null); }
   };
 
   return (
@@ -156,13 +160,14 @@ function TopupReviewSection() {
                 <ExternalLink size={14} />
               </a>
             )}
-            <Button size="sm" variant="primary" disabled={review.isPending} onClick={() => act(tp.id, 'approve')}>
-              {review.isPending ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+            <Button size="sm" variant="primary" loading={actingId === tp.id} disabled={actingId !== null}
+                    onClick={() => act(tp.id, 'approve')}>
+              {actingId !== tp.id && <Check size={13} />}
               {t('common.approve', 'Tasdiqlash')}
             </Button>
             <Button size="sm" variant="outline"
                     className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]"
-                    disabled={review.isPending} onClick={() => act(tp.id, 'reject')}>
+                    disabled={actingId !== null} onClick={() => act(tp.id, 'reject')}>
               <X size={13} />
             </Button>
           </li>
