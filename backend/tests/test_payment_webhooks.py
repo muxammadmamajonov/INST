@@ -11,11 +11,20 @@ forms + Payme JSON-RPC bodies against the deployed webhook URLs.
 """
 from __future__ import annotations
 
+import asyncio
+
 from app.api.webhooks.click import _click_sign
 from app.api.webhooks.payme import (
-    _now_ms, _parse_basic, _rpc_error, _rpc_result, ERR_AUTH,
+    ERR_AUTH,
+    ERR_TRANSACTION_NOT_FOUND,
+    _cancel_transaction,
+    _check_transaction,
+    _now_ms,
+    _parse_basic,
+    _perform_transaction,
+    _rpc_error,
+    _rpc_result,
 )
-
 
 # ── Click ────────────────────────────────────────────────────────────────
 
@@ -102,6 +111,56 @@ def test_payme_rpc_error_shape() -> None:
 def test_payme_rpc_result_shape() -> None:
     out = _rpc_result("abc", {"allow": True})
     assert out == {"jsonrpc": "2.0", "id": "abc", "result": {"allow": True}}
+
+
+# ── Payme tenant isolation (C2 — cross-tenant payment IDOR) ───────────────
+
+class _Obj:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+class _Result:
+    def __init__(self, val):
+        self._val = val
+
+    def scalar_one_or_none(self):
+        return self._val
+
+
+class _FakeDB:
+    """Minimal async stand-in: every execute() yields the same preloaded row."""
+
+    def __init__(self, val):
+        self._val = val
+
+    async def execute(self, *_a, **_k):
+        return _Result(self._val)
+
+
+def _cross_tenant_payment():
+    """A payment owned by tenant B; the request authenticates as tenant A."""
+    ts = _Obj(tenant_id="tenant-A")
+    pay = _Obj(tenant_id="tenant-B", external_ref="tx-1", id="pay-1")
+    return ts, _FakeDB(pay)
+
+
+def test_payme_perform_rejects_cross_tenant() -> None:
+    ts, db = _cross_tenant_payment()
+    res = asyncio.run(_perform_transaction(db, ts, "rpc-1", {"id": "tx-1"}))
+    assert res["error"]["code"] == ERR_TRANSACTION_NOT_FOUND
+
+
+def test_payme_cancel_rejects_cross_tenant() -> None:
+    ts, db = _cross_tenant_payment()
+    res = asyncio.run(_cancel_transaction(db, ts, "rpc-1", {"id": "tx-1"}))
+    assert res["error"]["code"] == ERR_TRANSACTION_NOT_FOUND
+
+
+def test_payme_check_rejects_cross_tenant() -> None:
+    ts, db = _cross_tenant_payment()
+    res = asyncio.run(_check_transaction(db, ts, "rpc-1", {"id": "tx-1"}))
+    assert res["error"]["code"] == ERR_TRANSACTION_NOT_FOUND
 
 
 def test_now_ms_returns_milliseconds() -> None:

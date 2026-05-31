@@ -148,11 +148,11 @@ async def payme_rpc(
     if method == "CreateTransaction":
         return await _create_transaction(db, tenant_settings, rpc_id, params)
     if method == "PerformTransaction":
-        return await _perform_transaction(db, rpc_id, params)
+        return await _perform_transaction(db, tenant_settings, rpc_id, params)
     if method == "CancelTransaction":
-        return await _cancel_transaction(db, rpc_id, params)
+        return await _cancel_transaction(db, tenant_settings, rpc_id, params)
     if method == "CheckTransaction":
-        return await _check_transaction(db, rpc_id, params)
+        return await _check_transaction(db, tenant_settings, rpc_id, params)
     if method == "GetStatement":
         return await _get_statement(db, tenant_settings, rpc_id, params)
     return _rpc_error(rpc_id, ERR_METHOD_NOT_FOUND, "method_not_found")
@@ -248,12 +248,12 @@ async def _create_transaction(
     })
 
 
-async def _perform_transaction(db: AsyncSession, rpc_id: Any, params: dict) -> dict:
+async def _perform_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any, params: dict) -> dict:
     tx_id = str(params.get("id") or "")
     pay = (await db.execute(
         select(Payment).where(Payment.external_ref == tx_id)
     )).scalar_one_or_none()
-    if pay is None:
+    if pay is None or pay.tenant_id != ts.tenant_id:
         return _rpc_error(rpc_id, ERR_TRANSACTION_NOT_FOUND, "transaction_not_found")
 
     if pay.status == PaymentStatus.approved:
@@ -298,12 +298,12 @@ async def _perform_transaction(db: AsyncSession, rpc_id: Any, params: dict) -> d
     })
 
 
-async def _cancel_transaction(db: AsyncSession, rpc_id: Any, params: dict) -> dict:
+async def _cancel_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any, params: dict) -> dict:
     tx_id = str(params.get("id") or "")
     pay = (await db.execute(
         select(Payment).where(Payment.external_ref == tx_id)
     )).scalar_one_or_none()
-    if pay is None:
+    if pay is None or pay.tenant_id != ts.tenant_id:
         return _rpc_error(rpc_id, ERR_TRANSACTION_NOT_FOUND, "transaction_not_found")
 
     if pay.status == PaymentStatus.refunded:
@@ -343,12 +343,12 @@ async def _cancel_transaction(db: AsyncSession, rpc_id: Any, params: dict) -> di
     })
 
 
-async def _check_transaction(db: AsyncSession, rpc_id: Any, params: dict) -> dict:
+async def _check_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any, params: dict) -> dict:
     tx_id = str(params.get("id") or "")
     pay = (await db.execute(
         select(Payment).where(Payment.external_ref == tx_id)
     )).scalar_one_or_none()
-    if pay is None:
+    if pay is None or pay.tenant_id != ts.tenant_id:
         return _rpc_error(rpc_id, ERR_TRANSACTION_NOT_FOUND, "transaction_not_found")
 
     state = (

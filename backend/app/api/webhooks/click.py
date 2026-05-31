@@ -149,6 +149,13 @@ async def prepare(
     payment = await _load_payment(db, merchant_trans_id)
     if payment is None:
         return _err(click_trans_id, merchant_trans_id, None, ERR_TRANSACTION_NOT_FOUND, "payment_not_found")
+    # Tenant isolation: the signature only proves *a* tenant's secret signed
+    # this request; the referenced payment must belong to that same tenant.
+    # Without this a tenant could approve/cancel another tenant's payment by
+    # signing a webhook that names the victim's payment id with their own key.
+    if payment.tenant_id != settings_row.tenant_id:
+        log.warning("click.prepare.cross_tenant svc=%s pay=%s", service_id, payment.id)
+        return _err(click_trans_id, merchant_trans_id, None, ERR_TRANSACTION_NOT_FOUND, "payment_not_found")
 
     # Verify amount (Click sends "12345.00")
     try:
@@ -222,6 +229,10 @@ async def complete(
 
     payment = await _load_payment(db, merchant_trans_id)
     if payment is None:
+        return _err(click_trans_id, merchant_trans_id, merchant_prepare_id, ERR_TRANSACTION_NOT_FOUND, "payment_not_found")
+    # Tenant isolation (see /prepare) — payment must belong to the signing tenant.
+    if payment.tenant_id != settings_row.tenant_id:
+        log.warning("click.complete.cross_tenant svc=%s pay=%s", service_id, payment.id)
         return _err(click_trans_id, merchant_trans_id, merchant_prepare_id, ERR_TRANSACTION_NOT_FOUND, "payment_not_found")
 
     # Click signals error=-9 when the user cancelled mid-flow.
