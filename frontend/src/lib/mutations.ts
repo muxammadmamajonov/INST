@@ -472,6 +472,9 @@ export interface InstallmentWrite {
   months: number;
   down_payment?: number;
   interest_rate?: number | null;
+  /** Financing model — falls back to the tenant default server-side when omitted. */
+  calc_formula?: 'none' | 'markup' | 'annuity' | 'differentiated' | null;
+  markup_pct?: number | null;
   start_date?: string | null;
   items: InstallmentItemWrite[];
   guarantor_ids?: string[];

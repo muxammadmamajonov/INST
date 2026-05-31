@@ -5,9 +5,11 @@ import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Button } from '@/components/ui/Button';
 import {
-  useTenantCustomers, useTenantGuarantors,
+  useTenantCustomers, useTenantGuarantors, useTenantSettings,
   checkImei, useRiskScore, type ImeiCheckResult, type InstallmentDetail,
 } from '@/lib/queries';
+import { computeSchedule, type CalcFormula } from '@/lib/calc';
+import { Select } from '@/components/ui/Select';
 import { RiskBadgeView } from '@/components/RiskBadge';
 import {
   useCreateInstallment, useCreateGuarantor, useCreateCustomer, useReplaceInstallment,
@@ -72,12 +74,27 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
   const [months,      setMonths]      = useState(6);
   const [down,        setDown]        = useState(0);
   const [interest,    setInterest]    = useState<string>('');     // empty → unset
+  // Financing model — initialised from the tenant's defaults once settings load.
+  const [calcFormula, setCalcFormula] = useState<CalcFormula>('none');
+  const [markup,      setMarkup]      = useState<string>('');     // percent, empty → use default
+  const [calcTouched, setCalcTouched] = useState(false);
   const [startDate,   setStartDate]   = useState<string>('');     // empty → today
   const [items,       setItems]       = useState<DraftItem[]>([newRow()]);
   const [notes,       setNotes]       = useState('');
   const [pickerFor,   setPickerFor]   = useState<string | null>(null); // key of row
   const [err,         setErr]         = useState<string | null>(null);
   const [customerQ,   setCustomerQ]   = useState('');
+
+  // Tenant calc defaults (formula, markup %, max months, min down %).
+  const settings = useTenantSettings();
+  const calcCfg = settings.data?.calc;
+
+  // Seed formula/markup from tenant defaults once, until the user edits them.
+  useEffect(() => {
+    if (!open || calcTouched || !calcCfg) return;
+    setCalcFormula(calcCfg.default_calc_formula);
+    if (calcCfg.default_markup_pct) setMarkup(String(calcCfg.default_markup_pct));
+  }, [open, calcCfg, calcTouched]);
 
   // Non-blocking risk warning for the selected customer.
   const risk = useRiskScore(customerId || undefined);
@@ -96,6 +113,7 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
     // reset on close
     setStep(0);
     setCustomerId(''); setMonths(6); setDown(0); setInterest(''); setStartDate('');
+    setCalcFormula('none'); setMarkup(''); setCalcTouched(false);
     setItems([newRow()]); setNotes(''); setErr(null); setPickerFor(null); setCustomerQ('');
     setCustomerDebouncedQ(''); setNewC(null);
     setGuarantorIds([]); setGuarantorQ(''); setNewG(null);
@@ -195,9 +213,21 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
   }, [customerQ]);
   const visibleCustomers = customers.data?.items ?? [];
 
-  const total     = items.reduce((s, it) => s + it.qty * it.unit_price, 0);
-  const principal = Math.max(0, total - down);
-  const monthly   = months > 0 ? Math.round(principal / months) : 0;
+  const goodsTotal = items.reduce((s, it) => s + it.qty * it.unit_price, 0);
+  const interestRate = interest === '' ? 0 : Number(interest) / 100;
+  const markupPct = markup === '' ? 0 : Number(markup);
+  // Live preview that matches what the backend will charge (markup/interest applied).
+  const calc = computeSchedule({
+    goodsTotal, downPayment: down, months,
+    formula: calcFormula, markupPct, interestRate,
+  });
+  const total     = calc.total;
+  const principal = calc.principal;
+  const monthly   = calc.monthly;
+  const maxMonths = calcCfg?.default_max_months ?? 60;
+  const minDownPct = calcCfg?.default_min_down_pct ?? 0;
+  const minDown = Math.round((goodsTotal * minDownPct) / 100);
+  const downTooLow = minDownPct > 0 && down < minDown;
 
   const patchItem = (key: string, patch: Partial<DraftItem>) =>
     setItems((arr) => arr.map((it) => it.key === key ? { ...it, ...patch } : it));
@@ -223,12 +253,22 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
     const validItems = items.filter((it) => it.product_name.trim() && it.unit_price > 0 && it.qty > 0);
     if (validItems.length === 0) { setErr(t('installments.errItemRequired')); return; }
     if (principal <= 0) { setErr(t('installments.errPrincipalTooLow')); return; }
+    if (downTooLow) {
+      setStep(3);
+      setErr(t('installments.errDownTooLow', {
+        amount: money(minDown), pct: minDownPct,
+        defaultValue: `Boshlang'ich to'lov kamida ${money(minDown)} so'm (${minDownPct}%) bo'lishi kerak`,
+      }));
+      return;
+    }
 
     const payload = {
       customer_id:  customerId,
       months,
       down_payment: down,
       interest_rate: interest === '' ? null : Number(interest) / 100,
+      calc_formula:  calcFormula,
+      markup_pct:    calcFormula === 'markup' ? (markup === '' ? null : Number(markup)) : null,
       start_date:   startDate || null,
       notes:        notes || null,
       guarantor_ids: guarantorIds,
@@ -499,9 +539,7 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                 <input className={inputCls} placeholder={t('customers.fullName') ?? 'F.I.O'}
                        value={newG.full_name}
                        onChange={(e) => setNewG({ ...newG, full_name: e.target.value })} />
-                <input className={inputCls} placeholder="+998901234567"
-                       value={newG.phone}
-                       onChange={(e) => setNewG({ ...newG, phone: e.target.value })} />
+                <PhoneInput value={newG.phone} onChange={(v) => setNewG({ ...newG, phone: v })} />
                 <input className={inputCls}
                        placeholder={t('installments.relationship', 'Kim bo\'ladi (aka, ota...)') ?? ''}
                        value={newG.relationship ?? ''}
@@ -558,27 +596,63 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
               {t('installments.terms')}
             </div>
             <div className="grid gap-3 md:grid-cols-4">
-              <Field label={t('installments.months')} required>
-                <input type="number" min={1} max={60} className={inputCls}
+              <Field label={t('installments.months')} required
+                     hint={t('installments.maxMonthsHint', { max: maxMonths, defaultValue: `Maks. ${maxMonths} oy` })}>
+                <input type="number" min={1} max={maxMonths} className={inputCls}
                        value={months}
-                       onChange={(e) => setMonths(Math.max(1, Math.min(60, Number(e.target.value || 6))))} />
+                       onChange={(e) => setMonths(Math.max(1, Math.min(maxMonths, Number(e.target.value || 6))))} />
               </Field>
-              <Field label={t('installments.downPayment')} hint="UZS">
+              <Field label={t('installments.downPayment')} hint={minDownPct > 0 ? undefined : 'UZS'}
+                     error={downTooLow ? t('installments.errDownTooLow', { amount: money(minDown), pct: minDownPct, defaultValue: `Kamida ${money(minDown)} (${minDownPct}%)` }) : undefined}>
                 <MoneyInput value={down} onChange={setDown} />
               </Field>
-              <Field label={t('installments.interestPct')} hint="%">
-                <input type="number" min={0} max={1000} step={0.1} className={inputCls}
-                       value={interest}
-                       onChange={(e) => {
-                         const n = Number(e.target.value);
-                         if (e.target.value === '') setInterest('');
-                         else if (!isNaN(n)) setInterest(String(Math.max(0, Math.min(1000, n))));
-                       }} />
+              <Field label={t('installments.financingModel', 'Hisoblash usuli')}>
+                <Select
+                  value={calcFormula}
+                  onChange={(v) => { setCalcTouched(true); setCalcFormula(v as CalcFormula); }}
+                  options={[
+                    { value: 'none',           label: t('installments.formula_none', "Ustamasiz (0%)") },
+                    { value: 'markup',         label: t('installments.formula_markup', 'Ustama (%)') },
+                    { value: 'annuity',        label: t('installments.formula_annuity', 'Annuitet (oylik %)') },
+                    { value: 'differentiated', label: t('installments.formula_differentiated', 'Differensial (oylik %)') },
+                  ]}
+                />
               </Field>
-              <Field label={t('installments.startDate')}>
-                <DatePicker value={startDate} onChange={(iso) => setStartDate(iso)} />
-              </Field>
+              {calcFormula === 'markup' ? (
+                <Field label={t('installments.markupPct', 'Ustama')} hint="%">
+                  <input type="number" min={0} max={200} step={0.5} className={inputCls} inputMode="decimal"
+                         value={markup}
+                         onChange={(e) => {
+                           setCalcTouched(true);
+                           const n = Number(e.target.value);
+                           if (e.target.value === '') setMarkup('');
+                           else if (!isNaN(n)) setMarkup(String(Math.max(0, Math.min(200, n))));
+                         }} />
+                </Field>
+              ) : calcFormula === 'none' ? (
+                <Field label={t('installments.startDate')}>
+                  <DatePicker value={startDate} onChange={(iso) => setStartDate(iso)} />
+                </Field>
+              ) : (
+                <Field label={t('installments.interestPct')} hint={t('installments.monthlyPctHint', 'oylik %')}>
+                  <input type="number" min={0} max={1000} step={0.1} className={inputCls} inputMode="decimal"
+                         value={interest}
+                         onChange={(e) => {
+                           setCalcTouched(true);
+                           const n = Number(e.target.value);
+                           if (e.target.value === '') setInterest('');
+                           else if (!isNaN(n)) setInterest(String(Math.max(0, Math.min(1000, n))));
+                         }} />
+                </Field>
+              )}
             </div>
+            {calcFormula !== 'none' && (
+              <div className="mt-3">
+                <Field label={t('installments.startDate')}>
+                  <DatePicker value={startDate} onChange={(iso) => setStartDate(iso)} />
+                </Field>
+              </div>
+            )}
           </section>
 
           {/* NOTES */}
