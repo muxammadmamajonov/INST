@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Bell, ChevronRight, FileText, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bell, ChevronRight, FileText, Loader2, RefreshCw } from 'lucide-react';
 import { useSession } from '@/store/session';
 import {
   useMyInstallments, useMySummary, useMyNotifications, type MyInstallmentRow, type NotificationRow,
@@ -79,7 +79,19 @@ export default function ClientHomePage() {
           </div>
         )}
 
-        {s && (
+        {summary.isError && !summary.isLoading && (
+          <div className="mt-4">
+            <p className="text-sm text-white/90">{t('common.loadFailed')}</p>
+            <button
+              onClick={() => { summary.refetch(); open.refetch(); }}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-pill bg-white/20 px-4 py-2 text-[13px] font-medium text-white hover:bg-white/30"
+            >
+              <RefreshCw size={13} /> {t('common.retry')}
+            </button>
+          </div>
+        )}
+
+        {s && !summary.isError && (
           <>
             <div className="mt-2 flex items-baseline gap-1.5 font-mono leading-none">
               <span className="text-[40px] font-semibold tabular-nums tracking-tight">{heroAmount}</span>

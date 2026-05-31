@@ -110,6 +110,10 @@
   "client": {
     "greeting": "Salom, {{name}}",
     "nextPayment": "KEYINGI TO'LOV",
+    "overRemaining": "Maksimal: {{amount}} so'm",
+    "payPendingTitle": "To'lov hali tasdiqlanmadi",
+    "payPendingBody": "Agar pulni to'lagan bo'lsangiz, u tez orada tasdiqlanadi. Keyinroq tekshiring yoki do'kon bilan bog'laning.",
+    "checkAgain": "Tekshirish",
     "noPaymentNow": "Hozir to'lov yo'q",
     "sendReceipt": "Chek yuborish",
     "myInstallments": "MENING BO'LIB TO'LASHLARIM",

@@ -80,7 +80,7 @@ export default function ClientPayoffPage() {
   };
 
   if (inst.isLoading) return <div className="grid min-h-[40vh] place-items-center"><Loader2 className="animate-spin text-accent" /></div>;
-  if (!inst.data) return null;
+  if (!inst.data) return <div className="py-16 text-center text-sm text-muted">{t('client.notFound', 'Topilmadi')}</div>;
 
   return (
     <div className="mx-auto w-full max-w-[420px]">
@@ -96,6 +96,12 @@ export default function ClientPayoffPage() {
       {quoteErr && (
         <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] p-3 text-[12px] text-danger">
           <AlertTriangle size={14} className="mr-1 inline" /> {quoteErr}
+        </div>
+      )}
+
+      {!quote && !quoteErr && (
+        <div className="grid min-h-[30vh] place-items-center">
+          <Loader2 className="animate-spin text-accent" size={22} />
         </div>
       )}
 

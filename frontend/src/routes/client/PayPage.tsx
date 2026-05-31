@@ -44,6 +44,8 @@ export default function ClientPayPage() {
   const [initiating, setInitiating] = useState(false);
   const [paymentId, setPaymentId] = useState<string | null>(params.get('payment_id'));
   const [status, setStatus] = useState<string | null>(null);
+  const [pollExhausted, setPollExhausted] = useState(false);
+  const [pollNonce, setPollNonce] = useState(0);
 
   // Default amount = monthly_amount once installment loads.
   useEffect(() => {
@@ -63,11 +65,14 @@ export default function ClientPayPage() {
       });
   }, [id]);
 
-  // Poll payment status while waiting.
+  // Poll payment status while waiting — bounded so it never spins forever.
+  const MAX_POLLS = 24;   // ~3min of backoff before we hand control back to the user
   useEffect(() => {
     if (!paymentId) return;
     let cancelled = false;
     let attempt = 0;
+    setPollExhausted(false);
+    let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       if (cancelled) return;
       try {
@@ -78,16 +83,20 @@ export default function ClientPayPage() {
           return;  // stop polling
         }
       } catch {
-        // 4xx is terminal; transient network bumps just retry
+        // transient network bumps just retry; terminal failure surfaces via timeout below
       }
       attempt += 1;
-      // backoff: 3s, 5s, 8s, 8s, 8s, ...
+      if (attempt >= MAX_POLLS) { if (!cancelled) setPollExhausted(true); return; }
+      // backoff: 3s, 5s, 8s, 8s, …
       const delay = attempt <= 1 ? 3000 : attempt <= 2 ? 5000 : 8000;
-      setTimeout(tick, delay);
+      timer = setTimeout(tick, delay);
     };
     tick();
-    return () => { cancelled = true; };
-  }, [paymentId]);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [paymentId, pollNonce]);
+
+  // Manual "check again" — restarts the bounded poll after a timeout.
+  const recheck = () => { setPollExhausted(false); setPollNonce((n) => n + 1); };
 
   // ── handlers ────────────────────────────────────────────────────────
   const onInitiate = async () => {
@@ -138,6 +147,35 @@ export default function ClientPayPage() {
   }
 
   const i = inst.data;
+  const remaining = Math.max(0, Number(i.remaining) || 0);
+  const amountNum = Number(amount) || 0;
+  const overRemaining = amountNum > remaining;
+
+  // Phase: provider didn't confirm within the poll window
+  if (paymentId && pollExhausted && status !== 'approved' && status !== 'rejected' && status !== 'refunded') {
+    return (
+      <div className="mx-auto w-full max-w-[420px]">
+        <button onClick={() => nav(-1)} className="mb-3 inline-flex items-center gap-1 text-[12px] text-muted">
+          <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
+        </button>
+        <div className="rounded-card border border-warn/30 bg-[color:var(--c-warn-soft)] p-6 text-center">
+          <div className="text-base font-semibold">{t('client.payPendingTitle', "To'lov hali tasdiqlanmadi")}</div>
+          <p className="mt-1 text-[12px] text-ink-soft">
+            {t('client.payPendingBody', "Agar pulni to'lagan bo'lsangiz, u tez orada tasdiqlanadi. Keyinroq tekshiring yoki do'kon bilan bog'laning.")}
+          </p>
+          <div className="mt-4 flex justify-center gap-2">
+            <button onClick={recheck} className="inline-flex items-center gap-1 rounded-pill bg-ink px-4 py-2 text-[13px] font-medium text-white">
+              <RefreshCw size={12} /> {t('client.checkAgain', 'Tekshirish')}
+            </button>
+            <button onClick={() => nav(`/${locale}/me/installments/${id}`)}
+                    className="inline-flex items-center gap-1 rounded-pill border border-line px-4 py-2 text-[13px] font-medium">
+              {t('client.back', 'Orqaga')}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Phase: waiting for provider
   if (paymentId && (status === null || status === 'pending')) {
@@ -227,7 +265,10 @@ export default function ClientPayPage() {
             value={amount ? formatMoney(Number(amount)) : ''}
             onChange={(e) => {
               const d = e.target.value.replace(/\D/g, '').slice(0, 12);
-              setAmount(d && Number(d) > MONEY_MAX ? String(MONEY_MAX) : d);
+              const n = d ? Number(d) : 0;
+              // Clamp to the remaining balance (and the global cap) — never overpay.
+              const capped = Math.min(n, remaining || MONEY_MAX, MONEY_MAX);
+              setAmount(d ? String(capped) : '');
             }}
             className="w-full bg-transparent text-[36px] font-semibold tabular-nums leading-none outline-none"
           />
@@ -284,14 +325,26 @@ export default function ClientPayPage() {
         ))}
       </div>
 
-      <button
-        disabled={!chosen || initiating || !amount || Number(amount) <= 0}
-        onClick={onInitiate}
-        className="mt-6 flex w-full items-center justify-center gap-2 rounded-pill bg-ink px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+      {overRemaining && (
+        <p className="mt-3 text-[12px] text-danger">
+          {t('client.overRemaining', { amount: money(remaining), defaultValue: `Maksimal: ${money(remaining)} so'm` })}
+        </p>
+      )}
+
+      {/* Sticky pay CTA — always reachable above the bottom nav, with safe-area. */}
+      <div
+        className="sticky z-10 mt-6 -mx-4 border-t border-line bg-cream/95 px-4 py-3 backdrop-blur"
+        style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}
       >
-        {initiating && <Loader2 size={14} className="animate-spin" />}
-        {t('client.payNow', 'Hozir to\'lash')}
-      </button>
+        <button
+          disabled={!chosen || initiating || amountNum <= 0 || overRemaining}
+          onClick={onInitiate}
+          className="flex w-full items-center justify-center gap-2 rounded-pill bg-ink px-5 py-3.5 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {initiating && <Loader2 size={14} className="animate-spin" />}
+          {t('client.payNow', 'Hozir to\'lash')}
+        </button>
+      </div>
     </div>
   );
 }

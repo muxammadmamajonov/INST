@@ -110,6 +110,10 @@
   "client": {
     "greeting": "Здравствуйте, {{name}}",
     "nextPayment": "СЛЕДУЮЩИЙ ПЛАТЁЖ",
+    "overRemaining": "Максимум: {{amount}} сум",
+    "payPendingTitle": "Платёж ещё не подтверждён",
+    "payPendingBody": "Если вы оплатили, платёж скоро подтвердится. Проверьте позже или свяжитесь с магазином.",
+    "checkAgain": "Проверить",
     "noPaymentNow": "Сейчас платежей нет",
     "sendReceipt": "Отправить чек",
     "myInstallments": "МОИ РАССРОЧКИ",
