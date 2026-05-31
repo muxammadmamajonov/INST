@@ -36,6 +36,7 @@ Tests cover:
 """
 from __future__ import annotations
 
+import functools
 import logging
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -45,7 +46,7 @@ from uuid import UUID
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -64,6 +65,60 @@ log = logging.getLogger("muddato.scheduler")
 _scheduler: AsyncIOScheduler | None = None
 
 TASHKENT_TZ = "Asia/Tashkent"
+
+# Cron jobs run in-process on every app machine. To stop a job firing twice
+# when >1 machine is up (deploy overlap / autoscale), each job claims a
+# TTL'd row in ``cron_locks`` before running. The claim is a single atomic
+# upsert (pooler-safe) and self-expires so a crashed instance can't wedge it.
+_LOCK_TTL_SECONDS = 30 * 60
+
+
+async def _try_acquire_job_lock(name: str, ttl_seconds: int = _LOCK_TTL_SECONDS) -> bool:
+    async with SessionLocal() as db:
+        row = (await db.execute(
+            text(
+                """
+                INSERT INTO cron_locks (job_name, locked_until)
+                VALUES (:n, now() + make_interval(secs => :ttl))
+                ON CONFLICT (job_name) DO UPDATE
+                    SET locked_until = excluded.locked_until
+                    WHERE cron_locks.locked_until < now()
+                RETURNING job_name
+                """
+            ),
+            {"n": name, "ttl": ttl_seconds},
+        )).first()
+        await db.commit()
+        return row is not None
+
+
+async def _release_job_lock(name: str) -> None:
+    try:
+        async with SessionLocal() as db:
+            await db.execute(
+                text("UPDATE cron_locks SET locked_until = now() WHERE job_name = :n"),
+                {"n": name},
+            )
+            await db.commit()
+    except Exception:
+        # Release is best-effort; the TTL expiry is the backstop.
+        log.exception("cron.%s lock_release_failed", name)
+
+
+def single_instance(name: str):
+    """Decorator: run the job only if this instance wins the cron lock."""
+    def deco(fn):
+        @functools.wraps(fn)
+        async def wrapper(*args, **kwargs):
+            if not await _try_acquire_job_lock(name):
+                log.info("cron.%s skipped — lock held by another instance", name)
+                return {"skipped": "locked"}
+            try:
+                return await fn(*args, **kwargs)
+            finally:
+                await _release_job_lock(name)
+        return wrapper
+    return deco
 
 
 # ── boot ───────────────────────────────────────────────────────────────────
@@ -181,6 +236,7 @@ async def is_business_day(db: AsyncSession, d: date) -> bool:
 
 # ── jobs ───────────────────────────────────────────────────────────────────
 
+@single_instance("mark_overdue_installments")
 async def mark_overdue_installments_job() -> dict[str, Any]:
     """Cron 03:00 — flip `active` → `overdue` for installments whose
     `next_due_date` is in the past and `paid_amount < principal`.
@@ -207,6 +263,7 @@ async def mark_overdue_installments_job() -> dict[str, Any]:
         return {"flipped": flipped, "checked": len(rows)}
 
 
+@single_instance("publish_risk_signals")
 async def publish_risk_signals_job() -> dict[str, Any]:
     """Cron 03:30 — manage the cross-tenant risk network (Round 23).
 
@@ -302,6 +359,7 @@ async def publish_risk_signals_job() -> dict[str, Any]:
         }
 
 
+@single_instance("apply_late_fees")
 async def apply_late_fees_job() -> dict[str, Any]:
     """Cron 03:15 — add a `late_fee` Payment row for each overdue installment
     that the tenant has configured a non-zero `late_fee_pct_per_day` for.
@@ -376,6 +434,7 @@ async def apply_late_fees_job() -> dict[str, Any]:
         return {"applied": applied, "skipped_zero": skipped_zero, "skipped_dup": skipped_dup}
 
 
+@single_instance("send_reminders")
 async def send_reminders_job() -> dict[str, Any]:
     """Cron 09:00 — send due-date reminders to customers based on each
     tenant's `reminder_offsets_days` (default `[3, 1, 0]` = 3 days before,
@@ -622,6 +681,7 @@ async def _try_sms_fallback(
     return result.ok
 
 
+@single_instance("daily_owner_briefing")
 async def daily_owner_briefing_job() -> dict[str, Any]:
     """Cron 09:30 — Round 24 hook. Sends each owner a single Telegram
     summary: "Bugun: 12 to'lov · 3 kechikkan · 1.2M so'm".
@@ -701,6 +761,7 @@ SUSPEND_GRACE_DAYS = 14
 TRIAL_WARN_OFFSETS = (3, 1, 0)
 
 
+@single_instance("enforce_trials")
 async def enforce_trials_job() -> dict[str, Any]:
     """Cron 03:45 — drive the trial → suspended → blocked lifecycle.
 
@@ -853,6 +914,7 @@ _DEFAULTS_UZ = {
 }
 
 
+@single_instance("billing_cycle")
 async def run_billing_cycle_job() -> dict[str, Any]:
     """Cron (1st of month, 04:00) — issue this period's subscription invoices."""
     from app.services import billing
@@ -864,6 +926,7 @@ async def run_billing_cycle_job() -> dict[str, Any]:
     return {"issued": issued}
 
 
+@single_instance("billing_dunning")
 async def run_dunning_job() -> dict[str, Any]:
     """Cron (daily 04:15) — flip overdue invoices and suspend/block debtors."""
     from app.services import billing
