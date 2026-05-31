@@ -41,6 +41,13 @@ class Invitation(Base):
     kind: Mapped[str] = mapped_column(String(24), nullable=False)  # "customer" | "staff" | "guarantor" | "platform_admin"
     role: Mapped[str | None] = mapped_column(String(24))
 
+    # When set, this invite is bound to a pre-created Customer (operator filled
+    # all data, then handed over a one-time link). Claiming attaches the joiner's
+    # Telegram id to THAT customer instead of creating a new one.
+    customer_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
+
     # Pre-filled form data the tenant supplied when creating the invite
     # (e.g. the product they're about to sell to this customer).
     preset: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)

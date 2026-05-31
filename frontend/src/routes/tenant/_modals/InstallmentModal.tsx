@@ -347,6 +347,12 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string | { message?: string } } }; message?: string };
       const detail = e.response?.data?.detail;
+      // Backend gates new contracts on the customer having joined via Telegram.
+      if (detail === 'customer_not_joined') {
+        setStep(0);
+        setErr(t('installments.customerNotJoined', { defaultValue: "Telegram orqali ulanmagan — bo'lib to'lash ochib bo'lmaydi" }));
+        return;
+      }
       // A hard plan limit returns a structured detail with a clear uz message.
       setErr(typeof detail === 'object' ? (detail?.message ?? 'failed') : (detail ?? e.message ?? 'failed'));
     }
@@ -446,22 +452,36 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                 <div className="px-3 py-6 text-center text-sm text-muted">{t('installments.noCustomers')}</div>
               )}
               <ul className="divide-y divide-line">
-                {visibleCustomers.map((c) => (
+                {visibleCustomers.map((c) => {
+                  // New contracts are gated on the customer having joined via Telegram
+                  // (mirrors the backend 409 `customer_not_joined`). Editing is exempt.
+                  const notJoined = !isEdit && c.telegram_id == null;
+                  return (
                   <li key={c.id}>
-                    <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-cream">
+                    <label className={cn(
+                      'flex items-center gap-3 px-3 py-2 text-sm',
+                      notJoined ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-cream',
+                    )}>
                       <input
                         type="radio"
                         name="customer"
+                        disabled={notJoined}
                         checked={customerId === c.id}
                         onChange={() => setCustomerId(c.id)}
                       />
                       <span className="flex-1 truncate">
                         <span className="font-medium">{c.full_name}</span>
                         <span className="ml-2 text-[12px] text-ink-soft">{c.phone}</span>
+                        {notJoined && (
+                          <span className="mt-0.5 block text-[11px] text-muted">
+                            {t('installments.customerNotJoined', { defaultValue: "Telegram orqali ulanmagan — bo'lib to'lash ochib bo'lmaydi" })}
+                          </span>
+                        )}
                       </span>
                     </label>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </div>
 

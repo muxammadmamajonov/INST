@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -29,10 +29,17 @@ export function TopUpModal({ open, onClose }: Props) {
   const [amount, setAmount] = useState(0);
   const [method, setMethod] = useState<Method>('card');
   const [receipt, setReceipt] = useState<File | null>(null);
+  const [cardId, setCardId] = useState<string>('');
   const [busy, setBusy] = useState(false);
 
   const amt = amount;
   const terms = lng === 'ru' ? d?.terms.ru : d?.terms.uz;
+
+  // Default the destination card to the first available one once cards load.
+  useEffect(() => {
+    const cards = d?.cards ?? [];
+    if (!cardId && cards.length > 0) setCardId(cards[0].id);
+  }, [d?.cards, cardId]);
 
   const methods: { key: Method; label: string; show: boolean }[] = [
     { key: 'card', label: t('topup.card', 'Karta o‘tkazmasi'), show: true },
@@ -43,9 +50,10 @@ export function TopUpModal({ open, onClose }: Props) {
   const submit = async () => {
     if (!amt) { toast.error(t('topup.enterAmount', 'Summani kiriting')); return; }
     if (method === 'card' && !receipt) { toast.error(t('topup.receiptRequired', 'Chek rasmini yuklang')); return; }
+    if (method === 'card' && !cardId) { toast.error(t('topup.cardRequired', 'Kartani tanlang')); return; }
     setBusy(true);
     try {
-      const r = await createTopup({ amount: amt, method, receipt: receipt ?? undefined });
+      const r = await createTopup({ amount: amt, method, receipt: receipt ?? undefined, card_id: method === 'card' ? cardId : undefined });
       await qc.invalidateQueries({ queryKey: ['tenant', 'topups'] });
       if (r.checkout_url) {
         openExternalLink(r.checkout_url);
@@ -54,7 +62,7 @@ export function TopUpModal({ open, onClose }: Props) {
         toast.success(t('topup.submitted', 'So‘rov yuborildi — tasdiqlanishini kuting'));
       }
       onClose();
-      setAmount(0); setReceipt(null); setMethod('card');
+      setAmount(0); setReceipt(null); setMethod('card'); setCardId('');
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
       const det = e.response?.data?.detail;
@@ -72,7 +80,9 @@ export function TopUpModal({ open, onClose }: Props) {
            footer={
              <>
                <Button variant="outline" size="md" type="button" onClick={onClose}>{t('common.cancel', 'Bekor qilish')}</Button>
-               <Button variant="primary" size="md" type="button" disabled={busy || !amt} onClick={submit}>
+               <Button variant="primary" size="md" type="button"
+                       disabled={busy || !amt || (method === 'card' && (!receipt || !cardId))}
+                       onClick={submit}>
                  {busy && <Loader2 size={14} className="animate-spin" />}
                  {method === 'card' ? t('topup.send', 'Yuborish') : t('topup.pay', 'To‘lash')}
                </Button>
@@ -101,7 +111,15 @@ export function TopUpModal({ open, onClose }: Props) {
               <div>
                 <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{t('topup.transferTo', 'Quyidagi kartaga o‘tkazing')}</div>
                 <div className="grid gap-3">
-                  {d!.cards.map((c) => <BankCard key={c.id} card={c} />)}
+                  {d!.cards.map((c) => (
+                    <button key={c.id} type="button" onClick={() => setCardId(c.id)}
+                            aria-pressed={cardId === c.id}
+                            className={`block w-full rounded-2xl text-left transition ${
+                              cardId === c.id ? 'ring-2 ring-ink' : 'ring-0'
+                            }`}>
+                      <BankCard card={c} />
+                    </button>
+                  ))}
                 </div>
               </div>
             ) : (

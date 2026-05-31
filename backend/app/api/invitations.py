@@ -298,36 +298,55 @@ async def claim_invitation(
         db.add(user); await db.flush()
 
     if inv.kind == "customer":
-        # Resolve auto-approve flag for this tenant — if the owner has
-        # turned off auto-approve in Settings → Customer Form, the new
-        # Customer lands in ``pending`` and needs an explicit approve from
-        # the dashboard before any installment can be issued against them.
-        ts = (await db.execute(
-            select(TenantSettings).where(TenantSettings.tenant_id == inv.tenant_id)
-        )).scalar_one_or_none()
-        auto_approve = ts.auto_approve_customers if ts else False
-        initial_status = CustomerStatus.active if auto_approve else CustomerStatus.pending
+        # If the invite was minted for a pre-created customer (operator filled all
+        # data, then handed over a one-time link), attach the joiner's Telegram id
+        # to THAT customer instead of creating a new one — that flips them to
+        # "joined" so contracts can be issued and reminders delivered.
+        c = None
+        if inv.customer_id:
+            c = (await db.execute(
+                select(Customer).where(
+                    Customer.id == inv.customer_id, Customer.tenant_id == inv.tenant_id,
+                )
+            )).scalar_one_or_none()
+        if c is not None:
+            c.telegram_id = u.id
+            if c.status == CustomerStatus.pending:
+                c.status = CustomerStatus.active
+            if not c.phone and body.get("phone"):
+                c.phone = body.get("phone")
+        else:
+            # Legacy / unbound self-onboarding: create a new Customer from the form.
+            # Resolve auto-approve flag for this tenant — if the owner has
+            # turned off auto-approve in Settings → Customer Form, the new
+            # Customer lands in ``pending`` and needs an explicit approve from
+            # the dashboard before any installment can be issued against them.
+            ts = (await db.execute(
+                select(TenantSettings).where(TenantSettings.tenant_id == inv.tenant_id)
+            )).scalar_one_or_none()
+            auto_approve = ts.auto_approve_customers if ts else False
+            initial_status = CustomerStatus.active if auto_approve else CustomerStatus.pending
 
-        # Build Customer; use phone from body (Telegram doesn't share it freely).
-        c = Customer(
-            tenant_id=inv.tenant_id,
-            full_name=body.get("full_name") or f"{u.first_name or ''} {u.last_name or ''}".strip(),
-            phone=body.get("phone"),
-            telegram_id=u.id,
-            passport_series=body.get("passport_series"),
-            passport_number=body.get("passport_number"),
-            jshshir=body.get("jshshir"),
-            address=body.get("address"),
-            status=initial_status,
-            metadata_json={"extra": body.get("extra") or {}, "via_invitation": str(inv.id)},
-        )
-        if body.get("passport_series") and body.get("passport_number"):
-            c.passport_id = f"{body['passport_series'].upper()}{body['passport_number']}"
-        if body.get("birthdate"):
-            from datetime import date as _date
-            try: c.birthdate = _date.fromisoformat(body["birthdate"])
-            except (ValueError, TypeError): pass
-        db.add(c)
+            # Build Customer; use phone from body (Telegram doesn't share it freely).
+            c = Customer(
+                tenant_id=inv.tenant_id,
+                full_name=body.get("full_name") or f"{u.first_name or ''} {u.last_name or ''}".strip(),
+                phone=body.get("phone"),
+                telegram_id=u.id,
+                passport_series=body.get("passport_series"),
+                passport_number=body.get("passport_number"),
+                jshshir=body.get("jshshir"),
+                address=body.get("address"),
+                status=initial_status,
+                metadata_json={"extra": body.get("extra") or {}, "via_invitation": str(inv.id)},
+            )
+            if body.get("passport_series") and body.get("passport_number"):
+                c.passport_id = f"{body['passport_series'].upper()}{body['passport_number']}"
+            if body.get("birthdate"):
+                from datetime import date as _date
+                try: c.birthdate = _date.fromisoformat(body["birthdate"])
+                except (ValueError, TypeError): pass
+            db.add(c)
     elif inv.kind == "guarantor":
         # Self-onboarding guarantor (kafil). Upsert by (tenant, phone); if
         # the invite preset names an installment, link them to it.

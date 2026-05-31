@@ -328,10 +328,24 @@ export interface CustomerWrite {
   mehnat_daftarchasi_photo_urls?: string[];
 }
 
+export interface CustomerInvite { token: string; url: string }
+
 export function useCreateCustomer() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: CustomerWrite) => api.post('/tenant/customers', body).then((r) => r.data),
+    // POST returns the customer dict PLUS a one-time `invite` link minted on create.
+    mutationFn: (body: CustomerWrite) =>
+      api.post('/tenant/customers', body).then((r) => r.data as { id: string; invite?: CustomerInvite } & Record<string, unknown>),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
+  });
+}
+
+/** Re-issue a one-time join invite for an existing customer. */
+export function useResendCustomerInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post(`/tenant/customers/${id}/invite`).then((r) => r.data as CustomerInvite),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'customers'] }),
   });
 }

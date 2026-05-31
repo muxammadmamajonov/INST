@@ -1161,6 +1161,7 @@ export function useTenantTopupInfo() {
 export interface TopupRow {
   id: string; amount: number; method: 'card' | 'payme' | 'click';
   status: 'pending' | 'paid' | 'rejected'; created_at: string;
+  dest_card_label?: string | null;
 }
 export function useTenantTopups() {
   return useQuery({
@@ -1171,12 +1172,13 @@ export function useTenantTopups() {
 }
 
 export async function createTopup(
-  args: { amount: number; method: 'card' | 'payme' | 'click'; receipt?: File },
+  args: { amount: number; method: 'card' | 'payme' | 'click'; receipt?: File; card_id?: string },
 ): Promise<{ id: string; status: string; checkout_url: string | null }> {
   const fd = new FormData();
   fd.append('amount', String(args.amount));
   fd.append('method', args.method);
   if (args.receipt) fd.append('receipt', args.receipt);
+  if (args.card_id) fd.append('card_id', args.card_id);
   return (await api.post('/tenant/billing/topup', fd)).data;
 }
 

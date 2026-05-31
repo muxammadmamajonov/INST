@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { Check, Copy, Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { PhoneInput, PassportInput, MoneyInput, joinPassport } from '@/components/ui/FormFields';
@@ -10,7 +10,7 @@ import { phoneOrEmpty } from '@/lib/phone';
 import { RiskBadge } from '@/components/RiskBadge';
 import { api } from '@/lib/api';
 import {
-  useCreateCustomer, useUpdateCustomer, type CustomerWrite,
+  useCreateCustomer, useUpdateCustomer, type CustomerWrite, type CustomerInvite,
 } from '@/lib/mutations';
 import {
   useCustomerChannels, type CustomerRow, type ChannelType, type CustomerChannel,
@@ -44,6 +44,8 @@ export function CustomerModal({ open, onClose, existing }: Props) {
   const update = useUpdateCustomer();
   const [form, setForm] = useState<CustomerWrite>(EMPTY);
   const [err, setErr] = useState<string | null>(null);
+  // One-time join link surfaced after a successful CREATE (not edit).
+  const [invite, setInvite] = useState<CustomerInvite | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +68,7 @@ export function CustomerModal({ open, onClose, existing }: Props) {
       setForm(EMPTY);
     }
     setErr(null);
+    setInvite(null);
   }, [open, existing]);
 
   const setF = <K extends keyof CustomerWrite>(k: K, v: CustomerWrite[K]) =>
@@ -85,9 +88,15 @@ export function CustomerModal({ open, onClose, existing }: Props) {
       Object.entries(normalized).filter(([_, v]) => v !== '' && v !== null && v !== undefined),
     ) as CustomerWrite;
     try {
-      if (existing) await update.mutateAsync({ id: existing.id, body: payload });
-      else await create.mutateAsync(payload);
-      onClose();
+      if (existing) {
+        await update.mutateAsync({ id: existing.id, body: payload });
+        onClose();
+      } else {
+        const created = await create.mutateAsync(payload);
+        // Keep the modal open showing the one-time join link until the user closes it.
+        if (created?.invite) setInvite(created.invite);
+        else onClose();
+      }
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } }; message?: string };
       setErr(e.response?.data?.detail ?? e.message ?? 'failed');
@@ -104,17 +113,28 @@ export function CustomerModal({ open, onClose, existing }: Props) {
       subtitle={existing ? existing.full_name : t('customers.modalSub')}
       size="lg"
       footer={
-        <>
-          <Button variant="outline" size="md" onClick={onClose} disabled={busy}>
-            {t('common.cancel')}
+        invite ? (
+          <Button variant="primary" size="md" onClick={onClose}>
+            {t('common.close', { defaultValue: 'Yopish' })}
           </Button>
-          <Button variant="primary" size="md" type="submit" form="customer-form" loading={busy}>
-            {t('common.save')}
-          </Button>
-        </>
+        ) : (
+          <>
+            <Button variant="outline" size="md" onClick={onClose} disabled={busy}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="primary" size="md" type="submit" form="customer-form" loading={busy}>
+              {t('common.save')}
+            </Button>
+          </>
+        )
       }
     >
       <form id="customer-form" onSubmit={onSubmit} className="grid gap-4 md:grid-cols-2">
+        {invite && (
+          <div className="md:col-span-2">
+            <InviteLinkPanel url={invite.url} />
+          </div>
+        )}
         <div className="md:col-span-2">
           <Field label={t('customers.fullName')} required>
             <input className={inputCls} value={form.full_name} required
@@ -191,6 +211,37 @@ export function CustomerModal({ open, onClose, existing }: Props) {
         )}
       </form>
     </Modal>
+  );
+}
+
+// ── InviteLinkPanel — one-time join link shown right after creating a customer ──
+function InviteLinkPanel({ url }: { url: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* clipboard unavailable — user can select manually */ }
+  };
+  return (
+    <div className="rounded-xl border border-success/30 bg-[color:var(--c-success-soft)] p-4">
+      <div className="mb-1 text-sm font-semibold text-ink">
+        {t('customers.inviteLinkTitle', { defaultValue: 'Qo‘shilish havolasi' })}
+      </div>
+      <p className="mb-3 text-[12px] text-muted">
+        {t('customers.inviteLinkNote', { defaultValue: 'Bu havolani mijozga yuboring — u ochgach Telegram orqali ulanadi.' })}
+      </p>
+      <div className="flex items-center gap-2">
+        <input readOnly value={url} onFocus={(e) => e.currentTarget.select()}
+               className={inputCls + ' flex-1 font-mono text-[12px]'} />
+        <Button variant="outline" size="md" type="button" onClick={copy}>
+          {copied ? <Check size={15} /> : <Copy size={15} />}
+          {copied ? t('common.copied', { defaultValue: 'Nusxalandi' }) : t('common.copy', { defaultValue: 'Nusxalash' })}
+        </Button>
+      </div>
+    </div>
   );
 }
 

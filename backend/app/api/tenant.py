@@ -336,6 +336,27 @@ async def get_customer(
     return _customer_dict(c)
 
 
+async def _mint_customer_invite(db: AsyncSession, tenant: Tenant, customer_id: UUID) -> dict:
+    """Mint a one-time invite bound to a specific customer. When the joiner opens
+    it, their Telegram id is attached to THIS customer (see invitations.claim),
+    which is what gates new contracts on the customer having joined. Returns the
+    token + canonical web URL; the caller commits."""
+    import secrets
+    from datetime import timedelta
+
+    from app.config import settings
+    from app.models import Invitation
+
+    token = secrets.token_urlsafe(24)[:40]
+    db.add(Invitation(
+        token=token, tenant_id=tenant.id, kind="customer", customer_id=customer_id,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+    ))
+    await db.flush()
+    base = settings.frontend_url.rstrip("/")
+    return {"token": token, "url": f"{base}/i/{token}"}
+
+
 @router.post("/customers", status_code=status.HTTP_201_CREATED)
 async def create_customer(
     body: CustomerIn,
@@ -349,9 +370,32 @@ async def create_customer(
     )
     customer = Customer(tenant_id=tenant.id, status=CustomerStatus.active, **data)
     db.add(customer)
+    await db.flush()
+    # Auto-issue a one-time invite link the operator hands to the customer; the
+    # customer becomes "joined" (gets a telegram_id) only after opening it.
+    invite = await _mint_customer_invite(db, tenant, customer.id)
     await db.commit()
     await db.refresh(customer)
-    return _customer_dict(customer)
+    return {**_customer_dict(customer), "invite": invite}
+
+
+@router.post("/customers/{cid}/invite", status_code=status.HTTP_201_CREATED)
+async def resend_customer_invite(
+    cid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Re-issue a one-time invite for an existing customer (e.g. one created
+    before this flow, or a lost link) so they can join via Telegram."""
+    tenant, _ = ctx
+    c = (await db.execute(
+        select(Customer).where(Customer.id == cid, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    invite = await _mint_customer_invite(db, tenant, c.id)
+    await db.commit()
+    return invite
 
 
 @router.patch("/customers/{cid}")
@@ -1093,6 +1137,12 @@ async def create_installment(
         raise HTTPException(status.HTTP_409_CONFLICT, "customer_pending_approval")
     if customer.status == CustomerStatus.blocked:
         raise HTTPException(status.HTTP_409_CONFLICT, "customer_blocked")
+    # A new contract can't be issued until the customer has joined via Telegram
+    # (no telegram_id ⇒ we can't deliver reminders). The UI offers a resend-link
+    # action. NOTE: only NEW contracts are gated — editing/replacing an existing
+    # contract is not, so pre-join contracts stay editable.
+    if customer.telegram_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "customer_not_joined")
 
     # Plan limit: a new contract counts toward the active-contract quota. A hard
     # limit blocks; a soft limit with overage is allowed and flagged so the UI
@@ -1806,6 +1856,7 @@ async def tenant_topups(
     )).scalars().all()
     return [{
         "id": str(r.id), "amount": r.amount, "method": r.method, "status": r.status,
+        "dest_card_label": r.dest_card_label,
         "created_at": r.created_at.isoformat(),
     } for r in rows]
 
@@ -1816,6 +1867,7 @@ async def tenant_create_topup(
     db: Annotated[AsyncSession, Depends(get_db)],
     amount: Annotated[int, Form()],
     method: Annotated[Literal["card", "payme", "click"], Form()],
+    card_id: Annotated[str | None, Form()] = None,
     receipt: Annotated[UploadFile | None, File()] = None,
 ) -> dict:
     """Create a pending balance top-up.
@@ -1836,15 +1888,33 @@ async def tenant_create_topup(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_amount")
 
     receipt_url: str | None = None
+    dest_card_id: str | None = None
+    dest_card_label: str | None = None
     if method == "card":
         if receipt is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "receipt_required")
+        # The owner picks WHICH receiving card they transferred to, so the
+        # approving admin can match the transaction to a card.
+        if not card_id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "card_required")
+        cards = await sc.get_billing_cards(db)
+        card = next((c for c in cards if str(c.get("id")) == str(card_id)), None)
+        if card is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "card_not_found")
+        dest_card_id = str(card_id)
+        _num = str(card.get("number") or "")
+        _last4 = _num[-4:] if len(_num) >= 4 else _num
+        # Denormalised snapshot so the record survives later edits to the card list.
+        dest_card_label = " · ".join(
+            p for p in [card.get("bank"), (f"···{_last4}" if _last4 else None)] if p
+        ) or dest_card_id
         content = await receipt.read()
         receipt_url = await upload_image(content, receipt.content_type)
 
     topup = TenantTopup(
         tenant_id=tenant.id, amount=amount, method=method, status="pending",
-        receipt_url=receipt_url, created_by_user_id=membership.user_id,
+        receipt_url=receipt_url, dest_card_id=dest_card_id, dest_card_label=dest_card_label,
+        created_by_user_id=membership.user_id,
     )
     db.add(topup)
     await db.flush()   # need topup.id for the checkout account param

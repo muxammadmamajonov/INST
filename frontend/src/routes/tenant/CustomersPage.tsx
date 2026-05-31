@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Link2, Plus, Users, X } from 'lucide-react';
+import { Check, Copy, Plus, Send, Users, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
@@ -19,10 +19,9 @@ import { DetailModal } from '@/components/ui/DetailModal';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { apiErrorMessage, isNotFound } from '@/lib/errors';
 import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
-import { useApproveCustomer, useDeleteCustomer, useRejectCustomer } from '@/lib/mutations';
+import { useApproveCustomer, useDeleteCustomer, useRejectCustomer, useResendCustomerInvite } from '@/lib/mutations';
 import { shortDate, money } from '@/lib/format';
 import { CustomerModal } from './_modals/CustomerModal';
-import { InvitationLinkModal } from './_modals/InvitationLinkModal';
 
 type StatusFilter = '' | 'pending' | 'active' | 'blocked';
 
@@ -58,12 +57,12 @@ export default function TenantCustomersPage() {
   // Modals
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CustomerRow | null>(null);
-  const [inviteOpen, setInviteOpen] = useState(false);
   const [detail, setDetail] = useState<CustomerRow | null>(null);
 
   const del = useDeleteCustomer();
   const approve = useApproveCustomer();
   const reject = useRejectCustomer();
+  const resendInvite = useResendCustomerInvite();
 
   const openCreate = () => { setEditing(null); setFormOpen(true); };
   const openEdit = (c: CustomerRow) => { setDetail(null); setEditing(c); setFormOpen(true); };
@@ -142,9 +141,6 @@ export default function TenantCustomersPage() {
           title={t('nav.customers')}
           actions={
             <DesktopActionBar>
-              <Button variant="outline" size="md" onClick={() => setInviteOpen(true)}>
-                <Link2 size={16} /> {t('customers.inviteLink')}
-              </Button>
               <Button variant="primary" size="md" onClick={openCreate}>
                 <Plus size={16} /> {t('customers.create')}
               </Button>
@@ -281,14 +277,61 @@ export default function TenantCustomersPage() {
                 <p className="rounded-xl border border-line bg-surface px-3 py-2 text-sm">{detail.notes}</p>
               </section>
             )}
+            {!detail.telegram_id && <ResendInvite key={detail.id} customerId={detail.id} resend={resendInvite} />}
             <div className="text-[12px] text-muted">{t('customers.colJoined', 'Qo‘shildi')}: {shortDate(detail.created_at)}</div>
           </div>
         )}
       </DetailModal>
 
       <CustomerModal open={formOpen} onClose={() => setFormOpen(false)} existing={editing} />
-      <InvitationLinkModal open={inviteOpen} onClose={() => setInviteOpen(false)} kind="customer" />
     </>
+  );
+}
+
+/** Re-mint a one-time join link for a customer who hasn't linked Telegram yet,
+ *  then show the link inline with a Copy button. */
+function ResendInvite({ customerId, resend }: { customerId: string; resend: ReturnType<typeof useResendCustomerInvite> }) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const onResend = async () => {
+    try {
+      const r = await resend.mutateAsync(customerId);
+      setUrl(r.url);
+    } catch (ex) { toast.error(apiErrorMessage(ex)); }
+  };
+  const copy = async () => {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* clipboard unavailable — user can select manually */ }
+  };
+
+  return (
+    <section>
+      {url ? (
+        <div className="rounded-xl border border-success/30 bg-[color:var(--c-success-soft)] p-3">
+          <p className="mb-2 text-[12px] text-muted">
+            {t('customers.inviteLinkNote', { defaultValue: 'Bu havolani mijozga yuboring — u ochgach Telegram orqali ulanadi.' })}
+          </p>
+          <div className="flex items-center gap-2">
+            <input readOnly value={url} onFocus={(e) => e.currentTarget.select()}
+                   className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[12px]" />
+            <Button variant="outline" size="md" onClick={copy}>
+              {copied ? <Check size={15} /> : <Copy size={15} />}
+              {copied ? t('common.copied', { defaultValue: 'Nusxalandi' }) : t('common.copy', { defaultValue: 'Nusxalash' })}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button variant="outline" size="md" onClick={onResend} loading={resend.isPending}>
+          <Send size={15} /> {t('customers.resendInvite', { defaultValue: 'Qo‘shilish havolasini qayta yuborish' })}
+        </Button>
+      )}
+    </section>
   );
 }
 

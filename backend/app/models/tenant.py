@@ -208,6 +208,10 @@ class TenantTopup(Base, TimestampMixin):
     receipt_url: Mapped[str | None] = mapped_column(String(500))
     provider_ref: Mapped[str | None] = mapped_column(String(128))       # provider txn id
     note: Mapped[str | None] = mapped_column(String(300))
+    # Which platform receiving card a manual `card` transfer was sent to, so the
+    # approving admin knows the destination (id + a denormalised label snapshot).
+    dest_card_id: Mapped[str | None] = mapped_column(String(64))
+    dest_card_label: Mapped[str | None] = mapped_column(String(160))
     created_by_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
     )
