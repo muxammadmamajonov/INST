@@ -47,7 +47,7 @@ export function DesktopActionBar({ children }: { children?: React.ReactNode }) {
   const { t } = useTranslation();
   const insideTg = isInsideTelegramClient();
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-center gap-2">
       {children}
       {!insideTg && (
         <button

@@ -623,6 +623,14 @@ export function useCreateBroadcast() {
   });
 }
 
+export function useDeleteBroadcast() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/tenant/broadcasts/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tenant', 'broadcasts'] }),
+  });
+}
+
 // ── tenant: settings + staff ───────────────────────────────────────────────
 
 import type { TenantSettingsBundle } from './queries';

@@ -255,7 +255,7 @@ export interface CustomerRow {
   created_at: string;
 }
 
-export function useTenantCustomers(params?: { q?: string; status_filter?: string }) {
+export function useTenantCustomers(params?: { q?: string; status_filter?: string; limit?: number }) {
   return useQuery({
     queryKey: ['tenant', 'customers', params],
     queryFn: async () => (await api.get<{ items: CustomerRow[]; total: number }>('/tenant/customers', { params })).data,

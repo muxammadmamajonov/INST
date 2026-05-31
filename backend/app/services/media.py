@@ -17,6 +17,7 @@ from app.config import settings
 _IMG_EXT = {
     "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg",
     "image/webp": "webp", "image/svg+xml": "svg", "image/gif": "gif",
+    "application/pdf": "pdf",
 }
 MAX_IMAGE_BYTES = 8 * 1024 * 1024     # accept up to 8MB; we compress it down
 # Longest-side cap. Raster images are downscaled to fit this box (aspect ratio
@@ -24,7 +25,7 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024     # accept up to 8MB; we compress it down
 MAX_DIM = 512
 WEBP_QUALITY = 82
 # Vector / animated formats are stored as-is (Pillow can't usefully re-encode them).
-_PASSTHROUGH = {"image/svg+xml", "image/gif"}
+_PASSTHROUGH = {"image/svg+xml", "image/gif", "application/pdf"}
 
 
 def _optimize(data: bytes, ct: str) -> tuple[bytes, str, str]:

@@ -4,8 +4,8 @@
     "search": "Qidirish…",
     "help": "Yordam",
     "export": "Eksport",
-    "newSale": "+ Yangi sotuv",
-    "newInstallment": "+ Yangi bo'lib to'lash",
+    "newSale": "Yangi sotuv",
+    "newInstallment": "Yangi bo'lib to'lash",
     "report": "Hisobot",
     "logout": "Chiqish",
     "save": "Saqlash",
@@ -327,7 +327,7 @@
     "settings": "Sozlamalar",
     "businessSettings": "Biznes sozlamasi",
     "profile": "Profil",
-    "billing": "To'lovlar",
+    "billing": "Obuna",
     "import": "Import"
   },
   "stock": {

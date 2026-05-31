@@ -579,7 +579,7 @@ from fastapi import File, Form, UploadFile
 # Allowlist + 6 MB cap — photos of a printed receipt rarely exceed 2 MB,
 # and the cap stops accidental video uploads.
 RECEIPT_MAX_BYTES = 6 * 1024 * 1024
-RECEIPT_ALLOWED_TYPES = {"image/jpeg", "image/png", "image/heic", "image/webp"}
+RECEIPT_ALLOWED_TYPES = {"image/jpeg", "image/png", "image/heic", "image/webp", "application/pdf"}
 
 
 @router.post("/payments/upload-receipt", dependencies=[payment_init_limit()])

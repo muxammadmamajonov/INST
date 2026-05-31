@@ -13,7 +13,7 @@ import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { toast, confirmDialog } from '@/lib/feedback';
 import { useTenantBroadcasts, type BroadcastRow } from '@/lib/queries';
-import { useCreateBroadcast } from '@/lib/mutations';
+import { useCreateBroadcast, useDeleteBroadcast } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
 import { EmptyCard } from './CustomersPage';
 
@@ -25,6 +25,17 @@ export default function TenantBroadcastsPage() {
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<BroadcastRow | null>(null);
+  const del = useDeleteBroadcast();
+  const canDelete = detail != null && ['failed', 'draft', 'sent'].includes(detail.status);
+
+  const onDelete = async () => {
+    if (!detail) return;
+    const ok = await confirmDialog({ danger: true, message: t('broadcasts.deleteConfirm', { defaultValue: "Bu xabarnomani o'chirasizmi?" }) });
+    if (!ok) return;
+    await del.mutateAsync(detail.id);
+    toast.success(t('broadcasts.deleted', { defaultValue: "Xabarnoma o'chirildi" }));
+    setDetail(null);
+  };
 
   const subtitle = t('broadcasts.subtitle', { count: query.data?.total ?? 0, defaultValue: '{{count}} ta xabarnoma' });
 
@@ -78,6 +89,8 @@ export default function TenantBroadcastsPage() {
         size="lg"
         title={detail?.title ?? ''}
         subtitle={detail ? <StatusPill row={detail} /> : undefined}
+        onDelete={canDelete ? onDelete : undefined}
+        deleting={del.isPending}
       >
         {detail && (
           <div className="space-y-4">

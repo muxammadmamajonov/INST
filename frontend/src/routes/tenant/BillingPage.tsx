@@ -189,20 +189,30 @@ export default function BillingPage() {
                   {p.badge === 'most_popular' && <Badge tone="accent">{t('billing.popular', 'Mashhur')}</Badge>}
                 </div>
                 <div className="mt-2 text-2xl font-semibold tracking-tight">
-                  {p.code === 'custom' && p.price_per_installment != null
-                    ? <>{money(p.price_per_installment)}<span className="text-sm text-muted">/{t('billing.perCredit', 'bo’lib-to’lov')}</span></>
-                    : <>{money(p.price_monthly)}<span className="text-sm text-muted">/{t('billing.perMonth', 'oy')}</span></>}
+                  {p.is_contact_sales
+                    ? (lng === 'ru' ? 'Договорная' : 'Kelishiladi')
+                    : p.code === 'custom' && p.price_per_installment != null
+                      ? <>{money(p.price_per_installment)}<span className="text-sm text-muted">/{t('billing.perCredit', 'bo’lib-to’lov')}</span></>
+                      : <>{money(p.price_monthly)}<span className="text-sm text-muted">/{t('billing.perMonth', 'oy')}</span></>}
                 </div>
                 {(() => { const d = lng === 'ru' ? (p.description_ru ?? p.description_uz) : p.description_uz; return d ? <p className="mt-2 text-[13px] text-ink-soft">{d}</p> : null; })()}
                 <div className="mt-4 pt-2">
-                  <Button
-                    block
-                    variant={isCurrent ? 'soft' : 'primary'}
-                    disabled={isCurrent}
-                    onClick={() => setPicking(p)}
-                  >
-                    {isCurrent ? t('billing.current', 'Joriy tarif') : t('billing.select', 'Tanlash')}
-                  </Button>
+                  {p.is_contact_sales ? (
+                    <a href="https://t.me/MuddatoSupport" target="_blank" rel="noreferrer" className="block">
+                      <Button block variant="primary">
+                        {lng === 'ru' ? 'Связаться' : 'Bogʻlanish'}
+                      </Button>
+                    </a>
+                  ) : (
+                    <Button
+                      block
+                      variant={isCurrent ? 'soft' : 'primary'}
+                      disabled={isCurrent}
+                      onClick={() => setPicking(p)}
+                    >
+                      {isCurrent ? t('billing.current', 'Joriy tarif') : t('billing.select', 'Tanlash')}
+                    </Button>
+                  )}
                 </div>
               </div>
             );

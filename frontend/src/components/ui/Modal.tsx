@@ -29,13 +29,18 @@ const FOCUSABLE =
  */
 export function Modal({ open, title, subtitle, onClose, children, footer, size = 'md' }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Keep the latest onClose without making it an effect dependency — otherwise
+  // an inline-arrow onClose (the common case) re-runs this effect every render
+  // and the focus() call below steals focus from whatever field is being typed.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key === 'Escape') { onCloseRef.current(); return; }
       if (e.key !== 'Tab') return;
       // Focus trap — keep Tab inside the dialog.
       const nodes = panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
@@ -56,7 +61,7 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
       window.removeEventListener('keydown', onKey);
       window.clearTimeout(id);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

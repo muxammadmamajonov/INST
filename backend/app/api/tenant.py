@@ -1728,6 +1728,9 @@ async def tenant_plan_change(
     )).scalar_one_or_none()
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "plan_not_found")
+    # Contact-sales plans (e.g. Enterprise) can never be self-selected.
+    if target.is_contact_sales:
+        raise HTTPException(status_code=403, detail={"error": "contact_sales"})
 
     # A paid plan is charged from the prepaid balance. If there isn't enough,
     # the owner must top up first (402 → the UI shows balance + shortfall).
@@ -2297,3 +2300,28 @@ async def create_broadcast(
     await db.commit()
     await db.refresh(b)
     return _broadcast_dict(b)
+
+
+@router.delete("/broadcasts/{bid}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_broadcast(
+    bid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    tenant, membership = ctx
+    _require_owner_or_manager(membership)
+    b = (await db.execute(
+        select(Broadcast).where(Broadcast.id == bid, Broadcast.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if b is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "broadcast_not_found")
+    # Only terminal broadcasts are deletable — never one mid-send.
+    if b.status not in (BroadcastStatus.failed, BroadcastStatus.draft, BroadcastStatus.sent):
+        raise HTTPException(status.HTTP_409_CONFLICT, "broadcast_not_deletable")
+    await db.delete(b)  # BroadcastRecipient rows cascade
+    from app.services import audit
+    await audit.record(
+        db, action="broadcast.delete", tenant_id=tenant.id,
+        actor_user_id=membership.user_id, entity_type="broadcast", entity_id=str(b.id),
+    )
+    await db.commit()

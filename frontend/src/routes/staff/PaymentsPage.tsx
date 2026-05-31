@@ -116,8 +116,13 @@ export default function StaffPaymentsPage() {
               <DefRow label={t('tenantPayments.colDate', 'Sana')}>{shortDate(detail.created_at)}</DefRow>
             </DefList>
             {detail.receipt_image_url && (
-              <div className="overflow-hidden rounded-xl border border-line bg-ink/5">
-                <img src={detail.receipt_image_url} alt={t('tenantPayments.receipt', { defaultValue: 'Chek' })} className="mx-auto max-h-[50vh]" />
+              <div>
+                <div className="overflow-hidden rounded-xl border border-line bg-ink/5">
+                  <img src={detail.receipt_image_url} alt={t('tenantPayments.receipt', { defaultValue: 'Chek' })} className="mx-auto max-h-[50vh]" />
+                </div>
+                <a href={detail.receipt_image_url} target="_blank" rel="noopener" className="mt-2 inline-block text-[12px] font-medium text-accent underline">
+                  {t('common.open', { defaultValue: 'Ochish' })}
+                </a>
               </div>
             )}
           </div>

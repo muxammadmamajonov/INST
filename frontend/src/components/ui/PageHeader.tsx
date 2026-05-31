@@ -9,16 +9,20 @@ interface Props {
   className?: string;
 }
 
-/** Top of every page — kicker / huge title / subtitle / right-side actions. */
-export function PageHeader({ kicker, title, subtitle, actions, className }: Props) {
+/**
+ * Top of every page — a clean title with the page actions in a single row
+ * directly below it. `kicker` and `subtitle` are accepted for backwards
+ * compatibility but intentionally NOT rendered: per-page kickers ("BUSINESS ·
+ * …") and count subtitles were noise — analytics/context belong on the
+ * dashboard, so feature pages keep just the title + actions.
+ */
+export function PageHeader({ title, actions, className }: Props) {
   return (
-    <header className={cn('mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between', className)}>
-      <div className="min-w-0">
-        {kicker && <div className="kicker mb-2">{kicker}</div>}
-        <h1 className="text-[28px] md:text-[34px] font-semibold tracking-tight leading-none">{title}</h1>
-        {subtitle && <p className="mt-2 text-sm text-ink-soft max-w-[60ch]">{subtitle}</p>}
-      </div>
-      {actions && <div className="flex items-center gap-2 shrink-0 flex-wrap">{actions}</div>}
+    <header className={cn('mb-6', className)}>
+      <h1 className="text-[28px] md:text-[34px] font-semibold tracking-tight leading-none">{title}</h1>
+      {actions && (
+        <div className="mt-4 flex items-center gap-2 overflow-x-auto whitespace-nowrap">{actions}</div>
+      )}
     </header>
   );
 }

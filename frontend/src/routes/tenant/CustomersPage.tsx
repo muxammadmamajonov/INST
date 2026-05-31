@@ -5,8 +5,9 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
-import { StatusBadge } from '@/components/ui/Badge';
+import { Badge, StatusBadge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
+import { DataTable, type Column } from '@/components/ui/DataTable';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { SkeletonList } from '@/components/ui/Skeleton';
@@ -14,7 +15,7 @@ import {
   FilterButton, FilterDrawer, RadioGroup, DateRangeGroup,
   matchesDatePreset, type DatePreset,
 } from '@/components/ui/FilterDrawer';
-import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
+import { DetailModal } from '@/components/ui/DetailModal';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { apiErrorMessage, isNotFound } from '@/lib/errors';
 import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
@@ -39,6 +40,7 @@ export default function TenantCustomersPage() {
   const [filterOpen, setFilterOpen] = useState(false);
 
   const query = useTenantCustomers({
+    limit: 200,
     ...(statusFilter ? { status_filter: statusFilter } : {}),
     ...(debouncedSearch ? { q: debouncedSearch } : {}),
   });
@@ -90,13 +92,54 @@ export default function TenantCustomersPage() {
   const passport = (c: CustomerRow) =>
     [c.passport_series, c.passport_number].filter(Boolean).join(' ') || c.passport_id || null;
 
+  // Desktop (md+) table columns. Mobile keeps the RowCard list below.
+  const cols: Column<CustomerRow>[] = [
+    {
+      key: 'name', label: t('customers.colName', { defaultValue: 'Mijoz' }), width: '1.5fr',
+      sortValue: (c) => c.full_name.toLowerCase(),
+      render: (c) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <Avatar name={c.full_name} size="sm" />
+          <span className="truncate font-medium">{c.full_name}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'phone', label: t('customers.phone', 'Telefon'), width: '1fr',
+      render: (c) => (
+        <span className="block min-w-0">
+          <span className="block truncate tabular-nums">{c.phone}</span>
+          {c.secondary_phone && <span className="block truncate text-[11px] tabular-nums text-muted">{c.secondary_phone}</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'doc', label: t('customers.passport', 'Passport / JSHSHIR'), width: '1fr',
+      render: (c) => <span className="block truncate text-[13px] text-muted">{passport(c) ?? c.jshshir ?? '—'}</span>,
+    },
+    {
+      key: 'status', label: t('customers.colStatus', 'Holat'), width: '112px',
+      render: (c) => <StatusBadge status={c.status} />, sortValue: (c) => c.status,
+    },
+    {
+      key: 'tg', label: 'Telegram', width: '120px',
+      sortValue: (c) => (c.telegram_id ? 1 : 0),
+      render: (c) => c.telegram_id
+        ? <Badge tone="success">{t('customers.tgLinkedShort', { defaultValue: 'Ulangan' })}</Badge>
+        : <span className="text-[12px] text-muted">{t('customers.tgUnlinkedShort', { defaultValue: 'Ulanmagan' })}</span>,
+    },
+    {
+      key: 'joined', label: t('customers.colJoined', 'Qo‘shildi'), width: '110px', align: 'right',
+      sortValue: (c) => c.created_at ?? '',
+      render: (c) => <span className="tabular-nums text-[12px] text-muted">{shortDate(c.created_at)}</span>,
+    },
+  ];
+
   return (
     <>
       <div className="hidden md:block">
         <PageHeader
-          kicker={`BUSINESS · ${t('nav.customers').toUpperCase()}`}
           title={t('nav.customers')}
-          subtitle={t('customers.subtitle', { count: query.data?.total ?? 0 })}
           actions={
             <DesktopActionBar>
               <Button variant="outline" size="md" onClick={() => setInviteOpen(true)}>
@@ -153,20 +196,33 @@ export default function TenantCustomersPage() {
       ) : rows.length === 0 ? (
         <EmptyCustomers searching={!!debouncedSearch || activeFilters > 0} />
       ) : (
-        <ul className="space-y-2">
-          {rows.map((c) => (
-            <li key={c.id}>
-              <RowCard
-                initial={c.full_name}
-                title={c.full_name}
-                subtitle={[c.phone, passport(c), c.jshshir].filter(Boolean).join(' · ') || '—'}
-                leftBadge={<StatusBadge status={c.status} />}
-                trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(c.created_at)}</span>}
-                onClick={() => setDetail(c)}
-              />
-            </li>
-          ))}
-        </ul>
+        <>
+          {/* Desktop (md+): paginated, sortable table. */}
+          <div className="hidden md:block">
+            <DataTable<CustomerRow>
+              columns={cols}
+              rows={rows}
+              rowKey={(c) => c.id}
+              onRowClick={(c) => setDetail(c)}
+              pageSize={25}
+            />
+          </div>
+          {/* Mobile (<md): rich cards (unchanged). */}
+          <ul className="space-y-2 md:hidden">
+            {rows.map((c) => (
+              <li key={c.id}>
+                <RowCard
+                  initial={c.full_name}
+                  title={c.full_name}
+                  subtitle={[c.phone, passport(c), c.jshshir].filter(Boolean).join(' · ') || '—'}
+                  leftBadge={<StatusBadge status={c.status} />}
+                  trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(c.created_at)}</span>}
+                  onClick={() => setDetail(c)}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {/* Detail popup — Close top-right, context-aware actions bottom-right. */}
@@ -191,25 +247,68 @@ export default function TenantCustomersPage() {
         ) : undefined}
       >
         {detail && (
-          <DefList>
-            <DefRow label={<span className="inline-flex items-center gap-2"><Avatar name={detail.full_name} size="sm" /> {t('customers.fullName', 'F.I.Sh.')}</span>}>{detail.full_name}</DefRow>
-            <DefRow label={t('customers.phone', 'Telefon')}>{detail.phone}</DefRow>
-            <DefRow label={t('customers.secondaryPhone', "Qo'shimcha telefon")}>{detail.secondary_phone}</DefRow>
-            <DefRow label={t('customers.passport', 'Passport')}>{passport(detail)}</DefRow>
-            <DefRow label="JSHSHIR">{detail.jshshir}</DefRow>
-            <DefRow label={t('customers.birthdate', "Tug'ilgan sana")}>{detail.birthdate ? shortDate(detail.birthdate) : null}</DefRow>
-            <DefRow label={t('customers.address', 'Manzil')}>{detail.address}</DefRow>
-            <DefRow label={t('customers.employmentPlace', 'Ish joyi')}>{detail.employment_place}</DefRow>
-            <DefRow label={t('customers.monthlyIncome', 'Oylik daromad')}>{detail.monthly_income ? money(detail.monthly_income) : null}</DefRow>
-            <DefRow label={t('customers.notes', 'Izoh')}>{detail.notes}</DefRow>
-            <DefRow label={t('customers.colJoined', 'Qo‘shildi')}>{shortDate(detail.created_at)}</DefRow>
-          </DefList>
+          <div className="space-y-5">
+            {/* Identity band */}
+            <div className="flex items-center gap-3">
+              <Avatar name={detail.full_name} size="lg" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-base font-semibold">{detail.full_name}</div>
+                {detail.phone && <a href={`tel:${detail.phone}`} className="text-sm text-accent">{detail.phone}</a>}
+              </div>
+              <Badge tone={detail.telegram_id ? 'success' : 'neutral'} className="shrink-0">
+                {detail.telegram_id
+                  ? t('customers.tgLinked', { defaultValue: 'Telegram ✓' })
+                  : t('customers.tgUnlinked', { defaultValue: 'Telegram ulanmagan' })}
+              </Badge>
+            </div>
+
+            <ProfileSection title={t('customers.secPersonal', { defaultValue: 'Shaxsiy' })} rows={[
+              [t('customers.passport', 'Passport'), passport(detail)],
+              ['JSHSHIR', detail.jshshir],
+              [t('customers.birthdate', "Tug'ilgan sana"), detail.birthdate ? shortDate(detail.birthdate) : null],
+            ]} />
+            <ProfileSection title={t('customers.secContact', { defaultValue: 'Aloqa' })} rows={[
+              [t('customers.secondaryPhone', "Qo'shimcha telefon"), detail.secondary_phone ? <a href={`tel:${detail.secondary_phone}`} className="text-accent">{detail.secondary_phone}</a> : null],
+              [t('customers.address', 'Manzil'), detail.address],
+            ]} />
+            <ProfileSection title={t('customers.secWork', { defaultValue: 'Ish / daromad' })} rows={[
+              [t('customers.employmentPlace', 'Ish joyi'), detail.employment_place],
+              [t('customers.monthlyIncome', 'Oylik daromad'), detail.monthly_income ? money(detail.monthly_income) : null],
+            ]} />
+            {detail.notes && (
+              <section>
+                <div className="mb-1.5 text-[11px] uppercase tracking-wider text-muted">{t('customers.notes', 'Izoh')}</div>
+                <p className="rounded-xl border border-line bg-surface px-3 py-2 text-sm">{detail.notes}</p>
+              </section>
+            )}
+            <div className="text-[12px] text-muted">{t('customers.colJoined', 'Qo‘shildi')}: {shortDate(detail.created_at)}</div>
+          </div>
         )}
       </DetailModal>
 
       <CustomerModal open={formOpen} onClose={() => setFormOpen(false)} existing={editing} />
       <InvitationLinkModal open={inviteOpen} onClose={() => setInviteOpen(false)} kind="customer" />
     </>
+  );
+}
+
+/** A titled group of label/value cards — only renders fields that have a value,
+ *  and hides the whole section when none do. Powers the customer profile card. */
+function ProfileSection({ title, rows }: { title: string; rows: [string, React.ReactNode][] }) {
+  const visible = rows.filter(([, v]) => v !== null && v !== undefined && v !== '');
+  if (visible.length === 0) return null;
+  return (
+    <section>
+      <div className="mb-1.5 text-[11px] uppercase tracking-wider text-muted">{title}</div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {visible.map(([label, value]) => (
+          <div key={label} className="rounded-xl border border-line bg-surface px-3 py-2">
+            <div className="text-[11px] uppercase tracking-wider text-muted">{label}</div>
+            <div className="mt-0.5 text-sm">{value}</div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

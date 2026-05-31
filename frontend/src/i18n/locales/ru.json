@@ -8,8 +8,8 @@
     "search": "Поиск…",
     "help": "Помощь",
     "export": "Экспорт",
-    "newSale": "+ Новая продажа",
-    "newInstallment": "+ Новая рассрочка",
+    "newSale": "Новая продажа",
+    "newInstallment": "Новая рассрочка",
     "report": "Отчёт",
     "logout": "Выйти",
     "save": "Сохранить",
@@ -287,7 +287,7 @@
     "settings": "Настройки",
     "businessSettings": "Настройки бизнеса",
     "profile": "Профиль",
-    "billing": "Платежи",
+    "billing": "Подписка",
     "import": "Импорт"
   },
   "stock": {

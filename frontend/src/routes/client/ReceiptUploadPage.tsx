@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, Camera, CheckCircle2, Loader2, Upload, X,
+  AlertTriangle, ArrowLeft, Camera, CheckCircle2, FileText, Loader2, Upload, X,
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
@@ -39,7 +39,7 @@ export default function ClientReceiptUploadPage() {
       setErr(t('client.receiptTooLarge', 'Rasm 6 MB dan kichik bo\'lishi kerak'));
       return;
     }
-    if (!/^image\//.test(f.type)) {
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'].includes(f.type)) {
       setErr(t('client.receiptNotImage', 'Faqat rasm yuborish mumkin'));
       return;
     }
@@ -140,8 +140,7 @@ export default function ClientReceiptUploadPage() {
           <input
             ref={inputRef}
             type="file"
-            accept="image/*"
-            capture="environment"
+            accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
             onChange={(e) => onFile(e.target.files?.[0] ?? null)}
             className="hidden"
           />
@@ -151,12 +150,19 @@ export default function ClientReceiptUploadPage() {
           >
             <Camera size={28} className="text-accent" />
             <span className="font-medium">{t('client.tapToCapture', 'Chek rasmini olish')}</span>
-            <span className="text-[11px] text-muted">JPEG / PNG · max 6 MB</span>
+            <span className="text-[11px] text-muted">JPEG / PNG / PDF · max 6 MB</span>
           </button>
         </div>
       ) : (
         <div className="relative overflow-hidden rounded-card border border-line">
-          <img src={previewUrl} alt="" className="w-full max-h-[420px] object-contain bg-cream" />
+          {file?.type === 'application/pdf' ? (
+            <div className="flex items-center gap-3 bg-cream px-4 py-6">
+              <FileText size={28} className="text-accent" />
+              <span className="truncate text-[13px] font-medium">{file.name}</span>
+            </div>
+          ) : (
+            <img src={previewUrl} alt="" className="w-full max-h-[420px] object-contain bg-cream" />
+          )}
           <button
             onClick={() => onFile(null)}
             className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white/90 text-ink shadow"
