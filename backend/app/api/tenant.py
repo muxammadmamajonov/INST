@@ -815,6 +815,10 @@ class InstallmentIn(BaseModel):
     months:        int = Field(ge=1, le=60)
     down_payment:  Decimal = Decimal("0")
     interest_rate: Decimal | None = None
+    # Financing model. When omitted, the tenant's default_calc_formula /
+    # default_markup_pct (TenantSettings) apply.
+    calc_formula:  Literal["none", "markup", "annuity", "differentiated"] | None = None
+    markup_pct:    Decimal | None = Field(default=None, ge=0, le=200)
     start_date:    date | None = None
     items:         list[InstallmentItemIn] = Field(min_length=1)
     # Round 22 — guarantors (kafil) attached to this installment, in order.
@@ -841,6 +845,11 @@ def _installment_dict(ins: Installment, customer_name: str | None = None,
         "total_amount":    int(ins.total_amount or 0),
         "down_payment":    int(ins.down_payment or 0),
         "principal":       int(ins.principal or 0),
+        # Financing cost = total repayable minus the financed cash amount.
+        "markup_amount":   int((ins.principal or 0) - ((ins.total_amount or 0) - (ins.down_payment or 0))),
+        "calc_formula":    ins.calc_formula,
+        "markup_pct":      float(ins.markup_pct) if ins.markup_pct is not None else None,
+        "interest_rate":   float(ins.interest_rate) if ins.interest_rate is not None else None,
         "months":          ins.months,
         "monthly_amount":  int(ins.monthly_amount or 0),
         "paid_count":      ins.paid_count,
@@ -1074,17 +1083,36 @@ async def create_installment(
         }
 
     total = sum((it.unit_price * it.qty for it in body.items), Decimal("0"))
-    principal = total - body.down_payment
-    if principal <= 0:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "down_payment_too_high")
-    monthly = (principal / body.months).quantize(Decimal("1"))
+
+    # Apply the financing model (markup / interest). When the request doesn't
+    # specify, fall back to the tenant's configured defaults. Without this the
+    # shop's margin was silently dropped (every contract interest-free — C1).
+    from app.models import TenantSettings as _TS
+    from app.services import calc as _calc
+    _ts = (await db.execute(
+        select(_TS).where(_TS.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    calc_formula = body.calc_formula or (_ts.default_calc_formula if _ts else None) or "none"
+    markup_pct = (
+        body.markup_pct if body.markup_pct is not None
+        else (_ts.default_markup_pct if _ts else None)
+    )
+    try:
+        sched = _calc.compute_schedule(
+            goods_total=total, down_payment=body.down_payment, months=body.months,
+            formula=calc_formula, markup_pct=markup_pct, interest_rate=body.interest_rate,
+        )
+    except ValueError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
     start = body.start_date or date.today()
 
     ins = Installment(
         tenant_id=tenant.id, customer_id=customer.id, sold_by_user_id=user.id,
         status=InstallmentStatus.active,
-        total_amount=total, down_payment=body.down_payment, principal=principal,
-        months=body.months, monthly_amount=monthly, interest_rate=body.interest_rate,
+        total_amount=sched.total_amount, down_payment=body.down_payment,
+        principal=sched.principal, monthly_amount=sched.monthly_amount,
+        months=body.months, interest_rate=body.interest_rate,
+        calc_formula=sched.formula, markup_pct=markup_pct,
         start_date=start,
         next_due_date=date(start.year + ((start.month) // 12), ((start.month) % 12) + 1, min(start.day, 28)),
         paid_count=0, paid_amount=Decimal("0"), notes=body.notes,
@@ -1273,18 +1301,35 @@ async def replace_installment(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
 
     total = sum((it.unit_price * it.qty for it in body.items), Decimal("0"))
-    principal = total - body.down_payment
-    if principal <= 0:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "down_payment_too_high")
+
+    from app.models import TenantSettings as _TS
+    from app.services import calc as _calc
+    _ts = (await db.execute(
+        select(_TS).where(_TS.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    calc_formula = body.calc_formula or (_ts.default_calc_formula if _ts else None) or "none"
+    markup_pct = (
+        body.markup_pct if body.markup_pct is not None
+        else (_ts.default_markup_pct if _ts else None)
+    )
+    try:
+        sched = _calc.compute_schedule(
+            goods_total=total, down_payment=body.down_payment, months=body.months,
+            formula=calc_formula, markup_pct=markup_pct, interest_rate=body.interest_rate,
+        )
+    except ValueError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
     start = body.start_date or ins.start_date or date.today()
 
     ins.customer_id = customer.id
-    ins.total_amount = total
+    ins.total_amount = sched.total_amount
     ins.down_payment = body.down_payment
-    ins.principal = principal
+    ins.principal = sched.principal
     ins.months = body.months
-    ins.monthly_amount = (principal / body.months).quantize(Decimal("1"))
+    ins.monthly_amount = sched.monthly_amount
     ins.interest_rate = body.interest_rate
+    ins.calc_formula = sched.formula
+    ins.markup_pct = markup_pct
     ins.start_date = start
     ins.next_due_date = date(start.year + ((start.month) // 12), ((start.month) % 12) + 1, min(start.day, 28))
     ins.notes = body.notes
