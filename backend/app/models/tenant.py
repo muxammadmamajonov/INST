@@ -35,7 +35,7 @@ class Plan(Base, TimestampMixin):
     name_ru: Mapped[str] = mapped_column(String(80), nullable=False)
     description_uz: Mapped[str | None] = mapped_column(String(500))
     description_ru: Mapped[str | None] = mapped_column(String(500))
-    price_monthly: Mapped[Decimal] = mapped_column(nullable=False)
+    price_monthly: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     max_active_installments: Mapped[int | None] = mapped_column(Integer)
     features: Mapped[dict] = mapped_column(JSON, default=dict)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)

@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -56,3 +56,9 @@ class Invoice(Base, TimestampMixin):
     provider_ref: Mapped[str | None] = mapped_column(String(120))
 
     tenant: Mapped["Tenant"] = relationship()
+
+    __table_args__ = (
+        # One invoice per tenant per billing period — prevents double-billing
+        # if the billing cron is retried or fires twice.
+        UniqueConstraint("tenant_id", "period_start", name="uq_invoice_tenant_period"),
+    )

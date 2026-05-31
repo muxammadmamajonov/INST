@@ -28,6 +28,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Installment, Invoice, Plan, Tenant
@@ -267,11 +268,18 @@ async def run_billing_cycle(db: AsyncSession, *, today: date | None = None) -> i
 
     issued = 0
     for t in tenants:
-        inv = await generate_invoice(
-            db, t, period_start=period_start, period_end=period_end,
-        )
-        if inv is not None:
-            issued += 1
+        try:
+            inv = await generate_invoice(
+                db, t, period_start=period_start, period_end=period_end,
+            )
+            if inv is not None:
+                # Commit per tenant so the unique(tenant, period) constraint
+                # only rolls back this one tenant on a duplicate, not the cycle.
+                await db.commit()
+                issued += 1
+        except IntegrityError:
+            # Another run already issued this tenant's invoice for the period.
+            await db.rollback()
     return issued
 
 
