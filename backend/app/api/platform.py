@@ -1,6 +1,7 @@
 """Platform-admin scoped endpoints — visible only to super_admin/support."""
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 from uuid import UUID
@@ -1414,9 +1415,31 @@ async def list_referrals(
     }
 
 
-def _referral_share_url(user_id) -> str:
+def _referral_share_url(code: str) -> str:
     from app.config import settings
-    return f"https://t.me/{settings.telegram_bot_username}?startapp=ref_{user_id}"
+    return f"https://t.me/{settings.telegram_bot_username}?startapp=ref_{code}"
+
+
+# Short, unambiguous codes (no 0/O/1/l/I) — easy to read and forward in chat.
+_REF_ALPHABET = "abcdefghijkmnpqrstuvwxyzACDEFGHJKLMNPQRSTUVWXYZ23456789"
+_REF_LEN = 8
+
+
+async def _ensure_ref_code(db: AsyncSession, user: User) -> str:
+    """Return the user's stable short referral code, minting one on first use.
+    Replaces the old UUID-based deep link (?startapp=ref_<uuid>, 36 chars)."""
+    if user.ref_code:
+        return user.ref_code
+    for _ in range(10):
+        code = "".join(secrets.choice(_REF_ALPHABET) for _ in range(_REF_LEN))
+        clash = (await db.execute(
+            select(User.id).where(User.ref_code == code)
+        )).first()
+        if not clash:
+            user.ref_code = code
+            await db.commit()
+            return code
+    raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "ref_code_mint_failed")
 
 
 @router.get("/referrals/my-link")
@@ -1424,9 +1447,10 @@ async def my_referral_link(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Self-invite: the signed-in user's own shareable referral deep link."""
+    """Self-invite: the signed-in user's own short, stable referral deep link."""
     _require_platform(user)
-    return {"share_url": _referral_share_url(user.id)}
+    code = await _ensure_ref_code(db, user)
+    return {"share_url": _referral_share_url(code)}
 
 
 class ReferralIn(BaseModel):
@@ -1439,14 +1463,45 @@ async def create_referral(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Record a referral with the signed-in user as the referrer and return the
-    share link they can hand to the prospective tenant."""
+    """Return the signed-in user's share link. Idempotent: reuses an existing
+    open (pending, no referee) referral instead of stacking duplicates — those
+    duplicate rows were the reason the list filled up with un-removable entries."""
     _require_super(user)
+    code = await _ensure_ref_code(db, user)
+    existing = (await db.execute(
+        select(Referral).where(
+            Referral.referrer_user_id == user.id,
+            Referral.referee_tenant_id.is_(None),
+            Referral.status == "pending",
+        ).order_by(Referral.created_at.desc())
+    )).scalars().first()
+    if existing is not None:
+        if body.notes is not None:
+            existing.notes = body.notes
+            await db.commit()
+        return {"id": str(existing.id), "share_url": _referral_share_url(code)}
     ref = Referral(referrer_user_id=user.id, status="pending", notes=body.notes)
     db.add(ref)
     await db.commit()
     await db.refresh(ref)
-    return {"id": str(ref.id), "share_url": _referral_share_url(user.id)}
+    return {"id": str(ref.id), "share_url": _referral_share_url(code)}
+
+
+@router.delete("/referrals/{referral_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_referral(
+    referral_id: UUID,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Remove a referral row (e.g. a duplicate or test entry)."""
+    _require_super(user)
+    ref = (await db.execute(
+        select(Referral).where(Referral.id == referral_id)
+    )).scalars().first()
+    if ref is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "referral_not_found")
+    await db.delete(ref)
+    await db.commit()
 
 
 # ── settings (singleton key/value) ─────────────────────────────────────────

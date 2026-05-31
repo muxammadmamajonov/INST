@@ -272,6 +272,14 @@ export function useCreateReferral() {
   });
 }
 
+export function useDeleteReferral() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/platform/referrals/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'referrals'] }),
+  });
+}
+
 export function useClearAudit() {
   const qc = useQueryClient();
   return useMutation({
