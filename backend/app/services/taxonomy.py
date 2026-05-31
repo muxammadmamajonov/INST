@@ -21,13 +21,18 @@ BUSINESS_TYPES_KEY = "business_types"
 HOW_FOUND_KEY = "how_found_options"
 
 DEFAULT_BUSINESS_TYPES: list[dict[str, str]] = [
-    {"slug": "electronics",  "name_uz": "Elektronika va telefonlar", "name_ru": "Электроника и телефоны", "emoji": "📱"},
-    {"slug": "appliances",   "name_uz": "Maishiy texnika",           "name_ru": "Бытовая техника",        "emoji": "🏠"},
-    {"slug": "furniture",    "name_uz": "Mebel",                     "name_ru": "Мебель",                 "emoji": "🛋️"},
-    {"slug": "auto",         "name_uz": "Avto va mototexnika",       "name_ru": "Авто и мото",            "emoji": "🚗"},
-    {"slug": "clothing",     "name_uz": "Kiyim va moda",             "name_ru": "Одежда и мода",          "emoji": "👗"},
-    {"slug": "jewelry",      "name_uz": "Zargarlik",                 "name_ru": "Ювелирные изделия",      "emoji": "💍"},
-    {"slug": "construction", "name_uz": "Qurilish mollari",          "name_ru": "Стройматериалы",         "emoji": "🛠️"},
+    {"slug": "electronics",  "name_uz": "Elektronika va telefonlar",          "name_ru": "Электроника и телефоны",       "emoji": "📱"},
+    {"slug": "appliances",   "name_uz": "Maishiy texnika",                    "name_ru": "Бытовая техника",              "emoji": "🏠"},
+    {"slug": "furniture",    "name_uz": "Mebel",                              "name_ru": "Мебель",                       "emoji": "🛋️"},
+    {"slug": "auto",         "name_uz": "Avto va mototexnika",                "name_ru": "Авто и мототехника",           "emoji": "🚗"},
+    {"slug": "clothing",     "name_uz": "Kiyim va oyoq kiyim",                "name_ru": "Одежда и обувь",               "emoji": "👗"},
+    {"slug": "jewelry",      "name_uz": "Zargarlik buyumlari",                "name_ru": "Ювелирные изделия",            "emoji": "💍"},
+    {"slug": "construction", "name_uz": "Qurilish va ta'mirlash mahsulotlari", "name_ru": "Стройматериалы и ремонт",     "emoji": "🏗️"},
+    {"slug": "home_goods",   "name_uz": "Uy uchun mahsulotlar",               "name_ru": "Товары для дома",              "emoji": "🏡"},
+    {"slug": "solar",        "name_uz": "Quyosh energiyasi uskunalari",       "name_ru": "Оборудование для солнечной энергии", "emoji": "☀️"},
+    {"slug": "security",     "name_uz": "Xavfsizlik tizimlari",               "name_ru": "Системы безопасности",         "emoji": "📹"},
+    {"slug": "kids",         "name_uz": "Bolalar mahsulotlari",               "name_ru": "Детские товары",               "emoji": "🧸"},
+    {"slug": "other",        "name_uz": "Boshqa",                             "name_ru": "Другое",                       "emoji": "📦"},
 ]
 
 DEFAULT_HOW_FOUND: list[dict[str, str]] = [
