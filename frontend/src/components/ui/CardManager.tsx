@@ -1,23 +1,23 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CreditCard, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Check, Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { inputCls } from '@/components/ui/Modal';
+import { cn } from '@/lib/cn';
 
 export interface PayoutCard {
   id: string;
   number: string;          // digits only, full PAN (receiving card, shown to payers)
   holder?: string;
-  expiry?: string;         // "MM/YY"
   scheme?: string;         // uzcard | humo | visa | mastercard | ...
-  bank?: string;
+  bank?: string;           // issuing bank name (Aloqabank, TBC, …)
 }
 
 const onlyDigits = (s: string) => s.replace(/\D/g, '');
 const groups = (digits: string) => digits.replace(/(.{4})/g, '$1 ').trim();
 const rid = () => Math.random().toString(36).slice(2, 10);
 
-// Uzbek national schemes aren't in binlist; detect them locally by prefix.
+// National schemes aren't in binlist; detect them locally by prefix.
 function localScheme(digits: string): string | null {
   if (digits.startsWith('8600') || digits.startsWith('5614')) return 'uzcard';
   if (digits.startsWith('9860')) return 'humo';
@@ -26,9 +26,11 @@ function localScheme(digits: string): string | null {
   return null;
 }
 
+/** Best-effort scheme + bank lookup. UZCARD/HUMO aren't in binlist, so the bank
+ *  is left for the user to type (we never guess a bank name). Visa/Mastercard
+ *  fall back to binlist for the issuing bank. */
 async function lookupBin(digits: string): Promise<{ scheme?: string; bank?: string }> {
   const local = localScheme(digits);
-  // For UZCARD/HUMO, binlist has nothing useful — return the local scheme only.
   if (local === 'uzcard' || local === 'humo') return { scheme: local };
   try {
     const res = await fetch(`https://lookup.binlist.net/${digits.slice(0, 8)}`, {
@@ -42,40 +44,73 @@ async function lookupBin(digits: string): Promise<{ scheme?: string; bank?: stri
   }
 }
 
-const SCHEME_STYLE: Record<string, string> = {
-  uzcard: 'bg-[#1e3a8a] text-white',
-  humo:   'bg-[#0d9488] text-white',
-  visa:   'bg-[#1a1f71] text-white',
-  mastercard: 'bg-[#eb001b] text-white',
+const SCHEME_GRAD: Record<string, string> = {
+  uzcard:     'from-[#1e3a8a] to-[#3b82f6]',
+  humo:       'from-[#0f766e] to-[#14b8a6]',
+  visa:       'from-[#1a1f71] to-[#3b4cca]',
+  mastercard: 'from-[#b91c1c] to-[#f59e0b]',
+  default:    'from-ink to-[#3a3f47]',
 };
+const schemeLabel = (s?: string) => (s ? s.toUpperCase() : '');
 
-function SchemeChip({ scheme }: { scheme?: string }) {
-  if (!scheme) return null;
+/** A realistic bank-card tile. Tap anywhere on it to copy the card number. */
+export function BankCard({ card, onDelete }: { card: PayoutCard; onDelete?: () => void }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const grad = SCHEME_GRAD[card.scheme ?? ''] ?? SCHEME_GRAD.default;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(card.number);
+      setCopied(true); setTimeout(() => setCopied(false), 1500);
+    } catch { /* clipboard blocked — no-op */ }
+  };
+
   return (
-    <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${SCHEME_STYLE[scheme] ?? 'bg-ink text-white'}`}>
-      {scheme}
-    </span>
+    <div className="relative">
+      <button type="button" onClick={copy}
+              className={cn('block w-full overflow-hidden rounded-2xl bg-gradient-to-br p-5 text-left text-white shadow-card transition active:scale-[0.99]', grad)}>
+        <div className="flex items-start justify-between gap-2">
+          <span className="truncate text-sm font-semibold">{card.bank || ' '}</span>
+          <span className="shrink-0 text-[12px] font-bold uppercase tracking-[0.2em]">{schemeLabel(card.scheme)}</span>
+        </div>
+        <div className="mt-6 font-mono text-[17px] tabular-nums tracking-[0.18em] sm:text-[19px]">
+          {groups(card.number) || '0000 0000 0000 0000'}
+        </div>
+        <div className="mt-4 flex items-end justify-between gap-2">
+          <span className="truncate text-[12px] uppercase tracking-wide text-white/80">{card.holder || ''}</span>
+          <span className="inline-flex items-center gap-1 text-[11px] text-white/70">
+            {copied ? <><Check size={12} /> {t('common.copied', 'Nusxalandi')}</> : t('cards.tapCopy', 'Nusxalash uchun bosing')}
+          </span>
+        </div>
+      </button>
+      {onDelete && (
+        <button type="button" onClick={onDelete} title={t('common.delete', "O'chirish")}
+                className="absolute right-2.5 top-2.5 grid h-7 w-7 place-items-center rounded-lg bg-black/25 text-white backdrop-blur-sm hover:bg-black/45">
+          <Trash2 size={13} />
+        </button>
+      )}
+    </div>
   );
 }
 
 interface Props {
   cards: PayoutCard[];
   onChange: (cards: PayoutCard[]) => void;
-  /** Heading shown above the list (optional). */
   title?: string;
 }
 
-/** Reusable receiving-card manager: list saved cards (scheme + bank auto-detected
- *  via local prefix + binlist.net), add a new one, delete existing. Used for both
- *  the platform's billing cards and a tenant's customer-facing payout cards. */
+/** Receiving-card manager: shows saved cards as real bank-card tiles, with a
+ *  live preview while adding. Scheme is auto-detected; bank is auto-filled when
+ *  binlist knows it, otherwise typed. No expiry — these are payout cards. */
 export function CardManager({ cards, onChange, title }: Props) {
   const { t } = useTranslation();
   const [num, setNum] = useState('');
   const [holder, setHolder] = useState('');
-  const [expiry, setExpiry] = useState('');
+  const [bank, setBank] = useState('');
   const [scheme, setScheme] = useState<string | undefined>();
-  const [bank, setBank] = useState<string | undefined>();
   const [looking, setLooking] = useState(false);
+  const [bankTouched, setBankTouched] = useState(false);
 
   const digits = onlyDigits(num);
   const canAdd = digits.length >= 16 && digits.length <= 19;
@@ -87,75 +122,56 @@ export function CardManager({ cards, onChange, title }: Props) {
       setLooking(true);
       const info = await lookupBin(d);
       setScheme(info.scheme);
-      setBank(info.bank);
+      if (info.bank && !bankTouched) setBank(info.bank);   // prefill, don't overwrite typed
       setLooking(false);
     } else {
-      setScheme(undefined); setBank(undefined);
+      setScheme(undefined);
     }
-  };
-
-  const onExpiry = (v: string) => {
-    const d = onlyDigits(v).slice(0, 4);
-    setExpiry(d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d);
   };
 
   const add = () => {
     if (!canAdd) return;
-    onChange([...cards, { id: rid(), number: digits, holder: holder.trim() || undefined, expiry: expiry || undefined, scheme, bank }]);
-    setNum(''); setHolder(''); setExpiry(''); setScheme(undefined); setBank(undefined);
+    onChange([...cards, {
+      id: rid(), number: digits,
+      holder: holder.trim() || undefined,
+      bank: bank.trim() || undefined,
+      scheme,
+    }]);
+    setNum(''); setHolder(''); setBank(''); setScheme(undefined); setBankTouched(false);
   };
 
   const remove = (id: string) => onChange(cards.filter((c) => c.id !== id));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {title && <div className="text-[11px] uppercase tracking-wider text-muted">{title}</div>}
 
       {cards.length > 0 && (
-        <ul className="space-y-2">
-          {cards.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3">
-              <CreditCard size={18} className="shrink-0 text-muted" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-[14px] tabular-nums tracking-wide">{groups(c.number)}</span>
-                  <SchemeChip scheme={c.scheme} />
-                </div>
-                <div className="mt-0.5 truncate text-[12px] text-muted">
-                  {[c.holder, c.bank, c.expiry].filter(Boolean).join(' · ') || '—'}
-                </div>
-              </div>
-              <button type="button" onClick={() => remove(c.id)} title={t('common.delete', "O'chirish")}
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]">
-                <Trash2 size={14} />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {cards.map((c) => <BankCard key={c.id} card={c} onDelete={() => remove(c.id)} />)}
+        </div>
       )}
 
-      {/* Add new card */}
+      {/* Add new card — live preview + inputs */}
       <div className="rounded-card border border-dashed border-line p-3">
-        <div className="relative">
-          <input
-            value={num} onChange={(e) => onNum(e.target.value)}
-            className={inputCls} inputMode="numeric" autoComplete="off"
-            placeholder="0000 0000 0000 0000"
-          />
-          <div className="absolute right-3 top-1/2 -translate-y-1/2">
-            {looking ? <Loader2 size={14} className="animate-spin text-muted" /> : <SchemeChip scheme={scheme} />}
+        <BankCard card={{ id: 'preview', number: digits, holder, bank, scheme }} />
+        <div className="mt-3 space-y-2">
+          <div className="relative">
+            <input value={num} onChange={(e) => onNum(e.target.value)}
+                   className={inputCls} inputMode="numeric" autoComplete="off"
+                   placeholder="0000 0000 0000 0000" />
+            {looking && <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted" />}
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
+                   className={inputCls} placeholder={t('cards.holder', 'Karta egasi')} autoComplete="off" />
+            <input value={bank} onChange={(e) => { setBank(e.target.value); setBankTouched(true); }}
+                   className={inputCls} placeholder={t('cards.bank', 'Bank nomi')} autoComplete="off" />
+          </div>
+          <Button variant="outline" size="md" className="w-full" type="button" disabled={!canAdd} onClick={add}>
+            <Plus size={14} /> {t('cards.add', "Karta qo'shish")}
+          </Button>
         </div>
-        {bank && <div className="mt-1 px-1 text-[12px] text-muted">{bank}</div>}
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
-                 className={inputCls} placeholder={t('cards.holder', 'Karta egasi')} autoComplete="off" />
-          <input value={expiry} onChange={(e) => onExpiry(e.target.value)}
-                 className={inputCls} inputMode="numeric" placeholder={t('cards.expiry', 'OO/YY')} />
-        </div>
-        <Button variant="outline" size="md" className="mt-2 w-full" type="button" disabled={!canAdd} onClick={add}>
-          <Plus size={14} /> {t('cards.add', "Karta qo'shish")}
-        </Button>
       </div>
     </div>
   );

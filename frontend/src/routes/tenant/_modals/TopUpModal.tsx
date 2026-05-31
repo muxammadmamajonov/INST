@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, CreditCard, Loader2, Upload } from 'lucide-react';
+import { Loader2, Upload } from 'lucide-react';
 import { Modal, Field } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { BankCard } from '@/components/ui/CardManager';
 import { MoneyInput } from '@/components/ui/FormFields';
 import { useTenantTopupInfo, createTopup } from '@/lib/queries';
 import { money } from '@/lib/format';
@@ -29,7 +30,6 @@ export function TopUpModal({ open, onClose }: Props) {
   const [method, setMethod] = useState<Method>('card');
   const [receipt, setReceipt] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
 
   const amt = amount;
   const terms = lng === 'ru' ? d?.terms.ru : d?.terms.uz;
@@ -39,11 +39,6 @@ export function TopUpModal({ open, onClose }: Props) {
     { key: 'payme', label: 'Payme', show: !!d?.providers.payme },
     { key: 'click', label: 'Click', show: !!d?.providers.click },
   ];
-
-  const copyNum = async (num: string) => {
-    await navigator.clipboard.writeText(num);
-    setCopied(num); setTimeout(() => setCopied(null), 1500);
-  };
 
   const submit = async () => {
     if (!amt) { toast.error(t('topup.enterAmount', 'Summani kiriting')); return; }
@@ -103,21 +98,11 @@ export function TopUpModal({ open, onClose }: Props) {
         {method === 'card' && (
           <div className="space-y-3">
             {(d?.cards?.length ?? 0) > 0 ? (
-              <div className="rounded-card border border-line bg-cream p-3">
+              <div>
                 <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{t('topup.transferTo', 'Quyidagi kartaga o‘tkazing')}</div>
-                <ul className="space-y-2">
-                  {d!.cards.map((c) => (
-                    <li key={c.id} className="flex items-center gap-2">
-                      <CreditCard size={16} className="text-muted" />
-                      <span className="flex-1 font-mono text-[14px] tabular-nums">{c.number.replace(/(.{4})/g, '$1 ').trim()}</span>
-                      {c.holder && <span className="text-[12px] text-muted">{c.holder}</span>}
-                      <button type="button" onClick={() => copyNum(c.number)}
-                              className="grid h-7 w-7 place-items-center rounded-lg border border-line text-ink-soft hover:text-ink">
-                        {copied === c.number ? <Check size={13} /> : <Copy size={13} />}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <div className="grid gap-3">
+                  {d!.cards.map((c) => <BankCard key={c.id} card={c} />)}
+                </div>
               </div>
             ) : (
               <p className="rounded-xl border border-line bg-cream px-3 py-2 text-[12px] text-muted">
