@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Eye, Lock, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, type Column } from '@/components/ui/DataTable';
-import { MultiSelect } from '@/components/ui/MultiSelect';
+import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
-import { Button } from '@/components/ui/Button';
 import { usePlatformAudit, usePlatformTenants, type AuditRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
@@ -20,6 +19,7 @@ export default function PlatformAuditPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
+  const [filterOpen, setFilterOpen] = useState(false);
   const q = usePlatformAudit({ action: actions.join(','), tenant_id: tenantIds.join(','), date_from: from, date_to: to });
   const tenants = usePlatformTenants({ limit: 200 });
   const rows = q.data?.items ?? [];
@@ -40,31 +40,21 @@ export default function PlatformAuditPage() {
     (tenants.data?.items ?? []).map((tn) => ({ value: tn.id, label: tn.name })),
   [tenants.data]);
 
-  const hasFilters = actions.length > 0 || tenantIds.length > 0 || !!from || !!to;
+  const activeFilters = actions.length + tenantIds.length + (from || to ? 1 : 0);
   const clearFilters = () => { setActions([]); setTenantIds([]); setFrom(''); setTo(''); };
 
   const filterBar = (
-    <div className="flex flex-wrap items-end gap-2">
-      <div className="min-w-[180px] flex-1">
-        <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('audit.colAction', 'Amal')}</div>
-        <MultiSelect value={actions} onChange={setActions} options={actionOptions}
-                     placeholder={t('audit.allActions', 'Barcha amallar') ?? ''} />
-      </div>
-      <div className="min-w-[160px] flex-1">
-        <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('audit.tenant', 'Tenant')}</div>
-        <MultiSelect value={tenantIds} onChange={setTenantIds} options={tenantOptions}
-                     placeholder={t('audit.allTenants', 'Barcha bizneslar') ?? ''} />
-      </div>
-      <div className="min-w-[200px] flex-1">
-        <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('audit.period', 'Davr')}</div>
-        <DateRangePicker from={from} to={to} max={todayISO()}
-                         onChange={(r) => { setFrom(r.from); setTo(r.to); }} />
-      </div>
-      {hasFilters && (
-        <Button variant="outline" size="md" onClick={clearFilters}>
-          <X size={14} /> {t('common.clear', 'Tozalash')}
-        </Button>
-      )}
+    <div className="flex justify-end">
+      <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
+      <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)} onClear={clearFilters}>
+        <CheckGroup label={t('audit.colAction', 'Amal')} value={actions} onChange={setActions} options={actionOptions} />
+        <CheckGroup label={t('audit.tenant', 'Tenant')} value={tenantIds} onChange={setTenantIds} options={tenantOptions} />
+        <div>
+          <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{t('audit.period', 'Davr')}</div>
+          <DateRangePicker from={from} to={to} max={todayISO()}
+                           onChange={(r) => { setFrom(r.from); setTo(r.to); }} />
+        </div>
+      </FilterDrawer>
     </div>
   );
 

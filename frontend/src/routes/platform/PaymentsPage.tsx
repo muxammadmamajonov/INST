@@ -5,7 +5,7 @@ import { Check, ExternalLink, Loader2, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { MobileHeader } from '@/components/mobile/primitives';
-import { MultiSelect } from '@/components/ui/MultiSelect';
+import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePlatformPayments, usePlatformTopups } from '@/lib/queries';
@@ -21,6 +21,7 @@ export default function PlatformPaymentsPage() {
   const navigate = useNavigate();
   const { locale } = useParams();
   const [statuses, setStatuses] = useState<string[]>([]);
+  const [filterOpen, setFilterOpen] = useState(false);
   const q = usePlatformPayments(statuses.length ? statuses.join(',') : undefined);
   const d = q.data;
 
@@ -61,17 +62,16 @@ export default function PlatformPaymentsPage() {
 
       <TopupReviewSection />
 
-      <div className="mt-4 max-w-xs">
-        <MultiSelect
-          value={statuses}
-          onChange={setStatuses}
-          placeholder={t('common.all', 'Hammasi') ?? ''}
-          options={[
-            { value: 'pending',  label: t('status.pending', 'Kutilmoqda') },
-            { value: 'approved', label: t('status.approved', 'Tasdiqlangan') },
-            { value: 'rejected', label: t('status.rejected', 'Rad etilgan') },
-          ]}
-        />
+      <div className="mt-4 flex justify-end">
+        <FilterButton count={statuses.length} onClick={() => setFilterOpen(true)} />
+        <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)} onClear={() => setStatuses([])}>
+          <CheckGroup label={t('platformPayments.statusFilter', 'Holat')} value={statuses} onChange={setStatuses}
+                      options={[
+                        { value: 'pending',  label: t('status.pending', 'Kutilmoqda') },
+                        { value: 'approved', label: t('status.approved', 'Tasdiqlangan') },
+                        { value: 'rejected', label: t('status.rejected', 'Rad etilgan') },
+                      ]} />
+        </FilterDrawer>
       </div>
 
       {q.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}

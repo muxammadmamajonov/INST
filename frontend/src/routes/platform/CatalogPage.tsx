@@ -9,6 +9,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { MultiSelect } from '@/components/ui/MultiSelect';
+import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { api } from '@/lib/api';
@@ -347,7 +348,9 @@ function ModelsTab({ cats, lng, catName, onBack }: {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<CatalogModelRow | null>(null);
   const [detail, setDetail] = useState<CatalogModelRow | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
   const del = useDeleteCatalogModel();
+  const activeFilters = fCats.length + fBrands.length + (q ? 1 : 0);
 
   const brandName = (id: string) => brands.data?.find((b) => b.id === id)?.name ?? '—';
 
@@ -359,26 +362,27 @@ function ModelsTab({ cats, lng, catName, onBack }: {
   return (
     <>
       <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newModel')} />
-      <div className="mb-4 flex flex-wrap items-end gap-2">
-        <div className="min-w-[180px] flex-1">
-          <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('platformCatalog.categories', 'Kategoriyalar')}</div>
-          <MultiSelect value={fCats} onChange={setFCats} placeholder={t('common.all', 'Hammasi') ?? ''}
-                       options={(cats.data ?? []).map((c) => ({ value: c.id, label: lng === 'ru' ? c.name_ru : c.name_uz }))} />
-        </div>
-        <div className="min-w-[160px] flex-1">
-          <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('platformCatalog.brands', 'Brendlar')}</div>
-          <MultiSelect value={fBrands} onChange={setFBrands} placeholder={t('common.all', 'Hammasi') ?? ''}
-                       options={(brands.data ?? []).map((b) => ({ value: b.id, label: b.name }))} />
-        </div>
-        <div className="min-w-[180px] flex-1">
-          <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('common.search', 'Qidirish')}</div>
+      <div className="mb-4 flex justify-end">
+        <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
+      </div>
+
+      <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)}
+                    onClear={() => { setFCats([]); setFBrands([]); setQ(''); }}>
+        <div>
+          <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{t('common.search', 'Qidirish')}</div>
           <div className="relative">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input className={cn(inputCls, 'pl-9')} value={q} onChange={(e) => setQ(e.target.value)}
                    placeholder={t('platformCatalog.searchModels', 'Model nomi…') ?? ''} />
           </div>
         </div>
-      </div>
+        <CheckGroup label={t('platformCatalog.categories', 'Kategoriyalar')}
+                    value={fCats} onChange={setFCats}
+                    options={(cats.data ?? []).map((c) => ({ value: c.id, label: lng === 'ru' ? c.name_ru : c.name_uz }))} />
+        <CheckGroup label={t('platformCatalog.brands', 'Brendlar')}
+                    value={fBrands} onChange={setFBrands}
+                    options={(brands.data ?? []).map((b) => ({ value: b.id, label: b.name }))} />
+      </FilterDrawer>
 
       <ItemList loading={models.isLoading} empty={shown.length === 0} emptyText={t('platformCatalog.noModels')}>
         {shown.map((m) => (
@@ -387,7 +391,7 @@ function ModelsTab({ cats, lng, catName, onBack }: {
                  ? <img src={m.image_url} alt="" className="h-10 w-10 rounded-xl object-contain" />
                  : <span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-muted"><ImageIcon size={16} /></span>}
                title={m.name}
-               subtitle={`${brandName(m.brand_id)} · ${m.release_year ?? '—'}`}
+               subtitle={`${brandName(m.brand_id)} · ${catName(m.category_id)}`}
                onClick={() => setDetail(m)} />
         ))}
       </ItemList>
@@ -399,7 +403,6 @@ function ModelsTab({ cats, lng, catName, onBack }: {
                           onDelete={() => confirmDelete(t, () => del.mutateAsync(detail.id)).then(() => setDetail(null))}
                           onEdit={() => { setEditing(detail); setDetail(null); }} />}>
           <div className="space-y-2 text-sm">
-            <KV k={t('platformCatalog.year', 'Yil')} v={String(detail.release_year ?? '—')} />
             <KV k={t('platformCatalog.brands', 'Brend')} v={brandName(detail.brand_id)} />
             <KV k={t('platformCatalog.categories', 'Kategoriya')} v={catName(detail.category_id)} />
             {Object.keys(detail.attributes_template ?? {}).length > 0 && (
@@ -434,7 +437,6 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
   const [catId, setCatId] = useState('');
   const [brandId, setBrandId] = useState('');
   const [name, setName] = useState('');
-  const [year, setYear] = useState<number | ''>('');
   const [image, setImage] = useState('');
   const [variants, setVariants] = useState<Record<string, string[]>>({});
   const [err, setErr] = useState<string | null>(null);
@@ -444,12 +446,12 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
     setErr(null);
     if (editing) {
       setCatId(editing.category_id ?? ''); setBrandId(editing.brand_id);
-      setName(editing.name); setYear(editing.release_year ?? ''); setImage(editing.image_url ?? '');
+      setName(editing.name); setImage(editing.image_url ?? '');
       api.get(`/catalog/models/${editing.id}`)
         .then((r) => setVariants((r.data as { attributes_template?: Record<string, string[]> }).attributes_template ?? {}))
         .catch(() => setVariants({}));
     } else {
-      setCatId(''); setBrandId(''); setName(''); setYear(''); setImage(''); setVariants({});
+      setCatId(''); setBrandId(''); setName(''); setImage(''); setVariants({});
     }
   }, [open, editing]);
 
@@ -477,7 +479,6 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
     try {
       const body = {
         brand_id: brandId, category_id: catId, slug, name: name.trim(),
-        release_year: year === '' ? null : Number(year),
         image_url: image.trim() || null, attributes_template: tpl,
       };
       if (editing) await update.mutateAsync({ id: editing.id, body });
@@ -509,9 +510,6 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
         </Field>
         <Field label={t('platformCatalog.modelName')} required>
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="iPhone 15 Pro" />
-        </Field>
-        <Field label={t('platformCatalog.year')}>
-          <input type="number" className={inputCls} value={year} onChange={(e) => setYear(e.target.value === '' ? '' : Number(e.target.value))} placeholder="2024" />
         </Field>
         <div className="md:col-span-2">
           <Field label={t('platformCatalog.imageUrl', 'Rasm (havola)')}>
