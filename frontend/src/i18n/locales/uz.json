@@ -511,7 +511,8 @@
     "expired": "Tugagan",
     "cancelled": "Bekor qilingan",
     "draft": "Qoralama",
-    "refunded": "Qaytarilgan"
+    "refunded": "Qaytarilgan",
+    "inactive": "Faol emas"
   },
   "billing": {
     "currency": "UZS",

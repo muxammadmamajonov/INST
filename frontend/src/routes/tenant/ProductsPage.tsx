@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Boxes, Pencil, Plus, ShoppingBag, Trash2, Upload } from 'lucide-react';
+import { Boxes, Pencil, Plus, RotateCw, ShoppingBag, Trash2, Upload } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Badge } from '@/components/ui/Badge';
+import { SearchInput } from '@/components/ui/SearchInput';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { ProductThumb } from '@/components/ui/ProductThumb';
 import { useTenantProducts, type ProductRow } from '@/lib/queries';
 import { useDeleteProduct } from '@/lib/mutations';
@@ -19,7 +21,10 @@ export default function TenantProductsPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const locale = useParams<{ locale: string }>().locale ?? (i18n.language.startsWith('ru') ? 'ru' : 'uz');
-  const query = useTenantProducts();
+  const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+  useEffect(() => { const id = setTimeout(() => setDebouncedQ(q.trim()), 250); return () => clearTimeout(id); }, [q]);
+  const query = useTenantProducts(debouncedQ ? { q: debouncedQ } : undefined);
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ProductRow | null>(null);
@@ -67,14 +72,29 @@ export default function TenantProductsPage() {
         />
       </div>
 
-      {!query.isLoading && rows.length === 0 ? (
+      <div className="mb-4">
+        <SearchInput value={q} onChange={setQ} placeholder={t('products.searchPh', { defaultValue: 'Nomi, brend yoki SKU…' })} />
+      </div>
+
+      {query.isLoading ? (
+        <SkeletonList rows={6} />
+      ) : query.isError ? (
+        <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
+          <p className="text-sm text-danger">{t('common.loadFailed')}</p>
+          <button onClick={() => query.refetch()} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft hover:bg-ink/5">
+            <RotateCw size={14} /> {t('common.retry')}
+          </button>
+        </div>
+      ) : rows.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
           <ShoppingBag size={22} className="text-muted" />
-          <h3 className="text-lg font-semibold">{t('products.emptyTitle')}</h3>
-          <p className="max-w-md text-sm text-muted">{t('products.emptyBody')}</p>
-          <Button variant="primary" size="md" onClick={openCreate} className="mt-2">
-            <Plus size={14} /> {t('products.create')}
-          </Button>
+          <h3 className="text-lg font-semibold">{debouncedQ ? t('common.noResults') : t('products.emptyTitle')}</h3>
+          {!debouncedQ && <p className="max-w-md text-sm text-muted">{t('products.emptyBody')}</p>}
+          {!debouncedQ && (
+            <Button variant="primary" size="md" onClick={openCreate} className="mt-2">
+              <Plus size={14} /> {t('products.create')}
+            </Button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -91,7 +111,7 @@ export default function TenantProductsPage() {
                 </div>
                 {p.is_active
                   ? <Badge tone="success">{t('status.active')}</Badge>
-                  : <Badge tone="neutral">Off</Badge>}
+                  : <Badge tone="neutral">{t('status.inactive')}</Badge>}
               </div>
 
               <div className="mt-3 flex items-baseline gap-1">

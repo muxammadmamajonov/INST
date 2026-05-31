@@ -143,7 +143,7 @@ function StaffCard({ s }: { s: StaffRow }) {
           <div className="truncate text-[12px] text-muted">{staffSub(s, t('tenantStaff.pending', 'Havola yuborildi'))}</div>
         </div>
         <button onClick={onToggle} disabled={upd.isPending}>
-          {s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">Off</Badge>}
+          {s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">{t('status.inactive')}</Badge>}
         </button>
       </div>
       <div className="mt-3 flex items-center gap-2">
@@ -173,7 +173,7 @@ function StaffDesktopRow({ s }: { s: StaffRow }) {
       </span>
       <RoleSelect s={s} onRoleChange={onRoleChange} disabled={upd.isPending} />
       <button onClick={onToggle} disabled={upd.isPending} className="text-left">
-        {s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">Off</Badge>}
+        {s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">{t('status.inactive')}</Badge>}
       </button>
       <span className="text-right text-sm tabular-nums text-muted">{shortDate(s.last_seen_at)}</span>
       <div className="flex justify-end">

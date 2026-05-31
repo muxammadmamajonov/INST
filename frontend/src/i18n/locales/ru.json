@@ -480,7 +480,8 @@
     "expired": "Истёк",
     "cancelled": "Отменён",
     "draft": "Черновик",
-    "refunded": "Возвращён"
+    "refunded": "Возвращён",
+    "inactive": "Неактивен"
   },
   "billing": {
     "currency": "сум",
