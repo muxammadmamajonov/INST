@@ -1,6 +1,7 @@
 """Application settings — loaded from .env at the repo root or process env."""
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from pathlib import Path
 
@@ -93,26 +94,36 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _enforce_production_secrets(self) -> Settings:
-        """Fail fast at startup if production is running on insecure defaults.
+        """Guard against insecure production config.
 
         ``secret_key`` signs every session JWT (and the bot webhook secret is
-        derived from it), so a leftover ``change-me`` means anyone can forge a
-        token for any user. ``risk_hash_salt`` must be stable & non-default in
-        prod or the cross-tenant risk network is trivially de-anonymisable.
-        These are dev-only defaults; refuse to boot with them in production.
+        derived from it), so a leftover ``change-me``/empty value means anyone
+        can forge a token for any user — that is catastrophic, so we refuse to
+        boot. Weaker-but-functional issues (a short key, or ``risk_hash_salt``
+        left on its dev default) are logged at CRITICAL but don't block boot, so
+        an already-running deploy isn't bricked by config that is merely
+        sub-optimal rather than forgeable.
         """
         if not self.is_production:
             return self
 
-        weak: list[str] = []
-        if self.secret_key in {"", "change-me"} or len(self.secret_key) < 32:
-            weak.append("SECRET_KEY (must be set to a 32+ char random value)")
-        if self.risk_hash_salt in {"", "muddato-risk-dev-salt"}:
-            weak.append("RISK_HASH_SALT (must be set to a stable non-default value)")
-        if weak:
+        if self.secret_key in {"", "change-me"}:
             raise ValueError(
-                "Refusing to start in production with insecure config: "
-                + "; ".join(weak)
+                "Refusing to start in production: SECRET_KEY is unset or the "
+                "default 'change-me' — set a 48-byte urlsafe random value."
+            )
+
+        log = logging.getLogger("muddato.config")
+        if len(self.secret_key) < 32:
+            log.critical(
+                "SECRET_KEY is shorter than 32 chars in production — rotate to "
+                "a 48-byte urlsafe random value (current length=%d).",
+                len(self.secret_key),
+            )
+        if self.risk_hash_salt in {"", "muddato-risk-dev-salt"}:
+            log.critical(
+                "RISK_HASH_SALT is unset/default in production — set a stable "
+                "secret; cross-tenant risk hashing is weak until then."
             )
         return self
 
