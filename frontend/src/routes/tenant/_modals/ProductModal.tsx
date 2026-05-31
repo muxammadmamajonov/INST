@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Layers } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { X } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
@@ -176,14 +176,13 @@ export function ProductModal({ open, onClose, existing }: Props) {
             <Button variant="outline" size="md" onClick={onClose} disabled={busy}>
               {t('common.cancel')}
             </Button>
-            <Button variant="primary" size="md" onClick={onSubmit} disabled={busy}>
-              {busy && <Loader2 size={14} className="animate-spin" />}
+            <Button variant="primary" size="md" type="submit" form="product-form" loading={busy}>
               {t('common.save')}
             </Button>
           </>
         }
       >
-        <form onSubmit={onSubmit} className="grid gap-4 md:grid-cols-2">
+        <form id="product-form" onSubmit={onSubmit} className="grid gap-4 md:grid-cols-2">
           {/* Catalog picker — anchor of the experience */}
           <div className="md:col-span-2 flex items-center justify-between gap-3 rounded-xl border border-dashed border-line bg-cream p-4">
             <div className="min-w-0">

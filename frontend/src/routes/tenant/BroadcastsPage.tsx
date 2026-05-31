@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { MobileHeader } from '@/components/mobile/primitives';
-import { toast } from '@/lib/feedback';
+import { toast, confirmDialog } from '@/lib/feedback';
 import { useTenantBroadcasts, type BroadcastRow } from '@/lib/queries';
 import { useCreateBroadcast } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
@@ -99,7 +99,22 @@ function ComposeModal({ open, onClose }: { open: boolean; onClose: () => void })
 
   const submit = async () => {
     if (!title.trim() || !body.trim()) { setErr(t('broadcasts.needFields', { defaultValue: 'Sarlavha va matnni kiriting.' })); return; }
+    if (btnUrl.trim() && !/^https?:\/\/.+/i.test(btnUrl.trim())) {
+      setErr(t('broadcasts.badUrl', { defaultValue: "Tugma havolasi http(s):// bilan boshlanishi kerak." }));
+      return;
+    }
     setErr(null);
+    // Irreversible mass-send — confirm first.
+    const ok = await confirmDialog({
+      title: t('broadcasts.confirmTitle', { defaultValue: 'Xabarnomani yuborish?' }),
+      message: t('broadcasts.confirmBody', {
+        defaultValue: target === 'all'
+          ? 'Xabar barcha mijozlarga darhol yuboriladi. Buni ortga qaytarib bo\'lmaydi.'
+          : 'Xabar faol mijozlarga darhol yuboriladi. Buni ortga qaytarib bo\'lmaydi.',
+      }),
+      confirmLabel: t('broadcasts.send', { defaultValue: 'Yuborish' }),
+    });
+    if (!ok) return;
     try {
       const res = await create.mutateAsync({
         title: title.trim(),

@@ -108,14 +108,13 @@ export function CustomerModal({ open, onClose, existing }: Props) {
           <Button variant="outline" size="md" onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" size="md" onClick={onSubmit} disabled={busy}>
-            {busy && <Loader2 size={14} className="animate-spin" />}
+          <Button variant="primary" size="md" type="submit" form="customer-form" loading={busy}>
             {t('common.save')}
           </Button>
         </>
       }
     >
-      <form onSubmit={onSubmit} className="grid gap-4 md:grid-cols-2">
+      <form id="customer-form" onSubmit={onSubmit} className="grid gap-4 md:grid-cols-2">
         <div className="md:col-span-2">
           <Field label={t('customers.fullName')} required>
             <input className={inputCls} value={form.full_name} required

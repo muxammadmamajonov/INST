@@ -29,6 +29,7 @@ const PLATFORM: Item[] = [
 const TENANT: Item[] = [
   { key: 'overview',     label: 'nav.overview',         icon: LayoutGrid, slug: 'overview'     },
   { key: 'customers',    label: 'nav.customers',        icon: Users,      slug: 'customers'    },
+  { key: 'products',     label: 'nav.products',         icon: Boxes,      slug: 'products'     },
   { key: 'installments', label: 'nav.installments',     icon: CreditCard, slug: 'installments' },
   { key: 'payments',     label: 'nav.payments',         icon: Wallet,     slug: 'payments'     },
   { key: 'staff',        label: 'nav.staff',            icon: Users,      slug: 'staff'        },
