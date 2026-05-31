@@ -447,6 +447,10 @@ async def initiate_payment(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
     if inst.status in (InstallmentStatus.completed, InstallmentStatus.cancelled):
         raise HTTPException(status.HTTP_409_CONFLICT, "installment_closed")
+    # Don't let a customer charge more than they owe.
+    remaining = (inst.principal or Decimal("0")) - (inst.paid_amount or Decimal("0"))
+    if body.amount > remaining:
+        raise HTTPException(status.HTTP_409_CONFLICT, "amount_exceeds_remaining")
 
     # For online providers we need the tenant's merchant creds.
     tsettings = (await db.execute(
@@ -615,6 +619,9 @@ async def upload_receipt(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
     if amount <= 0:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "amount_invalid")
+    remaining = (inst.principal or Decimal("0")) - (inst.paid_amount or Decimal("0"))
+    if amount > remaining:
+        raise HTTPException(status.HTTP_409_CONFLICT, "amount_exceeds_remaining")
 
     # Read the file bytes — capped read.
     content = await file.read(RECEIPT_MAX_BYTES + 1)

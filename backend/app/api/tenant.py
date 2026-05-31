@@ -1503,11 +1503,8 @@ async def create_payment(
     db.add(payment)
 
     if approve:
-        ins.paid_amount = (ins.paid_amount or Decimal("0")) + payment.amount
-        ins.paid_count = (ins.paid_count or 0) + 1
-        if ins.paid_amount >= ins.principal:
-            ins.status = InstallmentStatus.completed
-            ins.closed_at = now
+        from app.services.installments import apply_payment
+        apply_payment(ins, payment.amount or Decimal("0"), now=now)
         from app.services import audit
         await audit.record(
             db, action="payment.record_approved", tenant_id=tenant.id,
@@ -1536,18 +1533,18 @@ async def approve_payment(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "payment_not_found")
     if payment.status != PaymentStatus.pending:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_pending")
+    now = datetime.now(timezone.utc)
     payment.status = PaymentStatus.approved
     payment.approved_by_user_id = user.id
-    payment.approved_at = datetime.now(timezone.utc)
+    payment.approved_at = now
+    if payment.paid_at is None:
+        payment.paid_at = now
 
     ins = (await db.execute(
-        select(Installment).where(Installment.id == payment.installment_id)
+        select(Installment).where(Installment.id == payment.installment_id).with_for_update()
     )).scalar_one()
-    ins.paid_amount = (ins.paid_amount or Decimal("0")) + payment.amount
-    ins.paid_count = (ins.paid_count or 0) + 1
-    if ins.paid_amount >= ins.principal:
-        ins.status = InstallmentStatus.completed
-        ins.closed_at = datetime.now(timezone.utc)
+    from app.services.installments import apply_payment
+    apply_payment(ins, payment.amount or Decimal("0"), now=now)
 
     from app.services import audit
     await audit.record(

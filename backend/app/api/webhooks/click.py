@@ -41,9 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.models import Installment, Payment, TenantSettings
-from app.models.enums import (
-    InstallmentStatus, PaymentMethod, PaymentStatus,
-)
+from app.models.enums import PaymentMethod, PaymentStatus
 
 router = APIRouter(prefix="/click", tags=["webhooks"])
 log = logging.getLogger("muddato.webhooks.click")
@@ -253,30 +251,20 @@ async def complete(
 
     # Idempotent approval.
     if payment.status != PaymentStatus.approved:
+        now = datetime.now(timezone.utc)
         payment.status = PaymentStatus.approved
-        payment.paid_at = datetime.now(timezone.utc)
-        payment.approved_at = datetime.now(timezone.utc)
+        payment.paid_at = now
+        payment.approved_at = now
         payment.method = PaymentMethod.click
-        # Bump the installment counters (locked so concurrent payments on the
-        # same installment serialize their counter updates).
+        # Apply to the installment (locked so concurrent payments on the same
+        # installment serialize their balance updates). The schedule is derived
+        # from paid_amount, so partial/over payments advance it correctly.
         inst = (await db.execute(
             select(Installment).where(Installment.id == payment.installment_id).with_for_update()
         )).scalar_one_or_none()
         if inst is not None:
-            inst.paid_amount = (inst.paid_amount or Decimal("0")) + (payment.amount or Decimal("0"))
-            inst.paid_count = (inst.paid_count or 0) + 1
-            # If fully paid, close.
-            if inst.paid_amount >= (inst.principal or Decimal("0")):
-                inst.status = InstallmentStatus.completed
-                inst.closed_at = datetime.now(timezone.utc)
-            else:
-                # Roll next_due_date forward one month (calendar-naive).
-                from datetime import timedelta
-                if inst.next_due_date is not None:
-                    inst.next_due_date = inst.next_due_date + timedelta(days=30)
-                # If was overdue but the payment cleared the arrears, flip back to active.
-                if inst.status == InstallmentStatus.overdue:
-                    inst.status = InstallmentStatus.active
+            from app.services.installments import apply_payment
+            apply_payment(inst, payment.amount or Decimal("0"), now=now)
         await db.commit()
 
     return {

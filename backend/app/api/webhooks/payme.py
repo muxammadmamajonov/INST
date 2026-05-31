@@ -291,22 +291,14 @@ async def _perform_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any
     pay.approved_at = now
     pay.method = PaymentMethod.payme
 
-    # Apply to installment (locked to serialize counter updates).
+    # Apply to installment (locked to serialize balance updates). Schedule is
+    # derived from paid_amount so partial/over payments advance it correctly.
     inst = (await db.execute(
         select(Installment).where(Installment.id == pay.installment_id).with_for_update()
     )).scalar_one_or_none()
     if inst is not None:
-        inst.paid_amount = (inst.paid_amount or Decimal("0")) + (pay.amount or Decimal("0"))
-        inst.paid_count = (inst.paid_count or 0) + 1
-        if inst.paid_amount >= (inst.principal or Decimal("0")):
-            inst.status = InstallmentStatus.completed
-            inst.closed_at = now
-        else:
-            from datetime import timedelta
-            if inst.next_due_date is not None:
-                inst.next_due_date = inst.next_due_date + timedelta(days=30)
-            if inst.status == InstallmentStatus.overdue:
-                inst.status = InstallmentStatus.active
+        from app.services.installments import apply_payment
+        apply_payment(inst, pay.amount or Decimal("0"), now=now)
     await db.commit()
 
     return _rpc_result(rpc_id, {
@@ -341,17 +333,14 @@ async def _cancel_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any,
     pay.status = PaymentStatus.refunded
     pay.provider_payload = {**(pay.provider_payload or {}), "was_completed": was_completed, "cancel_reason": params.get("reason")}
 
-    # Reverse installment counters if we already counted it.
+    # Reverse the balance if we already counted it; schedule re-derives.
     if was_completed:
         inst = (await db.execute(
             select(Installment).where(Installment.id == pay.installment_id).with_for_update()
         )).scalar_one_or_none()
         if inst is not None:
-            inst.paid_amount = max(Decimal("0"), (inst.paid_amount or Decimal("0")) - (pay.amount or Decimal("0")))
-            inst.paid_count = max(0, (inst.paid_count or 0) - 1)
-            if inst.status == InstallmentStatus.completed:
-                inst.status = InstallmentStatus.active
-                inst.closed_at = None
+            from app.services.installments import reverse_payment
+            reverse_payment(inst, pay.amount or Decimal("0"), now=now)
     await db.commit()
 
     return _rpc_result(rpc_id, {
