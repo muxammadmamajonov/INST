@@ -23,6 +23,7 @@ export interface TelegramWebApp {
   expand: () => void;
   close: () => void;
   openLink?: (url: string, options?: { try_instant_view?: boolean }) => void;
+  openTelegramLink?: (url: string) => void;
   openInvoice?: (url: string, callback?: (status: string) => void) => void;
   HapticFeedback?: { impactOccurred: (style: string) => void };
   MainButton?: { setText: (s: string) => void; show: () => void; hide: () => void; onClick: (cb: () => void) => void };
@@ -132,6 +133,22 @@ export function openExternalLink(url: string): void {
   const wa = typeof window === 'undefined' ? undefined : window.Telegram?.WebApp;
   if (wa?.openLink) { wa.openLink(url); return; }
   window.open(url, '_blank', 'noopener');
+}
+
+/**
+ * Share a link **through Telegram** (forward to a chat) rather than the OS
+ * share sheet. `https://t.me/share/url` opens Telegram's "share to chat"
+ * picker; inside the Mini-App we route it through `openTelegramLink` (native
+ * picker, stays in-app), and in a plain browser we open the same t.me URL
+ * which hands off to the Telegram app/web. Returns true if it dispatched.
+ */
+export function shareViaTelegram(url: string, text?: string): boolean {
+  const share = `https://t.me/share/url?url=${encodeURIComponent(url)}${text ? `&text=${encodeURIComponent(text)}` : ''}`;
+  const wa = typeof window === 'undefined' ? undefined : window.Telegram?.WebApp;
+  if (wa?.openTelegramLink) { wa.openTelegramLink(share); return true; }
+  if (wa?.openLink) { wa.openLink(share); return true; }
+  if (typeof window !== 'undefined') { window.open(share, '_blank', 'noopener'); return true; }
+  return false;
 }
 
 /** True if the Telegram client exposes the native QR scanner. */

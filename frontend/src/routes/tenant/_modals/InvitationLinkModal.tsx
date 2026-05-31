@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle2, Copy, Link2, Loader2, Share2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { shareViaTelegram } from '@/lib/telegram';
 import { useCreateInvitation } from '@/lib/mutations';
 
 interface Props {
@@ -55,10 +56,9 @@ export function InvitationLinkModal({ open, onClose, kind, role, preset }: Props
     setTimeout(() => setCopied(null), 1800);
   };
 
-  const share = async (text: string) => {
-    const n = navigator as Navigator & { share?: (d: { url: string }) => Promise<void> };
-    if (n.share) { try { await n.share({ url: text }); return; } catch { /* cancelled */ } }
-    await copy('tg', text);
+  const share = (text: string) => {
+    // Share through Telegram (forward to a chat) — not the OS share sheet.
+    if (!shareViaTelegram(text)) void copy('tg', text);
   };
 
   return (

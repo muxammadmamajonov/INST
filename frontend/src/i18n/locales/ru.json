@@ -108,6 +108,9 @@
       "cta": "Помощь"
     }
   },
+  "cards": {
+    "duplicate": "Эта карта уже добавлена"
+  },
   "client": {
     "greeting": "Здравствуйте, {{name}}",
     "nextPayment": "СЛЕДУЮЩИЙ ПЛАТЁЖ",
@@ -207,6 +210,12 @@
     "noRecentPayments": "Платежей пока нет. Когда придёт чек через бот — появится здесь."
   },
   "catalog": {
+    "addModelCta": "Не нашли «{{brand}}»? Добавьте",
+    "addModelTitle": "Новая модель · {{brand}}",
+    "modelNamePh": "Например: iPhone 18 Pro Max",
+    "axisHint": "Через запятую: 128, 256, 512",
+    "releaseYear": "Год выпуска",
+    "addModelSave": "Добавить и выбрать",
     "pickTitle": "Выбор товара из каталога",
     "search": "Поиск…",
     "back": "Назад",

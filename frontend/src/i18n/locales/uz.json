@@ -108,6 +108,9 @@
       "cta": "Yordam"
     }
   },
+  "cards": {
+    "duplicate": "Bu karta allaqachon qo‘shilgan"
+  },
   "client": {
     "greeting": "Salom, {{name}}",
     "nextPayment": "KEYINGI TO'LOV",
@@ -240,6 +243,12 @@
     "noRecentPayments": "Hozircha to'lov yo'q. Bot orqali chek kelganda shu yerda ko'rinadi."
   },
   "catalog": {
+    "addModelCta": "«{{brand}}» modelini topmadingizmi? Qo'shing",
+    "addModelTitle": "Yangi model · {{brand}}",
+    "modelNamePh": "Masalan: iPhone 18 Pro Max",
+    "axisHint": "Vergul bilan ajrating: 128, 256, 512",
+    "releaseYear": "Chiqarilgan yili",
+    "addModelSave": "Qo'shish va tanlash",
     "pickTitle": "Mahsulotni katalogdan tanlash",
     "search": "Qidirish…",
     "back": "Orqaga",

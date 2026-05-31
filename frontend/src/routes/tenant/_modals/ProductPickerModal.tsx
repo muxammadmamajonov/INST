@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ChevronRight, Loader2, Search } from 'lucide-react';
-import { Modal } from '@/components/ui/Modal';
+import { ArrowLeft, ChevronRight, Loader2, Plus, Search } from 'lucide-react';
+import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { ProductThumb } from '@/components/ui/ProductThumb';
 import { cn } from '@/lib/cn';
+import { toast } from '@/lib/feedback';
 import {
   useCatalogBrands, useCatalogCategories, useCatalogModels, useTenantSettings,
   type CatalogModelRow,
 } from '@/lib/queries';
+import { useProposeModel } from '@/lib/mutations';
 
 interface Props {
   open:    boolean;
@@ -58,8 +60,42 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
   const cats     = useCatalogCategories(segmented && !showAll ? bizType : null);
   const brands   = useCatalogBrands(catSlug);
   // Brands can span categories now, so scope models to the chosen category.
-  const catId    = cats.data?.find((c) => c.slug === catSlug)?.id ?? null;
+  const selectedCat = cats.data?.find((c) => c.slug === catSlug) ?? null;
+  const catId    = selectedCat?.id ?? null;
   const models   = useCatalogModels(brandId, catId);
+
+  // ── "Add missing model" (tenant proposes a model not yet in the catalog) ──
+  const propose = useProposeModel();
+  const [adding, setAdding]   = useState(false);
+  const [nName,  setNName]    = useState('');
+  const [nYear,  setNYear]    = useState('');
+  const [nAxes,  setNAxes]    = useState<Record<string, string>>({});
+  const variantAxes = (selectedCat?.attribute_schema ?? []).filter((f) => f.variant);
+
+  const resetAddForm = () => { setAdding(false); setNName(''); setNYear(''); setNAxes({}); };
+
+  const submitNewModel = async () => {
+    if (!brandId || !catId || !nName.trim()) return;
+    // Build attributes_template: each variant axis → its comma-separated values.
+    const tpl: Record<string, string[]> = {};
+    for (const f of variantAxes) {
+      const raw = (nAxes[f.key] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      if (raw.length) tpl[f.key] = raw;
+    }
+    try {
+      const m = await propose.mutateAsync({
+        brand_id: brandId, category_id: catId, name: nName.trim(),
+        release_year: nYear ? Number(nYear) : null,
+        attributes_template: tpl,
+      }) as CatalogModelRow;
+      await models.refetch();
+      resetAddForm();
+      pickModel(m);   // jump straight to the variant step with the new model
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } }; message?: string };
+      toast.error(e.response?.data?.detail ?? e.message ?? 'failed');
+    }
+  };
 
   // Reset on close
   useEffect(() => {
@@ -67,6 +103,7 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
     setStep('category'); setCatSlug(null); setCatName('');
     setBrandId(null); setBrandName('');
     setModel(null); setVariant({}); setSearch('');
+    resetAddForm();
   }, [open]);
 
   // Reset search when step changes
@@ -223,23 +260,73 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
         <>
           {models.isLoading && <CenterLoader />}
           {!models.isLoading && filteredModels.length === 0 && <PickerEmpty />}
-          <ul className="divide-y divide-line rounded-xl border border-line">
-            {filteredModels.map((m) => (
-              <li key={m.id}>
-                <button
-                  type="button"
-                  onClick={() => pickModel(m)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-cream"
-                >
-                  <ProductThumb photo={m.image_url} category={catName} brand={brandName} size={40} rounded="lg" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold">{m.name}</div>
-                  </div>
-                  <ChevronRight size={16} className="shrink-0 text-muted" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          {!models.isLoading && filteredModels.length > 0 && (
+            <ul className="divide-y divide-line rounded-xl border border-line">
+              {filteredModels.map((m) => (
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    onClick={() => pickModel(m)}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-cream"
+                  >
+                    <ProductThumb photo={m.image_url} category={catName} brand={brandName} size={40} rounded="lg" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold">{m.name}</div>
+                    </div>
+                    <ChevronRight size={16} className="shrink-0 text-muted" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* "Model not found? Add it" — propose a tenant-scoped model under the
+              selected brand + category. No photo is requested from the tenant. */}
+          {!models.isLoading && !adding && (
+            <button
+              type="button"
+              onClick={() => { setAdding(true); setNName(search.trim()); }}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line px-4 py-3 text-sm font-medium text-accent hover:bg-[color:var(--c-accent-soft)]"
+            >
+              <Plus size={15} /> {t('catalog.addModelCta', { brand: brandName, defaultValue: `"{{brand}}" modelini topmadingizmi? Qo'shing` })}
+            </button>
+          )}
+
+          {adding && (
+            <div className="mt-3 space-y-3 rounded-card border border-line bg-cream p-4">
+              <div className="text-[11px] uppercase tracking-wider text-muted">
+                {t('catalog.addModelTitle', { brand: brandName, defaultValue: `Yangi model · {{brand}}` })}
+              </div>
+              <Field label={t('catalog.modelName', 'Model nomi')} required>
+                <input className={inputCls} value={nName} autoFocus
+                       placeholder={t('catalog.modelNamePh', 'Masalan: iPhone 18 Pro Max')}
+                       onChange={(e) => setNName(e.target.value)} />
+              </Field>
+              {variantAxes.map((f) => (
+                <Field key={f.key}
+                       label={lng === 'ru' ? f.label_ru : f.label_uz}
+                       hint={t('catalog.axisHint', "Vergul bilan ajrating: 128, 256, 512")}>
+                  <input className={inputCls}
+                         value={nAxes[f.key] ?? ''}
+                         onChange={(e) => setNAxes((a) => ({ ...a, [f.key]: e.target.value }))} />
+                </Field>
+              ))}
+              <Field label={t('catalog.releaseYear', 'Chiqarilgan yili')}>
+                <input className={inputCls} inputMode="numeric" value={nYear}
+                       onChange={(e) => setNYear(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+              </Field>
+              <div className="flex gap-2">
+                <Button variant="primary" size="md" type="button"
+                        loading={propose.isPending} disabled={!nName.trim()}
+                        onClick={() => void submitNewModel()}>
+                  {t('catalog.addModelSave', "Qo'shish va tanlash")}
+                </Button>
+                <Button variant="outline" size="md" type="button" onClick={resetAddForm}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
         </>
       )}
 

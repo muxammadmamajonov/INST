@@ -756,6 +756,23 @@ export function useCreateCatalogModel() {
   });
 }
 
+export interface ModelProposeBody {
+  brand_id: string;
+  category_id: string;
+  name: string;
+  release_year?: number | null;
+  attributes_template?: Record<string, string[]>;
+}
+
+/** A tenant proposes a model missing from the global catalog. Tenant-scoped. */
+export function useProposeModel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ModelProposeBody) => api.post('/catalog/models/propose', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['catalog', 'models'] }),
+  });
+}
+
 export function useDeleteCatalogCategory() {
   const qc = useQueryClient();
   return useMutation({

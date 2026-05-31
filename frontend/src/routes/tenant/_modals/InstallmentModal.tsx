@@ -180,7 +180,7 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
     if (!newG || !newG.full_name.trim() || !newG.phone.trim()) return;
     try {
       const created = await createGuarantor.mutateAsync(newG);
-      setGuarantorIds((arr) => [...arr, created.id]);
+      setGuarantorIds((arr) => arr.includes(created.id) ? arr : [...arr, created.id]);
       setNewG(null);
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } }; message?: string };

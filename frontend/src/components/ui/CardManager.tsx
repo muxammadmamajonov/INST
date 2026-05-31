@@ -209,7 +209,9 @@ export function CardManager({ cards, onChange, title }: Props) {
   const [looking, setLooking] = useState(false);
 
   const digits = onlyDigits(num);
-  const canAdd = digits.length >= 16 && digits.length <= 19;
+  // Reject a card whose full PAN is already saved (no duplicate cards).
+  const isDup = digits.length >= 16 && cards.some((c) => onlyDigits(c.number) === digits);
+  const canAdd = digits.length >= 16 && digits.length <= 19 && !isDup;
 
   const onNum = async (v: string) => {
     const d = onlyDigits(v).slice(0, 19);
@@ -265,6 +267,11 @@ export function CardManager({ cards, onChange, title }: Props) {
           </div>
           <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
                  className={inputCls} placeholder={t('cards.holder', 'Karta egasi')} autoComplete="off" />
+          {isDup && (
+            <p className="text-[12px] font-medium text-danger">
+              {t('cards.duplicate', 'Bu karta allaqachon qo‘shilgan')}
+            </p>
+          )}
           <Button variant="outline" size="md" className="w-full" type="button" disabled={!canAdd} onClick={add}>
             <Plus size={14} /> {t('cards.add', "Karta qo'shish")}
           </Button>

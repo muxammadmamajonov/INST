@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { usePlatformReferrals, usePlatformReferralLink, type ReferralRow } from '@/lib/queries';
 import { useDeleteReferral } from '@/lib/mutations';
 import { money, shortDate } from '@/lib/format';
+import { shareViaTelegram } from '@/lib/telegram';
 import { MobileHeader } from '@/components/mobile/primitives';
 
 export default function PlatformReferralsPage() {
@@ -26,12 +27,12 @@ export default function PlatformReferralsPage() {
     del.mutate(r.id);
   };
 
-  const share = async () => {
+  const share = () => {
     if (!link) return;
-    const nav = navigator as Navigator & { share?: (d: { url: string }) => Promise<void> };
-    if (nav.share) { try { await nav.share({ url: link }); return; } catch { /* cancelled */ } }
-    await navigator.clipboard.writeText(link);
-    setCopied(true); setTimeout(() => setCopied(false), 1500);
+    if (!shareViaTelegram(link)) {
+      void navigator.clipboard.writeText(link);
+      setCopied(true); setTimeout(() => setCopied(false), 1500);
+    }
   };
 
   const copy = async () => {

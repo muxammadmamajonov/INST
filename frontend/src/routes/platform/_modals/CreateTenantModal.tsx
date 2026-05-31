@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { PhoneInput, EmailInput } from '@/components/ui/FormFields';
 import { phoneOrEmpty } from '@/lib/phone';
+import { shareViaTelegram } from '@/lib/telegram';
 import { useCreateTenant } from '@/lib/mutations';
 import { usePlatformPlans } from '@/lib/queries';
 
@@ -47,11 +48,9 @@ export function CreateTenantModal({ open, onClose, onCreated }: Props) {
     await navigator.clipboard.writeText(created.link);
     setCopied(true); setTimeout(() => setCopied(false), 1600);
   };
-  const share = async () => {
+  const share = () => {
     if (!created) return;
-    const n = navigator as Navigator & { share?: (d: { url: string }) => Promise<void> };
-    if (n.share) { try { await n.share({ url: created.link }); return; } catch { /* cancelled */ } }
-    await copy();
+    if (!shareViaTelegram(created.link)) void copy();
   };
 
   // ── Success: show the owner invite link ───────────────────────────────────
