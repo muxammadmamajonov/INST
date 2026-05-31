@@ -46,7 +46,7 @@ from uuid import UUID
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -71,6 +71,29 @@ TASHKENT_TZ = "Asia/Tashkent"
 # TTL'd row in ``cron_locks`` before running. The claim is a single atomic
 # upsert (pooler-safe) and self-expires so a crashed instance can't wedge it.
 _LOCK_TTL_SECONDS = 30 * 60
+
+# Cron jobs that touch per-row data page through it in keyset batches of this
+# size (ordered by id) so memory stays bounded regardless of table size.
+_CRON_BATCH = 500
+
+
+async def _iter_keyset(db, base_stmt, pk_col, *, batch: int = _CRON_BATCH):
+    """Yield rows of ``base_stmt`` in keyset batches ordered by ``pk_col`` so a
+    job never loads the whole result set into memory at once. The yielded
+    entity must expose ``.id`` (all our cron targets do)."""
+    last = None
+    while True:
+        stmt = base_stmt
+        if last is not None:
+            stmt = stmt.where(pk_col > last)
+        rows = (await db.execute(stmt.order_by(pk_col.asc()).limit(batch))).scalars().all()
+        if not rows:
+            return
+        for r in rows:
+            yield r
+        if len(rows) < batch:
+            return
+        last = rows[-1].id
 
 
 async def _try_acquire_job_lock(name: str, ttl_seconds: int = _LOCK_TTL_SECONDS) -> bool:
@@ -246,21 +269,21 @@ async def mark_overdue_installments_job() -> dict[str, Any]:
     """
     today = date.today()
     async with SessionLocal() as db:
-        rows = (await db.execute(
-            select(Installment).where(
+        # Set-based UPDATE — no per-row loading, scales to any table size.
+        result = await db.execute(
+            update(Installment)
+            .where(
                 Installment.status == InstallmentStatus.active,
                 Installment.next_due_date.is_not(None),
                 Installment.next_due_date < today,
                 Installment.paid_amount < Installment.principal,
             )
-        )).scalars().all()
-        flipped = 0
-        for inst in rows:
-            inst.status = InstallmentStatus.overdue
-            flipped += 1
+            .values(status=InstallmentStatus.overdue)
+        )
         await db.commit()
-        log.info("cron.mark_overdue flipped=%d total_active=%d", flipped, len(rows))
-        return {"flipped": flipped, "checked": len(rows)}
+        flipped = result.rowcount or 0
+        log.info("cron.mark_overdue flipped=%d", flipped)
+        return {"flipped": flipped}
 
 
 @single_instance("publish_risk_signals")
@@ -319,7 +342,7 @@ async def publish_risk_signals_job() -> dict[str, Any]:
 
         created = 0
         if opted_in_ids:
-            overdue = (await db.execute(
+            _overdue_base = (
                 select(Installment, Customer)
                 .join(Customer, Customer.id == Installment.customer_id)
                 .where(
@@ -327,26 +350,39 @@ async def publish_risk_signals_job() -> dict[str, Any]:
                     Installment.tenant_id.in_(opted_in_ids),
                     Installment.next_due_date.is_not(None),
                 )
-            )).all()
-            for inst, cust in overdue:
-                days = (today - inst.next_due_date).days
-                severity = risk_svc.severity_for_days_overdue(days)
-                if severity is None or days < risk_svc.AUTO_PUBLISH_OVERDUE_DAYS:
-                    continue
-                remaining = (inst.principal or Decimal("0")) - (inst.paid_amount or Decimal("0"))
-                sig = await risk_svc.upsert_signal(
-                    db,
-                    tenant_id=inst.tenant_id,
-                    customer=cust,
-                    severity=severity,
-                    source=RiskSignalSource.auto,
-                    status=RiskSignalStatus.pending_appeal,
-                    installment_id=inst.id,
-                    appeal_deadline=today + timedelta(days=risk_svc.APPEAL_WINDOW_DAYS),
-                    evidence={"days_overdue": days, "remaining": str(remaining)},
-                )
-                if sig is not None:
-                    created += 1
+            )
+            _last = None
+            while True:  # keyset batches so memory stays bounded at scale
+                _stmt = _overdue_base
+                if _last is not None:
+                    _stmt = _stmt.where(Installment.id > _last)
+                _rows = (await db.execute(
+                    _stmt.order_by(Installment.id.asc()).limit(_CRON_BATCH)
+                )).all()
+                if not _rows:
+                    break
+                for inst, cust in _rows:
+                    days = (today - inst.next_due_date).days
+                    severity = risk_svc.severity_for_days_overdue(days)
+                    if severity is None or days < risk_svc.AUTO_PUBLISH_OVERDUE_DAYS:
+                        continue
+                    remaining = (inst.principal or Decimal("0")) - (inst.paid_amount or Decimal("0"))
+                    sig = await risk_svc.upsert_signal(
+                        db,
+                        tenant_id=inst.tenant_id,
+                        customer=cust,
+                        severity=severity,
+                        source=RiskSignalSource.auto,
+                        status=RiskSignalStatus.pending_appeal,
+                        installment_id=inst.id,
+                        appeal_deadline=today + timedelta(days=risk_svc.APPEAL_WINDOW_DAYS),
+                        evidence={"days_overdue": days, "remaining": str(remaining)},
+                    )
+                    if sig is not None:
+                        created += 1
+                _last = _rows[-1][0].id
+                if len(_rows) < _CRON_BATCH:
+                    break
 
         await db.commit()
         log.info(
@@ -371,18 +407,24 @@ async def apply_late_fees_job() -> dict[str, Any]:
     """
     today = date.today()
     today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+    applied = 0
+    skipped_zero = 0
+    skipped_dup = 0
+    last_id = None
     async with SessionLocal() as db:
+      while True:
+        q = select(Installment).where(
+            Installment.status == InstallmentStatus.overdue,
+            Installment.next_due_date.is_not(None),
+            Installment.paid_amount < Installment.principal,
+        )
+        if last_id is not None:
+            q = q.where(Installment.id > last_id)
         installments = (await db.execute(
-            select(Installment).where(
-                Installment.status == InstallmentStatus.overdue,
-                Installment.next_due_date.is_not(None),
-                Installment.paid_amount < Installment.principal,
-            )
+            q.order_by(Installment.id.asc()).limit(_CRON_BATCH)
         )).scalars().all()
-
-        applied = 0
-        skipped_zero = 0
-        skipped_dup = 0
+        if not installments:
+            break
         for inst in installments:
             # Effective rate: per-installment override OR tenant default.
             rate = inst.late_fee_pct_per_day
@@ -426,12 +468,16 @@ async def apply_late_fees_job() -> dict[str, Any]:
                 approved_at=datetime.now(timezone.utc),
             ))
             applied += 1
+        # Commit this batch and advance the keyset cursor.
         await db.commit()
-        log.info(
-            "cron.apply_late_fees applied=%d skipped_zero=%d skipped_dup=%d",
-            applied, skipped_zero, skipped_dup,
-        )
-        return {"applied": applied, "skipped_zero": skipped_zero, "skipped_dup": skipped_dup}
+        last_id = installments[-1].id
+        if len(installments) < _CRON_BATCH:
+            break
+    log.info(
+        "cron.apply_late_fees applied=%d skipped_zero=%d skipped_dup=%d",
+        applied, skipped_zero, skipped_dup,
+    )
+    return {"applied": applied, "skipped_zero": skipped_zero, "skipped_dup": skipped_dup}
 
 
 @single_instance("send_reminders")
@@ -456,22 +502,23 @@ async def send_reminders_job() -> dict[str, Any]:
             log.info("cron.send_reminders skip=holiday date=%s", today)
             return {"skipped": True, "reason": "holiday"}
 
-        # Pull active + overdue installments due in the next N days.
+        # Pull active + overdue installments due in the next N days, in keyset
+        # batches so memory stays bounded regardless of table size.
         max_offset = 7  # outer envelope; per-tenant filter narrows below
         cutoff = today + timedelta(days=max_offset)
-        installments = (await db.execute(
-            select(Installment).where(
-                Installment.status.in_([InstallmentStatus.active, InstallmentStatus.overdue]),
-                Installment.next_due_date.is_not(None),
-                Installment.next_due_date <= cutoff,
-            )
-        )).scalars().all()
+        _reminders_base = select(Installment).where(
+            Installment.status.in_([InstallmentStatus.active, InstallmentStatus.overdue]),
+            Installment.next_due_date.is_not(None),
+            Installment.next_due_date <= cutoff,
+        )
 
         sent_customer = 0
         sent_owner = 0
         sent_sms = 0
         skipped = 0
-        for inst in installments:
+        checked = 0
+        async for inst in _iter_keyset(db, _reminders_base, Installment.id):
+            checked += 1
             if inst.next_due_date is None:
                 continue
             offset = (inst.next_due_date - today).days  # negative = overdue
@@ -578,14 +625,14 @@ async def send_reminders_job() -> dict[str, Any]:
 
         log.info(
             "cron.send_reminders sent_customer=%d sent_sms=%d sent_owner=%d skipped_dup=%d total=%d",
-            sent_customer, sent_sms, sent_owner, skipped, len(installments),
+            sent_customer, sent_sms, sent_owner, skipped, checked,
         )
         return {
             "sent_customer": sent_customer,
             "sent_sms": sent_sms,
             "sent_owner": sent_owner,
             "skipped_dup": skipped,
-            "checked": len(installments),
+            "checked": checked,
         }
 
 
