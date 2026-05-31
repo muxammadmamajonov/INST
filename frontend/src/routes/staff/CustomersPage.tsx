@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { StatusBadge } from '@/components/ui/Badge';
+import { SearchInput } from '@/components/ui/SearchInput';
 import { MobileHeader, FilterMenu } from '@/components/mobile/primitives';
 import { useTenantCustomers } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
@@ -15,7 +16,16 @@ type StatusFilter = '' | 'pending' | 'active' | 'blocked';
 export default function StaffCustomersPage() {
   const { t } = useTranslation();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
-  const query = useTenantCustomers(statusFilter ? { status_filter: statusFilter } : undefined);
+  const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedQ(q.trim()), 250);
+    return () => clearTimeout(id);
+  }, [q]);
+  const query = useTenantCustomers({
+    ...(statusFilter ? { status_filter: statusFilter } : {}),
+    ...(debouncedQ ? { q: debouncedQ } : {}),
+  });
   const rows = query.data?.items ?? [];
 
   return (
@@ -30,6 +40,10 @@ export default function StaffCustomersPage() {
       </div>
       <div className="md:hidden">
         <MobileHeader title={t('nav.customers')} subtitle={t('customers.subtitle', { count: query.data?.total ?? 0 })} />
+      </div>
+
+      <div className="mb-3">
+        <SearchInput value={q} onChange={setQ} placeholder={t('customers.searchPh', { defaultValue: 'Ism yoki telefon…' })} />
       </div>
 
       <FilterMenu

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import i18n from '@/i18n';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
@@ -28,6 +28,11 @@ function push(kind: ToastKind, msg: string) {
     toasts = toasts.filter((t) => t.id !== id);
     emitToasts();
   }, 4200);
+}
+
+function dismissToast(id: number) {
+  toasts = toasts.filter((t) => t.id !== id);
+  emitToasts();
 }
 
 export const toast = {
@@ -93,7 +98,15 @@ export function FeedbackHost() {
             {t.kind === 'success' && <CheckCircle2 size={16} className="mt-0.5 shrink-0" />}
             {t.kind === 'error' && <AlertTriangle size={16} className="mt-0.5 shrink-0" />}
             {t.kind === 'info' && <Info size={16} className="mt-0.5 shrink-0 text-muted" />}
-            <span className="min-w-0">{t.msg}</span>
+            <span className="min-w-0 flex-1">{t.msg}</span>
+            <button
+              type="button"
+              onClick={() => dismissToast(t.id)}
+              aria-label="Close"
+              className="-mr-1 -mt-0.5 shrink-0 rounded p-0.5 opacity-60 hover:opacity-100"
+            >
+              <X size={14} />
+            </button>
           </div>
         ))}
       </div>

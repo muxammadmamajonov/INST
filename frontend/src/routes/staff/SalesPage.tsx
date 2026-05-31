@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
+import { SearchInput } from '@/components/ui/SearchInput';
 import { MobileHeader, SegmentBar, FilterMenu } from '@/components/mobile/primitives';
 import { useTenantInstallments, type InstallmentRow } from '@/lib/queries';
 import { money, shortDate } from '@/lib/format';
@@ -20,6 +21,7 @@ export default function StaffSalesPage() {
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const [q, setQ] = useState('');
 
   const counts: Record<StatusFilter, number> = {
     all: rows.length,
@@ -27,7 +29,13 @@ export default function StaffSalesPage() {
     overdue: rows.filter((r) => r.status === 'overdue').length,
     completed: rows.filter((r) => r.status === 'completed').length,
   };
-  const shown = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
+  const ql = q.trim().toLowerCase();
+  const shown = rows
+    .filter((r) => filter === 'all' || r.status === filter)
+    .filter((r) => !ql
+      || (r.customer_name ?? '').toLowerCase().includes(ql)
+      || (r.contract_number ?? '').toLowerCase().includes(ql)
+      || (r.reference ?? '').toLowerCase().includes(ql));
   const options: { key: StatusFilter; label: string; count: number }[] = [
     { key: 'all',       label: t('common.all', 'Hammasi'), count: counts.all },
     { key: 'active',    label: t('status.active'),         count: counts.active },
@@ -53,6 +61,10 @@ export default function StaffSalesPage() {
       </div>
       <div className="md:hidden">
         <MobileHeader title={t('nav.installments')} subtitle={t('installments.subtitle', { count: query.data?.total ?? 0 })} onAdd={() => setOpen(true)} addLabel={t('common.newSale')} />
+      </div>
+
+      <div className="mb-3">
+        <SearchInput value={q} onChange={setQ} placeholder={t('installments.searchPh', { defaultValue: 'Mijoz yoki shartnoma…' })} />
       </div>
 
       <FilterMenu value={filter} onChange={setFilter} label={t('common.filter')} options={options} />

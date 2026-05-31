@@ -6,6 +6,7 @@ import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { ImageUploadField } from '@/components/ui/ImageUploadField';
+import { MoneyInput } from '@/components/ui/FormFields';
 import { ProductThumb } from '@/components/ui/ProductThumb';
 import {
   useCreateProduct, useUpdateProduct, type ProductWrite,
@@ -220,12 +221,10 @@ export function ProductModal({ open, onClose, existing }: Props) {
           </Field>
 
           <Field label={t('products.basePrice')} required hint="UZS">
-            <input type="number" min={0} className={inputCls} value={form.base_price || ''} required
-                   onChange={(e) => setF('base_price', Number(e.target.value))} />
+            <MoneyInput value={form.base_price || 0} onChange={(n) => setF('base_price', n)} />
           </Field>
           <Field label={t('products.costPrice')} hint="UZS">
-            <input type="number" min={0} className={inputCls} value={form.cost_price ?? ''}
-                   onChange={(e) => setF('cost_price', e.target.value ? Number(e.target.value) : undefined)} />
+            <MoneyInput value={form.cost_price ?? 0} onChange={(n) => setF('cost_price', n === 0 ? undefined : n)} />
           </Field>
           <Field label={t('products.minStockLevel', 'Minimal qoldiq')} hint={t('products.minStockHint', 'Ogohlantirish chegarasi')}>
             <input type="number" min={0} className={inputCls} value={form.min_stock_level ?? ''}

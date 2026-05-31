@@ -176,6 +176,7 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
             </button>
           )}
           {cats.isLoading && <CenterLoader />}
+          {!cats.isLoading && filteredCats.length === 0 && <PickerEmpty />}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {filteredCats.map((c) => (
               <button
@@ -198,6 +199,7 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
       {step === 'brand' && (
         <>
           {brands.isLoading && <CenterLoader />}
+          {!brands.isLoading && filteredBrands.length === 0 && <PickerEmpty />}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {filteredBrands.map((b) => (
               <button
@@ -220,6 +222,7 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
       {step === 'model' && (
         <>
           {models.isLoading && <CenterLoader />}
+          {!models.isLoading && filteredModels.length === 0 && <PickerEmpty />}
           <ul className="divide-y divide-line rounded-xl border border-line">
             {filteredModels.map((m) => (
               <li key={m.id}>
@@ -315,6 +318,16 @@ function CenterLoader() {
   return (
     <div className="grid place-items-center py-16 text-sm text-muted">
       <Loader2 size={20} className="animate-spin" />
+    </div>
+  );
+}
+
+function PickerEmpty() {
+  const { t } = useTranslation();
+  return (
+    <div className="grid place-items-center gap-1 py-12 text-center">
+      <Search size={20} className="text-muted" />
+      <p className="text-sm text-muted">{t('catalog.pickerEmpty', { defaultValue: 'Hech narsa topilmadi' })}</p>
     </div>
   );
 }

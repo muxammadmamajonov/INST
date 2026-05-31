@@ -6,8 +6,9 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
-import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Modal, Field } from '@/components/ui/Modal';
 import { ImageUploadField } from '@/components/ui/ImageUploadField';
+import { MoneyInput } from '@/components/ui/FormFields';
 import { Select } from '@/components/ui/Select';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { useTenantPayments, useTenantInstallments } from '@/lib/queries';
@@ -133,8 +134,7 @@ function RecordPaymentModal({ open, onClose }: { open: boolean; onClose: () => v
           />
         </Field>
         <Field label={t('staffPayments.amount', 'Summa')} required hint={t('billing.currency')}>
-          <input className={inputCls} value={amount} inputMode="numeric"
-                 onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="500000" />
+          <MoneyInput value={Number(amount) || 0} onChange={(n) => setAmount(n ? String(n) : '')} />
         </Field>
         <Field label={t('staffPayments.method', "To'lov usuli")}>
           <Select

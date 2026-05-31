@@ -70,7 +70,8 @@
     "retry": "Qaytadan urinish",
     "loadFailed": "Ma'lumot olinmadi.",
     "emptyTitle": "Hozircha bo'sh",
-    "emptyBody": "Birinchi yozuv kelganda shu yerda paydo bo'ladi."
+    "emptyBody": "Birinchi yozuv kelganda shu yerda paydo bo'ladi.",
+    "noResults": "Topilmadi"
   },
   "home": {
     "welcome": "Muddato",
