@@ -10,7 +10,6 @@ Two tables:
 """
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -20,7 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 
-from .base import TimestampMixin, uuid_pk
+from .base import TimestampMixin, dt_aware, uuid_pk
 from .enums import NotificationChannelType, SmsStatus, pg_enum
 
 if TYPE_CHECKING:
@@ -45,7 +44,7 @@ class NotificationChannel(Base, TimestampMixin):
     # NULL means the customer hasn't explicitly opted in; the channel row
     # exists only to record a preference. SMS fallback requires opt-in OR
     # the absence of a working Telegram link (see scheduler).
-    opted_in_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    opted_in_at: Mapped[dt_aware]
 
     __table_args__ = (
         UniqueConstraint("customer_id", "channel", name="uq_notif_channel_customer_channel"),
