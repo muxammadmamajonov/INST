@@ -7,6 +7,9 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Badge } from '@/components/ui/Badge';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
+import { RowCard } from '@/components/ui/RowCard';
+import { SkeletonList } from '@/components/ui/Skeleton';
+import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { toast, confirmDialog } from '@/lib/feedback';
 import { useTenantBroadcasts, type BroadcastRow } from '@/lib/queries';
@@ -15,12 +18,13 @@ import { shortDate } from '@/lib/format';
 import { EmptyCard } from './CustomersPage';
 
 /** Owner / manager — compose a one-off message and push it to customers over
- *  the Telegram bot. Delivery is immediate; past sends show reach (sent/failed). */
+ *  the Telegram bot. Delivery is immediate; past sends are read-only (reach only). */
 export default function TenantBroadcastsPage() {
   const { t } = useTranslation();
   const query = useTenantBroadcasts();
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
+  const [detail, setDetail] = useState<BroadcastRow | null>(null);
 
   const subtitle = t('broadcasts.subtitle', { count: query.data?.total ?? 0, defaultValue: '{{count}} ta xabarnoma' });
 
@@ -45,32 +49,53 @@ export default function TenantBroadcastsPage() {
                       onAdd={() => setOpen(true)} addLabel={t('broadcasts.compose', { defaultValue: 'Yangi xabarnoma' })} />
       </div>
 
-      {query.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
-      {!query.isLoading && rows.length === 0 && (
+      {query.isLoading ? (
+        <SkeletonList rows={5} />
+      ) : rows.length === 0 ? (
         <EmptyCard icon={<Megaphone size={20} className="text-muted" />}
                    title={t('broadcasts.emptyTitle', { defaultValue: 'Hali xabarnoma yuborilmagan' })}
                    body={t('broadcasts.emptyBody', { defaultValue: "Mijozlaringizga aksiya, eslatma yoki yangilik haqida bitta xabar yuboring — Telegram bot orqali yetkaziladi." })} />
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((b) => (
+            <li key={b.id}>
+              <RowCard
+                leading={<span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><Megaphone size={18} /></span>}
+                title={b.title}
+                subtitle={b.body_uz}
+                leftBadge={<StatusPill row={b} />}
+                trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(b.created_at ?? '')}</span>}
+                onClick={() => setDetail(b)}
+              />
+            </li>
+          ))}
+        </ul>
       )}
 
-      <ul className="space-y-2.5 md:card md:space-y-0 md:overflow-hidden md:p-0">
-        {rows.map((b) => (
-          <li key={b.id}
-              className="rounded-card border border-line bg-surface p-4 md:rounded-none md:border-x-0 md:border-t-0 md:bg-transparent md:px-5 md:py-4">
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold">{b.title}</div>
-                <div className="mt-0.5 line-clamp-2 text-[12px] text-muted">{b.body_uz}</div>
-              </div>
-              <StatusPill row={b} />
-            </div>
-            <div className="mt-2 flex items-center gap-3 text-[12px] text-muted">
-              <span className="text-success">{t('broadcasts.sentN', { count: b.sent_count, defaultValue: '{{count}} yuborildi' })}</span>
-              {b.failed_count > 0 && <span className="text-danger">{t('broadcasts.failedN', { count: b.failed_count, defaultValue: '{{count}} yetmadi' })}</span>}
-              <span className="ml-auto tabular-nums">{shortDate(b.created_at ?? '')}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <DetailModal
+        open={!!detail}
+        onClose={() => setDetail(null)}
+        size="lg"
+        title={detail?.title ?? ''}
+        subtitle={detail ? <StatusPill row={detail} /> : undefined}
+      >
+        {detail && (
+          <div className="space-y-4">
+            <p className="whitespace-pre-wrap text-sm text-ink">{detail.body_uz}</p>
+            <DefList>
+              <DefRow label={t('broadcasts.audience', 'Kimga')}>{t(`broadcasts.target.${detail.target}`, detail.target)}</DefRow>
+              <DefRow label={t('broadcasts.sentN', { count: detail.sent_count, defaultValue: '{{count}} yuborildi' })}>
+                <span className="text-success">{detail.sent_count}</span>
+              </DefRow>
+              <DefRow label={t('broadcasts.failedLabel', 'Yetmadi')}>{detail.failed_count > 0 ? <span className="text-danger">{detail.failed_count}</span> : null}</DefRow>
+              <DefRow label={t('broadcasts.btnLabel', 'Tugma')}>
+                {detail.button_label ? `${detail.button_label} → ${detail.button_url ?? ''}` : null}
+              </DefRow>
+              <DefRow label={t('customers.colJoined', 'Sana')}>{shortDate(detail.created_at ?? '')}</DefRow>
+            </DefList>
+          </div>
+        )}
+      </DetailModal>
 
       <ComposeModal open={open} onClose={() => setOpen(false)} />
     </>

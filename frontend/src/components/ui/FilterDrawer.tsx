@@ -49,6 +49,76 @@ export function FilterDrawer({ open, onClose, onClear, children, title }: {
   );
 }
 
+/** Single-choice pill group — the standard way to pick one value (status, etc.). */
+export function RadioGroup<T extends string>({ label, options, value, onChange }: {
+  label: string; options: { value: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void;
+}) {
+  return (
+    <div>
+      <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{label}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((o) => (
+          <button key={o.value} type="button" onClick={() => onChange(o.value)}
+                  className={cn('inline-flex items-center gap-1.5 rounded-pill border px-3 py-1.5 text-sm transition',
+                    value === o.value ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:border-ink/30')}>
+            {o.label}
+            {o.count != null && o.count > 0 && (
+              <span className={cn('grid h-4 min-w-[1rem] place-items-center rounded-full px-1 text-[10px] font-semibold',
+                value === o.value ? 'bg-white/20 text-white' : 'bg-ink/10 text-ink')}>{o.count}</span>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export type DatePreset = 'all' | 'today' | '7d' | '30d' | '90d';
+
+/** Single-choice "by time" filter. Presets cover the common windows; pages map
+ *  the chosen preset to a date field via {@link matchesDatePreset}. */
+export function DateRangeGroup({ label, value, onChange }: {
+  label?: string; value: DatePreset; onChange: (v: DatePreset) => void;
+}) {
+  const { t } = useTranslation();
+  const opts: { value: DatePreset; label: string }[] = [
+    { value: 'all',   label: t('common.all', 'Barchasi') },
+    { value: 'today', label: t('filters.today', 'Bugun') },
+    { value: '7d',    label: t('filters.last7', "7 kun") },
+    { value: '30d',   label: t('filters.last30', '30 kun') },
+    { value: '90d',   label: t('filters.last90', '90 kun') },
+  ];
+  return (
+    <div>
+      <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{label ?? t('filters.byTime', 'Vaqt bo‘yicha')}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {opts.map((o) => (
+          <button key={o.value} type="button" onClick={() => onChange(o.value)}
+                  className={cn('rounded-pill border px-3 py-1.5 text-sm transition',
+                    value === o.value ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:border-ink/30')}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** True if an ISO timestamp falls within the chosen preset window (client-side). */
+export function matchesDatePreset(iso: string | null | undefined, preset: DatePreset): boolean {
+  if (preset === 'all') return true;
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return false;
+  const now = new Date();
+  if (preset === 'today') {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    return t >= start;
+  }
+  const days = preset === '7d' ? 7 : preset === '30d' ? 30 : 90;
+  return t >= now.getTime() - days * 86_400_000;
+}
+
 /** A labelled group of checkable option rows (no dropdown). */
 export function CheckGroup({ label, options, value, onChange }: {
   label: string;

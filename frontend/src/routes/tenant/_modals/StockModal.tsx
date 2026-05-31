@@ -28,11 +28,30 @@ const KIND_TONE: Record<MovementRow['kind'], 'success' | 'danger' | 'neutral' | 
   inventory: 'accent',
 };
 
-/** Stock movements timeline + a manual in/out/return/write-off/count form. */
+/** Stock movements timeline + a manual in/out/return/write-off/count form.
+ *  Kept as a standalone modal for backward-compat; the body is also embedded
+ *  directly inside the product Edit form via {@link StockPanel}. */
 export function StockModal({ open, onClose, product }: Props) {
   const { t } = useTranslation();
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t('stock.title', 'Ombor harakati')}
+      subtitle={product ? `${product.name_uz} · ${t('products.stockShort')}: ${product.stock ?? 0}` : ''}
+      size="lg"
+    >
+      <StockPanel product={open ? product : null} />
+    </Modal>
+  );
+}
+
+/** The stock adjust form + history timeline, without a Modal wrapper — embedded
+ *  inside the product Edit form (and inside {@link StockModal}). */
+export function StockPanel({ product }: { product: ProductRow | null }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
-  const movements = useProductMovements(open ? product?.id : null);
+  const movements = useProductMovements(product?.id ?? null);
   const [kind, setKind] = useState<Kind>('in');
   const [qty, setQty] = useState('');
   const [reason, setReason] = useState('');
@@ -67,13 +86,6 @@ export function StockModal({ open, onClose, product }: Props) {
   ];
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={t('stock.title', 'Ombor harakati')}
-      subtitle={product ? `${product.name_uz} · ${t('products.stockShort')}: ${product.stock ?? 0}` : ''}
-      size="lg"
-    >
       <div className="grid gap-5">
         <div className="rounded-xl border border-line bg-cream p-4">
           <div className="mb-3 flex flex-wrap gap-2">
@@ -135,6 +147,5 @@ export function StockModal({ open, onClose, product }: Props) {
           )}
         </div>
       </div>
-    </Modal>
   );
 }

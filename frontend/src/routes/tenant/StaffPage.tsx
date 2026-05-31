@@ -1,25 +1,28 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link2, Users, X } from 'lucide-react';
+import { Link2, Users } from 'lucide-react';
 import { InvitationLinkModal } from './_modals/InvitationLinkModal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
-import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
-import { Modal } from '@/components/ui/Modal';
+import { RowCard } from '@/components/ui/RowCard';
+import { Modal, Field } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
+import { DetailModal } from '@/components/ui/DetailModal';
 import { useTenantStaff, type StaffRow } from '@/lib/queries';
 import { useUpdateStaff, useRevokeStaff } from '@/lib/mutations';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { confirmDialog, toast } from '@/lib/feedback';
 
 type Role = 'manager' | 'sales';
 
 /**
- * Tenant Staff (xodimlar). Invites are single-use token LINKS (no Telegram IDs
- * to copy by hand). Owner can change roles + revoke; manager can invite.
+ * Tenant Staff (xodimlar). Invites are single-use token LINKS. Owner can change
+ * roles + revoke; manager can invite. Row → detail popup; role/active are edited
+ * in the popup body, Revoke is the bottom-right action.
  */
 export default function TenantStaffPage() {
   const { t } = useTranslation();
@@ -27,6 +30,7 @@ export default function TenantStaffPage() {
   const rows = q.data ?? [];
   const [pickRole, setPickRole] = useState(false);
   const [inviteFor, setInviteFor] = useState<Role | null>(null);
+  const [detail, setDetail] = useState<StaffRow | null>(null);
 
   const startInvite = () => setPickRole(true);
 
@@ -51,33 +55,31 @@ export default function TenantStaffPage() {
                       onAdd={startInvite} addLabel={t('tenantStaff.inviteLink', 'Havola yaratish')} />
       </div>
 
-      {q.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
-      {!q.isLoading && rows.length === 0 && <EmptyStaff />}
-
-      {/* Mobile: card list */}
-      {rows.length > 0 && (
-        <ul className="space-y-2.5 md:hidden">
-          {rows.map((s) => <StaffCard key={s.id} s={s} />)}
+      {q.isLoading ? (
+        <SkeletonList rows={4} />
+      ) : rows.length === 0 ? (
+        <EmptyStaff />
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((s) => (
+            <li key={s.id}>
+              <RowCard
+                initial={staffName(s)}
+                title={staffName(s)}
+                subtitle={`${roleLabel(s.role)} · ${staffSub(s, t('tenantStaff.pending', 'Havola yuborildi'))}`}
+                leftBadge={s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">{t('status.inactive')}</Badge>}
+                trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(s.last_seen_at)}</span>}
+                onClick={() => setDetail(s)}
+              />
+            </li>
+          ))}
         </ul>
       )}
 
-      {/* Desktop: table */}
-      {rows.length > 0 && (
-        <div className="hidden md:block card overflow-hidden p-0">
-          <div className="grid grid-cols-[1.4fr_150px_120px_150px_64px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted">
-            <span>{t('tenantStaff.colUser')}</span>
-            <span>{t('tenantStaff.colRole')}</span>
-            <span>{t('tenantStaff.colStatus')}</span>
-            <span className="text-right">{t('tenantStaff.colLastSeen')}</span>
-            <span></span>
-          </div>
-          <ul>
-            {rows.map((s) => <StaffDesktopRow key={s.id} s={s} />)}
-          </ul>
-        </div>
+      {detail && (
+        <StaffDetailModal s={detail} onClose={() => setDetail(null)} />
       )}
 
-      {/* Pick a role, then mint a link. */}
       <RolePickerModal open={pickRole} onClose={() => setPickRole(false)}
                        onPick={(r) => { setPickRole(false); setInviteFor(r); }} />
       <InvitationLinkModal open={inviteFor !== null} onClose={() => setInviteFor(null)}
@@ -86,7 +88,20 @@ export default function TenantStaffPage() {
   );
 }
 
-function useStaffActions(s: StaffRow) {
+function roleLabel(role: string) {
+  return role.charAt(0).toUpperCase() + role.slice(1);
+}
+function staffName(s: StaffRow) {
+  return [s.first_name, s.last_name].filter(Boolean).join(' ') || s.telegram_username || '—';
+}
+function staffSub(s: StaffRow, pendingLabel: string) {
+  if (s.telegram_username) return `@${s.telegram_username}`;
+  if (s.invitation_status && s.invitation_status !== 'accepted') return pendingLabel;
+  return '—';
+}
+
+/** Detail popup — role + active edited inline in the body; Revoke bottom-right. */
+function StaffDetailModal({ s, onClose }: { s: StaffRow; onClose: () => void }) {
   const { t } = useTranslation();
   const upd = useUpdateStaff();
   const del = useRevokeStaff();
@@ -101,89 +116,47 @@ function useStaffActions(s: StaffRow) {
     try { await upd.mutateAsync({ id: s.id, body: { is_active: !s.is_active } }); } catch (ex) { fail(ex); }
   };
   const onDelete = async () => {
-    if (!(await confirmDialog({ message: t('tenantStaff.revokeConfirm', { name: s.first_name ?? s.telegram_username ?? '' }), danger: true }))) return;
-    try { await del.mutateAsync(s.id); } catch (ex) { fail(ex); }
+    if (!(await confirmDialog({ message: t('tenantStaff.revokeConfirm', { name: staffName(s) }), danger: true, confirmLabel: t('common.delete') }))) return;
+    try { await del.mutateAsync(s.id); onClose(); } catch (ex) { fail(ex); }
   };
-  return { upd, del, onRoleChange, onToggle, onDelete };
-}
+  const isOwner = s.role === 'owner';
 
-function staffName(s: StaffRow) {
-  return [s.first_name, s.last_name].filter(Boolean).join(' ') || s.telegram_username || '—';
-}
-function staffSub(s: StaffRow, pendingLabel: string) {
-  if (s.telegram_username) return `@${s.telegram_username}`;
-  if (s.invitation_status && s.invitation_status !== 'accepted') return pendingLabel;
-  return '—';
-}
-
-function RoleSelect({ s, onRoleChange, disabled }: { s: StaffRow; onRoleChange: (v: string) => void; disabled: boolean }) {
   return (
-    <Select
-      value={s.role}
-      disabled={s.role === 'owner' || disabled}
-      onChange={onRoleChange}
-      options={[
-        { value: 'owner', label: 'Owner' },
-        { value: 'manager', label: 'Manager' },
-        { value: 'sales', label: 'Sales' },
-      ]}
-    />
-  );
-}
-
-function StaffCard({ s }: { s: StaffRow }) {
-  const { t } = useTranslation();
-  const { upd, del, onRoleChange, onToggle, onDelete } = useStaffActions(s);
-  return (
-    <li className="rounded-card border border-line bg-surface p-4">
-      <div className="flex items-center gap-3">
-        <Avatar name={staffName(s)} size="sm" />
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-medium">{staffName(s)}</div>
-          <div className="truncate text-[12px] text-muted">{staffSub(s, t('tenantStaff.pending', 'Havola yuborildi'))}</div>
-        </div>
-        <button onClick={onToggle} disabled={upd.isPending}>
-          {s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">{t('status.inactive')}</Badge>}
-        </button>
-      </div>
-      <div className="mt-3 flex items-center gap-2">
-        <div className="flex-1"><RoleSelect s={s} onRoleChange={onRoleChange} disabled={upd.isPending} /></div>
-        {s.role !== 'owner' && (
-          <button onClick={onDelete} disabled={del.isPending}
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
-            <X size={15} />
+    <DetailModal
+      open
+      onClose={onClose}
+      title={staffName(s)}
+      subtitle={staffSub(s, t('tenantStaff.pending', 'Havola yuborildi'))}
+      onDelete={isOwner ? undefined : onDelete}
+      deleteLabel={t('tenantStaff.revoke', 'Olib tashlash')}
+      deleting={del.isPending}
+    >
+      <div className="grid gap-4">
+        <Field label={t('tenantStaff.colRole', 'Rol')}>
+          <Select
+            value={s.role}
+            disabled={isOwner || upd.isPending}
+            onChange={onRoleChange}
+            options={[
+              { value: 'owner', label: 'Owner' },
+              { value: 'manager', label: 'Manager' },
+              { value: 'sales', label: 'Sales' },
+            ]}
+          />
+        </Field>
+        <Field label={t('tenantStaff.colStatus', 'Holat')}>
+          <button type="button" onClick={onToggle} disabled={upd.isPending || isOwner}
+            className="inline-flex items-center gap-2 self-start rounded-xl border border-line px-3 py-2 text-sm disabled:opacity-50">
+            {s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">{t('status.inactive')}</Badge>}
+            <span className="text-muted">{t('common.edit', 'Tahrirlash')}</span>
           </button>
-        )}
+        </Field>
+        <div className="flex items-center justify-between border-t border-line/60 pt-3 text-sm">
+          <span className="text-muted">{t('tenantStaff.colLastSeen', "Oxirgi faollik")}</span>
+          <span className="tabular-nums">{shortDate(s.last_seen_at)}</span>
+        </div>
       </div>
-    </li>
-  );
-}
-
-function StaffDesktopRow({ s }: { s: StaffRow }) {
-  const { t } = useTranslation();
-  const { upd, del, onRoleChange, onToggle, onDelete } = useStaffActions(s);
-  return (
-    <li className="grid grid-cols-[1.4fr_150px_120px_150px_64px] items-center gap-4 border-b border-line px-5 py-4 last:border-0">
-      <span className="flex min-w-0 items-center gap-3">
-        <Avatar name={staffName(s)} size="sm" />
-        <span className="min-w-0">
-          <div className="truncate font-medium">{staffName(s)}</div>
-          <div className="truncate text-[12px] text-muted">{staffSub(s, t('tenantStaff.pending', 'Havola yuborildi'))}</div>
-        </span>
-      </span>
-      <RoleSelect s={s} onRoleChange={onRoleChange} disabled={upd.isPending} />
-      <button onClick={onToggle} disabled={upd.isPending} className="text-left">
-        {s.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">{t('status.inactive')}</Badge>}
-      </button>
-      <span className="text-right text-sm tabular-nums text-muted">{shortDate(s.last_seen_at)}</span>
-      <div className="flex justify-end">
-        <button onClick={onDelete} disabled={del.isPending || s.role === 'owner'}
-                title={t('common.delete')}
-                className="grid h-8 w-8 place-items-center rounded-lg border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-30 disabled:cursor-not-allowed">
-          <X size={14} />
-        </button>
-      </div>
-    </li>
+    </DetailModal>
   );
 }
 

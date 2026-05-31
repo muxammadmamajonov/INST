@@ -1,14 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Plus, ShoppingBag, Upload } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Boxes, Pencil, Plus, RotateCw, ShoppingBag, Trash2, Upload } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Badge } from '@/components/ui/Badge';
+import { RowCard } from '@/components/ui/RowCard';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { SkeletonList } from '@/components/ui/Skeleton';
 import { ProductThumb } from '@/components/ui/ProductThumb';
+import {
+  FilterButton, FilterDrawer, RadioGroup,
+} from '@/components/ui/FilterDrawer';
+import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { useTenantProducts, type ProductRow } from '@/lib/queries';
 import { useDeleteProduct } from '@/lib/mutations';
 import { money } from '@/lib/format';
@@ -16,7 +21,8 @@ import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { apiErrorMessage, isNotFound } from '@/lib/errors';
 import { ProductModal } from './_modals/ProductModal';
-import { StockModal } from './_modals/StockModal';
+
+type ActiveFilter = '' | 'active' | 'inactive' | 'low';
 
 export default function TenantProductsPage() {
   const { t, i18n } = useTranslation();
@@ -25,26 +31,42 @@ export default function TenantProductsPage() {
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
   useEffect(() => { const id = setTimeout(() => setDebouncedQ(q.trim()), 250); return () => clearTimeout(id); }, [q]);
+
+  const [active, setActive] = useState<ActiveFilter>('');
+  const [filterOpen, setFilterOpen] = useState(false);
+
   const query = useTenantProducts(debouncedQ ? { q: debouncedQ } : undefined);
-  const rows = query.data?.items ?? [];
+  const serverRows = query.data?.items ?? [];
+  const rows = useMemo(() => serverRows.filter((p) => {
+    if (active === 'active') return p.is_active;
+    if (active === 'inactive') return !p.is_active;
+    if (active === 'low') return typeof p.min_stock_level === 'number' && typeof p.stock === 'number' && p.stock <= p.min_stock_level;
+    return true;
+  }), [serverRows, active]);
+  const activeFilters = active ? 1 : 0;
+
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ProductRow | null>(null);
-  const [stockOf, setStockOf] = useState<ProductRow | null>(null);
+  const [detail, setDetail] = useState<ProductRow | null>(null);
   const del = useDeleteProduct();
 
   const openCreate = () => { setEditing(null); setOpen(true); };
-  const openEdit = (p: ProductRow) => { setEditing(p); setOpen(true); };
+  const openEdit = (p: ProductRow) => { setDetail(null); setEditing(p); setOpen(true); };
 
   const onDelete = async (p: ProductRow) => {
     if (!(await confirmDialog({ message: t('products.deleteConfirm', { name: p.name_uz }), danger: true, confirmLabel: t('common.delete') }))) return;
     try {
       await del.mutateAsync(p.id);
+      setDetail(null);
       toast.success(t('products.deleted', { defaultValue: "Mahsulot o'chirildi" }));
     } catch (ex) {
-      if (isNotFound(ex)) { toast.info(t('products.alreadyDeleted', { defaultValue: "Mahsulot allaqachon o'chirilgan" })); return; }
+      if (isNotFound(ex)) { setDetail(null); toast.info(t('products.alreadyDeleted', { defaultValue: "Mahsulot allaqachon o'chirilgan" })); return; }
       toast.error(apiErrorMessage(ex));
     }
   };
+
+  const isLow = (p: ProductRow) =>
+    typeof p.min_stock_level === 'number' && typeof p.stock === 'number' && p.stock <= p.min_stock_level;
 
   return (
     <>
@@ -75,87 +97,88 @@ export default function TenantProductsPage() {
         />
       </div>
 
-      <div className="mb-4">
-        <SearchInput value={q} onChange={setQ} placeholder={t('products.searchPh', { defaultValue: 'Nomi, brend yoki SKU…' })} />
+      <div className="mb-4 flex items-center gap-2">
+        <SearchInput value={q} onChange={setQ} className="flex-1"
+          placeholder={t('products.searchPh', { defaultValue: 'Nomi, brend yoki SKU…' })} />
+        <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
       </div>
+
+      <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)} onClear={() => setActive('')}>
+        <RadioGroup<ActiveFilter>
+          label={t('customers.colStatus', 'Holat')}
+          value={active}
+          onChange={setActive}
+          options={[
+            { value: '', label: t('common.all', 'Hammasi') },
+            { value: 'active', label: t('status.active', 'Faol') },
+            { value: 'inactive', label: t('status.inactive', 'Nofaol') },
+            { value: 'low', label: t('stock.low', 'Kam qoldiq') },
+          ]}
+        />
+      </FilterDrawer>
 
       {query.isLoading ? (
         <SkeletonList rows={6} />
       ) : query.isError ? (
-        <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
-          <p className="text-sm text-danger">{t('common.loadFailed')}</p>
-          <button onClick={() => query.refetch()} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft hover:bg-ink/5">
-            <RotateCw size={14} /> {t('common.retry')}
-          </button>
-        </div>
+        <div className="card px-6 py-12 text-center text-sm text-danger">{t('common.loadFailed')}</div>
       ) : rows.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
           <ShoppingBag size={22} className="text-muted" />
-          <h3 className="text-lg font-semibold">{debouncedQ ? t('common.noResults') : t('products.emptyTitle')}</h3>
-          {!debouncedQ && <p className="max-w-md text-sm text-muted">{t('products.emptyBody')}</p>}
-          {!debouncedQ && (
+          <h3 className="text-lg font-semibold">{debouncedQ || activeFilters ? t('common.noResults') : t('products.emptyTitle')}</h3>
+          {!debouncedQ && !activeFilters && <p className="max-w-md text-sm text-muted">{t('products.emptyBody')}</p>}
+          {!debouncedQ && !activeFilters && (
             <Button variant="primary" size="md" onClick={openCreate} className="mt-2">
               <Plus size={14} /> {t('products.create')}
             </Button>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="space-y-2">
           {rows.map((p) => (
-            <article key={p.id} className="card flex flex-col p-5">
-              <div className="flex items-start gap-3">
-                <ProductThumb photo={p.photo_urls?.[0]} category={p.category} brand={p.brand} size={52} />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] uppercase tracking-wider text-muted">
-                    {[p.brand, p.category].filter(Boolean).join(' · ') || '—'}
-                  </div>
-                  <h3 className="mt-0.5 truncate text-[15px] font-semibold">{p.name_uz}</h3>
-                  {p.name_ru && <div className="truncate text-[12px] text-muted">{p.name_ru}</div>}
-                </div>
-                {p.is_active
-                  ? <Badge tone="success">{t('status.active')}</Badge>
-                  : <Badge tone="neutral">{t('status.inactive')}</Badge>}
-              </div>
-
-              <div className="mt-3 flex items-baseline gap-1">
-                <span className="text-[22px] font-semibold tabular-nums">{money(p.base_price)}</span>
-                <span className="text-[12px] text-muted">{t('billing.currency')}</span>
-              </div>
-
-              <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-muted">
-                {p.sku && <span className="rounded-pill border border-line px-2 py-0.5">SKU: {p.sku}</span>}
-                {typeof p.stock === 'number' && (() => {
-                  const low = typeof p.min_stock_level === 'number' && p.stock <= p.min_stock_level;
-                  return (
-                    <span className={`rounded-pill border px-2 py-0.5 ${low ? 'border-danger/40 bg-[color:var(--c-danger-soft)] text-danger' : 'border-line'}`}>
-                      {t('products.stockShort')}: {p.stock}
-                      {low && ` · ${t('stock.low', 'kam')}`}
-                    </span>
-                  );
-                })()}
-                {p.catalog_model_id && <span className="rounded-pill border border-line px-2 py-0.5 text-accent">{t('products.fromCatalogShort')}</span>}
-              </div>
-
-              <div className="mt-auto flex gap-2 pt-4">
-                <Button variant="outline" size="sm" onClick={() => openEdit(p)} className="flex-1">
-                  <Pencil size={14} /> {t('common.edit')}
-                </Button>
-                <button onClick={() => setStockOf(p)} title={t('stock.title', 'Ombor harakati')}
-                        className="grid h-9 w-9 place-items-center rounded-xl border border-line text-ink-soft hover:bg-cream">
-                  <Boxes size={14} />
-                </button>
-                <button onClick={() => onDelete(p)} disabled={del.isPending}
-                        className="grid h-9 w-9 place-items-center rounded-xl border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-40">
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            </article>
+            <li key={p.id}>
+              <RowCard
+                leading={<ProductThumb photo={p.photo_urls?.[0]} category={p.category} brand={p.brand} size={44} />}
+                title={p.name_uz}
+                subtitle={[p.brand, p.category].filter(Boolean).join(' · ') || (p.sku ? `SKU: ${p.sku}` : '—')}
+                leftBadge={isLow(p)
+                  ? <Badge tone="danger">{t('stock.low', 'kam')} · {p.stock}</Badge>
+                  : (p.is_active ? <Badge tone="success">{t('status.active')}</Badge> : <Badge tone="neutral">{t('status.inactive')}</Badge>)}
+                trailing={<span className="text-sm font-semibold tabular-nums">{money(p.base_price)}</span>}
+                onClick={() => setDetail(p)}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
+      <DetailModal
+        open={!!detail}
+        onClose={() => setDetail(null)}
+        title={detail?.name_uz ?? ''}
+        subtitle={detail ? ([detail.brand, detail.category].filter(Boolean).join(' · ') || undefined) : undefined}
+        onEdit={detail ? () => openEdit(detail) : undefined}
+        onDelete={detail ? () => onDelete(detail) : undefined}
+        deleting={del.isPending}
+      >
+        {detail && (
+          <DefList>
+            <DefRow label={t('products.nameUz', 'Nomi (UZ)')}>{detail.name_uz}</DefRow>
+            <DefRow label={t('products.nameRu', 'Nomi (RU)')}>{detail.name_ru}</DefRow>
+            <DefRow label={t('products.sku', 'SKU / IMEI')}>{detail.sku}</DefRow>
+            <DefRow label={t('products.basePrice', 'Sotuv narxi')}>{money(detail.base_price)} {t('billing.currency', "so'm")}</DefRow>
+            <DefRow label={t('products.costPrice', 'Tannarx')}>{detail.cost_price ? money(detail.cost_price) : null}</DefRow>
+            <DefRow label={t('products.stock', 'Omborda qoldiq')}>
+              <span className={isLow(detail) ? 'text-danger' : ''}>{detail.stock ?? 0}</span>
+            </DefRow>
+            <DefRow label={t('products.minStockLevel', 'Minimal qoldiq')}>{detail.min_stock_level}</DefRow>
+            <DefRow label={t('customers.colStatus', 'Holat')}>
+              {detail.is_active ? t('status.active', 'Faol') : t('status.inactive', 'Nofaol')}
+            </DefRow>
+          </DefList>
+        )}
+      </DetailModal>
+
       <ProductModal open={open} onClose={() => setOpen(false)} existing={editing} />
-      <StockModal open={!!stockOf} onClose={() => setStockOf(null)} product={stockOf} />
     </>
   );
 }

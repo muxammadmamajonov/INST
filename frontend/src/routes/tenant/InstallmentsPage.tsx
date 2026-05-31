@@ -1,27 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Ban, Banknote, Bell, CalendarClock, CreditCard, FileText, Loader2, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
+import { Ban, Banknote, Bell, CalendarClock, CreditCard, FileText, Loader2, Pencil, Plus } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
+import { RowCard } from '@/components/ui/RowCard';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { useTenantInstallments, useTenantInstallmentDetail, type InstallmentRow, type InstallmentDetail as InstallmentDetailType } from '@/lib/queries';
 import {
-  useDeleteInstallment, useRemindInstallment, useRecordTenantPayment,
+  useRemindInstallment, useRecordTenantPayment,
   useCancelInstallment, useRescheduleInstallment,
 } from '@/lib/mutations';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { SearchInput } from '@/components/ui/SearchInput';
+import {
+  FilterButton, FilterDrawer, RadioGroup, DateRangeGroup,
+  matchesDatePreset, type DatePreset,
+} from '@/components/ui/FilterDrawer';
 import { MoneyInput } from '@/components/ui/FormFields';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ImageUploadField } from '@/components/ui/ImageUploadField';
 import { useSession } from '@/store/session';
 import { api } from '@/lib/api';
 import { money, shortDate } from '@/lib/format';
-import { cn } from '@/lib/cn';
-import { SegmentBar, FilterMenu, MobileHeader } from '@/components/mobile/primitives';
+import { SegmentBar, MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { EmptyCard } from './CustomersPage';
 import { InstallmentModal } from './_modals/InstallmentModal';
@@ -44,12 +49,13 @@ export default function TenantInstallmentsPage() {
   const initialFilter = (['all', 'active', 'overdue', 'completed'] as const)
     .find((s) => s === searchParams.get('status')) ?? 'all';
   const [filter, setFilter] = useState<StatusFilter>(initialFilter);
-  const del = useDeleteInstallment();
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [sort, setSort] = useState<SortKey>('new');
+  const [filterOpen, setFilterOpen] = useState(false);
   const remind = useRemindInstallment();
   const [remindingId, setRemindingId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editing, setEditing] = useState<InstallmentDetailType | null>(null);
-  const [sort, setSort] = useState<SortKey>('new');
 
   // Deep-link from the Overview "overdue"/"due-today" tap-through.
   useEffect(() => {
@@ -83,7 +89,8 @@ export default function TenantInstallmentsPage() {
     completed: rows.filter((r) => r.status === 'completed').length,
   };
   const remainingOf = (r: InstallmentRow) => Math.max(0, r.principal - r.paid_amount);
-  const filteredRows = (filter === 'all' ? rows : rows.filter((r) => r.status === filter))
+  const filteredRows = useMemo(() => (filter === 'all' ? rows : rows.filter((r) => r.status === filter))
+    .filter((r) => matchesDatePreset(r.start_date, datePreset))
     .slice()
     .sort((a, b) => {
       if (sort === 'remaining') return remainingOf(b) - remainingOf(a);
@@ -95,22 +102,9 @@ export default function TenantInstallmentsPage() {
         return remainingOf(b) - remainingOf(a);
       }
       return 0; // 'new' — keep server order (created desc)
-    });
-  const filterOptions: { key: StatusFilter; label: string; count: number }[] = [
-    { key: 'all',       label: t('common.all', 'Hammasi'), count: counts.all },
-    { key: 'active',    label: t('status.active'),         count: counts.active },
-    { key: 'overdue',   label: t('status.overdue'),        count: counts.overdue },
-    { key: 'completed', label: t('status.completed'),      count: counts.completed },
-  ];
+    }), [rows, filter, datePreset, sort]);
 
-  const onDelete = async (i: InstallmentRow) => {
-    if (!(await confirmDialog({ message: t('installments.deleteConfirm', { ref: i.contract_number ?? i.id.slice(0, 8) }), danger: true, confirmLabel: t('common.delete') }))) return;
-    try { await del.mutateAsync(i.id); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
-    }
-  };
+  const activeFilters = (filter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0) + (sort !== 'new' ? 1 : 0);
 
   return (
     <>
@@ -129,7 +123,6 @@ export default function TenantInstallmentsPage() {
         />
       </div>
 
-      {/* ── Mobile: header + filter + card list (mockup-style) ─── */}
       <div className="md:hidden">
         <MobileHeader
           title={t('nav.installments')}
@@ -137,167 +130,107 @@ export default function TenantInstallmentsPage() {
           onAdd={() => setOpen(true)}
           addLabel={t('common.newInstallment')}
         />
+      </div>
 
-        <SearchInput value={search} onChange={setSearch} className="mb-3 max-w-none"
-                     placeholder={t('installments.searchPh', { defaultValue: 'Shartnoma yoki mijoz bo‘yicha qidirish…' })} />
-        <FilterMenu value={filter} onChange={setFilter} label={t('common.filter')} options={filterOptions} />
+      <div className="mb-4 flex items-center gap-2">
+        <SearchInput value={search} onChange={setSearch} className="flex-1"
+          placeholder={t('installments.searchPh', { defaultValue: 'Shartnoma yoki mijoz bo‘yicha qidirish…' })} />
+        <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
+      </div>
 
-        {query.isLoading && <div className="rounded-card border border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
-        {!query.isLoading && filteredRows.length === 0 && (
-          <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center text-sm text-muted">
-            {t('installments.emptyTitle')}
-          </div>
-        )}
-        <ul className="space-y-2.5">
+      <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)}
+        onClear={() => { setFilter('all'); setDatePreset('all'); setSort('new'); }}>
+        <RadioGroup<StatusFilter>
+          label={t('installments.colStatus', 'Holat')}
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: t('common.all', 'Hammasi'), count: counts.all },
+            { value: 'active', label: t('status.active'), count: counts.active },
+            { value: 'overdue', label: t('status.overdue'), count: counts.overdue },
+            { value: 'completed', label: t('status.completed'), count: counts.completed },
+          ]}
+        />
+        <DateRangeGroup value={datePreset} onChange={setDatePreset} />
+        <RadioGroup<SortKey>
+          label={t('common.sort', 'Saralash')}
+          value={sort}
+          onChange={setSort}
+          options={[
+            { value: 'new', label: t('installments.sortNew', 'Eng yangi') },
+            { value: 'due', label: t('installments.sortDue', 'To‘lov muddati') },
+            { value: 'overdue', label: t('installments.sortOverdue', 'Kechikkanlar') },
+            { value: 'remaining', label: t('installments.sortRemaining', 'Qoldiq (katta)') },
+          ]}
+        />
+      </FilterDrawer>
+
+      {query.isLoading ? (
+        <SkeletonList rows={6} />
+      ) : filteredRows.length === 0 ? (
+        <EmptyCard
+          icon={<CreditCard size={20} className="text-muted" />}
+          title={debouncedSearch || activeFilters ? t('common.noResults', 'Topilmadi') : t('installments.emptyTitle')}
+          body={debouncedSearch || activeFilters ? '' : t('installments.emptyBody')}
+        />
+      ) : (
+        <ul className="space-y-2">
           {filteredRows.map((i) => {
-            const overdue = i.status === 'overdue';
             const remaining = Math.max(0, i.principal - i.paid_amount);
             return (
-              <li key={i.id} className="rounded-card border border-line bg-surface p-4">
-                <button type="button" onClick={() => setDetailId(i.id)} className="w-full text-left">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold tracking-tight">
-                        {i.contract_number ?? i.reference ?? i.id.slice(0, 8)}
-                      </div>
-                      <div className="font-mono text-[11px] text-muted">{money(i.principal)} {t('billing.currency')}</div>
-                    </div>
-                    <StatusBadge status={i.status} />
-                  </div>
-                  <div className="mt-3">
-                    <SegmentBar paid={i.paid_count} total={i.months} tone={overdue ? 'danger' : 'ink'} />
-                  </div>
-                  <div className="mt-2.5 flex items-center justify-between text-[11.5px]">
-                    <span className="tabular-nums text-muted">
-                      {i.paid_count}/{i.months} · {t('installments.remainingShort', 'qoldi')} {money(remaining)} {t('billing.currency')}
-                    </span>
-                    <span className={cn('tabular-nums', overdue ? 'font-semibold text-danger' : 'text-muted')}>
-                      {shortDate(i.next_due_date)}
-                    </span>
-                  </div>
-                </button>
-                {overdue && (
-                  <div className="mt-3 flex gap-2">
-                    <Button variant="primary" size="sm" className="flex-1" onClick={() => onRemind(i)} disabled={remindingId === i.id}>
-                      {remindingId === i.id ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
-                      {t('installments.remind', 'Eslatish')}
-                    </Button>
-                    {i.customer_phone && (
-                      <a href={`tel:${i.customer_phone}`}
-                         className="inline-flex items-center gap-1.5 rounded-pill border border-line px-4 text-[13px] font-medium text-ink-soft hover:bg-ink/5">
-                        <Phone size={14} /> {t('installments.call', 'Qo‘ng‘iroq')}
-                      </a>
-                    )}
-                  </div>
-                )}
+              <li key={i.id}>
+                <RowCard
+                  initial={i.customer_name ?? i.contract_number ?? '#'}
+                  title={i.customer_name ?? (i.contract_number ?? i.reference ?? i.id.slice(0, 8))}
+                  subtitle={`${i.contract_number ?? i.reference ?? i.id.slice(0, 8)} · ${i.paid_count}/${i.months} · ${t('installments.remainingShort', 'qoldi')} ${money(remaining)}`}
+                  leftBadge={<StatusBadge status={i.status} />}
+                  trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(i.next_due_date)}</span>}
+                  onClick={() => setDetailId(i.id)}
+                />
               </li>
             );
           })}
         </ul>
-      </div>
-
-      <div className="hidden md:flex md:items-center md:gap-3">
-        <SearchInput value={search} onChange={setSearch}
-                     placeholder={t('installments.searchPh', { defaultValue: 'Shartnoma yoki mijoz bo‘yicha qidirish…' })} />
-        <FilterMenu value={filter} onChange={setFilter} label={t('common.filter')} options={filterOptions} />
-        <Select className="w-44" value={sort} onChange={(v) => setSort(v as SortKey)}
-                options={[
-                  { value: 'new', label: t('installments.sortNew', 'Eng yangi') },
-                  { value: 'due', label: t('installments.sortDue', 'To‘lov muddati') },
-                  { value: 'overdue', label: t('installments.sortOverdue', 'Kechikkanlar') },
-                  { value: 'remaining', label: t('installments.sortRemaining', 'Qoldiq (katta)') },
-                ]} />
-      </div>
-
-      <div className="hidden md:block card overflow-hidden p-0">
-        <div className="hidden grid-cols-[180px_140px_120px_180px_140px_120px_64px] gap-4 border-b border-line px-5 py-3 text-[11px] uppercase tracking-wider text-muted md:grid">
-          <span>{t('installments.colContract')}</span>
-          <span>{t('installments.colPrincipal')}</span>
-          <span>{t('installments.colStatus')}</span>
-          <span>{t('installments.colSchedule')}</span>
-          <span>{t('installments.colPaid')}</span>
-          <span className="text-right">{t('installments.colNext')}</span>
-          <span></span>
-        </div>
-        {query.isLoading && <div className="px-6 py-12 text-center text-sm text-muted">{t('common.loading')}</div>}
-        {!query.isLoading && filteredRows.length === 0 && (
-          <EmptyCard
-            icon={<CreditCard size={20} className="text-muted" />}
-            title={t('installments.emptyTitle')}
-            body={t('installments.emptyBody')}
-          />
-        )}
-        <ul>
-          {filteredRows.map((i) => (
-            <li key={i.id}
-                className="grid grid-cols-1 gap-2 border-b border-line px-5 py-4 last:border-0 md:grid-cols-[180px_140px_120px_180px_140px_120px_64px] md:items-center md:gap-4">
-              <button type="button" onClick={() => setDetailId(i.id)} className="text-left font-mono text-[13px] text-ink hover:text-accent hover:underline">
-                {i.contract_number ?? i.reference ?? i.id.slice(0, 8)}
-              </button>
-              <span className="tabular-nums text-sm">{money(i.principal)} {t('billing.currency')}</span>
-              <StatusBadge status={i.status} />
-              <span className="text-sm text-ink-soft">{i.paid_count}/{i.months} · {money(i.monthly_amount)} {t('billing.currency')}/{t('installments.monthShort')}</span>
-              <span className="text-sm">
-                <span className="tabular-nums">{money(i.paid_amount)}</span>
-                <span className="block text-[11px] text-muted tabular-nums">{t('installments.remainingShort', 'qoldi')} {money(Math.max(0, i.principal - i.paid_amount))}</span>
-              </span>
-              <span className="text-sm text-muted md:text-right">{shortDate(i.next_due_date)}</span>
-              <div className="hidden md:flex md:items-center md:justify-end md:gap-1">
-                {i.status === 'overdue' && (
-                  <>
-                    <button onClick={() => onRemind(i)} disabled={remindingId === i.id}
-                            title={t('installments.remind', 'Eslatish')}
-                            className="grid h-8 w-8 place-items-center rounded-lg border border-line text-accent hover:bg-cream disabled:opacity-40">
-                      {remindingId === i.id ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
-                    </button>
-                    {i.customer_phone && (
-                      <a href={`tel:${i.customer_phone}`} title={t('installments.call', 'Qo‘ng‘iroq')}
-                         className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:bg-cream">
-                        <Phone size={14} />
-                      </a>
-                    )}
-                  </>
-                )}
-                <button
-                  onClick={() => openContractPdf(i.id)}
-                  title="Shartnoma PDF"
-                  className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:bg-cream"
-                >
-                  <FileText size={14} />
-                </button>
-                <button onClick={() => onDelete(i)} title={t('common.delete')}
-                        disabled={del.isPending || i.status === 'active' || i.status === 'overdue'}
-                        className="grid h-8 w-8 place-items-center rounded-lg border border-line text-danger hover:bg-[color:var(--c-danger-soft)] disabled:opacity-30 disabled:cursor-not-allowed">
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
+      )}
 
       <InstallmentModal open={open || !!editing} editing={editing}
                         onClose={() => { setOpen(false); setEditing(null); }} />
       <InstallmentDetailModal id={detailId} onClose={() => setDetailId(null)}
-                              onEdit={(d) => { setDetailId(null); setEditing(d); }} />
+                              onEdit={(d) => { setDetailId(null); setEditing(d); }}
+                              onRemind={onRemind} remindingId={remindingId} />
     </>
   );
 }
 
 /** Read-only drill-in: schedule progress, line items, and payment history for
  *  one contract. Opened by tapping an installment card/row. */
-function InstallmentDetailModal({ id, onClose, onEdit }: {
-  id: string | null; onClose: () => void; onEdit: (d: InstallmentDetailType) => void;
+export function InstallmentDetailModal({ id, onClose, onEdit, onRemind, remindingId }: {
+  id: string | null; onClose: () => void; onEdit?: (d: InstallmentDetailType) => void;
+  onRemind?: (i: InstallmentRow) => void; remindingId?: string | null;
 }) {
   const { t } = useTranslation();
   const q = useTenantInstallmentDetail(id);
   const d = q.data;
   const remaining = d ? Math.max(0, d.principal - d.paid_amount) : 0;
+  const canRemind = !!onRemind && d && (d.status === 'overdue' || d.status === 'active');
 
   return (
     <Modal open={!!id} onClose={onClose}
            title={d ? (d.contract_number ?? d.reference ?? d.id.slice(0, 8)) : t('common.loading')}
-           subtitle={d?.customer_name ?? undefined} size="lg">
+           subtitle={d?.customer_name ?? undefined} size="lg"
+           footer={d ? (
+             <>
+               {canRemind && (
+                 <Button variant="outline" size="md" onClick={() => onRemind?.(d as unknown as InstallmentRow)} disabled={remindingId === d.id}>
+                   {remindingId === d.id ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
+                   {t('installments.remind', 'Eslatish')}
+                 </Button>
+               )}
+               <Button variant="primary" size="md" onClick={() => openContractPdf(d.id)}>
+                 <FileText size={14} /> {t('installments.contractPdf', 'Shartnoma PDF')}
+               </Button>
+             </>
+           ) : undefined}>
       {q.isLoading && <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
       {d && (
         <div className="space-y-5">
@@ -394,7 +327,7 @@ function InstallmentDetailModal({ id, onClose, onEdit }: {
 }
 
 function LifecycleSection({ d, onEdit, onDone }: {
-  d: InstallmentDetailType; onEdit: (d: InstallmentDetailType) => void; onDone: () => void;
+  d: InstallmentDetailType; onEdit?: (d: InstallmentDetailType) => void; onDone: () => void;
 }) {
   const { t } = useTranslation();
   const activeRole = useSession((s) => s.activeRole());
@@ -432,7 +365,7 @@ function LifecycleSection({ d, onEdit, onDone }: {
     <section className="rounded-card border border-line p-3">
       {mode === 'none' && (
         <div className="flex flex-wrap gap-2">
-          {editable && (
+          {editable && onEdit && (
             <Button variant="outline" size="sm" onClick={() => onEdit(d)}>
               <Pencil size={14} /> {t('common.edit')}
             </Button>

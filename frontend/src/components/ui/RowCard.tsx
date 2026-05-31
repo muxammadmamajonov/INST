@@ -4,6 +4,8 @@ import { Avatar } from './Avatar';
 interface Props {
   initial?: string;
   avatarTone?: string;
+  /** Replace the default avatar with a custom node (thumbnail, icon…). Pass `null` to omit the leading slot. */
+  leading?: React.ReactNode;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   leftBadge?: React.ReactNode;
@@ -15,18 +17,19 @@ interface Props {
 
 /**
  * The repeating list-row layout used across the dashboards:
- * avatar  |  title + subtitle  |  badge column  |  trailing.
+ * leading (avatar/thumb/icon)  |  title + subtitle  |  badge column  |  trailing.
  */
 export function RowCard({
-  initial, title, subtitle, leftBadge, trailing, onClick, href, className,
+  initial, leading, title, subtitle, leftBadge, trailing, onClick, href, className,
 }: Props) {
+  const lead = leading !== undefined ? leading : <Avatar name={initial ?? '?'} size="md" />;
   const inner = (
     <div className={cn(
       'flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 transition',
       (onClick || href) && 'cursor-pointer hover:border-ink/15 hover:shadow-card',
       className,
     )}>
-      <Avatar name={initial ?? '?'} size="md" />
+      {lead}
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">{title}</div>
         {subtitle && <div className="truncate text-[12px] text-muted">{subtitle}</div>}

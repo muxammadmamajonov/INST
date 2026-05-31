@@ -1,27 +1,39 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
+import { RowCard } from '@/components/ui/RowCard';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { MobileHeader, SegmentBar, FilterMenu } from '@/components/mobile/primitives';
-import { useTenantInstallments, type InstallmentRow } from '@/lib/queries';
+import {
+  FilterButton, FilterDrawer, RadioGroup, DateRangeGroup,
+  matchesDatePreset, type DatePreset,
+} from '@/components/ui/FilterDrawer';
+import { MobileHeader } from '@/components/mobile/primitives';
+import { useTenantInstallments } from '@/lib/queries';
 import { money, shortDate } from '@/lib/format';
-import { cn } from '@/lib/cn';
 import { InstallmentModal } from '../tenant/_modals/InstallmentModal';
+import { InstallmentDetailModal } from '../tenant/InstallmentsPage';
 
 type StatusFilter = 'all' | 'active' | 'overdue' | 'completed';
 
-/** Staff (sales) — view installments + create new sales. No delete (owner-only). */
+/** Staff (sales) — view installments + create new sales. Row → detail popup
+ *  (record-payment is enabled for sales; lifecycle/delete stays owner-only). */
 export default function StaffSalesPage() {
   const { t } = useTranslation();
   const query = useTenantInstallments();
   const rows = query.data?.items ?? [];
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+  useEffect(() => { const id = setTimeout(() => setDebouncedQ(q.trim()), 250); return () => clearTimeout(id); }, [q]);
 
   const counts: Record<StatusFilter, number> = {
     all: rows.length,
@@ -29,19 +41,15 @@ export default function StaffSalesPage() {
     overdue: rows.filter((r) => r.status === 'overdue').length,
     completed: rows.filter((r) => r.status === 'completed').length,
   };
-  const ql = q.trim().toLowerCase();
-  const shown = rows
+  const ql = debouncedQ.toLowerCase();
+  const shown = useMemo(() => rows
     .filter((r) => filter === 'all' || r.status === filter)
+    .filter((r) => matchesDatePreset(r.start_date, datePreset))
     .filter((r) => !ql
       || (r.customer_name ?? '').toLowerCase().includes(ql)
       || (r.contract_number ?? '').toLowerCase().includes(ql)
-      || (r.reference ?? '').toLowerCase().includes(ql));
-  const options: { key: StatusFilter; label: string; count: number }[] = [
-    { key: 'all',       label: t('common.all', 'Hammasi'), count: counts.all },
-    { key: 'active',    label: t('status.active'),         count: counts.active },
-    { key: 'overdue',   label: t('status.overdue'),        count: counts.overdue },
-    { key: 'completed', label: t('status.completed'),      count: counts.completed },
-  ];
+      || (r.reference ?? '').toLowerCase().includes(ql)), [rows, filter, datePreset, ql]);
+  const activeFilters = (filter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
 
   return (
     <>
@@ -63,40 +71,53 @@ export default function StaffSalesPage() {
         <MobileHeader title={t('nav.installments')} subtitle={t('installments.subtitle', { count: query.data?.total ?? 0 })} onAdd={() => setOpen(true)} addLabel={t('common.newSale')} />
       </div>
 
-      <div className="mb-3">
-        <SearchInput value={q} onChange={setQ} placeholder={t('installments.searchPh', { defaultValue: 'Mijoz yoki shartnoma…' })} />
+      <div className="mb-4 flex items-center gap-2">
+        <SearchInput value={q} onChange={setQ} className="flex-1" placeholder={t('installments.searchPh', { defaultValue: 'Mijoz yoki shartnoma…' })} />
+        <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
       </div>
 
-      <FilterMenu value={filter} onChange={setFilter} label={t('common.filter')} options={options} />
+      <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)}
+        onClear={() => { setFilter('all'); setDatePreset('all'); }}>
+        <RadioGroup<StatusFilter>
+          label={t('installments.colStatus', 'Holat')}
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: t('common.all', 'Hammasi'), count: counts.all },
+            { value: 'active', label: t('status.active'), count: counts.active },
+            { value: 'overdue', label: t('status.overdue'), count: counts.overdue },
+            { value: 'completed', label: t('status.completed'), count: counts.completed },
+          ]}
+        />
+        <DateRangeGroup value={datePreset} onChange={setDatePreset} />
+      </FilterDrawer>
 
-      {query.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
-      {!query.isLoading && shown.length === 0 && (
-        <div className="card px-6 py-12 text-center text-sm text-muted">{t('installments.emptyTitle')}</div>
+      {query.isLoading ? (
+        <SkeletonList rows={6} />
+      ) : shown.length === 0 ? (
+        <div className="card px-6 py-12 text-center text-sm text-muted">{debouncedQ || activeFilters ? t('common.noResults', 'Topilmadi') : t('installments.emptyTitle')}</div>
+      ) : (
+        <ul className="space-y-2">
+          {shown.map((i) => {
+            const remaining = Math.max(0, i.principal - i.paid_amount);
+            return (
+              <li key={i.id}>
+                <RowCard
+                  initial={i.customer_name ?? i.contract_number ?? '#'}
+                  title={i.customer_name ?? (i.contract_number ?? i.reference ?? i.id.slice(0, 8))}
+                  subtitle={`${i.contract_number ?? i.reference ?? i.id.slice(0, 8)} · ${i.paid_count}/${i.months} · ${t('installments.remainingShort', 'qoldi')} ${money(remaining)}`}
+                  leftBadge={<StatusBadge status={i.status} />}
+                  trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(i.next_due_date)}</span>}
+                  onClick={() => setDetailId(i.id)}
+                />
+              </li>
+            );
+          })}
+        </ul>
       )}
-      <ul className="space-y-2.5">
-        {shown.map((i: InstallmentRow) => {
-          const overdue = i.status === 'overdue';
-          const remaining = Math.max(0, i.principal - i.paid_amount);
-          return (
-            <li key={i.id} className="rounded-card border border-line bg-surface p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold tracking-tight">{i.customer_name ?? i.contract_number ?? i.reference ?? i.id.slice(0, 8)}</div>
-                  <div className="truncate font-mono text-[11px] text-muted">{i.contract_number ?? i.reference ?? '—'} · {money(i.principal)} {t('billing.currency')}</div>
-                </div>
-                <StatusBadge status={i.status} />
-              </div>
-              <div className="mt-3"><SegmentBar paid={i.paid_count} total={i.months} tone={overdue ? 'danger' : 'ink'} /></div>
-              <div className="mt-2.5 flex items-center justify-between text-[11.5px]">
-                <span className="tabular-nums text-muted">{i.paid_count}/{i.months} · {t('installments.remainingShort', 'qoldi')} {money(remaining)} {t('billing.currency')}</span>
-                <span className={cn('tabular-nums', overdue ? 'font-semibold text-danger' : 'text-muted')}>{shortDate(i.next_due_date)}</span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
 
       <InstallmentModal open={open} onClose={() => setOpen(false)} />
+      <InstallmentDetailModal id={detailId} onClose={() => setDetailId(null)} />
     </>
   );
 }

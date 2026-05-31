@@ -10,6 +10,7 @@ import {
 } from '@/lib/mutations';
 import { useTenantSettings, type ProductRow, type CustomFieldDef } from '@/lib/queries';
 import { ProductPickerModal, type PickedProduct } from './ProductPickerModal';
+import { StockPanel } from './StockModal';
 
 // Keys the catalog picker writes into attributes — never treated as
 // user-editable named fields, so they survive an edit untouched.
@@ -264,6 +265,17 @@ export function ProductModal({ open, onClose, existing }: Props) {
           )}
 
           {/* Photos come from the catalog model — tenants aren't asked to upload. */}
+
+          {/* Stock adjustment lives here (no separate Stock action on the list row).
+              Only meaningful once the product exists, so it's edit-only. */}
+          {existing && (
+            <div className="md:col-span-2 mt-1 border-t border-line pt-3">
+              <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">
+                {t('stock.title', 'Ombor harakati')}
+              </div>
+              <StockPanel product={existing} />
+            </div>
+          )}
 
           <label className="md:col-span-2 mt-1 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={!!form.is_active}

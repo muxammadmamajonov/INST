@@ -1,32 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { StatusBadge } from '@/components/ui/Badge';
+import { RowCard } from '@/components/ui/RowCard';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { MobileHeader, FilterMenu } from '@/components/mobile/primitives';
-import { useTenantCustomers } from '@/lib/queries';
-import { shortDate } from '@/lib/format';
+import { SkeletonList } from '@/components/ui/Skeleton';
+import {
+  FilterButton, FilterDrawer, RadioGroup, DateRangeGroup,
+  matchesDatePreset, type DatePreset,
+} from '@/components/ui/FilterDrawer';
+import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
+import { MobileHeader } from '@/components/mobile/primitives';
+import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
+import { shortDate, money } from '@/lib/format';
 
 type StatusFilter = '' | 'pending' | 'active' | 'blocked';
 
-/** Staff (sales) — read-only customer lookup. Creating/approving/deleting
- *  customers is owner/manager-only on the backend, so this is view + search. */
+/** Staff (sales) — read-only customer lookup. Creating/approving/deleting is
+ *  owner/manager-only on the backend, so the detail popup is view-only. */
 export default function StaffCustomersPage() {
   const { t } = useTranslation();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [detail, setDetail] = useState<CustomerRow | null>(null);
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedQ(q.trim()), 250);
-    return () => clearTimeout(id);
-  }, [q]);
+  useEffect(() => { const id = setTimeout(() => setDebouncedQ(q.trim()), 250); return () => clearTimeout(id); }, [q]);
+
   const query = useTenantCustomers({
     ...(statusFilter ? { status_filter: statusFilter } : {}),
     ...(debouncedQ ? { q: debouncedQ } : {}),
   });
-  const rows = query.data?.items ?? [];
+  const serverRows = query.data?.items ?? [];
+  const rows = useMemo(() => serverRows.filter((c) => matchesDatePreset(c.created_at, datePreset)), [serverRows, datePreset]);
+  const activeFilters = (statusFilter ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
+  const passport = (c: CustomerRow) => [c.passport_series, c.passport_number].filter(Boolean).join(' ') || c.passport_id || null;
 
   return (
     <>
@@ -42,43 +53,69 @@ export default function StaffCustomersPage() {
         <MobileHeader title={t('nav.customers')} subtitle={t('customers.subtitle', { count: query.data?.total ?? 0 })} />
       </div>
 
-      <div className="mb-3">
-        <SearchInput value={q} onChange={setQ} placeholder={t('customers.searchPh', { defaultValue: 'Ism yoki telefon…' })} />
+      <div className="mb-4 flex items-center gap-2">
+        <SearchInput value={q} onChange={setQ} className="flex-1"
+          placeholder={t('customers.searchPh', { defaultValue: 'Ism, telefon, passport yoki JSHSHIR…' })} />
+        <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
       </div>
 
-      <FilterMenu
-        value={statusFilter}
-        onChange={setStatusFilter}
-        label={t('common.filter')}
-        options={[
-          { key: '',        label: t('customers.filterAll',     { defaultValue: 'Hammasi' }) },
-          { key: 'pending', label: t('customers.filterPending', { defaultValue: 'Tasdiqlash kutilmoqda' }) },
-          { key: 'active',  label: t('customers.filterActive',  { defaultValue: 'Faol' }) },
-          { key: 'blocked', label: t('customers.filterBlocked', { defaultValue: 'Bloklangan' }) },
-        ]}
-      />
+      <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)}
+        onClear={() => { setStatusFilter(''); setDatePreset('all'); }}>
+        <RadioGroup<StatusFilter>
+          label={t('customers.colStatus', 'Holat')}
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[
+            { value: '', label: t('common.all', 'Hammasi') },
+            { value: 'pending', label: t('status.pending', 'Kutilmoqda') },
+            { value: 'active', label: t('status.active', 'Faol') },
+            { value: 'blocked', label: t('status.blocked', 'Bloklangan') },
+          ]}
+        />
+        <DateRangeGroup value={datePreset} onChange={setDatePreset} />
+      </FilterDrawer>
 
-      {query.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
-      {!query.isLoading && rows.length === 0 && (
-        <div className="card px-6 py-12 text-center text-sm text-muted">{t('customers.emptyTitle')}</div>
+      {query.isLoading ? (
+        <SkeletonList rows={6} />
+      ) : rows.length === 0 ? (
+        <div className="card px-6 py-12 text-center text-sm text-muted">{debouncedQ || activeFilters ? t('common.noResults', 'Topilmadi') : t('customers.emptyTitle')}</div>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((c) => (
+            <li key={c.id}>
+              <RowCard
+                initial={c.full_name}
+                title={c.full_name}
+                subtitle={[c.phone, passport(c), c.jshshir].filter(Boolean).join(' · ') || '—'}
+                leftBadge={<StatusBadge status={c.status} />}
+                trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(c.created_at)}</span>}
+                onClick={() => setDetail(c)}
+              />
+            </li>
+          ))}
+        </ul>
       )}
 
-      <ul className="space-y-2.5 md:card md:space-y-0 md:overflow-hidden md:p-0">
-        {rows.map((c) => (
-          <li key={c.id}
-              className="flex items-center gap-3 rounded-card border border-line bg-surface p-4 md:rounded-none md:border-x-0 md:border-t-0 md:bg-transparent md:px-5">
-            <Avatar name={c.full_name} size="sm" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold">{c.full_name}</div>
-              <div className="truncate text-[12px] text-muted">
-                <a href={`tel:${c.phone}`} className="text-accent hover:underline">{c.phone}</a>{c.address ? ` · ${c.address}` : ''}
-              </div>
-            </div>
-            <div className="hidden text-sm tabular-nums text-muted md:block">{shortDate(c.created_at)}</div>
-            <StatusBadge status={c.status} />
-          </li>
-        ))}
-      </ul>
+      <DetailModal
+        open={!!detail}
+        onClose={() => setDetail(null)}
+        title={detail?.full_name ?? ''}
+        subtitle={detail ? <StatusBadge status={detail.status} /> : undefined}
+      >
+        {detail && (
+          <DefList>
+            <DefRow label={<span className="inline-flex items-center gap-2"><Avatar name={detail.full_name} size="sm" /> {t('customers.fullName', 'F.I.Sh.')}</span>}>{detail.full_name}</DefRow>
+            <DefRow label={t('customers.phone', 'Telefon')}><a href={`tel:${detail.phone}`} className="text-accent hover:underline">{detail.phone}</a></DefRow>
+            <DefRow label={t('customers.secondaryPhone', "Qo'shimcha telefon")}>{detail.secondary_phone}</DefRow>
+            <DefRow label={t('customers.passport', 'Passport')}>{passport(detail)}</DefRow>
+            <DefRow label="JSHSHIR">{detail.jshshir}</DefRow>
+            <DefRow label={t('customers.address', 'Manzil')}>{detail.address}</DefRow>
+            <DefRow label={t('customers.employmentPlace', 'Ish joyi')}>{detail.employment_place}</DefRow>
+            <DefRow label={t('customers.monthlyIncome', 'Oylik daromad')}>{detail.monthly_income ? money(detail.monthly_income) : null}</DefRow>
+            <DefRow label={t('customers.colJoined', 'Qo‘shildi')}>{shortDate(detail.created_at)}</DefRow>
+          </DefList>
+        )}
+      </DetailModal>
     </>
   );
 }

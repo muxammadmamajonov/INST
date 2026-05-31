@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Plus, Ticket } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
-import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
+import { RowCard } from '@/components/ui/RowCard';
+import { SkeletonList } from '@/components/ui/Skeleton';
+import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { usePlatformPromos, type PromoRow } from '@/lib/queries';
 import { useDeletePromo } from '@/lib/mutations';
 import { MobileHeader } from '@/components/mobile/primitives';
@@ -16,46 +18,21 @@ export default function PlatformPromosPage() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<PromoRow | null>(null);
+  const [detail, setDetail] = useState<PromoRow | null>(null);
   const q = usePlatformPromos();
   const rows = q.data ?? [];
   const del = useDeletePromo();
 
   const onDelete = async (p: PromoRow) => {
     if (!(await confirmDialog({ message: t('platformPromos.deleteConfirm', { code: p.code }), danger: true, confirmLabel: t('common.delete') }))) return;
-    try { await del.mutateAsync(p.id); }
+    try { await del.mutateAsync(p.id); setDetail(null); }
     catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
       toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
     }
   };
-
-  const columns: Column<PromoRow>[] = [
-    { key: 'code', label: t('platformPromos.colCode'), width: '160px',
-      render: (p) => <span className="font-mono font-medium">{p.code}</span> },
-    { key: 'kind', label: t('platformPromos.colKind'), width: '120px',
-      render: (p) => p.kind === 'percent'
-        ? <Badge tone="accent">{p.value}%</Badge>
-        : <Badge tone="success">{p.value} UZS</Badge> },
-    { key: 'used', label: t('platformPromos.colUsed'), width: '140px', sortValue: (p) => p.used_count,
-      render: (p) => <span className="tabular-nums">{p.used_count}{p.max_uses ? ` / ${p.max_uses}` : ''}</span> },
-    { key: 'desc', label: t('platformPromos.colDesc'), width: '1fr',
-      render: (p) => <span className="text-sm text-ink-soft">{p.description ?? '—'}</span> },
-    { key: 'state', label: t('platformPromos.colStatus'), width: '100px',
-      render: (p) => p.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge> },
-    { key: 'actions', label: '', width: '110px', align: 'right',
-      render: (p) => (
-        <div className="flex justify-end gap-1.5">
-          <button onClick={() => setEditing(p)} title={t('common.edit', 'Tahrirlash')}
-                  className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:text-ink hover:bg-ink/5">
-            <Pencil size={14} />
-          </button>
-          <button onClick={() => onDelete(p)} title={t('common.delete', "O'chirish")} disabled={del.isPending}
-                  className="grid h-8 w-8 place-items-center rounded-lg border border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]">
-            <Trash2 size={14} />
-          </button>
-        </div>
-      ) },
-  ];
+  const openEdit = (p: PromoRow) => { setDetail(null); setEditing(p); };
+  const valueLabel = (p: PromoRow) => p.kind === 'percent' ? `${p.value}%` : `${p.value} UZS`;
 
   return (
     <>
@@ -76,15 +53,50 @@ export default function PlatformPromosPage() {
       <div className="md:hidden">
         <MobileHeader title={t('nav.promos')} subtitle={t('platformPromos.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('platformPromos.newPromo')} />
       </div>
-      <DataTable
-        columns={columns}
-        rows={rows}
-        isLoading={q.isLoading}
-        isError={q.isError}
-        rowKey={(r) => r.id}
-        emptyTitle={t('platformPromos.emptyTitle')}
-        emptyBody={t('platformPromos.emptyBody')}
-      />
+
+      {q.isLoading ? (
+        <SkeletonList rows={5} />
+      ) : rows.length === 0 ? (
+        <div className="card flex flex-col items-center gap-2 px-6 py-14 text-center">
+          <Ticket size={20} className="text-muted" />
+          <h3 className="text-lg font-semibold">{t('platformPromos.emptyTitle')}</h3>
+          <p className="max-w-md text-sm text-muted">{t('platformPromos.emptyBody')}</p>
+        </div>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((p) => (
+            <li key={p.id}>
+              <RowCard
+                leading={<span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><Ticket size={18} /></span>}
+                title={<span className="font-mono">{p.code}</span>}
+                subtitle={p.description ?? valueLabel(p)}
+                leftBadge={p.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
+                trailing={<span className="text-[12px] tabular-nums text-muted">{p.used_count}{p.max_uses ? `/${p.max_uses}` : ''}</span>}
+                onClick={() => setDetail(p)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <DetailModal
+        open={!!detail}
+        onClose={() => setDetail(null)}
+        title={detail ? <span className="font-mono">{detail.code}</span> : ''}
+        subtitle={detail ? (detail.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>) : undefined}
+        onEdit={detail ? () => openEdit(detail) : undefined}
+        onDelete={detail ? () => onDelete(detail) : undefined}
+        deleting={del.isPending}
+      >
+        {detail && (
+          <DefList>
+            <DefRow label={t('platformPromos.colKind', 'Turi')}>{valueLabel(detail)}</DefRow>
+            <DefRow label={t('platformPromos.colUsed', 'Ishlatilgan')}>{detail.used_count}{detail.max_uses ? ` / ${detail.max_uses}` : ''}</DefRow>
+            <DefRow label={t('platformPromos.colDesc', 'Tavsif')}>{detail.description}</DefRow>
+          </DefList>
+        )}
+      </DetailModal>
+
       <CreatePromoModal
         open={open || !!editing}
         editing={editing}

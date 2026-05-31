@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Eye, Lock, X } from 'lucide-react';
+import { FileClock, Lock } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { DataTable, type Column } from '@/components/ui/DataTable';
+import { RowCard } from '@/components/ui/RowCard';
+import { SkeletonList } from '@/components/ui/Skeleton';
+import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { usePlatformAudit, usePlatformTenants, type AuditRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
-import { isInsideTelegramClient } from '@/lib/telegram';
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -58,31 +59,6 @@ export default function PlatformAuditPage() {
     </div>
   );
 
-  const columns: Column<AuditRow>[] = [
-    { key: 'time',  label: t('audit.colTime', 'Vaqt'),    width: '140px', sortValue: (a) => a.created_at,
-      render: (a) => <span className="tabular-nums text-muted">{shortDate(a.created_at)}</span> },
-    { key: 'action', label: t('audit.colAction', 'Amal'), width: '200px',
-      render: (a) => <span className="font-mono text-xs">{a.action}</span> },
-    { key: 'entity', label: t('audit.colEntity', 'Obyekt'), width: '1fr',
-      render: (a) => (
-        <span className="text-sm">
-          {a.entity_type ?? '—'}
-          {a.entity_id && <span className="text-muted"> · {a.entity_id.slice(0, 8)}</span>}
-        </span>
-      ) },
-    { key: 'actor', label: t('audit.colActor', 'Aktor'),  width: '160px',
-      render: (a) => <span className="text-sm text-muted">{a.actor_user_id?.slice(0, 8) ?? '—'}</span> },
-    { key: 'ip',    label: 'IP',       width: '120px',
-      render: (a) => <span className="font-mono text-xs text-muted">{a.ip ?? '—'}</span> },
-    { key: 'view',  label: '',        width: '64px', align: 'right',
-      render: (a) => (
-        <button onClick={() => setDetail(a)} title={t('audit.view', "Ko'rish")}
-                className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:text-ink hover:bg-ink/5">
-          <Eye size={14} />
-        </button>
-      ) },
-  ];
-
   return (
     <>
       <div className="hidden md:block">
@@ -104,56 +80,45 @@ export default function PlatformAuditPage() {
         />
       </div>
       <div className="mb-4 rounded-card border border-line bg-surface p-3 md:p-4">{filterBar}</div>
-      <DataTable
-        columns={columns}
-        rows={rows}
-        isLoading={q.isLoading}
-        isError={q.isError}
-        rowKey={(r) => r.id}
-        emptyTitle={t('audit.emptyTitle', "Audit jurnali bo'sh")}
-        emptyBody={t('audit.emptyBody', "Foydalanuvchilar harakatlari shu yerda qayd etiladi (login, sotuv yaratish, to'lov tasdiqlash, va h.k.).")}
-      />
 
-      <AuditDetailDrawer row={detail} onClose={() => setDetail(null)} />
-    </>
-  );
-}
-
-function AuditDetailDrawer({ row, onClose }: { row: AuditRow | null; onClose: () => void }) {
-  const { t } = useTranslation();
-  if (!row) return null;
-  const fields: Array<[string, string]> = [
-    [t('audit.colTime', 'Vaqt'), new Date(row.created_at).toLocaleString()],
-    [t('audit.colAction', 'Amal'), row.action],
-    [t('audit.colEntity', 'Obyekt'), row.entity_type ?? '—'],
-    [t('audit.entityId', 'Obyekt ID'), row.entity_id ?? '—'],
-    [t('audit.colActor', 'Aktor'), row.actor_user_id ?? '—'],
-    [t('audit.tenant', 'Tenant'), row.tenant_id ?? '—'],
-    ['IP', row.ip ?? '—'],
-  ];
-  // Reserve clearance for Telegram's floating Close / ⋮ controls so the drawer's
-  // own X button isn't trapped underneath them at the top of the viewport.
-  const insideTg = isInsideTelegramClient();
-  const topPad = insideTg ? 'calc(env(safe-area-inset-top) + 3.75rem)' : '1.5rem';
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
-      <button className="absolute inset-0 bg-ink/30 backdrop-blur-sm" aria-label={t('common.close', 'Yopish')} onClick={onClose} />
-      <aside className="relative h-full w-full max-w-md overflow-y-auto border-l border-line bg-cream px-6 pb-6 shadow-pop" style={{ paddingTop: topPad }}>
-        <div className="sticky top-0 -mx-6 flex items-center justify-between border-b border-line bg-cream px-6 pb-3">
-          <h2 className="text-lg font-semibold">{t('audit.detailTitle', 'Audit yozuvi')}</h2>
-          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl border border-line text-ink-soft hover:text-ink">
-            <X size={16} />
-          </button>
+      {q.isLoading ? (
+        <SkeletonList rows={8} />
+      ) : rows.length === 0 ? (
+        <div className="card flex flex-col items-center gap-2 px-6 py-14 text-center">
+          <FileClock size={20} className="text-muted" />
+          <h3 className="text-lg font-semibold">{t('audit.emptyTitle', "Audit jurnali bo'sh")}</h3>
+          <p className="max-w-md text-sm text-muted">{t('audit.emptyBody', "Foydalanuvchilar harakatlari shu yerda qayd etiladi (login, sotuv yaratish, to'lov tasdiqlash, va h.k.).")}</p>
         </div>
-        <dl className="mt-6 space-y-3">
-          {fields.map(([k, v]) => (
-            <div key={k} className="flex flex-col gap-0.5 border-b border-line pb-3">
-              <dt className="text-[11px] uppercase tracking-wider text-muted">{k}</dt>
-              <dd className="break-all font-mono text-sm">{v}</dd>
-            </div>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((a) => (
+            <li key={a.id}>
+              <RowCard
+                leading={<span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink/5 text-ink-soft"><FileClock size={18} /></span>}
+                title={<span className="font-mono text-[13px]">{a.action}</span>}
+                subtitle={`${a.entity_type ?? '—'}${a.entity_id ? ` · ${a.entity_id.slice(0, 8)}` : ''}`}
+                trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(a.created_at)}</span>}
+                onClick={() => setDetail(a)}
+              />
+            </li>
           ))}
-        </dl>
-      </aside>
-    </div>
+        </ul>
+      )}
+
+      <DetailModal open={!!detail} onClose={() => setDetail(null)} title={t('audit.detailTitle', 'Audit yozuvi')}
+        subtitle={detail ? <span className="font-mono text-xs">{detail.action}</span> : undefined}>
+        {detail && (
+          <DefList>
+            <DefRow label={t('audit.colTime', 'Vaqt')}>{new Date(detail.created_at).toLocaleString()}</DefRow>
+            <DefRow label={t('audit.colAction', 'Amal')}><span className="font-mono text-xs">{detail.action}</span></DefRow>
+            <DefRow label={t('audit.colEntity', 'Obyekt')}>{detail.entity_type}</DefRow>
+            <DefRow label={t('audit.entityId', 'Obyekt ID')}><span className="font-mono text-xs">{detail.entity_id}</span></DefRow>
+            <DefRow label={t('audit.colActor', 'Aktor')}><span className="font-mono text-xs">{detail.actor_user_id}</span></DefRow>
+            <DefRow label={t('audit.tenant', 'Tenant')}><span className="font-mono text-xs">{detail.tenant_id}</span></DefRow>
+            <DefRow label="IP"><span className="font-mono text-xs">{detail.ip}</span></DefRow>
+          </DefList>
+        )}
+      </DetailModal>
+    </>
   );
 }

@@ -217,18 +217,39 @@ async def list_customers(
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
     if q:
-        like = f"%{q.lower()}%"
-        base = base.where(
-            func.lower(Customer.full_name).like(like)
-            | Customer.phone.like(like)
-            | Customer.jshshir.like(like)
-        )
+        # One search box covers every identity field. A raw substring match drives
+        # the text columns; a digits-only variant (separators stripped) matches the
+        # numeric identifiers so "AA 123 4567" / "+998 90…" still hit packed values.
+        term = q.strip().lower()
+        like = f"%{term}%"
+        digits = "".join(ch for ch in term if ch.isdigit())
+        conds = [
+            func.lower(Customer.full_name).like(like),
+            func.lower(func.coalesce(Customer.phone, "")).like(like),
+            func.lower(func.coalesce(Customer.secondary_phone, "")).like(like),
+            func.lower(func.coalesce(Customer.passport_series, "")).like(like),
+            func.lower(func.coalesce(Customer.passport_number, "")).like(like),
+            func.lower(func.coalesce(Customer.passport_id, "")).like(like),
+            func.lower(func.coalesce(Customer.jshshir, "")).like(like),
+            func.lower(func.coalesce(Customer.address, "")).like(like),
+        ]
+        if digits:
+            dlike = f"%{digits}%"
+            conds += [
+                func.coalesce(Customer.phone, "").like(dlike),
+                func.coalesce(Customer.secondary_phone, "").like(dlike),
+                func.coalesce(Customer.passport_number, "").like(dlike),
+                func.coalesce(Customer.passport_id, "").like(dlike),
+                func.coalesce(Customer.jshshir, "").like(dlike),
+            ]
+        base = base.where(or_(*conds))
     rows = (await db.execute(
         base.order_by(Customer.created_at.desc()).offset(offset).limit(min(limit, 200))
     )).scalars().all()
-    total = (await db.execute(
-        select(func.count(Customer.id)).where(Customer.tenant_id == tenant.id)
-    )).scalar_one()
+    # Total reflects the active filters so the header count + pagination match what
+    # the user is actually looking at (not the whole unfiltered tenant book).
+    count_q = select(func.count()).select_from(base.order_by(None).subquery())
+    total = (await db.execute(count_q)).scalar_one()
     return {"items": [_customer_dict(c) for c in rows], "total": total, "limit": limit, "offset": offset}
 
 

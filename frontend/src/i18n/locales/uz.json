@@ -38,7 +38,8 @@
     "back": "Orqaga",
     "reset": "Tozalash",
     "add": "Qo'shish",
-    "open": "Ochish"
+    "open": "Ochish",
+    "sort": "Saralash"
   },
   "catalogUpload": {
     "upload": "Yuklash",
@@ -156,7 +157,12 @@
     "emptyTitle": "Hali mijoz qo'shilmagan",
     "emptyBody": "Birinchi mijozni qo'shing — Telegram orqali u bilan bog'lanasiz.",
     "deleted": "Mijoz o'chirildi",
-    "alreadyDeleted": "Mijoz allaqachon o'chirilgan"
+    "alreadyDeleted": "Mijoz allaqachon o'chirilgan",
+    "approved": "Tasdiqlandi",
+    "rejected": "Rad etildi",
+    "passport": "Passport",
+    "employmentPlace": "Ish joyi",
+    "monthlyIncome": "Oylik daromad"
   },
   "products": {
     "create": "Yangi mahsulot",
@@ -433,7 +439,8 @@
     "approved": "To'lov tasdiqlandi",
     "rejectConfirm": "Bu to'lovni rad etasizmi?",
     "emptyTitle": "Hali to'lov yo'q",
-    "emptyBody": "Xodimlar qabul qilgan to'lovlar shu yerda tasdiqlash uchun ko'rinadi."
+    "emptyBody": "Xodimlar qabul qilgan to'lovlar shu yerda tasdiqlash uchun ko'rinadi.",
+    "paidAt": "To'langan sana"
   },
   "broadcasts": {
     "subtitle": "{{count}} ta xabarnoma",
@@ -462,7 +469,8 @@
       "sending": "Yuborilmoqda",
       "sent": "Yuborildi",
       "failed": "Xatolik"
-    }
+    },
+    "failedLabel": "Yetmadi"
   },
   "reports": {
     "kicker": "BUSINESS · HISOBOTLAR",
@@ -951,7 +959,8 @@
     "colLastSeen": "Oxirgi faoliyat",
     "revokeConfirm": "{{name}} ni xodimlardan olib tashlaymizmi?",
     "emptyTitle": "Hali xodim yo'q",
-    "emptyBody": "Birinchi xodimni taklif qiling — ular Telegram ID orqali kirishi mumkin bo'ladi."
+    "emptyBody": "Birinchi xodimni taklif qiling — ular Telegram ID orqali kirishi mumkin bo'ladi.",
+    "revoke": "Olib tashlash"
   },
   "profile": {
     "kicker": "PROFIL",
@@ -1026,5 +1035,12 @@
     "rate_limited": "Juda tez-tez — biroz keyin urinib ko'ring",
     "no_tenant_membership": "Ruxsat yo'q",
     "bad_mapping": "Ustunlar noto'g'ri moslangan"
+  },
+  "filters": {
+    "byTime": "Vaqt bo'yicha",
+    "today": "Bugun",
+    "last7": "7 kun",
+    "last30": "30 kun",
+    "last90": "90 kun"
   }
 }

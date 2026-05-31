@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, Layers, Plus } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { RowCard } from '@/components/ui/RowCard';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { usePlatformPlans, type PlanRow } from '@/lib/queries';
 import { money } from '@/lib/format';
@@ -65,8 +67,6 @@ export default function PlatformPlansPage() {
         />
       </div>
 
-      {query.isLoading && <div className="card p-10 text-center text-sm text-muted">{t('common.loading')}</div>}
-
       {/* Demo plan — special, distinct from the 5 owner-defined plans */}
       <button type="button" onClick={() => setDemoOpen(true)}
               className="mb-4 flex w-full items-center justify-between gap-3 rounded-card border border-dashed border-accent/50 bg-[color:var(--c-accent-soft)] p-5 text-left transition hover:border-accent">
@@ -78,43 +78,24 @@ export default function PlatformPlansPage() {
         <ChevronRight size={18} className="shrink-0 text-accent" />
       </button>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {plans.map((p) => (
-          <button key={p.id} type="button" onClick={() => setDetail(p)}
-                  className="group flex flex-col rounded-card border border-line bg-surface p-5 text-left transition hover:border-ink/25 hover:shadow-pop">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-[11px] font-medium uppercase tracking-kicker text-accent">{p.code}</div>
-                <div className="mt-0.5 truncate text-base font-semibold">{lng === 'ru' ? p.name_ru : p.name_uz}</div>
-              </div>
-              {p.is_active
-                ? <Badge tone="success">{t('common.active')}</Badge>
-                : <Badge tone="neutral">{t('common.inactive')}</Badge>}
-            </div>
-
-            <div className="mt-4 flex items-baseline gap-1 font-mono">
-              {p.is_contact_sales ? (
-                <span className="text-[20px] font-semibold tracking-tight">{t('platformPlans.contactPrice', 'Kelishiladi')}</span>
-              ) : (
-                <>
-                  <span className="text-[26px] font-semibold tabular-nums tracking-tight">{money(p.price_monthly)}</span>
-                  <span className="text-xs text-muted">UZS/{t('platformPlans.perMonthShort', 'oy')}</span>
-                </>
-              )}
-            </div>
-            <div className="mt-1 text-[12px] text-muted">
-              {p.max_active_installments != null
-                ? `${p.max_active_installments} ${t('platformPlans.activeCap')}`
-                : `∞ ${t('platformPlans.activeCap')}`}
-              {' · '}{p.max_staff ?? 1} {t('tenantStaff.colUser', 'xodim').toLowerCase()}
-            </div>
-
-            <div className="mt-4 flex items-center justify-end border-t border-line pt-3 text-muted">
-              <ChevronRight size={16} />
-            </div>
-          </button>
-        ))}
-      </div>
+      {query.isLoading ? (
+        <SkeletonList rows={4} />
+      ) : (
+        <ul className="space-y-2">
+          {plans.map((p) => (
+            <li key={p.id}>
+              <RowCard
+                leading={<span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><Layers size={18} /></span>}
+                title={lng === 'ru' ? p.name_ru : p.name_uz}
+                subtitle={`${p.code.toUpperCase()} · ${p.max_active_installments != null ? p.max_active_installments : '∞'} ${t('platformPlans.activeCap')} · ${p.max_staff ?? 1} ${t('tenantStaff.colUser', 'xodim').toLowerCase()}`}
+                leftBadge={p.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
+                trailing={<span className="text-sm font-semibold tabular-nums">{p.is_contact_sales ? t('platformPlans.contactPrice', 'Kelishiladi') : money(p.price_monthly)}</span>}
+                onClick={() => setDetail(p)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
 
       <PlanDetailModal
         plan={detail}
