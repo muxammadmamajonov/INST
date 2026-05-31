@@ -80,52 +80,59 @@ export default function PlatformCatalogPage() {
       )}
 
       {/* Sub-page */}
-      {section && (
-        <div>
-          <button onClick={() => setSection(null)} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
-            <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
-          </button>
-          {section === 'categories' && <CategoriesTab cats={cats} lng={lng} />}
-          {section === 'brands' && <BrandsTab cats={cats} lng={lng} catName={catName} />}
-          {section === 'models' && <ModelsTab cats={cats} lng={lng} catName={catName} />}
-        </div>
-      )}
+      {section === 'categories' && <CategoriesTab cats={cats} lng={lng} onBack={() => setSection(null)} />}
+      {section === 'brands' && <BrandsTab cats={cats} lng={lng} catName={catName} onBack={() => setSection(null)} />}
+      {section === 'models' && <ModelsTab cats={cats} lng={lng} catName={catName} onBack={() => setSection(null)} />}
     </>
   );
 }
 
-// ── shared card primitives ───────────────────────────────────────────────────
+// ── shared list primitives ───────────────────────────────────────────────────
 
-function CardGrid({ loading, empty, emptyText, onAdd, addLabel, children }: {
-  loading: boolean; empty?: boolean; emptyText: string; onAdd: () => void; addLabel: string; children: React.ReactNode;
-}) {
+/** Sub-page top bar: back button (left) + the Add action button (right), on one
+ *  line — like the Settings/Profile sub-pages. */
+function SubHeader({ onBack, onAdd, addLabel }: { onBack: () => void; onAdd: () => void; addLabel: string }) {
   const { t } = useTranslation();
-  if (loading) return <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-      {children}
-      <button onClick={onAdd}
-              className="flex min-h-[8.5rem] flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line p-4 text-ink-soft transition hover:border-accent hover:text-accent">
-        <span className="grid h-10 w-10 place-items-center rounded-full bg-cream"><Plus size={18} /></span>
-        <span className="text-[12px] font-medium">{addLabel}</span>
+    <div className="mb-4 flex items-center justify-between gap-3">
+      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
+        <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
       </button>
-      {empty && <div className="col-span-full -mt-1 px-1 text-center text-[12px] text-muted">{emptyText}</div>}
+      <Button variant="primary" size="sm" onClick={onAdd}>
+        <Plus size={15} /> {addLabel}
+      </Button>
     </div>
   );
 }
 
-function Card({ media, title, subtitle, onClick }: {
+/** A list of tappable rows; each opens its detail popup. */
+function ItemList({ loading, empty, emptyText, children }: {
+  loading: boolean; empty?: boolean; emptyText: string; children: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  if (loading) return <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>;
+  if (empty) return <div className="card p-12 text-center text-sm text-muted">{emptyText}</div>;
+  return (
+    <div className="card overflow-hidden p-0">
+      <ul className="divide-y divide-line">{children}</ul>
+    </div>
+  );
+}
+
+function Row({ media, title, subtitle, onClick }: {
   media: React.ReactNode; title: string; subtitle: string; onClick: () => void;
 }) {
   return (
-    <button onClick={onClick}
-            className="flex min-h-[8.5rem] flex-col items-start gap-2.5 rounded-card border border-line bg-surface p-4 text-left transition hover:border-ink/20 hover:shadow-pop">
-      {media}
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-semibold">{title}</span>
-        <span className="block truncate text-[12px] text-muted">{subtitle}</span>
-      </span>
-    </button>
+    <li>
+      <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-ink/5 md:px-5">
+        <span className="shrink-0">{media}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{title}</span>
+          <span className="block truncate text-[12px] text-muted">{subtitle}</span>
+        </span>
+        <ChevronRight size={16} className="shrink-0 text-muted" />
+      </button>
+    </li>
   );
 }
 
@@ -158,7 +165,7 @@ async function confirmDelete(t: ReturnType<typeof useTranslation>['t'], run: () 
 
 // ── Categories ─────────────────────────────────────────────────────────────
 
-function CategoriesTab({ cats, lng }: { cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru' }) {
+function CategoriesTab({ cats, lng, onBack }: { cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; onBack: () => void }) {
   const { t } = useTranslation();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<CategoryFull | null>(null);
@@ -174,16 +181,16 @@ function CategoriesTab({ cats, lng }: { cats: ReturnType<typeof useCatalogCatego
 
   return (
     <>
-      <CardGrid loading={cats.isLoading} empty={cats.data?.length === 0} emptyText={t('platformCatalog.noCategories')}
-                onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newCategory')}>
+      <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newCategory')} />
+      <ItemList loading={cats.isLoading} empty={cats.data?.length === 0} emptyText={t('platformCatalog.noCategories')}>
         {(cats.data ?? []).map((c) => (
-          <Card key={c.id}
-                media={<span className="grid h-12 w-12 place-items-center rounded-xl bg-cream text-2xl">{c.icon_emoji || '📦'}</span>}
-                title={lng === 'ru' ? c.name_ru : c.name_uz}
-                subtitle={`${c.brand_count} ${t('common.brands')} · ${(c.attribute_schema ?? []).length} ${t('platformCatalog.fieldsShort', 'maydon')}`}
-                onClick={() => setDetail(c)} />
+          <Row key={c.id}
+               media={<span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-xl">{c.icon_emoji || '📦'}</span>}
+               title={lng === 'ru' ? c.name_ru : c.name_uz}
+               subtitle={`${c.brand_count} ${t('common.brands')} · ${(c.attribute_schema ?? []).length} ${t('platformCatalog.fieldsShort', 'maydon')}`}
+               onClick={() => setDetail(c)} />
         ))}
-      </CardGrid>
+      </ItemList>
 
       {detail && (
         <Modal open onClose={() => setDetail(null)} size="md"
@@ -224,8 +231,8 @@ function CategoriesTab({ cats, lng }: { cats: ReturnType<typeof useCatalogCatego
 
 // ── Brands ───────────────────────────────────────────────────────────────────
 
-function BrandsTab({ cats, lng, catName }: {
-  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string;
+function BrandsTab({ cats, lng, catName, onBack }: {
+  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string; onBack: () => void;
 }) {
   const { t } = useTranslation();
   const brands = useAllCatalogBrands();
@@ -236,16 +243,16 @@ function BrandsTab({ cats, lng, catName }: {
 
   return (
     <>
-      <CardGrid loading={brands.isLoading} empty={brands.data?.length === 0} emptyText={t('platformCatalog.noBrands')}
-                onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')}>
+      <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')} />
+      <ItemList loading={brands.isLoading} empty={brands.data?.length === 0} emptyText={t('platformCatalog.noBrands')}>
         {(brands.data ?? []).map((b) => (
-          <Card key={b.id}
-                media={<span className="grid h-12 w-12 place-items-center rounded-xl bg-cream text-lg font-semibold text-ink-soft">{b.name.slice(0, 1)}</span>}
-                title={b.name}
-                subtitle={`${(b.category_ids ?? []).length} ${t('platformCatalog.categories', 'kategoriya').toLowerCase()}`}
-                onClick={() => setDetail(b)} />
+          <Row key={b.id}
+               media={<span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-base font-semibold text-ink-soft">{b.name.slice(0, 1)}</span>}
+               title={b.name}
+               subtitle={`${(b.category_ids ?? []).length} ${t('platformCatalog.categories', 'kategoriya').toLowerCase()}`}
+               onClick={() => setDetail(b)} />
         ))}
-      </CardGrid>
+      </ItemList>
 
       {detail && (
         <Modal open onClose={() => setDetail(null)} size="md" title={detail.name}
@@ -326,8 +333,8 @@ function BrandModal({ open, onClose, editing, cats, lng }: {
 
 // ── Models (Products) ──────────────────────────────────────────────────────
 
-function ModelsTab({ cats, lng, catName }: {
-  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string;
+function ModelsTab({ cats, lng, catName, onBack }: {
+  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string; onBack: () => void;
 }) {
   const { t } = useTranslation();
   const brands = useAllCatalogBrands();
@@ -351,6 +358,7 @@ function ModelsTab({ cats, lng, catName }: {
 
   return (
     <>
+      <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newModel')} />
       <div className="mb-4 flex flex-wrap items-end gap-2">
         <div className="min-w-[180px] flex-1">
           <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">{t('platformCatalog.categories', 'Kategoriyalar')}</div>
@@ -372,18 +380,17 @@ function ModelsTab({ cats, lng, catName }: {
         </div>
       </div>
 
-      <CardGrid loading={models.isLoading} empty={shown.length === 0} emptyText={t('platformCatalog.noModels')}
-                onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newModel')}>
+      <ItemList loading={models.isLoading} empty={shown.length === 0} emptyText={t('platformCatalog.noModels')}>
         {shown.map((m) => (
-          <Card key={m.id}
-                media={m.image_url
-                  ? <img src={m.image_url} alt="" className="h-12 w-12 rounded-xl object-contain" />
-                  : <span className="grid h-12 w-12 place-items-center rounded-xl bg-cream text-muted"><ImageIcon size={18} /></span>}
-                title={m.name}
-                subtitle={`${brandName(m.brand_id)} · ${m.release_year ?? '—'}`}
-                onClick={() => setDetail(m)} />
+          <Row key={m.id}
+               media={m.image_url
+                 ? <img src={m.image_url} alt="" className="h-10 w-10 rounded-xl object-contain" />
+                 : <span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-muted"><ImageIcon size={16} /></span>}
+               title={m.name}
+               subtitle={`${brandName(m.brand_id)} · ${m.release_year ?? '—'}`}
+               onClick={() => setDetail(m)} />
         ))}
-      </CardGrid>
+      </ItemList>
 
       {detail && (
         <Modal open onClose={() => setDetail(null)} size="md" title={detail.name}
