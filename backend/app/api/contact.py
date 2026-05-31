@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.api.bot import _bot
 from app.config import settings
+from app.core.ratelimit import public_form_limit
 
 router = APIRouter(prefix="/contact", tags=["contact"])
 logger = logging.getLogger("muddato.contact")
@@ -25,7 +26,7 @@ class ContactSubmission(BaseModel):
     locale: str = Field(default="uz", pattern="^(uz|ru)$")
 
 
-@router.post("/submit", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/submit", status_code=status.HTTP_202_ACCEPTED, dependencies=[public_form_limit()])
 async def submit_contact(body: ContactSubmission, request: Request) -> dict:
     """Format the form and post it into the Telegram support channel."""
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")

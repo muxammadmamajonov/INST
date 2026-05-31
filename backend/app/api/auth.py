@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.security import current_user, issue_token
+from app.core.ratelimit import login_limit, signup_limit
 from app.core.telegram_auth import (
     TelegramLoginPayload, verify_init_data, verify_login, verify_oauth_result,
 )
@@ -53,7 +54,7 @@ async def _upsert_user(
     return user
 
 
-@router.post("/telegram", response_model=LoginResponse)
+@router.post("/telegram", response_model=LoginResponse, dependencies=[login_limit()])
 async def telegram_login(
     payload: TelegramLoginPayload,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -92,7 +93,7 @@ def _looks_like_jwt(s: str) -> bool:
     return s.count(".") == 2 and len(s) > 60
 
 
-@router.post("/telegram/oauth", response_model=LoginResponse)
+@router.post("/telegram/oauth", response_model=LoginResponse, dependencies=[login_limit()])
 async def telegram_oauth(
     payload: OAuthCallbackRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -165,7 +166,7 @@ class SignupResponse(LoginResponse):
     created: bool
 
 
-@router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED, dependencies=[signup_limit()])
 async def signup(
     payload: SignupRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -318,7 +319,7 @@ async def provision_trial(
     return ProvisionTrialResponse(tenant_slug=tenant.slug, created=True)
 
 
-@router.post("/telegram/webapp", response_model=LoginResponse)
+@router.post("/telegram/webapp", response_model=LoginResponse, dependencies=[login_limit()])
 async def telegram_webapp_login(
     body: WebAppLoginRequest,
     db: Annotated[AsyncSession, Depends(get_db)],

@@ -27,6 +27,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
+from app.core.ratelimit import payment_init_limit
 from app.db import get_db
 from app.models import (
     Customer, Installment, InstallmentItem, Notification, Payment, Tenant, User,
@@ -423,7 +424,7 @@ def _build_payme_url(*, merchant_id: str, amount: Decimal, installment_id: str,
     return "https://checkout.paycom.uz/" + base64.b64encode(payload.encode()).decode()
 
 
-@router.post("/payments/initiate", response_model=InitiatePaymentOut)
+@router.post("/payments/initiate", response_model=InitiatePaymentOut, dependencies=[payment_init_limit()])
 async def initiate_payment(
     body: InitiatePaymentIn,
     user: Annotated[User, Depends(current_user)],
@@ -581,7 +582,7 @@ RECEIPT_MAX_BYTES = 6 * 1024 * 1024
 RECEIPT_ALLOWED_TYPES = {"image/jpeg", "image/png", "image/heic", "image/webp"}
 
 
-@router.post("/payments/upload-receipt")
+@router.post("/payments/upload-receipt", dependencies=[payment_init_limit()])
 async def upload_receipt(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -758,7 +759,7 @@ class PayoffExecuteIn(BaseModel):
     method: str = Field(pattern=r"^(click|payme|cash)$")
 
 
-@router.post("/installments/{installment_id}/payoff", response_model=InitiatePaymentOut)
+@router.post("/installments/{installment_id}/payoff", response_model=InitiatePaymentOut, dependencies=[payment_init_limit()])
 async def execute_payoff(
     installment_id: UUID,
     body: PayoffExecuteIn,

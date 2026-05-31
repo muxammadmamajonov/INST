@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.core.redis import get_redis
+from app.core.ratelimit import public_form_limit
 
 router = APIRouter(prefix="/demo", tags=["demo"])
 
@@ -47,7 +48,7 @@ class DemoIntentResponse(BaseModel):
     trial_days: int = TRIAL_DAYS
 
 
-@router.post("/intent", response_model=DemoIntentResponse)
+@router.post("/intent", response_model=DemoIntentResponse, dependencies=[public_form_limit()])
 async def create_intent(body: DemoIntentRequest, request: Request) -> DemoIntentResponse:
     redis = get_redis()
     slug = _make_slug()
