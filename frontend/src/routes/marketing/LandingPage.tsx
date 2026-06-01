@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowRight, Bell, Calculator, Check, ChevronDown, CreditCard, MessageSquare,
-  ShieldCheck, Smartphone, Wallet,
+  ShieldCheck, Wallet,
 } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
@@ -560,11 +560,6 @@ function FinalCta({ lng }: { lng: 'uz' | 'ru' }) {
           <Link to={`/${lng}/demo`}>
             <Button variant="outline" size="lg" className="border-white/20 bg-transparent text-white hover:bg-white/5">
               {tCopy(lng, 'cta.talkToSales')}
-            </Button>
-          </Link>
-          <Link to="/auth/login">
-            <Button variant="outline" size="lg" className="border-white/20 bg-transparent text-white hover:bg-white/5">
-              <Smartphone size={16} /> {tCopy(lng, 'cta.signIn')}
             </Button>
           </Link>
         </div>
