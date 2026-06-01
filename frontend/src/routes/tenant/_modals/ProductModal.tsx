@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Layers } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Switch } from '@/components/ui/Switch';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { MoneyInput } from '@/components/ui/FormFields';
@@ -282,8 +283,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
           )}
 
           <label className="md:col-span-2 mt-1 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={!!form.is_active}
-                   onChange={(e) => setF('is_active', e.target.checked)} />
+            <Switch checked={!!form.is_active} onChange={(v) => setF('is_active', v)} />
             {t('products.isActive')}
           </label>
 

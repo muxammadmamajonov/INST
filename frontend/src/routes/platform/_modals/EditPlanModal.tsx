@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Switch } from '@/components/ui/Switch';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { useUpdatePlan } from '@/lib/mutations';
@@ -132,8 +133,7 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
                   <Select className="flex-1" value={overage[k].mode} onChange={(v) => setOv(k, { mode: v as 'soft' | 'hard' })}
                           options={[{ value: 'soft', label: 'Soft' }, { value: 'hard', label: 'Hard' }]} />
                   <label className="inline-flex items-center" title={t('platformPlans.overageEnabled', 'Overage yoqilgan') ?? ''}>
-                    <input type="checkbox" checked={overage[k].enabled} onChange={(e) => setOv(k, { enabled: e.target.checked })}
-                           className="h-4 w-4 rounded border-line text-accent focus:ring-accent" />
+                    <Switch size="sm" checked={overage[k].enabled} onChange={(v) => setOv(k, { enabled: v })} />
                   </label>
                 </div>
               </div>
@@ -147,8 +147,7 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
           <div className="grid gap-1.5 sm:grid-cols-2">
             {FEATURES.map((f) => (
               <label key={f.key} className="flex items-center gap-2 text-[13px]">
-                <input type="checkbox" checked={!!features[f.key]} onChange={() => toggleFeat(f.key)}
-                       className="h-4 w-4 rounded border-line text-accent focus:ring-accent" />
+                <Switch size="sm" checked={!!features[f.key]} onChange={() => toggleFeat(f.key)} />
                 <span>{f.uz}</span>
               </label>
             ))}
@@ -164,8 +163,7 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
             ['is_active', t('common.active', 'Faol'), active, setActive],
           ] as const).map(([key, label, val, set]) => (
             <label key={key} className="flex items-center gap-3 text-sm">
-              <input type="checkbox" checked={val} onChange={(e) => (set as (b: boolean) => void)(e.target.checked)}
-                     className="h-4 w-4 rounded border-line text-accent focus:ring-accent" />
+              <Switch checked={val} onChange={set as (b: boolean) => void} />
               <span>{label}</span>
             </label>
           ))}

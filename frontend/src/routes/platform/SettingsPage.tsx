@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
 import { Button } from '@/components/ui/Button';
+import { Switch } from '@/components/ui/Switch';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { CardManager, type PayoutCard } from '@/components/ui/CardManager';
@@ -323,8 +324,7 @@ function BillingProvidersTab() {
     <div className="rounded-card border border-line p-4">
       <label className="mb-3 flex items-center justify-between">
         <span className="text-sm font-semibold">{label}</span>
-        <input type="checkbox" checked={!!cfg.enabled} onChange={(e) => set({ ...cfg, enabled: e.target.checked })}
-               className="h-4 w-4 rounded border-line text-accent focus:ring-accent" />
+        <Switch checked={!!cfg.enabled} onChange={(v) => set({ ...cfg, enabled: v })} />
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Merchant ID">

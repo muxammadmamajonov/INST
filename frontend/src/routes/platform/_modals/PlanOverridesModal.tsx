@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Switch } from '@/components/ui/Switch';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { useSetPlanOverrides } from '@/lib/mutations';
@@ -90,9 +91,8 @@ export function PlanOverridesModal({ tenant, onClose }: Props) {
                 <div className="flex items-center gap-1.5">
                   <Select className="flex-1" value={overage[k].mode} onChange={(v) => setOverage((p) => ({ ...p, [k]: { ...p[k], mode: v as 'soft' | 'hard' } }))}
                           options={[{ value: 'soft', label: 'Soft' }, { value: 'hard', label: 'Hard' }]} />
-                  <input type="checkbox" checked={overage[k].enabled}
-                         onChange={(e) => setOverage((p) => ({ ...p, [k]: { ...p[k], enabled: e.target.checked } }))}
-                         className="h-4 w-4 rounded border-line text-accent focus:ring-accent" />
+                  <Switch size="sm" checked={overage[k].enabled}
+                          onChange={(v) => setOverage((p) => ({ ...p, [k]: { ...p[k], enabled: v } }))} />
                 </div>
               </div>
             ))}

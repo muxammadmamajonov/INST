@@ -6,6 +6,7 @@ import {
   ExternalLink, FileText, Loader2, MessageSquare, Package, Plus, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
 import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
+import { Switch } from '@/components/ui/Switch';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { PhoneInput, EmailInput, TelegramInput } from '@/components/ui/FormFields';
@@ -94,9 +95,8 @@ function RiskTab({ data }: { data: TenantSettingsBundle }) {
       title={t('tenantSettings.riskTitle', 'Risk tarmog\'i')}
       hint={t('tenantSettings.riskHint', 'Boshqa do\'konlar bilan birgalikda firibgar va kechikuvchi mijozlardan himoyalaning.')}
     >
-      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface p-4">
-        <input type="checkbox" className="mt-0.5" checked={optIn}
-               onChange={(e) => setOptIn(e.target.checked)} />
+      <label className="flex items-start gap-3 rounded-xl border border-line bg-surface p-4">
+        <Switch className="mt-0.5" checked={optIn} onChange={setOptIn} />
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium">
             {t('tenantSettings.riskOptInLabel', 'Risk tarmog\'iga qo\'shilish')}
@@ -481,9 +481,8 @@ function CustomerFormTab({ data }: { data: TenantSettingsBundle }) {
       </div>
 
       {/* Auto-approve toggle */}
-      <label className="mb-5 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface p-4">
-        <input type="checkbox" className="mt-0.5" checked={autoApprove}
-               onChange={(e) => setAutoApprove(e.target.checked)} />
+      <label className="mb-5 flex items-start gap-3 rounded-xl border border-line bg-surface p-4">
+        <Switch className="mt-0.5" checked={autoApprove} onChange={setAutoApprove} />
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium">{t('tenantSettings.cf_autoApproveLabel')}</div>
           <div className="text-[12px] text-muted">{t('tenantSettings.cf_autoApproveHint')}</div>
@@ -545,8 +544,7 @@ function CustomerFormTab({ data }: { data: TenantSettingsBundle }) {
                 </button>
               </div>
               <label className="mt-2 inline-flex items-center gap-2 text-[12px]">
-                <input type="checkbox" checked={f.required}
-                       onChange={(e) => update(i, { required: e.target.checked })} />
+                <Switch size="sm" checked={f.required} onChange={(v) => update(i, { required: v })} />
                 {t('tenantSettings.cf_required')}
               </label>
             </li>
@@ -671,8 +669,7 @@ function ProductFormTab({ data }: { data: TenantSettingsBundle }) {
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-4">
                 <label className="inline-flex items-center gap-2 text-[12px]">
-                  <input type="checkbox" checked={f.required}
-                         onChange={(e) => update(i, { required: e.target.checked })} />
+                  <Switch size="sm" checked={f.required} onChange={(v) => update(i, { required: v })} />
                   {t('tenantSettings.cf_required')}
                 </label>
                 {f.type === 'imei' && (

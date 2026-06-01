@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Switch } from '@/components/ui/Switch';
 import { Button } from '@/components/ui/Button';
 import { useCreatePromo, useUpdatePromo } from '@/lib/mutations';
 import type { PromoRow } from '@/lib/queries';
@@ -108,8 +109,7 @@ export function CreatePromoModal({ open, onClose, editing }: Props) {
 
         {isEdit && (
           <label className="flex items-center gap-3 text-sm">
-            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)}
-              className="h-4 w-4 rounded border-line text-accent focus:ring-accent" />
+            <Switch checked={active} onChange={setActive} />
             <span>Faol (foydalanuvchilarga ko'rinadi)</span>
           </label>
         )}

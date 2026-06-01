@@ -144,6 +144,13 @@ function personaHome(persona: Persona, locale: string): string {
 function PersonaGuard({ allow, children }: { allow: Persona[]; children: React.ReactNode }) {
   const { i18n } = useTranslation();
   const locale = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
+  const { data: me } = useMe();
+  const storeMe = useSession((s) => s.me);
+  // On a cold reload (e.g. Telegram ⋮ → Reload) the zustand store lags
+  // react-query by one effect tick. resolvePersona() would briefly see me=null,
+  // return 'client', and bounce a real owner to the non-client page. Wait for
+  // the store to catch up before resolving the persona. (#36)
+  if (me && !storeMe) return <LoadingSplash />;
   const persona = useSession((s) => s.resolvePersona());
   if (!allow.includes(persona)) {
     return <Navigate to={personaHome(persona, locale)} replace />;

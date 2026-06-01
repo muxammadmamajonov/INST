@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Plus, Trash2, X } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Switch } from '@/components/ui/Switch';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { EmojiPicker } from '@/components/ui/EmojiPicker';
@@ -255,11 +256,11 @@ function AttrEditor({ field, lng, onChange, onRemove, t }: {
           options={FIELD_TYPES.map((ty) => ({ value: ty, label: t(`platformCatalog.type_${ty}`, ty) }))}
         />
         <label className="inline-flex items-center gap-1.5 text-[12px] font-medium">
-          <input type="checkbox" checked={field.variant} onChange={(e) => onChange({ variant: e.target.checked })} />
+          <Switch size="sm" checked={field.variant} onChange={(v) => onChange({ variant: v })} />
           {t('platformCatalog.variant', 'Variant')}
         </label>
         <label className="inline-flex items-center gap-1.5 text-[12px] font-medium">
-          <input type="checkbox" checked={field.required} onChange={(e) => onChange({ required: e.target.checked })} />
+          <Switch size="sm" checked={field.required} onChange={(v) => onChange({ required: v })} />
           {t('platformCatalog.required', 'Majburiy')}
         </label>
         <Select
@@ -354,7 +355,7 @@ function IdEditor({ field, onChange, onRemove, t }: {
           ]}
         />
         <label className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium">
-          <input type="checkbox" checked={field.required} onChange={(e) => onChange({ required: e.target.checked })} />
+          <Switch size="sm" checked={field.required} onChange={(v) => onChange({ required: v })} />
           {t('platformCatalog.required', 'Majburiy')}
         </label>
         <button type="button" onClick={onRemove} title={t('common.delete', 'O‘chirish')}

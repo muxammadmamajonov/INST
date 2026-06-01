@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, Send } from 'lucide-react';
 import { shareViaTelegram } from '@/lib/telegram';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Switch } from '@/components/ui/Switch';
 import { Button } from '@/components/ui/Button';
 import { PhoneInput, PassportInput, MoneyInput, joinPassport } from '@/components/ui/FormFields';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -315,9 +316,8 @@ function ChannelPrefs({ customerId }: { customerId: string }) {
                          onChange={() => setPrimary(r.channel)} />
                   {t('customers.channelPrimary', 'Asosiy')}
                 </label>
-                <label className="inline-flex cursor-pointer items-center gap-1.5">
-                  <input type="checkbox" checked={r.opted_in}
-                         onChange={() => toggleOptIn(r.channel)} />
+                <label className="inline-flex items-center gap-1.5">
+                  <Switch size="sm" checked={r.opted_in} onChange={() => toggleOptIn(r.channel)} />
                   {t('customers.channelOptIn', 'Yoqilgan')}
                 </label>
               </div>
