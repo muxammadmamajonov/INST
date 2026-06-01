@@ -9,6 +9,8 @@ import { SmartContact, isValidPhone } from '@/components/ui/SmartContact';
 import { api } from '@/lib/api';
 import { BOT_USERNAME } from '@/lib/telegram';
 import { cn } from '@/lib/cn';
+import { money } from '@/lib/format';
+import { usePublicPlans } from '@/lib/queries';
 
 type PlanCode = 'lite' | 'pro' | 'scale';
 
@@ -176,6 +178,15 @@ export default function DemoPage() {
 
 function PlanDetails({ plan, lng }: { plan: PlanCode; lng: 'uz' | 'ru' }) {
   const data = PLAN_INFO[plan][lng];
+  const { data: plans } = usePublicPlans();
+  // The live /plans/public price is the source of truth — keeps the demo panel
+  // from drifting out of sync with real pricing. The hardcoded PLAN_INFO price
+  // is only a fallback (before the fetch resolves, or for contact-sales/custom
+  // plans that have no monthly price).
+  const live = plans?.find((p) => p.code === plan);
+  const showLive = !!live && !live.is_contact_sales && live.price_monthly > 0;
+  const price = showLive ? money(live!.price_monthly) : data.price;
+  const priceUnit = showLive ? (lng === 'ru' ? 'UZS / мес' : 'UZS / oy') : data.priceUnit;
   return (
     <aside className="card sticky top-24 flex h-fit flex-col p-6 sm:p-8">
       <div className="flex items-baseline justify-between">
@@ -184,8 +195,8 @@ function PlanDetails({ plan, lng }: { plan: PlanCode; lng: 'uz' | 'ru' }) {
           <h2 className="mt-1 text-2xl font-semibold tracking-tight">{data.name}</h2>
         </div>
         <div className="text-right">
-          <div className="text-3xl font-semibold tabular-nums">{data.price}</div>
-          <div className="text-[12px] text-muted">{data.priceUnit}</div>
+          <div className="text-3xl font-semibold tabular-nums">{price}</div>
+          <div className="text-[12px] text-muted">{priceUnit}</div>
         </div>
       </div>
       <p className="mt-3 text-sm text-ink-soft">{data.tagline}</p>
