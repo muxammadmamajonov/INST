@@ -8,9 +8,7 @@ import { PublicShell } from '@/components/marketing/PublicLayout';
 import { SmartContact, isValidPhone } from '@/components/ui/SmartContact';
 import { api } from '@/lib/api';
 import { BOT_USERNAME } from '@/lib/telegram';
-import { cn } from '@/lib/cn';
-import { money } from '@/lib/format';
-import { usePublicPlans, type PublicPlan } from '@/lib/queries';
+import { usePublicPlans } from '@/lib/queries';
 
 interface IntentResponse {
   slug: string;
@@ -26,11 +24,10 @@ export default function DemoPage() {
   const [params] = useSearchParams();
   const t = COPY[lng];
 
-  // Plans are the real catalog (GET /plans/public) — never a hardcoded list, so
-  // the demo can't drift from the DB/owner plans. Contact-sales (enterprise) is
-  // excluded: it can't be self-provisioned (route those to "Talk to sales").
-  const { data: allPlans, isLoading: plansLoading } = usePublicPlans();
-  const selectable = (allPlans ?? []).filter((p) => !p.is_contact_sales);
+  // The demo doesn't ask visitors to pick a plan — it provisions a free trial on
+  // the popular plan; they upgrade later (enterprise is contact-sales anyway).
+  // We read the real catalog only to send a valid default plan_code.
+  const { data: allPlans } = usePublicPlans();
 
   const [form, setForm] = useState({
     businessName: '',
@@ -98,8 +95,7 @@ export default function DemoPage() {
           {result ? (
             <SuccessPanel data={result} lng={lng} />
           ) : (
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.2fr_1fr]">
-              {/* Form (LEFT on desktop, top on mobile) */}
+            <div className="mx-auto w-full max-w-xl">
               <form onSubmit={submit} className="card flex flex-col gap-5 p-6 sm:p-8">
                 <Field label={t.fields.businessName} required>
                   <input
@@ -127,30 +123,6 @@ export default function DemoPage() {
                   value={form.contact}
                   onChange={(v) => update('contact', v)}
                 />
-
-                <Field label={t.fields.plan}>
-                  {plansLoading && selectable.length === 0 ? (
-                    <div className="h-10 animate-pulse rounded-xl bg-cream" />
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {selectable.map((p) => (
-                        <button
-                          type="button"
-                          key={p.code}
-                          onClick={() => update('plan', p.code)}
-                          className={cn(
-                            'h-10 rounded-xl border px-3 text-sm font-medium transition',
-                            form.plan === p.code
-                              ? 'border-ink bg-ink text-white'
-                              : 'border-line bg-cream text-ink-soft hover:border-ink/30',
-                          )}
-                        >
-                          {lng === 'ru' ? p.name_ru : p.name_uz}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </Field>
 
                 <label className="mt-2 flex items-start gap-3 text-sm text-ink-soft">
                   <input
@@ -183,72 +155,11 @@ export default function DemoPage() {
                   {t.disclaimer.replace('{{days}}', '14')}
                 </div>
               </form>
-
-              {/* Plan details (RIGHT on desktop, below on mobile) */}
-              <PlanDetails plan={selectable.find((p) => p.code === form.plan)} lng={lng} loading={plansLoading} />
             </div>
           )}
         </Container>
       </section>
     </PublicShell>
-  );
-}
-
-function PlanDetails({ plan, lng, loading }: { plan: PublicPlan | undefined; lng: 'uz' | 'ru'; loading: boolean }) {
-  if (loading || !plan) {
-    return (
-      <aside className="card flex h-fit flex-col gap-4 p-6 sm:p-8">
-        <div className="h-8 w-1/2 animate-pulse rounded bg-cream" />
-        <div className="h-10 w-1/3 animate-pulse rounded bg-cream" />
-        <div className="mt-2 h-24 animate-pulse rounded-xl bg-cream" />
-      </aside>
-    );
-  }
-  const name = lng === 'ru' ? plan.name_ru : plan.name_uz;
-  const desc = lng === 'ru' ? plan.description_ru : plan.description_uz;
-  const fmtLimit = (n: number | null | undefined) => (n == null ? '∞' : new Intl.NumberFormat('uz').format(n));
-  const limits: Array<[string, string]> = [
-    [lng === 'ru' ? 'Активные договоры' : 'Faol shartnomalar', fmtLimit(plan.max_active_installments)],
-    [lng === 'ru' ? 'Сотрудники' : 'Xodimlar', fmtLimit(plan.max_staff)],
-    [lng === 'ru' ? 'Филиалы' : 'Filiallar', fmtLimit(plan.max_branches)],
-  ];
-  const cov = plan.overage?.contract;
-  return (
-    <aside className="card sticky top-24 flex h-fit flex-col p-6 sm:p-8">
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[11px] font-medium uppercase tracking-kicker text-accent">{plan.code.toUpperCase()}</div>
-          <h2 className="mt-1 truncate text-2xl font-semibold tracking-tight">{name}</h2>
-        </div>
-        <div className="shrink-0 text-right">
-          <div className="text-3xl font-semibold tabular-nums">{money(plan.price_monthly)}</div>
-          <div className="text-[12px] text-muted">{lng === 'ru' ? 'UZS / мес' : 'UZS / oy'}</div>
-        </div>
-      </div>
-      {desc && <p className="mt-3 text-sm text-ink-soft">{desc}</p>}
-      {cov?.enabled && (
-        <p className="mt-1 text-[12px] text-muted">
-          {lng === 'ru'
-            ? `Сверх лимита: ${money(cov.price)} сум / договор`
-            : `Limitdan oshsa: ${money(cov.price)} soʻm / shartnoma`}
-        </p>
-      )}
-
-      <ul className="mt-6 space-y-3 text-sm">
-        {limits.map(([label, val]) => (
-          <li key={label} className="flex items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-2 text-ink-soft"><Check size={16} className="shrink-0 text-success" />{label}</span>
-            <span className="font-medium tabular-nums">{val}</span>
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-6 rounded-xl border border-line bg-cream p-4 text-[12px] text-muted">
-        {lng === 'ru'
-          ? '14 дней бесплатно · карта не нужна · отмена в любой момент'
-          : "14 kun bepul · karta talab qilinmaydi · istalgan vaqtda bekor qilasiz"}
-      </div>
-    </aside>
   );
 }
 

@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* cache-bust: 2026-06-02 — force a fresh asset hash so stale/corrupt CDN-cached
+ * stylesheets are bypassed by a new immutable URL. */
+
 /* ---------------------------------------------------------------------------
  * Design tokens — sampled directly from the Muddato mockup.
  * oklch chosen wherever the source bundle used it, so colours stay 1:1.
