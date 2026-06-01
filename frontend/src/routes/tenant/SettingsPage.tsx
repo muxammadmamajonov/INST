@@ -2,12 +2,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowLeft, Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, ChevronRight, CreditCard,
+  Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, CreditCard,
   ExternalLink, FileText, Loader2, MessageSquare, Package, Plus, Send, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { MobileHeader } from '@/components/mobile/primitives';
-import { DesktopActionBar } from '@/components/layout/TopBar';
+import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { PhoneInput, EmailInput, TelegramInput } from '@/components/ui/FormFields';
@@ -29,8 +27,9 @@ import {
 type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm' | 'productForm' | 'contract' | 'risk' | 'sms';
 
 /**
- * Tenant Settings — 4 sub-pages rendered via in-page tabs (not URL sub-routes,
- * so the user can flip between them without page-load).
+ * Tenant Settings — sub-pages addressed via the `?tab=` query param (see
+ * SettingsShell): deep-linkable, refresh-safe, and Back-button aware, while
+ * still swapping in-place without a full page-load.
  *
  *   Profile   — biznes profili (nomi, logo, manzil, ish vaqti, aloqa)
  *   Calc      — bo'lib to'lash standart formulasi + chegaralar
@@ -40,10 +39,8 @@ type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerF
 export default function TenantSettingsPage() {
   const { t } = useTranslation();
   const q = useTenantSettings();
-  // null = the menu list; a key = that sub-page (with a back button).
-  const [tab, setTab] = useState<TabKey | null>(null);
 
-  const tabs: { key: TabKey; label: string; sub: string; icon: typeof Building2 }[] = [
+  const tabs: SettingsTab[] = [
     { key: 'profile',      label: t('tenantSettings.tabProfile'),      sub: t('tenantSettings.subProfile', 'Nom, logo, aloqa'), icon: Building2 },
     { key: 'bot',          label: t('tenantSettings.tabBot'),          sub: t('tenantSettings.subBot', 'Telegram bot'), icon: Bot },
     { key: 'customerForm', label: t('tenantSettings.tabCustomerForm'), sub: t('tenantSettings.subCustomerForm', 'Mijoz formasi maydonlari'), icon: UserPlus },
@@ -55,65 +52,27 @@ export default function TenantSettingsPage() {
     { key: 'contract',     label: t('tenantSettings.tabContract', 'Shartnoma'), sub: t('tenantSettings.subContract', 'Shartnoma shabloni'), icon: FileText },
     { key: 'risk',         label: t('tenantSettings.tabRisk', 'Risk tarmog\'i'), sub: t('tenantSettings.subRisk', 'Risk tarmog\'i'), icon: ShieldCheck },
   ];
-  const current = tabs.find((tt) => tt.key === tab);
 
   return (
-    <>
-      <div className="hidden md:block">
-        <PageHeader
-          kicker={`BUSINESS · ${t('nav.businessSettings').toUpperCase()}`}
-          title={current ? current.label : t('nav.businessSettings')}
-          subtitle={current ? current.sub : t('tenantSettings.subtitle')}
-          actions={<DesktopActionBar />}
-        />
-      </div>
-      <div className="md:hidden">
-        <MobileHeader title={current ? current.label : t('nav.businessSettings')} />
-      </div>
-
-      {/* Menu list (no sub-page selected) — static, always rendered so the page
-          is never blank even if the settings fetch is slow or fails. */}
-      {!tab && (
-        <section className="mx-auto w-full max-w-lg card overflow-hidden p-0">
-          <ul className="divide-y divide-line">
-            {tabs.map((tt) => (
-              <li key={tt.key}>
-                <button onClick={() => setTab(tt.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
-                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><tt.icon size={17} /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{tt.label}</span>
-                    <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
-                  </span>
-                  <ChevronRight size={16} className="text-muted" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* Sub-page with a back button */}
-      {tab && (
-        <div className="mx-auto w-full max-w-3xl">
-          <button onClick={() => setTab(null)} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
-            <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
-          </button>
-          {q.isLoading && <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>}
-          {q.data && (<>
-          {tab === 'profile'      && <ProfileTab data={q.data} />}
-          {tab === 'bot'          && <BotTab data={q.data} />}
-          {tab === 'customerForm' && <CustomerFormTab data={q.data} />}
-          {tab === 'productForm'  && <ProductFormTab data={q.data} />}
-          {tab === 'calc'         && <CalcTab data={q.data} />}
-          {tab === 'payments'     && <PaymentsTab data={q.data} />}
-          {tab === 'reminders'    && <RemindersTab data={q.data} />}
-          {tab === 'sms'          && <SmsTab data={q.data} />}
-          {tab === 'contract'     && <ContractTab data={q.data} />}
-          {tab === 'risk'         && <RiskTab data={q.data} />}
-          </>)}
-        </div>
-      )}
-    </>
+    <SettingsShell title={t('nav.businessSettings')} tabs={tabs} loading={q.isLoading || !q.data}>
+      {(key) => {
+        const data = q.data;
+        if (!data) return null;
+        switch (key as TabKey) {
+          case 'profile':      return <ProfileTab data={data} />;
+          case 'bot':          return <BotTab data={data} />;
+          case 'customerForm': return <CustomerFormTab data={data} />;
+          case 'productForm':  return <ProductFormTab data={data} />;
+          case 'calc':         return <CalcTab data={data} />;
+          case 'payments':     return <PaymentsTab data={data} />;
+          case 'reminders':    return <RemindersTab data={data} />;
+          case 'sms':          return <SmsTab data={data} />;
+          case 'contract':     return <ContractTab data={data} />;
+          case 'risk':         return <RiskTab data={data} />;
+          default:             return null;
+        }
+      }}
+    </SettingsShell>
   );
 }
 

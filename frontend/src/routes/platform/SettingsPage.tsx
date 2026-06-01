@@ -1,17 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, Bell, CheckCircle2, ChevronRight, Coins, ListChecks, Loader2, Megaphone, Plus,
+  Bell, CheckCircle2, Coins, ListChecks, Loader2, Megaphone, Plus,
   ScrollText, Settings as SettingsIcon, Trash2,
 } from 'lucide-react';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { DesktopActionBar } from '@/components/layout/TopBar';
+import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { CardManager, type PayoutCard } from '@/components/ui/CardManager';
 import { TelegramInput } from '@/components/ui/FormFields';
-import { MobileHeader } from '@/components/mobile/primitives';
 import { toast } from '@/lib/feedback';
 import { usePlatformSettings, useOnboardingOptions, type BizType, type HowFoundOption } from '@/lib/queries';
 import { usePutSetting } from '@/lib/mutations';
@@ -20,14 +18,14 @@ import { slugify } from '@/lib/catalogSchema';
 type TabKey = 'defaults' | 'reminders' | 'support' | 'billing' | 'onboarding' | 'terms';
 
 /**
- * Platforma admin · Sozlamalar — menu-list → sub-page (Profile pattern).
- * Each sub-page saves its own group; billing is read-only.
+ * Platforma admin · Sozlamalar — URL-addressable master/detail via SettingsShell
+ * (`?tab=`): deep-linkable, refresh-safe, Back-aware. Each sub-page saves its
+ * own group; billing is read-only.
  */
 export default function PlatformSettingsPage() {
   const { t } = useTranslation();
   const q = usePlatformSettings();
   const put = usePutSetting();
-  const [tab, setTab] = useState<TabKey | null>(null);
   const [saved, setSaved] = useState(false);
 
   const get = (key: string, fallback: unknown = '') => {
@@ -90,7 +88,7 @@ export default function PlatformSettingsPage() {
     }
   };
 
-  const tabs: { key: TabKey; label: string; sub: string; icon: typeof SettingsIcon }[] = [
+  const tabs: SettingsTab[] = [
     { key: 'defaults',  label: t('platformSettings.defaultsTitle'),  sub: t('platformSettings.defaultsHint'),  icon: SettingsIcon },
     { key: 'reminders', label: t('platformSettings.remindersTitle'), sub: t('platformSettings.remindersHint'), icon: Bell },
     { key: 'support',   label: t('platformSettings.supportTitle'),   sub: t('platformSettings.supportHint'),   icon: Megaphone },
@@ -98,54 +96,12 @@ export default function PlatformSettingsPage() {
     { key: 'terms',     label: t('platformSettings.termsTitle', "To'lov siyosati"), sub: t('platformSettings.termsHint', 'Obuna to‘lovi shartlari'), icon: ScrollText },
     { key: 'billing',   label: t('platformSettings.billingTitle'),   sub: t('platformSettings.billingHint'),   icon: Coins },
   ];
-  const current = tabs.find((tt) => tt.key === tab);
 
   return (
-    <>
-      <div className="hidden md:block">
-        <PageHeader
-          kicker={`PLATFORM · ${t('nav.settings').toUpperCase()}`}
-          title={current ? current.label : t('nav.settings')}
-          subtitle={current ? current.sub : t('platformSettings.subtitle')}
-          actions={<DesktopActionBar />}
-        />
-      </div>
-      <div className="md:hidden">
-        <MobileHeader title={current ? current.label : t('nav.settings')} />
-      </div>
-
-      {q.isLoading && (
-        <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>
-      )}
-
-      {/* Menu list */}
-      {!tab && q.data && (
-        <section className="mx-auto w-full max-w-lg card overflow-hidden p-0">
-          <ul className="divide-y divide-line">
-            {tabs.map((tt) => (
-              <li key={tt.key}>
-                <button onClick={() => setTab(tt.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
-                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><tt.icon size={17} /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{tt.label}</span>
-                    <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
-                  </span>
-                  <ChevronRight size={16} className="text-muted" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* Sub-page */}
-      {tab && q.data && (
-        <div className="mx-auto w-full max-w-3xl">
-          <button onClick={() => setTab(null)} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
-            <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
-          </button>
-
-          {tab === 'defaults' && (
+    <SettingsShell title={t('nav.settings')} tabs={tabs} loading={q.isLoading || !q.data}>
+      {(key) => {
+        switch (key as TabKey) {
+          case 'defaults': return (
             <SectionCard icon={<SettingsIcon size={18} />} title={t('platformSettings.defaultsTitle')} hint={t('platformSettings.defaultsHint')}>
               <div className="grid gap-3 md:grid-cols-2">
                 <Field label={t('platformSettings.defaultPlan')}>
@@ -181,9 +137,9 @@ export default function PlatformSettingsPage() {
               </div>
               <SaveBar onSave={() => saveGroup('defaults', defaults)} pending={put.isPending} ok={saved} />
             </SectionCard>
-          )}
+          );
 
-          {tab === 'reminders' && (
+          case 'reminders': return (
             <SectionCard icon={<Bell size={18} />} title={t('platformSettings.remindersTitle')} hint={t('platformSettings.remindersHint')}>
               <Field label={t('platformSettings.beforeDueDays')} hint={t('platformSettings.beforeDueDaysHint')}>
                 <input className={inputCls} value={reminders.before_due_days.join(', ')}
@@ -207,9 +163,9 @@ export default function PlatformSettingsPage() {
               </Field>
               <SaveBar onSave={() => saveGroup('reminders', reminders)} pending={put.isPending} ok={saved} />
             </SectionCard>
-          )}
+          );
 
-          {tab === 'support' && (
+          case 'support': return (
             <SectionCard icon={<Megaphone size={18} />} title={t('platformSettings.supportTitle')} hint={t('platformSettings.supportHint')}>
               <Field label={t('platformSettings.supportUsername')}>
                 <TelegramInput value={support.support_username}
@@ -225,13 +181,13 @@ export default function PlatformSettingsPage() {
               </Field>
               <SaveBar onSave={() => saveGroup('support', support)} pending={put.isPending} ok={saved} />
             </SectionCard>
-          )}
+          );
 
-          {tab === 'onboarding' && <OnboardingTab />}
+          case 'onboarding': return <OnboardingTab />;
 
-          {tab === 'terms' && <PaymentTermsTab />}
+          case 'terms': return <PaymentTermsTab />;
 
-          {tab === 'billing' && (
+          case 'billing': return (
             <div className="space-y-4">
               <SectionCard icon={<Coins size={18} />} title={t('platformSettings.billingTitle')} hint={t('platformSettings.billingHint')}>
                 <KV k={t('platformSettings.baseCurrency')} v="UZS" />
@@ -242,10 +198,12 @@ export default function PlatformSettingsPage() {
               <BillingCardsTab />
               <BillingProvidersTab />
             </div>
-          )}
-        </div>
-      )}
-    </>
+          );
+
+          default: return null;
+        }
+      }}
+    </SettingsShell>
   );
 }
 
