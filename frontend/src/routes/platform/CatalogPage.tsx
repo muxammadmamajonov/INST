@@ -1,17 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, Boxes, ChevronRight, FolderTree, ImageIcon, Loader2, Pencil, Plus, Search, Tag, Trash2,
+  Boxes, ChevronRight, FolderTree, ImageIcon, Loader2, Pencil, Plus, Search, Tag, Trash2,
 } from 'lucide-react';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
 import { Button } from '@/components/ui/Button';
-import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -26,17 +24,14 @@ import {
 import { colorHex, slugify, type AttrField } from '@/lib/catalogSchema';
 import { CategorySchemaModal, type CategoryFull } from './_modals/CategorySchemaModal';
 
-type Section = 'categories' | 'brands' | 'models';
-
 /**
- * Catalog manager — a list/detail (drill-down) layout: a menu of sections
- * (Categories / Brands / Products); tapping one opens its sub-page (card grid
- * + detail popups) with a back button, like Settings/Profile.
+ * Catalog manager — same two-pane master/detail as Settings/Profile
+ * (SettingsShell, ?tab=): the section rail (Categories / Brands / Products)
+ * beside the active section on desktop, drill-in on mobile.
  */
 export default function PlatformCatalogPage() {
   const { t, i18n } = useTranslation();
   const lng = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
-  const [section, setSection] = useState<Section | null>(null);
 
   const cats = useCatalogCategories();
   const catName = (id: string | null | undefined) => {
@@ -44,62 +39,33 @@ export default function PlatformCatalogPage() {
     return c ? (lng === 'ru' ? c.name_ru : c.name_uz) : '—';
   };
 
-  const SECTIONS: { key: Section; label: string; sub: string; icon: typeof FolderTree }[] = [
+  const tabs: SettingsTab[] = [
     { key: 'categories', label: t('platformCatalog.categories', 'Kategoriyalar'), sub: t('platformCatalog.categoriesSub', 'Maydonlar va variantlar sxemasi'), icon: FolderTree },
     { key: 'brands',     label: t('platformCatalog.brands', 'Brendlar'),          sub: t('platformCatalog.brandsSub', 'Brendlar va ularning kategoriyalari'), icon: Tag },
     { key: 'models',     label: t('platformCatalog.models', 'Mahsulotlar'),        sub: t('platformCatalog.modelsSub', 'Modellar — kategoriya va brend bo‘yicha'), icon: Boxes },
   ];
-  const current = SECTIONS.find((s) => s.key === section);
 
   return (
-    <>
-      <div className="hidden md:block">
-        <PageHeader kicker={`PLATFORM · ${t('nav.catalog').toUpperCase()}`}
-                    title={current ? current.label : t('nav.catalog')}
-                    subtitle={current ? current.sub : t('platformCatalog.subtitle')}
-                    actions={<DesktopActionBar />} />
-      </div>
-      <div className="md:hidden"><MobileHeader title={current ? current.label : t('nav.catalog')} /></div>
-
-      {/* Menu list */}
-      {!section && (
-        <section className="mx-auto w-full max-w-lg card overflow-hidden p-0">
-          <ul className="divide-y divide-line">
-            {SECTIONS.map((s) => (
-              <li key={s.key}>
-                <button onClick={() => setSection(s.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
-                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><s.icon size={17} /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{s.label}</span>
-                    <span className="block truncate text-[12px] text-muted">{s.sub}</span>
-                  </span>
-                  <ChevronRight size={16} className="text-muted" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* Sub-page */}
-      {section === 'categories' && <CategoriesTab cats={cats} lng={lng} onBack={() => setSection(null)} />}
-      {section === 'brands' && <BrandsTab cats={cats} lng={lng} catName={catName} onBack={() => setSection(null)} />}
-      {section === 'models' && <ModelsTab cats={cats} lng={lng} catName={catName} onBack={() => setSection(null)} />}
-    </>
+    <SettingsShell title={t('nav.catalog')} tabs={tabs}>
+      {(key) => {
+        switch (key) {
+          case 'categories': return <CategoriesTab cats={cats} lng={lng} />;
+          case 'brands':     return <BrandsTab cats={cats} lng={lng} catName={catName} />;
+          case 'models':     return <ModelsTab cats={cats} lng={lng} catName={catName} />;
+          default:           return null;
+        }
+      }}
+    </SettingsShell>
   );
 }
 
 // ── shared list primitives ───────────────────────────────────────────────────
 
-/** Sub-page top bar: back button (left) + the Add action button (right), on one
- *  line — like the Settings/Profile sub-pages. */
-function SubHeader({ onBack, onAdd, addLabel }: { onBack: () => void; onAdd: () => void; addLabel: string }) {
-  const { t } = useTranslation();
+/** Sub-page action bar: the Add button, right-aligned. Back/navigation is
+ *  handled by the SettingsShell breadcrumb (desktop) / header (mobile). */
+function SubHeader({ onAdd, addLabel }: { onAdd: () => void; addLabel: string }) {
   return (
-    <div className="mb-4 flex items-center justify-between gap-3">
-      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
-        <ArrowLeft size={16} /> {t('common.back', 'Orqaga')}
-      </button>
+    <div className="mb-4 flex items-center justify-end gap-3">
       <Button variant="primary" size="sm" onClick={onAdd}>
         <Plus size={15} /> {addLabel}
       </Button>
@@ -167,7 +133,7 @@ async function confirmDelete(t: ReturnType<typeof useTranslation>['t'], run: () 
 
 // ── Categories ─────────────────────────────────────────────────────────────
 
-function CategoriesTab({ cats, lng, onBack }: { cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; onBack: () => void }) {
+function CategoriesTab({ cats, lng }: { cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru' }) {
   const { t } = useTranslation();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<CategoryFull | null>(null);
@@ -187,7 +153,7 @@ function CategoriesTab({ cats, lng, onBack }: { cats: ReturnType<typeof useCatal
 
   return (
     <>
-      <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newCategory')} />
+      <SubHeader onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newCategory')} />
       <SearchInput value={q} onChange={setQ} className="mb-3" placeholder={t('platformCatalog.searchCategories', 'Kategoriya qidirish…') ?? ''} />
       <ItemList loading={cats.isLoading} empty={filtered.length === 0} emptyText={t('platformCatalog.noCategories')}>
         {filtered.map((c) => (
@@ -238,8 +204,8 @@ function CategoriesTab({ cats, lng, onBack }: { cats: ReturnType<typeof useCatal
 
 // ── Brands ───────────────────────────────────────────────────────────────────
 
-function BrandsTab({ cats, lng, catName, onBack }: {
-  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string; onBack: () => void;
+function BrandsTab({ cats, lng, catName }: {
+  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string;
 }) {
   const { t } = useTranslation();
   const brands = useAllCatalogBrands();
@@ -253,7 +219,7 @@ function BrandsTab({ cats, lng, catName, onBack }: {
 
   return (
     <>
-      <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')} />
+      <SubHeader onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')} />
       <SearchInput value={q} onChange={setQ} className="mb-3" placeholder={t('platformCatalog.searchBrands', 'Brend qidirish…') ?? ''} />
       <ItemList loading={brands.isLoading} empty={filtered.length === 0} emptyText={t('platformCatalog.noBrands')}>
         {filtered.map((b) => (
@@ -344,8 +310,8 @@ function BrandModal({ open, onClose, editing, cats, lng }: {
 
 // ── Models (Products) ──────────────────────────────────────────────────────
 
-function ModelsTab({ cats, lng, catName, onBack }: {
-  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string; onBack: () => void;
+function ModelsTab({ cats, lng, catName }: {
+  cats: ReturnType<typeof useCatalogCategories>; lng: 'uz' | 'ru'; catName: (id: string | null | undefined) => string;
 }) {
   const { t } = useTranslation();
   const brands = useAllCatalogBrands();
@@ -371,7 +337,7 @@ function ModelsTab({ cats, lng, catName, onBack }: {
 
   return (
     <>
-      <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newModel')} />
+      <SubHeader onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newModel')} />
       <div className="mb-4 flex justify-end">
         <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
       </div>

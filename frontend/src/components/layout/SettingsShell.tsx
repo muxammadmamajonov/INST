@@ -22,6 +22,12 @@ interface Props {
   children: (activeKey: string) => ReactNode;
   /** Show a loading card in the detail pane (the rail/list stay visible). */
   loading?: boolean;
+  /** Optional block above the rail (desktop) / above the menu list (mobile) —
+   *  e.g. a profile summary card. */
+  railTop?: ReactNode;
+  /** Optional block below the rail (desktop) / below the menu list (mobile) —
+   *  e.g. a logout button. */
+  footer?: ReactNode;
 }
 
 /**
@@ -41,7 +47,7 @@ interface Props {
  * never blank even while the settings bundle is still loading or errored — only
  * the detail pane shows the loading card.
  */
-export function SettingsShell({ title, tabs, children, loading }: Props) {
+export function SettingsShell({ title, tabs, children, loading, railTop, footer }: Props) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
 
@@ -84,7 +90,9 @@ export function SettingsShell({ title, tabs, children, loading }: Props) {
 
       {/* ── Desktop: persistent two-pane master-detail ─────────────────── */}
       <div className="hidden gap-6 md:grid md:grid-cols-[264px_minmax(0,1fr)]">
-        <nav aria-label={title} className="card sticky top-6 h-max overflow-hidden p-0">
+        <div className="sticky top-6 flex h-max flex-col gap-4">
+        {railTop}
+        <nav aria-label={title} className="card overflow-hidden p-0">
           <ul className="divide-y divide-line">
             {tabs.map((tt) => {
               const active = tt.key === desktopKey;
@@ -114,6 +122,8 @@ export function SettingsShell({ title, tabs, children, loading }: Props) {
             })}
           </ul>
         </nav>
+        {footer}
+        </div>
 
         <div className="min-w-0">
           <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-1.5 text-[13px] text-muted">
@@ -132,22 +142,26 @@ export function SettingsShell({ title, tabs, children, loading }: Props) {
       {/* ── Mobile: drill-in list → detail ─────────────────────────────── */}
       <div className="md:hidden">
         {!selected && (
-          <section className="card overflow-hidden p-0">
-            <ul className="divide-y divide-line">
-              {tabs.map((tt) => (
-                <li key={tt.key}>
-                  <button onClick={() => open(tt.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
-                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><tt.icon size={17} /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{tt.label}</span>
-                      <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
-                    </span>
-                    <ChevronRight size={16} className="text-muted" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <div className="space-y-4">
+            {railTop}
+            <section className="card overflow-hidden p-0">
+              <ul className="divide-y divide-line">
+                {tabs.map((tt) => (
+                  <li key={tt.key}>
+                    <button onClick={() => open(tt.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
+                      <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><tt.icon size={17} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{tt.label}</span>
+                        <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
+                      </span>
+                      <ChevronRight size={16} className="text-muted" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            {footer}
+          </div>
         )}
         {selected && detail(selected)}
       </div>
