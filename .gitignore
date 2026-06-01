@@ -63,3 +63,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 .clauge-worktrees/
+
+# Local Claude Code tooling (skills, launch config) — machine-local, not app code
+.claude/
