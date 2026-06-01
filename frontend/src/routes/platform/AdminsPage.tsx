@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link2, ShieldCheck } from 'lucide-react';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
-import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
@@ -32,19 +30,14 @@ export default function PlatformAdminsPage() {
 
   return (
     <>
-      <div className="hidden md:block">
-        <PageHeader
-          kicker={`PLATFORM · ${t('nav.admins').toUpperCase()}`}
-          title={t('nav.admins')}
-          subtitle={t('platformAdmins.subtitle', { count: rows.length })}
-          actions={canManage ? (
-            <DesktopActionBar>
-              <Button variant="primary" size="md" onClick={() => setLinkOpen(true)}>
-                <Link2 size={16} /> {t('platformAdmins.inviteLink', 'Havola yaratish')}
-              </Button>
-            </DesktopActionBar>
-          ) : undefined}
-        />
+      {/* #40: title + action on one row (button no longer dangles below the title). */}
+      <div className="mb-6 hidden items-center justify-between gap-4 md:flex">
+        <h1 className="text-[28px] font-semibold leading-none tracking-tight md:text-[34px]">{t('nav.admins')}</h1>
+        {canManage && (
+          <Button variant="primary" size="md" onClick={() => setLinkOpen(true)}>
+            <Link2 size={16} /> {t('platformAdmins.inviteLink', 'Havola yaratish')}
+          </Button>
+        )}
       </div>
       <div className="md:hidden">
         <MobileHeader title={t('nav.admins')} subtitle={t('platformAdmins.subtitle', { count: rows.length })} onAdd={canManage ? () => setLinkOpen(true) : undefined} addLabel={t('platformAdmins.inviteLink', 'Havola yaratish')} />

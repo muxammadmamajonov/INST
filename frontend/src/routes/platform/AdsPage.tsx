@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Megaphone, Plus } from 'lucide-react';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
-import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Badge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
@@ -36,19 +34,12 @@ export default function PlatformAdsPage() {
 
   return (
     <>
-      <div className="hidden md:block">
-        <PageHeader
-          kicker={`PLATFORM · ${t('nav.ads').toUpperCase()}`}
-          title={t('nav.ads')}
-          subtitle={t('platformAds.subtitle', { count: rows.length })}
-          actions={
-            <DesktopActionBar>
-              <Button variant="primary" size="md" onClick={() => setOpen(true)}>
-                <Plus size={16} /> {t('platformAds.newCampaign')}
-              </Button>
-            </DesktopActionBar>
-          }
-        />
+      {/* #40: title + action on one row (button no longer dangles below the title). */}
+      <div className="mb-6 hidden items-center justify-between gap-4 md:flex">
+        <h1 className="text-[28px] font-semibold leading-none tracking-tight md:text-[34px]">{t('nav.ads')}</h1>
+        <Button variant="primary" size="md" onClick={() => setOpen(true)}>
+          <Plus size={16} /> {t('platformAds.newCampaign')}
+        </Button>
       </div>
       <div className="md:hidden">
         <MobileHeader title={t('nav.ads')} subtitle={t('platformAds.subtitle', { count: rows.length })} onAdd={() => setOpen(true)} addLabel={t('platformAds.newCampaign')} />

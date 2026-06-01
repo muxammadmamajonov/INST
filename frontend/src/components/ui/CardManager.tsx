@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +23,17 @@ export interface PayoutCard {
 const onlyDigits = (s: string) => s.replace(/\D/g, '');
 const groups = (digits: string) => digits.replace(/(.{4})/g, '$1 ').trim();
 const rid = () => Math.random().toString(36).slice(2, 10);
+
+/** Drop cards with a duplicate full PAN (keep the first). (#45) */
+const dedupeCards = (list: PayoutCard[]): PayoutCard[] => {
+  const seen = new Set<string>();
+  return list.filter((c) => {
+    const key = onlyDigits(c.number);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
 
 // Local prefix detection — used only as an offline fallback for the scheme.
 function localScheme(digits: string): string | null {
@@ -221,13 +232,22 @@ export function CardManager({ cards, onChange, title }: Props) {
 
   const remove = (id: string) => onChange(cards.filter((c) => c.id !== id));
 
+  // #45: clean out any duplicate cards (same PAN) saved before dedup existed, so
+  // the list never shows a card twice. Converges (no-op once deduped).
+  useEffect(() => {
+    const d = dedupeCards(cards);
+    if (d.length !== cards.length) onChange(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards]);
+  const shown = dedupeCards(cards);
+
   return (
     <div className="space-y-4">
       {title && <div className="text-[11px] uppercase tracking-wider text-muted">{title}</div>}
 
-      {cards.length > 0 && (
+      {shown.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2">
-          {cards.map((c) => <BankCard key={c.id} card={c} onDelete={() => remove(c.id)} />)}
+          {shown.map((c) => <BankCard key={c.id} card={c} onDelete={() => remove(c.id)} />)}
         </div>
       )}
 
@@ -245,6 +265,10 @@ export function CardManager({ cards, onChange, title }: Props) {
           </div>
           <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
                  className={inputCls} placeholder={t('cards.holder', 'Karta egasi')} autoComplete="off" />
+          {/* #45: bank is auto-filled from the BIN lookup when known, but always
+              editable — binlist often has no Uzbek-bank record, so don't leave it blank. */}
+          <input value={bank ?? ''} onChange={(e) => setBank(e.target.value)}
+                 className={inputCls} placeholder={t('cards.bank', 'Bank nomi')} autoComplete="off" />
           {isDup && (
             <p className="text-[12px] font-medium text-danger">
               {t('cards.duplicate', 'Bu karta allaqachon qo‘shilgan')}

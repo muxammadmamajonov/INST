@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, CreditCard,
-  ExternalLink, FileText, Loader2, MessageSquare, Package, Plus, Send, ShieldCheck, Trash2, UserPlus,
+  ExternalLink, FileText, Loader2, MessageSquare, Package, Plus, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
 import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
 import { Button } from '@/components/ui/Button';
@@ -905,17 +905,27 @@ function PaymentsTab({ data }: { data: TenantSettingsBundle }) {
   return (
     <SectionLayout title={t('tenantSettings.paymentsTitle')} hint={t('tenantSettings.paymentsHint')}>
       <div className="mb-4 grid gap-2 md:grid-cols-3 lg:grid-cols-5">
-        {(['cash', 'card', 'transfer', 'click', 'payme'] as const).map((k) => (
-          <label key={k} className={cn(
-            'flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm transition',
-            f.payment_methods[k]
-              ? 'border-accent bg-[color:var(--c-accent-soft)] text-ink'
-              : 'border-line bg-cream text-ink-soft hover:border-ink/20',
-          )}>
-            <span className="font-medium">{t(`tenantSettings.pm_${k}`)}</span>
-            <input type="checkbox" checked={!!f.payment_methods[k]} onChange={() => toggle(k)} />
-          </label>
-        ))}
+        {(['cash', 'card', 'transfer', 'click', 'payme'] as const).map((k) => {
+          const on = !!f.payment_methods[k];
+          return (
+            <button
+              key={k} type="button" role="switch" aria-checked={on}
+              onClick={() => toggle(k)}
+              className={cn(
+                'flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm transition',
+                on ? 'border-accent bg-[color:var(--c-accent-soft)] text-ink'
+                   : 'border-line bg-cream text-ink-soft hover:border-ink/20',
+              )}
+            >
+              <span className="font-medium">{t(`tenantSettings.pm_${k}`)}</span>
+              <span className={cn('relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition',
+                                  on ? 'bg-accent' : 'bg-line')}>
+                <span className={cn('inline-block h-5 w-5 transform rounded-full bg-white shadow transition',
+                                    on ? 'translate-x-[22px]' : 'translate-x-0.5')} />
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {f.payment_methods.click && (
@@ -960,12 +970,8 @@ function PaymentsTab({ data }: { data: TenantSettingsBundle }) {
               onChange={(cards) => setF({ ...f, payment_methods: { ...f.payment_methods, cards } })}
             />
           </div>
-          <Field label={t('tenantSettings.cardInstructions')} hint={t('tenantSettings.cardInstructionsHint')}>
-            <textarea className={inputCls + ' mt-2 min-h-[90px] resize-y py-2'}
-                      value={f.card_payment_instructions ?? ''}
-                      onChange={(e) => setF({ ...f, card_payment_instructions: e.target.value })}
-                      placeholder="Qo‘shimcha izoh (ixtiyoriy)" />
-          </Field>
+          {/* #49: no free-text instructions — payers get a standard bilingual
+              note + the receiving cards; tenants don't author it per-language. */}
         </>
       )}
 
@@ -982,13 +988,11 @@ function RemindersTab({ data }: { data: TenantSettingsBundle }) {
   const [f, setF] = useState(data.reminders);
   const [ok, setOk] = useState(false);
 
-  const tpl = (key: string) => f.reminder_templates[key] ?? '';
-  const setTpl = (key: string, v: string) =>
-    setF({ ...f, reminder_templates: { ...f.reminder_templates, [key]: v } });
-
   const save = async () => {
     setOk(false);
-    await patch.mutateAsync({ reminders: f });
+    // #51: clear any per-tenant template overrides — reminders use the built-in
+    // bilingual (uz/ru) texts, so a tenant never hardcodes a single language.
+    await patch.mutateAsync({ reminders: { ...f, reminder_templates: {} } });
     setOk(true); setTimeout(() => setOk(false), 2500);
   };
 
@@ -1029,92 +1033,14 @@ function RemindersTab({ data }: { data: TenantSettingsBundle }) {
         </Field>
       </div>
 
-      <div className="mt-6 space-y-4">
-        <div className="text-[11px] uppercase tracking-wider text-muted">{t('tenantSettings.templatesTitle')}</div>
-        <p className="text-[12px] text-muted">{t('tenantSettings.templatesHint')}</p>
-        <PlaceholderHint />
-        <TplField tplKey="before_due"          label={t('tenantSettings.tpl_before_due')}  value={tpl('before_due')}          override={f.reminder_templates['before_due']}          onChange={(v) => setTpl('before_due', v)} />
-        <TplField tplKey="due_today"           label={t('tenantSettings.tpl_due_today')}   value={tpl('due_today')}           override={f.reminder_templates['due_today']}           onChange={(v) => setTpl('due_today', v)} />
-        <TplField tplKey="overdue"             label={t('tenantSettings.tpl_overdue')}     value={tpl('overdue')}             override={f.reminder_templates['overdue']}             onChange={(v) => setTpl('overdue', v)} />
-        <TplField tplKey="owner_overdue_alert" label={t('tenantSettings.tpl_owner_alert')} value={tpl('owner_overdue_alert')} override={f.reminder_templates['owner_overdue_alert']} onChange={(v) => setTpl('owner_overdue_alert', v)} />
+      <div className="mt-6 rounded-xl border border-line bg-cream/60 px-4 py-3 text-[12px] text-ink-soft">
+        {t('tenantSettings.templatesBuiltin', "Eslatma matnlari tayyor (o'zbek + rus) — avtomatik tarjima qilinadi. Alohida yozish shart emas.")}
       </div>
 
       <HolidaysList />
 
       <SaveBar onSave={save} pending={patch.isPending} ok={ok} />
     </SectionLayout>
-  );
-}
-
-function PlaceholderHint() {
-  return (
-    <div className="rounded-xl border border-line bg-cream/60 px-3 py-2 text-[11px] text-ink-soft">
-      <div className="font-medium text-ink">Placeholder'lar:</div>
-      <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono">
-        <span>{'{customer_name}'}</span>
-        <span>{'{amount}'}</span>
-        <span>{'{due_date}'}</span>
-        <span>{'{contract_number}'}</span>
-        <span>{'{remaining}'}</span>
-        <span>{'{days_overdue}'}</span>
-      </div>
-    </div>
-  );
-}
-
-function TplField({
-  tplKey, label, value, override, onChange,
-}: {
-  tplKey: 'before_due' | 'due_today' | 'overdue' | 'owner_overdue_alert';
-  label: string; value: string; override: string | undefined;
-  onChange: (v: string) => void;
-}) {
-  const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null);
-
-  const onTest = async () => {
-    setSending(true);
-    setResult(null);
-    try {
-      const { data } = await api.post<{ sent: boolean; rendered: string }>(
-        '/tenant/settings/reminders/test',
-        { template_key: tplKey, template_override: override },
-      );
-      setResult({
-        ok: data.sent,
-        msg: data.sent ? 'Telegram\'ga yuborildi' : 'Yuborilmadi (Telegram ID yo\'q yoki xato)',
-      });
-    } catch (err) {
-      const e = err as { response?: { data?: { detail?: string } }; message?: string };
-      setResult({ ok: false, msg: e.response?.data?.detail ?? e.message ?? 'failed' });
-    } finally {
-      setSending(false);
-      if (result?.ok !== false) setTimeout(() => setResult(null), 4000);
-    }
-  };
-
-  return (
-    <Field label={label}>
-      <textarea className={inputCls + ' min-h-[60px] resize-y py-2 font-mono text-[12px]'}
-                value={value} onChange={(e) => onChange(e.target.value)} />
-      <div className="mt-1.5 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onTest}
-          disabled={sending}
-          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-accent hover:underline disabled:opacity-50"
-        >
-          {sending ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
-          Telegram'ga test yuborish
-        </button>
-        {result && (
-          <span className={cn(
-            'text-[11px]',
-            result.ok ? 'text-success' : 'text-danger',
-          )}>{result.msg}</span>
-        )}
-      </div>
-    </Field>
   );
 }
 

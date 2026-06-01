@@ -7,7 +7,6 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { SkeletonList } from '@/components/ui/Skeleton';
-import { DesktopActionBar } from '@/components/layout/TopBar';
 import {
   FilterButton, FilterDrawer, RadioGroup, DateRangeGroup,
   matchesDatePreset, type DatePreset,
@@ -61,23 +60,20 @@ export default function PlatformTenantsPage() {
           kicker={`PLATFORM · ${t('nav.tenants').toUpperCase()}`}
           title={t('nav.tenants')}
           subtitle={t('platformTenants.subtitle', { count: total })}
-          actions={
-            <DesktopActionBar>
-              <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
-                <Plus size={16} /> {t('platformTenants.newTenant')}
-              </Button>
-            </DesktopActionBar>
-          }
         />
       </div>
       <div className="md:hidden">
         <MobileHeader title={t('nav.tenants')} onAdd={() => setCreateOpen(true)} addLabel={t('platformTenants.newTenant')} />
       </div>
 
+      {/* #40: search + filter + New on one row (button no longer dangling below the title). */}
       <div className="mb-4 flex items-center gap-2">
         <SearchInput value={q} onChange={setQ} className="flex-1"
           placeholder={t('platformTenants.searchPh', { defaultValue: 'Nomi, slug yoki telefon…' })} />
         <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
+        <Button variant="primary" size="md" onClick={() => setCreateOpen(true)} className="hidden md:inline-flex">
+          <Plus size={16} /> {t('platformTenants.newTenant')}
+        </Button>
       </div>
 
       <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)}
