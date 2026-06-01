@@ -314,11 +314,13 @@ export function Pricing({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?:
             const cov = p.overage?.contract;
             return (
               <article key={p.code} className={cn(
-                'flex flex-col rounded-card border p-6 shadow-card',
+                'relative flex flex-col rounded-card border p-6 shadow-card',
                 popular ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink',
               )}>
                 {popular && (
-                  <div className="mb-2 inline-flex w-fit rounded-pill bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  // Overhang ribbon (out of normal flow) so the plan name still
+                  // starts on the same line as the other cards' names. (#-landing)
+                  <div className="absolute -top-3 left-1/2 inline-flex -translate-x-1/2 whitespace-nowrap rounded-pill bg-accent px-3 py-0.5 text-[11px] font-semibold text-white shadow-sm">
                     {lng === 'ru' ? 'Самый популярный' : 'Eng ommabop'}
                   </div>
                 )}
