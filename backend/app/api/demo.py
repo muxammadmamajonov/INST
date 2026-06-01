@@ -36,7 +36,10 @@ class DemoIntentRequest(BaseModel):
     business_name: str = Field(min_length=2, max_length=120)
     owner_name: str = Field(min_length=2, max_length=80)
     phone: str = Field(min_length=4, max_length=32)
-    plan_code: str = Field(default="lite", pattern="^(lite|pro|scale)$")
+    # Any real plan code from the catalog (starter/business/pro/flex/…); the demo
+    # form sends the code from GET /plans/public. Kept loose on purpose so it
+    # never 422s when the catalog changes — provisioning falls back if unknown.
+    plan_code: str = Field(default="", max_length=40)
     locale: str = Field(default="uz", pattern="^(uz|ru)$")
     referrer: str | None = Field(default=None, max_length=120)
 

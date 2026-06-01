@@ -258,7 +258,9 @@ class ProvisionTrialRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
     # The plan the owner is interested in (stored for sales follow-up). The
     # trial itself is always a 14-day trial regardless.
-    plan_code: str | None = Field(default=None, pattern="^(lite|pro|custom|scale)$")
+    # Stored as the owner's interested plan (real catalog code from /plans/public).
+    # Loose validation so a new/renamed plan never 422s the wizard.
+    plan_code: str | None = Field(default=None, max_length=40)
     locale: str = Field(default="uz", pattern="^(uz|ru)$")
     # Onboarding wizard — segment + acquisition attribution.
     business_type: str | None = Field(default=None, max_length=48)
