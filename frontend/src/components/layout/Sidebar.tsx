@@ -1,11 +1,8 @@
 import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
-import { ChevronRight, Lock, LogOut, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Lock, type LucideIcon } from 'lucide-react';
 import { Logo } from './Logo';
 import { Avatar } from '@/components/ui/Avatar';
 import { cn } from '@/lib/cn';
-import { logout } from '@/lib/auth';
-import { isInsideTelegramClient } from '@/lib/telegram';
 
 export interface SidebarItem {
   key: string;
@@ -27,7 +24,6 @@ interface Props {
 export function Sidebar({ items, contextCard }: Props) {
   const { locale } = useParams();
   const { pathname } = useLocation();
-  const { t } = useTranslation();
 
   // The logo inside a dashboard shell points to the persona's home (first nav
   // item). On the active page it's a no-op so it never bumps to the landing.
@@ -81,20 +77,6 @@ export function Sidebar({ items, contextCard }: Props) {
         </ul>
       </nav>
 
-      {/* Logout — always reachable on desktop (outside Telegram, where initData
-          would just re-log the user in). User identity itself lives on /profile. */}
-      {!isInsideTelegramClient() && (
-        <div className="border-t border-line px-3 py-3">
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-[14px] font-medium text-ink-soft transition hover:bg-ink/5 hover:text-ink"
-          >
-            <LogOut size={18} />
-            <span>{t('common.logout')}</span>
-          </button>
-        </div>
-      )}
     </aside>
   );
 }

@@ -203,6 +203,11 @@ export function usePublicPlans() {
     queryKey: ['public', 'plans'],
     queryFn: async () => (await api.get<{ items: PublicPlan[] }>('/plans/public')).data.items,
     staleTime: 5 * 60_000,
+    // The global default is retry:false, but this is the public landing's
+    // pricing — a single slow/cold-start hiccup must not strand the page on
+    // "Tariflarni yuklab bo'lmadi". Retry a few times with backoff.
+    retry: 3,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
   });
 }
 

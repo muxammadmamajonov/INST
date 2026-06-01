@@ -52,6 +52,9 @@ export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
         </nav>
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           <LocaleToggle />
+          <Link to="/auth/login" className="hidden sm:inline-flex h-10 items-center px-3 text-sm font-medium text-ink-soft hover:text-ink">
+            {lng === 'ru' ? 'Войти' : 'Kirish'}
+          </Link>
           {/* Persistent primary CTA — keeps the convert action visible on scroll. */}
           <Link
             to={`/${lng}/demo`}
@@ -110,6 +113,13 @@ function MobileDrawer({ lng, onClose }: { lng: 'uz' | 'ru'; onClose: () => void 
               {NAV_LABEL[lng][n.key]}
             </a>
           ))}
+          <Link
+            to="/auth/login"
+            onClick={onClose}
+            className="rounded-xl px-3 py-3 text-base font-medium text-ink-soft hover:bg-ink/5"
+          >
+            {lng === 'ru' ? 'Войти' : 'Kirish'}
+          </Link>
           <Link
             to={`/${lng}/demo`}
             onClick={onClose}
