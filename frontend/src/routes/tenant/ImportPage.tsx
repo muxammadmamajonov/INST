@@ -134,7 +134,9 @@ export default function ImportPage() {
             <FileUp size={28} className="text-muted" />
             <div className="text-sm">{t('import.dropHint', 'Faylni tanlash uchun bosing')}</div>
             <div className="text-[12px] text-muted">.xlsx · .csv · max 5MB</div>
-            <input type="file" accept=".xlsx,.csv" className="hidden"
+            <input type="file"
+                   accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+                   className="hidden"
                    onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); }} />
           </label>
           {busy && <div className="mt-3 flex items-center gap-2 text-sm text-muted"><Loader2 size={14} className="animate-spin" /> {t('common.loading')}</div>}

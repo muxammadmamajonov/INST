@@ -155,18 +155,17 @@ export function CategorySchemaModal({ open, onClose, editing }: {
 
         {/* ── Business types (segment tags) ───────────────────────────── */}
         <div>
-          <div className="mb-1.5 text-[12px] uppercase tracking-wider text-muted">
-            {t('platformCatalog.bizTypes', 'Biznes turlari')}
+          <div className="mb-1.5 text-[12px] text-muted">
+            <span className="font-medium uppercase tracking-wider text-ink-soft">{t('platformCatalog.bizTypes', 'Biznes turlari')}</span>
+            {' · '}
+            {t('platformCatalog.bizTypesHintShort', 'bo‘sh = barchaga')}
           </div>
-          <p className="mb-2 text-[12px] text-muted">
-            {t('platformCatalog.bizTypesHint', 'Bu toifa qaysi biznes turlariga ko‘rinadi. Bo‘sh = barchaga.')}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1">
             {(options.data?.business_types ?? []).map((bt) => (
               <button key={bt.slug} type="button" onClick={() => toggleBizType(bt.slug)}
-                      className={cn('inline-flex items-center gap-1.5 rounded-pill border px-3 py-1.5 text-[12px] transition',
+                      className={cn('inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-[12px] transition',
                         bizTypes.includes(bt.slug) ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:border-ink/30')}>
-                <span>{bt.emoji ?? '📦'}</span>{lng === 'ru' ? bt.name_ru : bt.name_uz}
+                <span className="text-[11px]">{bt.emoji ?? '📦'}</span>{lng === 'ru' ? bt.name_ru : bt.name_uz}
               </button>
             ))}
           </div>

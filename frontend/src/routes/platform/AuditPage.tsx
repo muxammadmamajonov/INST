@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileClock, Lock } from 'lucide-react';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { FileClock } from 'lucide-react';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
 import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
@@ -44,9 +43,23 @@ export default function PlatformAuditPage() {
   const activeFilters = actions.length + tenantIds.length + (from || to ? 1 : 0);
   const clearFilters = () => { setActions([]); setTenantIds([]); setFrom(''); setTo(''); };
 
-  const filterBar = (
-    <div className="flex justify-end">
-      <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
+  const filterBtn = <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />;
+
+  return (
+    <>
+      {/* Desktop: title + filter on one row (no boxed filter bar, no append-only badge) */}
+      <div className="mb-6 hidden items-center justify-between gap-4 md:flex">
+        <h1 className="text-[28px] font-semibold leading-none tracking-tight md:text-[34px]">{t('nav.audit')}</h1>
+        {filterBtn}
+      </div>
+      <div className="md:hidden">
+        <MobileHeader
+          title={t('nav.audit')}
+          subtitle={t('audit.showing', { shown: rows.length, total: q.data?.total ?? 0, defaultValue: "{{total}} ta yozuv · {{shown}} tasi ko'rsatildi" })}
+          action={filterBtn}
+        />
+      </div>
+
       <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)} onClear={clearFilters}>
         <CheckGroup label={t('audit.colAction', 'Amal')} value={actions} onChange={setActions} options={actionOptions} />
         <CheckGroup label={t('audit.tenant', 'Tenant')} value={tenantIds} onChange={setTenantIds} options={tenantOptions} />
@@ -56,30 +69,6 @@ export default function PlatformAuditPage() {
                            onChange={(r) => { setFrom(r.from); setTo(r.to); }} />
         </div>
       </FilterDrawer>
-    </div>
-  );
-
-  return (
-    <>
-      <div className="hidden md:block">
-        <PageHeader
-          kicker={`PLATFORM · ${t('nav.audit').toUpperCase()}`}
-          title={t('nav.audit')}
-          subtitle={t('audit.showing', { shown: rows.length, total: q.data?.total ?? 0, defaultValue: "{{total}} ta yozuv · {{shown}} tasi ko'rsatildi" })}
-          actions={
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-muted">
-              <Lock size={13} /> {t('audit.appendOnly', "Faqat qo'shiladi · o'zgartirib bo'lmaydi")}
-            </span>
-          }
-        />
-      </div>
-      <div className="md:hidden">
-        <MobileHeader
-          title={t('nav.audit')}
-          subtitle={t('audit.showing', { shown: rows.length, total: q.data?.total ?? 0, defaultValue: "{{total}} ta yozuv · {{shown}} tasi ko'rsatildi" })}
-        />
-      </div>
-      <div className="mb-4 rounded-card border border-line bg-surface p-3 md:p-4">{filterBar}</div>
 
       {q.isLoading ? (
         <SkeletonList rows={8} />

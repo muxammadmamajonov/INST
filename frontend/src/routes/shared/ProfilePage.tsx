@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
-  CheckCircle2, ChevronRight, Globe, HelpCircle, Loader2, LogOut, Mail, Phone,
+  CheckCircle2, ChevronRight, Globe, HelpCircle, Loader2, LogOut, Mail,
   Send, User as UserIcon, ArrowLeft, Check,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -102,7 +102,7 @@ export default function ProfilePage() {
           <LanguageView current={(me?.locale ?? 'uz') as 'uz' | 'ru'} onPick={pickLanguage} onBack={() => setView('menu')} t={t} />
         )}
         {view === 'help' && (
-          <HelpView phone={me?.phone ?? ''} onBack={() => setView('menu')} t={t} />
+          <HelpView onBack={() => setView('menu')} t={t} />
         )}
       </div>
     </>
@@ -272,7 +272,7 @@ function LanguageView({ current, onPick, onBack, t }: {
   );
 }
 
-function HelpView({ phone, onBack, t }: { phone: string; onBack: () => void; t: TFn }) {
+function HelpView({ onBack, t }: { onBack: () => void; t: TFn }) {
   const items = [
     { icon: Send, title: `@${SUPPORT_USERNAME}`, sub: t('profile.supportTg', 'Qo‘llab-quvvatlash xizmati'), href: `https://t.me/${SUPPORT_USERNAME}` },
     { icon: Send, title: `@${CHANNEL_USERNAME}`, sub: t('profile.channel', 'Rasmiy kanal · yangiliklar'), href: `https://t.me/${CHANNEL_USERNAME}` },
@@ -295,15 +295,6 @@ function HelpView({ phone, onBack, t }: { phone: string; onBack: () => void; t: 
           </li>
         ))}
       </ul>
-      {phone && (
-        <div className="mt-4 flex items-center gap-3 rounded-xl border border-line bg-cream px-4 py-3">
-          <Phone size={16} className="text-muted" />
-          <div className="min-w-0">
-            <div className="text-[12px] text-muted">{t('profile.myPhone', 'Mening telefonim')}</div>
-            <div className="truncate text-sm font-medium tabular-nums">{phone}</div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

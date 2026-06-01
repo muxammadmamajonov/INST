@@ -15,9 +15,8 @@ import { CardManager } from '@/components/ui/CardManager';
 import { cn } from '@/lib/cn';
 import { confirmDialog } from '@/lib/feedback';
 import { api } from '@/lib/api';
-import { money, shortDate } from '@/lib/format';
 import {
-  useTenantSettings, useSmsUsage, useSmsHistory, useOnboardingOptions,
+  useTenantSettings, useOnboardingOptions,
   type TenantSettingsBundle, type CustomFieldDef,
 } from '@/lib/queries';
 import {
@@ -144,145 +143,20 @@ function RiskTab({ data }: { data: TenantSettingsBundle }) {
 
 function SmsTab({ data }: { data: TenantSettingsBundle }) {
   const { t } = useTranslation();
-  const patch = usePatchTenantSettings();
-  const usage = useSmsUsage();
-  const history = useSmsHistory(30);
-
-  const [budget, setBudget] = useState<number>(data.sms?.sms_budget_uzs_per_month ?? 0);
-  const [sender, setSender] = useState<string>(data.sms?.sms_sender_alpha ?? '');
-  const [ok, setOk] = useState(false);
-
-  const save = async () => {
-    setOk(false);
-    await patch.mutateAsync({
-      sms: {
-        sms_budget_uzs_per_month: budget,
-        sms_sender_alpha: sender.trim() || null,
-      },
-    });
-    setOk(true); setTimeout(() => setOk(false), 2500);
-    usage.refetch();
-  };
-
-  const u = usage.data;
-  const spent = u?.spent_this_month ?? 0;
-  const budgetActive = u?.budget_uzs_per_month ?? budget;
-  const usedPct = budgetActive > 0 ? Math.min(100, Math.round((spent / budgetActive) * 100)) : 0;
-
+  void data; // #53: no SMS provider integrated yet — nothing to read or save.
   return (
     <SectionLayout
       title={t('tenantSettings.smsTitle', 'SMS eslatma (zaxira kanal)')}
-      hint={t('tenantSettings.smsHint', 'Telegram\'i yo\'q mijozlarga to\'lov eslatmalari SMS orqali yuboriladi. Oylik byudjet belgilang — limitdan oshmaydi.')}
+      hint={t('tenantSettings.smsSoonHint', "Telegram'i yo'q mijozlarga SMS orqali eslatma — tez orada.")}
     >
-      {/* Provider state */}
-      {u && !u.configured && (
-        <div className="mb-5 rounded-xl border border-warn/30 bg-[color:var(--c-warn-soft,#fff7e6)] px-4 py-3 text-[12px] text-ink-soft">
-          {t('tenantSettings.smsNotConfigured', 'SMS provayderi hali ulanmagan. Byudjet va sender saqlansa ham, integratsiya yoqilgunga qadar SMS yuborilmaydi.')}
+      <div className="rounded-xl border border-dashed border-line bg-cream p-10 text-center">
+        <div className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent">
+          <MessageSquare size={20} />
         </div>
-      )}
-
-      {/* Usage gauge */}
-      {u && (
-        <div className="mb-6 grid gap-4 md:grid-cols-3">
-          <div className="rounded-xl bg-cream p-4">
-            <div className="text-[11px] uppercase tracking-wider text-muted">
-              {t('tenantSettings.smsSpent', 'Shu oy sarflandi')}
-            </div>
-            <div className="mt-1 text-lg font-semibold">{money(spent)}</div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
-              <div
-                className={cn('h-full rounded-full', usedPct >= 90 ? 'bg-danger' : usedPct >= 70 ? 'bg-warn' : 'bg-accent')}
-                style={{ width: `${usedPct}%` }}
-              />
-            </div>
-            <div className="mt-1 text-[11px] text-muted">{usedPct}% · {money(u.remaining)} {t('tenantSettings.smsRemaining', 'qoldi')}</div>
-          </div>
-          <div className="rounded-xl bg-cream p-4">
-            <div className="text-[11px] uppercase tracking-wider text-muted">
-              {t('tenantSettings.smsSent', 'Yuborilgan')}
-            </div>
-            <div className="mt-1 text-lg font-semibold">{u.sent_count}</div>
-          </div>
-          <div className="rounded-xl bg-cream p-4">
-            <div className="text-[11px] uppercase tracking-wider text-muted">
-              {t('tenantSettings.smsFailed', 'Xatolik')}
-            </div>
-            <div className={cn('mt-1 text-lg font-semibold', u.failed_count > 0 && 'text-danger')}>{u.failed_count}</div>
-          </div>
-        </div>
-      )}
-
-      {/* Config */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field
-          label={t('tenantSettings.smsBudget', 'Oylik byudjet (so\'m)')}
-          hint={t('tenantSettings.smsBudgetHint', '0 = SMS o\'chirilgan')}
-        >
-          <input type="number" min={0} step="1000" className={inputCls}
-                 value={budget}
-                 onChange={(e) => setBudget(Number(e.target.value || 0))}
-                 placeholder="100000" />
-        </Field>
-        <Field
-          label={t('tenantSettings.smsSender', 'Sender (alpha-name)')}
-          hint={t('tenantSettings.smsSenderHint', 'Pro+ ro\'yxatdan o\'tgan nom. Bo\'sh = standart raqam.')}
-        >
-          <input className={inputCls} value={sender} maxLength={16}
-                 onChange={(e) => setSender(e.target.value)}
-                 placeholder="MUDDATO" />
-        </Field>
-      </div>
-
-      <SaveBar onSave={save} pending={patch.isPending} ok={ok} />
-
-      {/* History */}
-      <div className="mt-8">
-        <div className="mb-3 text-[11px] uppercase tracking-wider text-muted">
-          {t('tenantSettings.smsHistoryTitle', 'Oxirgi SMS\'lar')}
-        </div>
-        {history.isLoading && <div className="text-[12px] text-muted">{t('common.loading')}</div>}
-        {history.data && history.data.length === 0 && (
-          <div className="rounded-xl border border-dashed border-line bg-cream p-6 text-center text-sm text-muted">
-            {t('tenantSettings.smsHistoryEmpty', 'Hali SMS yuborilmagan.')}
-          </div>
-        )}
-        {history.data && history.data.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-[12px]">
-              <thead>
-                <tr className="border-b border-line text-left text-muted">
-                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColDate', 'Sana')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColPhone', 'Telefon')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColText', 'Matn')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColParts', 'Qism')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('tenantSettings.smsColCost', 'Narx')}</th>
-                  <th className="py-2 font-medium">{t('tenantSettings.smsColStatus', 'Holat')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.data.map((m) => (
-                  <tr key={m.id} className="border-b border-line/50 last:border-0">
-                    <td className="py-2 pr-3 font-mono text-ink-soft">{shortDate(m.created_at)}</td>
-                    <td className="py-2 pr-3 font-mono">{m.phone}</td>
-                    <td className="py-2 pr-3 max-w-[260px] truncate" title={m.error ?? m.text}>{m.text}</td>
-                    <td className="py-2 pr-3">{m.parts}</td>
-                    <td className="py-2 pr-3">{money(m.cost_uzs)}</td>
-                    <td className="py-2">
-                      <span className={cn(
-                        'rounded-pill px-2 py-0.5 text-[11px]',
-                        m.status === 'sent' ? 'bg-[color:var(--c-success-soft,#e6f4ec)] text-success'
-                          : m.status === 'failed' ? 'bg-[color:var(--c-danger-soft)] text-danger'
-                          : 'bg-cream text-muted',
-                      )}>
-                        {t(`tenantSettings.smsStatus_${m.status}`, m.status)}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <div className="mt-3 text-sm font-semibold">{t('tenantSettings.smsSoonTitle', 'Tez orada')}</div>
+        <p className="mx-auto mt-1 max-w-md text-[13px] text-muted">
+          {t('tenantSettings.smsSoonBody', "SMS integratsiyasi hozircha ulanmagan. Tayyor bo'lgach, byudjet va sozlamalar shu yerda paydo bo'ladi.")}
+        </p>
       </div>
     </SectionLayout>
   );
@@ -652,16 +526,16 @@ function CustomerFormTab({ data }: { data: TenantSettingsBundle }) {
                   />
                 </Field>
                 {f.type === 'select' ? (
-                  <Field label={t('tenantSettings.cf_options')} hint="vergul bilan">
-                    <input className={inputCls}
+                  <Field label={t('tenantSettings.cf_options')}>
+                    <input className={inputCls} placeholder={t('tenantSettings.cf_optionsPh', 'vergul bilan')}
                            value={(f.options ?? []).join(', ')}
                            onChange={(e) => update(i, {
                              options: e.target.value.split(/,\s*/).filter(Boolean),
                            })} />
                   </Field>
                 ) : (
-                  <Field label={t('tenantSettings.cf_key')} hint="snake_case">
-                    <input className={inputCls + ' font-mono'} value={f.key}
+                  <Field label={t('tenantSettings.cf_key')}>
+                    <input className={inputCls + ' font-mono'} value={f.key} placeholder="snake_case"
                            onChange={(e) => update(i, { key: e.target.value.replace(/\s+/g, '_') })} />
                   </Field>
                 )}
@@ -777,16 +651,16 @@ function ProductFormTab({ data }: { data: TenantSettingsBundle }) {
                   />
                 </Field>
                 {f.type === 'select' ? (
-                  <Field label={t('tenantSettings.cf_options')} hint="vergul bilan">
-                    <input className={inputCls}
+                  <Field label={t('tenantSettings.cf_options')}>
+                    <input className={inputCls} placeholder={t('tenantSettings.cf_optionsPh', 'vergul bilan')}
                            value={(f.options ?? []).join(', ')}
                            onChange={(e) => update(i, {
                              options: e.target.value.split(/,\s*/).filter(Boolean),
                            })} />
                   </Field>
                 ) : (
-                  <Field label={t('tenantSettings.cf_key')} hint="snake_case">
-                    <input className={inputCls + ' font-mono'} value={f.key}
+                  <Field label={t('tenantSettings.cf_key')}>
+                    <input className={inputCls + ' font-mono'} value={f.key} placeholder="snake_case"
                            onChange={(e) => update(i, { key: e.target.value.replace(/\s+/g, '_') })} />
                   </Field>
                 )}
@@ -1132,11 +1006,14 @@ function RemindersTab({ data }: { data: TenantSettingsBundle }) {
             ]}
           />
         </Field>
-        <Field label={t('tenantSettings.fldChannelId')} hint="-100…">
-          <input className={inputCls} value={f.reminder_channel_id ?? ''}
-                 onChange={(e) => setF({ ...f, reminder_channel_id: e.target.value })}
-                 placeholder="-1001234567890" />
-        </Field>
+        {/* #50: only ask for a channel id when reminders actually go to a channel. */}
+        {f.reminder_target !== 'owner' && (
+          <Field label={t('tenantSettings.fldChannelId')} hint="-100…">
+            <input className={inputCls} value={f.reminder_channel_id ?? ''}
+                   onChange={(e) => setF({ ...f, reminder_channel_id: e.target.value })}
+                   placeholder="-1001234567890" />
+          </Field>
+        )}
 
         <Field label={t('tenantSettings.fldBeforeDueOffsets')} hint={t('tenantSettings.fldBeforeDueOffsetsHint')}>
           <input className={inputCls} value={(f.reminder_offsets_days ?? []).join(', ')}
