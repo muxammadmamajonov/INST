@@ -46,6 +46,17 @@ body { font-family: 'Inter Tight', system-ui, -apple-system, BlinkMacSystemFont,
 /* Smooth scroll for hash links. */
 html { scroll-behavior: smooth; }
 
+/* iOS Safari zooms the whole page when a focused field's font-size is < 16px.
+ * Force 16px on text-entry controls at phone widths so tapping a search box or
+ * any input never triggers that zoom. Desktop keeps its designed sizes. (#31) */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* Custom utilities */
 @layer utilities {
   .kicker { @apply text-[11px] uppercase tracking-kicker text-muted font-medium; }
