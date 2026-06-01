@@ -99,7 +99,8 @@ export default function TenantOverviewPage() {
       {overview.isLoading ? (
         <div className="hidden md:block"><SkeletonKpis count={4} /></div>
       ) : (
-      <section className="hidden grid-cols-1 gap-4 sm:grid-cols-2 md:grid xl:grid-cols-4">
+      <section className={cn('hidden grid-cols-1 gap-4 sm:grid-cols-2 md:grid',
+                             (o?.pending_receipts ?? 0) > 0 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
         <KpiCard label={t('tenantOverview.kpiDebt')}    value={o?.debt_total_uzs ?? 0}  unit={t('billing.currency')} hint={t('tenantOverview.kpiDebtHint')} />
         <button type="button" onClick={() => navigate(`/${locale ?? 'uz'}/tenant/installments?status=overdue`)} className="text-left transition hover:opacity-80">
           <KpiCard label={t('tenantOverview.kpiOverdue')} value={o?.overdue_uzs ?? 0}     unit={t('billing.currency')} tone="danger" />
@@ -107,7 +108,10 @@ export default function TenantOverviewPage() {
         <button type="button" onClick={() => navigate(`/${locale ?? 'uz'}/tenant/installments?status=active`)} className="text-left transition hover:opacity-80">
           <KpiCard label={t('tenantOverview.kpiDueToday')} value={o?.due_today_uzs ?? 0}  unit={t('billing.currency')} tone="warn" />
         </button>
-        <KpiCard label={t('tenantOverview.kpiPending')} value={o?.pending_receipts ?? 0}                              tone="accent" />
+        {/* #26: hide the "waiting for confirmation" tile when nothing is pending. */}
+        {(o?.pending_receipts ?? 0) > 0 && (
+          <KpiCard label={t('tenantOverview.kpiPending')} value={o?.pending_receipts ?? 0} tone="accent" />
+        )}
       </section>
       )}
 
@@ -235,7 +239,9 @@ function MobileOverview({ o, loading }: { o?: TenantOverview; loading?: boolean 
         <button type="button" className="text-left" onClick={() => navigate(`/${locale ?? 'uz'}/tenant/installments?status=overdue`)}>
           <MStat dot="bg-danger"  label={t('tenantOverview.kpiOverdue')}  value={money(o?.overdue_uzs ?? 0)} />
         </button>
-        <MStat dot="bg-warn"    label={t('tenantOverview.kpiPending')}  value={String(o?.pending_receipts ?? 0)} sub={t('tenantOverview.kpiPendingHint', 'tekshirilmoqda')} />
+        {(o?.pending_receipts ?? 0) > 0 && (
+          <MStat dot="bg-warn"    label={t('tenantOverview.kpiPending')}  value={String(o?.pending_receipts ?? 0)} sub={t('tenantOverview.kpiPendingHint', 'tekshirilmoqda')} />
+        )}
         <MStat dot="bg-ink"     label={t('status.active')}             value={String(byStatus.active ?? 0)} />
         <MStat dot="bg-success" label={t('status.completed')}          value={String(byStatus.completed ?? 0)} />
       </div>
