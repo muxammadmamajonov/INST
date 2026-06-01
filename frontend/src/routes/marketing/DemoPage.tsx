@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Check, Loader2, Send } from 'lucide-react';
@@ -10,9 +10,7 @@ import { api } from '@/lib/api';
 import { BOT_USERNAME } from '@/lib/telegram';
 import { cn } from '@/lib/cn';
 import { money } from '@/lib/format';
-import { usePublicPlans } from '@/lib/queries';
-
-type PlanCode = 'lite' | 'pro' | 'scale';
+import { usePublicPlans, type PublicPlan } from '@/lib/queries';
 
 interface IntentResponse {
   slug: string;
@@ -28,13 +26,29 @@ export default function DemoPage() {
   const [params] = useSearchParams();
   const t = COPY[lng];
 
+  // Plans are the real catalog (GET /plans/public) — never a hardcoded list, so
+  // the demo can't drift from the DB/owner plans. Contact-sales (enterprise) is
+  // excluded: it can't be self-provisioned (route those to "Talk to sales").
+  const { data: allPlans, isLoading: plansLoading } = usePublicPlans();
+  const selectable = (allPlans ?? []).filter((p) => !p.is_contact_sales);
+
   const [form, setForm] = useState({
     businessName: '',
     ownerName: '',
     contact: '+998 ',
-    plan: (params.get('plan') ?? 'lite') as PlanCode,
+    plan: params.get('plan') ?? '',
     consent: false,
   });
+
+  // Default-select a real plan once they load (prefer the popular one), and
+  // correct any stale/invalid ?plan= code that isn't a self-serve plan.
+  useEffect(() => {
+    const sel = (allPlans ?? []).filter((p) => !p.is_contact_sales);
+    if (sel.length && !sel.some((p) => p.code === form.plan)) {
+      setForm((s) => ({ ...s, plan: (sel.find((p) => p.is_popular) ?? sel[0]).code }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allPlans]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IntentResponse | null>(null);
@@ -115,23 +129,27 @@ export default function DemoPage() {
                 />
 
                 <Field label={t.fields.plan}>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['lite', 'pro', 'scale'] as const).map((code) => (
-                      <button
-                        type="button"
-                        key={code}
-                        onClick={() => update('plan', code)}
-                        className={cn(
-                          'h-10 rounded-xl border text-sm font-medium transition',
-                          form.plan === code
-                            ? 'border-ink bg-ink text-white'
-                            : 'border-line bg-cream text-ink-soft hover:border-ink/30',
-                        )}
-                      >
-                        {code.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
+                  {plansLoading && selectable.length === 0 ? (
+                    <div className="h-10 animate-pulse rounded-xl bg-cream" />
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {selectable.map((p) => (
+                        <button
+                          type="button"
+                          key={p.code}
+                          onClick={() => update('plan', p.code)}
+                          className={cn(
+                            'h-10 rounded-xl border px-3 text-sm font-medium transition',
+                            form.plan === p.code
+                              ? 'border-ink bg-ink text-white'
+                              : 'border-line bg-cream text-ink-soft hover:border-ink/30',
+                          )}
+                        >
+                          {lng === 'ru' ? p.name_ru : p.name_uz}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </Field>
 
                 <label className="mt-2 flex items-start gap-3 text-sm text-ink-soft">
@@ -167,7 +185,7 @@ export default function DemoPage() {
               </form>
 
               {/* Plan details (RIGHT on desktop, below on mobile) */}
-              <PlanDetails plan={form.plan} lng={lng} />
+              <PlanDetails plan={selectable.find((p) => p.code === form.plan)} lng={lng} loading={plansLoading} />
             </div>
           )}
         </Container>
@@ -176,42 +194,59 @@ export default function DemoPage() {
   );
 }
 
-function PlanDetails({ plan, lng }: { plan: PlanCode; lng: 'uz' | 'ru' }) {
-  const data = PLAN_INFO[plan][lng];
-  const { data: plans } = usePublicPlans();
-  // The live /plans/public price is the source of truth — keeps the demo panel
-  // from drifting out of sync with real pricing. The hardcoded PLAN_INFO price
-  // is only a fallback (before the fetch resolves, or for contact-sales/custom
-  // plans that have no monthly price).
-  const live = plans?.find((p) => p.code === plan);
-  const showLive = !!live && !live.is_contact_sales && live.price_monthly > 0;
-  const price = showLive ? money(live!.price_monthly) : data.price;
-  const priceUnit = showLive ? (lng === 'ru' ? 'UZS / мес' : 'UZS / oy') : data.priceUnit;
+function PlanDetails({ plan, lng, loading }: { plan: PublicPlan | undefined; lng: 'uz' | 'ru'; loading: boolean }) {
+  if (loading || !plan) {
+    return (
+      <aside className="card flex h-fit flex-col gap-4 p-6 sm:p-8">
+        <div className="h-8 w-1/2 animate-pulse rounded bg-cream" />
+        <div className="h-10 w-1/3 animate-pulse rounded bg-cream" />
+        <div className="mt-2 h-24 animate-pulse rounded-xl bg-cream" />
+      </aside>
+    );
+  }
+  const name = lng === 'ru' ? plan.name_ru : plan.name_uz;
+  const desc = lng === 'ru' ? plan.description_ru : plan.description_uz;
+  const fmtLimit = (n: number | null | undefined) => (n == null ? '∞' : new Intl.NumberFormat('uz').format(n));
+  const limits: Array<[string, string]> = [
+    [lng === 'ru' ? 'Активные договоры' : 'Faol shartnomalar', fmtLimit(plan.max_active_installments)],
+    [lng === 'ru' ? 'Сотрудники' : 'Xodimlar', fmtLimit(plan.max_staff)],
+    [lng === 'ru' ? 'Филиалы' : 'Filiallar', fmtLimit(plan.max_branches)],
+  ];
+  const cov = plan.overage?.contract;
   return (
     <aside className="card sticky top-24 flex h-fit flex-col p-6 sm:p-8">
-      <div className="flex items-baseline justify-between">
-        <div>
-          <div className="text-[11px] font-medium uppercase tracking-kicker text-accent">{plan.toUpperCase()}</div>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight">{data.name}</h2>
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-kicker text-accent">{plan.code.toUpperCase()}</div>
+          <h2 className="mt-1 truncate text-2xl font-semibold tracking-tight">{name}</h2>
         </div>
-        <div className="text-right">
-          <div className="text-3xl font-semibold tabular-nums">{price}</div>
-          <div className="text-[12px] text-muted">{priceUnit}</div>
+        <div className="shrink-0 text-right">
+          <div className="text-3xl font-semibold tabular-nums">{money(plan.price_monthly)}</div>
+          <div className="text-[12px] text-muted">{lng === 'ru' ? 'UZS / мес' : 'UZS / oy'}</div>
         </div>
       </div>
-      <p className="mt-3 text-sm text-ink-soft">{data.tagline}</p>
+      {desc && <p className="mt-3 text-sm text-ink-soft">{desc}</p>}
+      {cov?.enabled && (
+        <p className="mt-1 text-[12px] text-muted">
+          {lng === 'ru'
+            ? `Сверх лимита: ${money(cov.price)} сум / договор`
+            : `Limitdan oshsa: ${money(cov.price)} soʻm / shartnoma`}
+        </p>
+      )}
 
       <ul className="mt-6 space-y-3 text-sm">
-        {data.features.map((f) => (
-          <li key={f} className="flex items-start gap-3">
-            <Check size={16} className="mt-0.5 shrink-0 text-success" />
-            <span>{f}</span>
+        {limits.map(([label, val]) => (
+          <li key={label} className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 text-ink-soft"><Check size={16} className="shrink-0 text-success" />{label}</span>
+            <span className="font-medium tabular-nums">{val}</span>
           </li>
         ))}
       </ul>
 
       <div className="mt-6 rounded-xl border border-line bg-cream p-4 text-[12px] text-muted">
-        {data.note}
+        {lng === 'ru'
+          ? '14 дней бесплатно · карта не нужна · отмена в любой момент'
+          : "14 kun bepul · karta talab qilinmaydi · istalgan vaqtda bekor qilasiz"}
       </div>
     </aside>
   );
@@ -257,104 +292,6 @@ const inputCls = 'h-11 w-full rounded-xl border border-line bg-cream px-3 text-b
 
 // ── content ────────────────────────────────────────────────────────────────
 
-const PLAN_INFO: Record<PlanCode, { uz: PlanCopy; ru: PlanCopy }> = {
-  lite: {
-    uz: {
-      name: 'Lite',
-      price: '240 000',
-      priceUnit: 'UZS / oy',
-      tagline: "Kichik do'konlar uchun · 50 ta faol bo'lib to'lash",
-      features: [
-        '1 ta filial · 2 ta xodim',
-        'Telegram bot + WebApp',
-        'Avto-eslatma (3 ta yo\'l)',
-        'Click + Payme + naqd to\'lov',
-        'PDF/CSV eksport',
-        'Email yordami',
-      ],
-      note: 'Birinchi sotuv shu kunning o\'zida tushadi.',
-    },
-    ru: {
-      name: 'Lite',
-      price: '240 000',
-      priceUnit: 'UZS / мес',
-      tagline: 'Для небольших магазинов · до 50 активных рассрочек',
-      features: [
-        '1 филиал · 2 сотрудника',
-        'Telegram-бот + WebApp',
-        'Авто-напоминания (3 уровня)',
-        'Click + Payme + наличные',
-        'Экспорт PDF/CSV',
-        'Поддержка по email',
-      ],
-      note: 'Первая продажа в тот же день.',
-    },
-  },
-  pro: {
-    uz: {
-      name: 'Pro',
-      price: '480 000',
-      priceUnit: 'UZS / oy',
-      tagline: "O'sayotgan biznes uchun · 500 tagacha faol",
-      features: [
-        '5 ta filial · 20 ta xodim',
-        'Brendlangan bot va WebApp',
-        'Hisobotlar, eksport, audit jurnali',
-        'Ad campaigns + Referrals',
-        'Xodim rollari (owner / manager / sales)',
-        'Priority Telegram yordami',
-      ],
-      note: 'Avtomatik to\'lov hisoblari, dispatcher rejimi, broadcast yetkazib berish kafolati.',
-    },
-    ru: {
-      name: 'Pro',
-      price: '480 000',
-      priceUnit: 'UZS / мес',
-      tagline: 'Для растущего бизнеса · до 500 активных',
-      features: [
-        '5 филиалов · 20 сотрудников',
-        'Бот и WebApp под вашим брендом',
-        'Отчёты, экспорт, журнал аудита',
-        'Рекламные кампании + Рефералы',
-        'Роли (owner / manager / sales)',
-        'Приоритетная поддержка',
-      ],
-      note: 'Авто-биллинг, режим диспетчера, гарантия доставки рассылок.',
-    },
-  },
-  scale: {
-    uz: {
-      name: 'Scale',
-      price: 'Custom',
-      priceUnit: 'individual',
-      tagline: "Tarmoq do'konlar va banklar uchun",
-      features: [
-        'Cheksiz filial va xodim',
-        'Audit log eksporti',
-        'White-label bot + REST API + webhooks',
-        'Dedicated onboarding',
-        'Talab bo‘yicha: SSO/SAML, SLA, 1C/SAP integratsiyasi',
-      ],
-      note: "Korporativ talablar bitim asosida kelishiladi. Bog'lanish: @MuddatoSupport.",
-    },
-    ru: {
-      name: 'Scale',
-      price: 'Custom',
-      priceUnit: 'индивидуально',
-      tagline: 'Сетевые магазины и банки',
-      features: [
-        'Без лимитов на филиалы и сотрудников',
-        'Экспорт журнала аудита',
-        'White-label бот + REST API + вебхуки',
-        'Выделенный онбординг',
-        'По запросу: SSO/SAML, SLA, интеграция 1С/SAP',
-      ],
-      note: 'Корпоративные требования обсуждаются индивидуально. Свяжитесь: @MuddatoSupport.',
-    },
-  },
-};
-
-interface PlanCopy { name: string; price: string; priceUnit: string; tagline: string; features: string[]; note: string }
 
 const COPY = {
   uz: {

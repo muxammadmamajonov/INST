@@ -9,7 +9,8 @@ import { inputCls } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
 import { useSession } from '@/store/session';
-import { useMySummary, useOnboardingOptions } from '@/lib/queries';
+import { useMySummary, useOnboardingOptions, usePublicPlans } from '@/lib/queries';
+import { money } from '@/lib/format';
 import { SUPPORT_USERNAME, getTelegramWebApp } from '@/lib/telegram';
 
 /**
@@ -152,16 +153,27 @@ function BusinessWizard({ locale, onCancel }: { locale: 'uz' | 'ru'; onCancel: (
   const { t, i18n } = useTranslation();
   const lng = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
   const options = useOnboardingOptions();
+  const plansQ = usePublicPlans();
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [bizType, setBizType] = useState('');
   const [bizTypeOther, setBizTypeOther] = useState('');
-  const [plan, setPlan] = useState<'lite' | 'pro' | 'custom'>('lite');
+  const [plan, setPlan] = useState<string>('');
   const [howFound, setHowFound] = useState('');
   const [howFoundOther, setHowFoundOther] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  // Plans come from the real catalog (/plans/public), not a hardcoded list, so
+  // the wizard never drifts from the DB/owner plans. Exclude contact-sales.
+  const selectablePlans = (plansQ.data ?? []).filter((p) => !p.is_contact_sales);
+  useEffect(() => {
+    if (selectablePlans.length && !selectablePlans.some((p) => p.code === plan)) {
+      setPlan((selectablePlans.find((p) => p.is_popular) ?? selectablePlans[0]).code);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plansQ.data]);
 
   const STEPS = 4;
   const canNext =
@@ -255,15 +267,22 @@ function BusinessWizard({ locale, onCancel }: { locale: 'uz' | 'ru'; onCancel: (
         {step === 2 && (
           <Step title={t('welcome.wiz.planTitle', 'Qaysi tarif sizni qiziqtiradi?')}
                 hint={t('welcome.wiz.planHint', 'Hozir tanlash shart emas — demo baribir bepul.')}>
-            <div className="grid grid-cols-3 gap-2">
-              {(['lite', 'pro', 'custom'] as const).map((p) => (
-                <button key={p} type="button" onClick={() => setPlan(p)}
-                        className={cn('rounded-xl border py-3 text-[13px] font-semibold transition',
-                          plan === p ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
-                  {p.toUpperCase()}
-                </button>
-              ))}
-            </div>
+            {plansQ.isLoading && selectablePlans.length === 0 ? (
+              <div className="py-6 text-center text-sm text-muted"><Loader2 size={18} className="mx-auto animate-spin" /></div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                {selectablePlans.map((p) => (
+                  <button key={p.code} type="button" onClick={() => setPlan(p.code)}
+                          className={cn('flex flex-col items-center gap-0.5 rounded-xl border py-3 text-[13px] font-semibold transition',
+                            plan === p.code ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5')}>
+                    <span>{lng === 'ru' ? p.name_ru : p.name_uz}</span>
+                    <span className={cn('text-[11px] font-normal', plan === p.code ? 'text-white/70' : 'text-muted')}>
+                      {money(p.price_monthly)} {lng === 'ru' ? 'сум/мес' : 'soʻm/oy'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </Step>
         )}
 
