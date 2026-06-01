@@ -31,7 +31,7 @@ export function Sidebar({ items, contextCard }: Props) {
   const onHome = pathname === homeHref;
 
   return (
-    <aside className="hidden md:flex h-full w-[280px] shrink-0 flex-col border-r border-line bg-surface">
+    <aside className="sticky top-0 hidden h-screen w-[280px] shrink-0 self-start flex-col overflow-y-auto border-r border-line bg-surface md:flex">
       <div className="px-6 pt-6 pb-4">
         {onHome ? (
           <Logo />

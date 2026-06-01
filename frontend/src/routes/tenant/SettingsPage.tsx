@@ -165,56 +165,13 @@ function SmsTab({ data }: { data: TenantSettingsBundle }) {
 // ── ContractTab — Pro+ contract HTML editor + preview ─────────────────
 
 function ContractTab({ data }: { data: TenantSettingsBundle }) {
-  // The plan code isn't reliably surfaced on TenantSettingsBundle, so we
-  // gate access by relying on the server's 402 response instead of
-  // pre-blocking the UI based on a (possibly stale) client-side flag.
   void data;
-
-  const [html, setHtml] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  // Preview PDF: keep a stable blob URL for the iframe; refresh on demand.
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
-
-  const save = async () => {
-    setSaving(true); setMsg(null);
-    try {
-      const r = await api.put<{ ok: boolean; length: number }>(
-        '/tenant/settings/contract-template',
-        { html },
-      );
-      setMsg({ ok: true, text: `Saqlandi (${r.data.length} ta belgi)` });
-    } catch (err) {
-      const e = err as { response?: { status?: number; data?: { detail?: string } }; message?: string };
-      const detail = e.response?.data?.detail ?? e.message ?? 'failed';
-      if (e.response?.status === 402) {
-        setMsg({ ok: false, text: 'Bu funksiya faqat Pro+ tarifda mavjud' });
-      } else {
-        setMsg({ ok: false, text: `Xato: ${detail}` });
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const reset = async () => {
-    setSaving(true); setMsg(null);
-    try {
-      await api.delete('/tenant/settings/contract-template');
-      setHtml('');
-      setMsg({ ok: true, text: 'Default shablonga qaytarildi' });
-    } catch (err) {
-      const e = err as { message?: string };
-      setMsg({ ok: false, text: e.message ?? 'failed' });
-    } finally {
-      setSaving(false);
-    }
-  };
+  const [err, setErr] = useState<string | null>(null);
 
   const previewPdf = async () => {
-    setPreviewing(true);
+    setPreviewing(true); setErr(null);
     try {
       const r = await api.get('/tenant/settings/contract-template/preview.pdf', {
         responseType: 'blob',
@@ -222,9 +179,9 @@ function ContractTab({ data }: { data: TenantSettingsBundle }) {
       const url = URL.createObjectURL(r.data as Blob);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPreviewUrl(url);
-    } catch (err) {
-      const e = err as { response?: { data?: { detail?: string } }; message?: string };
-      setMsg({ ok: false, text: e.response?.data?.detail ?? e.message ?? 'failed' });
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } }; message?: string };
+      setErr(e.response?.data?.detail ?? e.message ?? 'failed');
     } finally {
       setPreviewing(false);
     }
@@ -233,71 +190,27 @@ function ContractTab({ data }: { data: TenantSettingsBundle }) {
   return (
     <SectionLayout
       title="Shartnoma shabloni"
-      hint="Tayyor, professional shartnoma shabloni ishlatiladi — HTML yozish shart emas. (Pro+ tarifda o'z shablonni ham yuklash mumkin.)"
+      hint="Tayyor, professional shartnoma shabloni avtomatik ishlatiladi — HTML yozish shart emas."
     >
       <div className="grid gap-4">
-        {/* Ready, professional default template — no HTML required. */}
         <div className="rounded-xl border border-line bg-cream p-4">
           <div className="text-sm font-semibold">Tayyor shablon</div>
-          <p className="mt-0.5 text-[12px] text-muted">Har bir shartnoma uchun professional PDF avtomatik tayyorlanadi — do'kon nomi, mijoz va to'lov jadvali bilan. HTML yozish shart emas.</p>
+          <p className="mt-0.5 text-[12px] text-muted">Har bir shartnoma uchun professional PDF avtomatik tayyorlanadi — do'kon nomi, mijoz va to'lov jadvali bilan.</p>
           <div className="mt-3">
             <Button variant="primary" size="md" onClick={previewPdf} disabled={previewing}>
               {previewing ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
               PDF ko'rish
             </Button>
           </div>
+          {err && <p className="mt-2 text-[12px] text-danger">{err}</p>}
         </div>
         {previewUrl && (
           <iframe src={previewUrl} className="h-[560px] w-full rounded-xl border border-line" title="Shartnoma preview" />
         )}
-
-        {/* Advanced (Pro+): bring-your-own HTML template. */}
-        <details className="rounded-xl border border-line">
-          <summary className="cursor-pointer select-none px-4 py-3 text-[13px] font-medium text-ink-soft">Ilg'or: o'z HTML shablonim (Pro+)</summary>
-          <div className="grid gap-3 border-t border-line p-4">
-        <div className="rounded-xl border border-warn/30 bg-[color:var(--c-warn-soft,#fff7e6)] px-3 py-2 text-[12px]">
-          <b>Placeholder'lar:</b>{' '}
-          <code className="font-mono">{'{{ tenant.name }}'}</code>,{' '}
-          <code className="font-mono">{'{{ customer.full_name }}'}</code>,{' '}
-          <code className="font-mono">{'{{ installment.contract_number }}'}</code>,{' '}
-          <code className="font-mono">{'{{ totals.monthly }}'}</code>,{' '}
-          <code className="font-mono">{'{% for it in items %}'}</code>,{' '}
-          <code className="font-mono">{'{% for row in schedule %}'}</code>…
-          <br />
-          Taqiqlangan: <code>config</code>, <code>request</code>,{' '}
-          <code>include</code>, <code>extends</code>, <code>__*__</code>.
+        {/* #54: custom HTML template not completed — hidden until it's ready. */}
+        <div className="rounded-xl border border-dashed border-line bg-cream/60 px-4 py-3 text-[12px] text-muted">
+          O'z HTML shablonni yuklash — tez orada. Hozircha barcha shartnomalar tayyor shablon asosida tayyorlanadi.
         </div>
-
-        <Field label="Shablon HTML">
-          <textarea
-            className={inputCls + ' min-h-[320px] resize-y py-2 font-mono text-[11px]'}
-            value={html}
-            onChange={(e) => setHtml(e.target.value)}
-            placeholder="<!doctype html><html><body><h1>{{ tenant.name }}</h1>…</body></html>"
-          />
-        </Field>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" size="md" onClick={save} disabled={saving || !html.trim()}>
-            {saving && <Loader2 size={14} className="animate-spin" />}
-            Saqlash
-          </Button>
-          <Button variant="outline" size="md" onClick={previewPdf} disabled={previewing}>
-            {previewing ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
-            PDF preview
-          </Button>
-          <Button variant="ghost" size="md" onClick={reset} disabled={saving}>
-            Defaultga qaytarish
-          </Button>
-          {msg && (
-            <span className={cn('text-[12px]', msg.ok ? 'text-success' : 'text-danger')}>
-              {msg.text}
-            </span>
-          )}
-        </div>
-
-          </div>
-        </details>
       </div>
     </SectionLayout>
   );

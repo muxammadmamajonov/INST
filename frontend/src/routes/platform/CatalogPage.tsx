@@ -10,6 +10,7 @@ import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
+import { SearchInput } from '@/components/ui/SearchInput';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { api } from '@/lib/api';
@@ -171,7 +172,11 @@ function CategoriesTab({ cats, lng, onBack }: { cats: ReturnType<typeof useCatal
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<CategoryFull | null>(null);
   const [detail, setDetail] = useState<CatalogCategoryRow | null>(null);
+  const [q, setQ] = useState('');
   const del = useDeleteCatalogCategory();
+
+  const filtered = (cats.data ?? []).filter((c) =>
+    (lng === 'ru' ? c.name_ru : c.name_uz).toLowerCase().includes(q.trim().toLowerCase()));
 
   const toFull = (c: CatalogCategoryRow): CategoryFull => ({
     id: c.id, slug: c.slug, name_uz: c.name_uz, name_ru: c.name_ru,
@@ -183,8 +188,9 @@ function CategoriesTab({ cats, lng, onBack }: { cats: ReturnType<typeof useCatal
   return (
     <>
       <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newCategory')} />
-      <ItemList loading={cats.isLoading} empty={cats.data?.length === 0} emptyText={t('platformCatalog.noCategories')}>
-        {(cats.data ?? []).map((c) => (
+      <SearchInput value={q} onChange={setQ} className="mb-3" placeholder={t('platformCatalog.searchCategories', 'Kategoriya qidirish…') ?? ''} />
+      <ItemList loading={cats.isLoading} empty={filtered.length === 0} emptyText={t('platformCatalog.noCategories')}>
+        {filtered.map((c) => (
           <Row key={c.id}
                media={<span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-xl">{c.icon_emoji || '📦'}</span>}
                title={lng === 'ru' ? c.name_ru : c.name_uz}
@@ -240,13 +246,17 @@ function BrandsTab({ cats, lng, catName, onBack }: {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<CatalogBrandRow | null>(null);
   const [detail, setDetail] = useState<CatalogBrandRow | null>(null);
+  const [q, setQ] = useState('');
   const del = useDeleteCatalogBrand();
+
+  const filtered = (brands.data ?? []).filter((b) => b.name.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
     <>
       <SubHeader onBack={onBack} onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')} />
-      <ItemList loading={brands.isLoading} empty={brands.data?.length === 0} emptyText={t('platformCatalog.noBrands')}>
-        {(brands.data ?? []).map((b) => (
+      <SearchInput value={q} onChange={setQ} className="mb-3" placeholder={t('platformCatalog.searchBrands', 'Brend qidirish…') ?? ''} />
+      <ItemList loading={brands.isLoading} empty={filtered.length === 0} emptyText={t('platformCatalog.noBrands')}>
+        {filtered.map((b) => (
           <Row key={b.id}
                media={<span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-base font-semibold text-ink-soft">{b.name.slice(0, 1)}</span>}
                title={b.name}
