@@ -30,7 +30,23 @@ export const useSession = create<SessionState>()(
       activeTenantId: null,
       impersonating: false,
       impersonatingName: null,
-      setMe: (me) => set({ me, activeTenantId: get().activeTenantId ?? me?.tenants?.[0]?.id ?? null }),
+      setMe: (me) => set((s) => {
+        // Keep the persisted active tenant ONLY if it still belongs to this
+        // user; otherwise fall back to their first tenant. A stale/foreign id
+        // (another account on the same device, or a non-clean exit) would
+        // otherwise make activeRole() return null and resolvePersona() demote a
+        // real owner to 'client' — landing them on the non-client page. (#58)
+        // Platform-admin impersonation is exempt: its activeTenantId points to a
+        // tenant the admin is intentionally not a member of.
+        const tenants = me?.tenants ?? [];
+        const current = s.activeTenantId;
+        const keep = s.impersonating
+          ? current
+          : (current && tenants.some((t) => t.id === current))
+            ? current
+            : tenants[0]?.id ?? null;
+        return { me, activeTenantId: keep };
+      }),
       setActiveTenant: (id) => set({ activeTenantId: id }),
       enterTenant: (id, name) => set({ activeTenantId: id, impersonating: true, impersonatingName: name }),
       exitTenant: () => set({ activeTenantId: null, impersonating: false, impersonatingName: null }),

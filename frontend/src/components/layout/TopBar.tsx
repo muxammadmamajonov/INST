@@ -1,7 +1,4 @@
-import { useTranslation } from 'react-i18next';
-import { LogOut } from 'lucide-react';
 import { Logo } from './Logo';
-import { logout } from '@/lib/auth';
 import { isInsideTelegramClient } from '@/lib/telegram';
 
 /**
@@ -33,31 +30,12 @@ export function TopBar() {
   );
 }
 
-function handleLogout() {
-  logout();
-}
-
 /**
- * Right-side action cluster used on every desktop page (page actions + logout).
+ * Right-side action cluster for per-page actions on desktop.
  *
- * Logout is hidden inside the Telegram WebApp — initData would just re-log
- * the user in immediately, so the button only confuses people there.
+ * Logout is intentionally NOT here — it lives only on the Profile page, so the
+ * navbar doesn't duplicate it (#60).
  */
 export function DesktopActionBar({ children }: { children?: React.ReactNode }) {
-  const { t } = useTranslation();
-  const insideTg = isInsideTelegramClient();
-  return (
-    <div className="flex items-center gap-2">
-      {children}
-      {!insideTg && (
-        <button
-          onClick={handleLogout}
-          className="flex h-10 items-center gap-1 rounded-xl border border-line bg-surface px-3 text-[13px] font-medium text-ink-soft hover:bg-ink/5"
-        >
-          <span>{t('common.logout')}</span>
-          <LogOut size={14} />
-        </button>
-      )}
-    </div>
-  );
+  return <div className="flex items-center gap-2">{children}</div>;
 }
