@@ -400,9 +400,28 @@ function ContractTab({ data }: { data: TenantSettingsBundle }) {
   return (
     <SectionLayout
       title="Shartnoma shabloni"
-      hint="Pro+ tarif: o'z HTML shablonni yuklang. Bo'sh qoldirilsa default UZ shabloni ishlatiladi."
+      hint="Tayyor, professional shartnoma shabloni ishlatiladi — HTML yozish shart emas. (Pro+ tarifda o'z shablonni ham yuklash mumkin.)"
     >
       <div className="grid gap-4">
+        {/* Ready, professional default template — no HTML required. */}
+        <div className="rounded-xl border border-line bg-cream p-4">
+          <div className="text-sm font-semibold">Tayyor shablon</div>
+          <p className="mt-0.5 text-[12px] text-muted">Har bir shartnoma uchun professional PDF avtomatik tayyorlanadi — do'kon nomi, mijoz va to'lov jadvali bilan. HTML yozish shart emas.</p>
+          <div className="mt-3">
+            <Button variant="primary" size="md" onClick={previewPdf} disabled={previewing}>
+              {previewing ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
+              PDF ko'rish
+            </Button>
+          </div>
+        </div>
+        {previewUrl && (
+          <iframe src={previewUrl} className="h-[560px] w-full rounded-xl border border-line" title="Shartnoma preview" />
+        )}
+
+        {/* Advanced (Pro+): bring-your-own HTML template. */}
+        <details className="rounded-xl border border-line">
+          <summary className="cursor-pointer select-none px-4 py-3 text-[13px] font-medium text-ink-soft">Ilg'or: o'z HTML shablonim (Pro+)</summary>
+          <div className="grid gap-3 border-t border-line p-4">
         <div className="rounded-xl border border-warn/30 bg-[color:var(--c-warn-soft,#fff7e6)] px-3 py-2 text-[12px]">
           <b>Placeholder'lar:</b>{' '}
           <code className="font-mono">{'{{ tenant.name }}'}</code>,{' '}
@@ -444,13 +463,8 @@ function ContractTab({ data }: { data: TenantSettingsBundle }) {
           )}
         </div>
 
-        {previewUrl && (
-          <iframe
-            src={previewUrl}
-            className="mt-2 h-[640px] w-full rounded-xl border border-line"
-            title="Shartnoma preview"
-          />
-        )}
+          </div>
+        </details>
       </div>
     </SectionLayout>
   );
