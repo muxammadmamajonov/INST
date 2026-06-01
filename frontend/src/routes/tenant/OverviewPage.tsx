@@ -9,11 +9,12 @@ import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
 import { DesktopActionBar } from '@/components/layout/TopBar';
-import { useTenantOverview, useTenantPayments, type TenantOverview } from '@/lib/queries';
+import { useTenantOverview, useTenantPayments, useTenantInstallments, type TenantOverview } from '@/lib/queries';
 import { money, shortDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { StatusBadge } from '@/components/ui/Badge';
 import { InstallmentModal } from './_modals/InstallmentModal';
+import { InstallmentDetailModal } from './InstallmentsPage';
 
 export default function TenantOverviewPage() {
   const { t } = useTranslation();
@@ -23,6 +24,21 @@ export default function TenantOverviewPage() {
   const payments = useTenantPayments();
   const o = overview.data;
   const [open, setOpen] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+
+  // "Needs attention" queue: contracts due today or overdue, one tap to act.
+  const installmentsQ = useTenantInstallments();
+  const endOfToday = new Date(); endOfToday.setHours(23, 59, 59, 999);
+  const needsAttention = (installmentsQ.data?.items ?? [])
+    .filter((r) => r.status === 'overdue'
+      || (r.status === 'active' && !!r.next_due_date && new Date(r.next_due_date) <= endOfToday))
+    .sort((a, b) => {
+      const ao = a.status === 'overdue' ? 0 : 1;
+      const bo = b.status === 'overdue' ? 0 : 1;
+      if (ao !== bo) return ao - bo;
+      return (a.next_due_date ?? '9999').localeCompare(b.next_due_date ?? '9999');
+    })
+    .slice(0, 8);
 
   // Real income trend from the last 14 days of payments (sum by day) — beats
   // the old empty placeholder card. Falls back to a zero-state when no data.
@@ -110,6 +126,39 @@ export default function TenantOverviewPage() {
         </div>
       </section>
 
+      {/* ── Needs attention: due today + overdue — one tap to act ───── */}
+      <section className="mt-6 hidden md:block card p-0 overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+          <h3 className="text-base font-semibold">{t('tenantOverview.needsAttention', { defaultValue: "E'tibor talab qiladi" })}</h3>
+          <button type="button" onClick={() => navigate(`/${locale ?? 'uz'}/tenant/installments?status=overdue`)}
+                  className="text-[12px] font-medium text-accent hover:underline">{t('common.viewAll', { defaultValue: 'Hammasi' })}</button>
+        </div>
+        {installmentsQ.isLoading && <div className="px-6 py-10 text-center text-sm text-muted">{t('common.loading')}</div>}
+        {!installmentsQ.isLoading && needsAttention.length === 0 && (
+          <div className="px-6 py-10 text-center text-sm text-muted">{t('tenantOverview.allClear', { defaultValue: "Bugun muddati o'tgan to'lov yo'q" })}</div>
+        )}
+        <ul>
+          {needsAttention.map((i) => {
+            const od = i.status === 'overdue' && i.next_due_date
+              ? Math.max(0, Math.floor((Date.now() - new Date(i.next_due_date).getTime()) / 86_400_000)) : 0;
+            return (
+              <li key={i.id}>
+                <button type="button" onClick={() => setDetailId(i.id)}
+                        className="flex w-full items-center gap-4 border-b border-line px-5 py-3 text-left text-sm transition last:border-0 hover:bg-cream">
+                  <span className="min-w-0 flex-1 truncate font-medium">{i.customer_name ?? i.contract_number ?? i.id.slice(0, 8)}</span>
+                  <span className="tabular-nums text-muted">{money(i.monthly_amount)} {t('billing.currency')}</span>
+                  <StatusBadge status={i.status} />
+                  <span className="w-[110px] text-right tabular-nums text-[12px] text-muted">
+                    {shortDate(i.next_due_date)}
+                    {od > 0 && <span className="block font-medium text-[color:var(--c-danger-strong)]">{t('installments.overdueDays', { n: od, defaultValue: `${od} kun` })}</span>}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
       <section className="mt-6 hidden md:block card p-0 overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
           <h3 className="text-base font-semibold">{t('tenantOverview.recentPayments')}</h3>
@@ -132,6 +181,7 @@ export default function TenantOverviewPage() {
       </section>
 
       <InstallmentModal open={open} onClose={() => setOpen(false)} />
+      <InstallmentDetailModal id={detailId} onClose={() => setDetailId(null)} />
     </>
   );
 }

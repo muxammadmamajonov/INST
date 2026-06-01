@@ -98,27 +98,8 @@ const SCHEMES: Record<string, SchemeStyle> = {
   default:    { bg: 'linear-gradient(135deg,#3a3f47 0%,#23262b 100%)', logoH: 26 },
 };
 
-/** EMV contact chip — gold, with the characteristic contact pads. */
-function Chip({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 40 31" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id="emvchip" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#e9c976" />
-          <stop offset="1" stopColor="#b8923f" />
-        </linearGradient>
-      </defs>
-      <rect x="0.5" y="0.5" width="39" height="30" rx="5" fill="url(#emvchip)" stroke="#9c7a35" strokeWidth="0.75" />
-      <g stroke="#9c7a35" strokeWidth="1" opacity="0.7" fill="none">
-        <line x1="13" y1="0" x2="13" y2="31" />
-        <line x1="27" y1="0" x2="27" y2="31" />
-        <line x1="0" y1="11" x2="40" y2="11" />
-        <line x1="0" y1="20" x2="40" y2="20" />
-        <rect x="13" y="11" width="14" height="9" />
-      </g>
-    </svg>
-  );
-}
+// (EMV chip graphic removed per design — the receiving-card preview shows
+//  bank · number · holder · scheme logo, nothing else.)
 
 /** A realistic bank-card tile at true ID-1 proportions (85.6×54mm ≈ 1.586:1).
  *  Tap anywhere to copy the card number. */
@@ -146,13 +127,16 @@ export function BankCard({ card, onDelete }: { card: PayoutCard; onDelete?: () =
         )}
       >
         <div className="flex h-full flex-col justify-between">
-          {/* Top: bank name + EMV chip */}
+          {/* Top: bank name (left) + scheme logo (right) */}
           <div className="flex items-start justify-between gap-2">
             <span className={cn('truncate text-[13px] font-semibold uppercase tracking-wide sm:text-sm',
                                  dark ? 'text-white/90' : 'text-[#1b2436]/80')}>
               {card.bank || ' '}
             </span>
-            <Chip className="h-[34px] w-[44px] shrink-0 drop-shadow-sm" />
+            {s.logo
+              ? <img src={s.logo} alt={card.scheme ?? ''} style={{ maxHeight: Math.min(s.logoH, 26) }}
+                     className="h-auto w-auto max-w-[64px] shrink-0 object-contain drop-shadow-sm" draggable={false} />
+              : null}
           </div>
 
           {/* Middle: card number */}
@@ -160,19 +144,13 @@ export function BankCard({ card, onDelete }: { card: PayoutCard; onDelete?: () =
             {groups(card.number) || '•••• •••• •••• ••••'}
           </div>
 
-          {/* Bottom: holder + network logo */}
-          <div className="flex items-end justify-between gap-3">
-            <span className={cn('min-w-0 flex-1 truncate text-[11px] uppercase tracking-wide sm:text-[12px]',
-                                 dark ? 'text-white/75' : 'text-[#1b2436]/65')}>
-              {card.holder || (copied
-                ? t('common.copied', 'Nusxalandi')
-                : t('cards.tapCopy', 'Nusxalash uchun bosing'))}
-            </span>
-            {s.logo
-              ? <img src={s.logo} alt={card.scheme ?? ''} style={{ height: s.logoH }}
-                     className="w-auto shrink-0 object-contain drop-shadow-sm" draggable={false} />
-              : null}
-          </div>
+          {/* Bottom: holder name */}
+          <span className={cn('block min-w-0 truncate text-[11px] uppercase tracking-wide sm:text-[12px]',
+                               dark ? 'text-white/75' : 'text-[#1b2436]/65')}>
+            {card.holder || (copied
+              ? t('common.copied', 'Nusxalandi')
+              : t('cards.tapCopy', 'Nusxalash uchun bosing'))}
+          </span>
         </div>
       </button>
 

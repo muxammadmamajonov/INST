@@ -7,9 +7,10 @@ import { SkeletonKpis } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
 import { MobileHeader, StatTile } from '@/components/mobile/primitives';
-import { useStaffToday, useTenantPayments } from '@/lib/queries';
+import { useStaffToday, useTenantPayments, useTenantInstallments } from '@/lib/queries';
 import { money, shortDate } from '@/lib/format';
 import { InstallmentModal } from '../tenant/_modals/InstallmentModal';
+import { InstallmentDetailModal } from '../tenant/InstallmentsPage';
 
 export default function StaffTodayPage() {
   const { t } = useTranslation();
@@ -19,20 +20,34 @@ export default function StaffTodayPage() {
   const payments = useTenantPayments();
   const recent = payments.data?.items.slice(0, 5) ?? [];
 
+  // The clerk's actual job: contracts due today or already overdue. Tapping a
+  // row opens the contract (with record-payment) — an action queue, not a feed.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const installmentsQ = useTenantInstallments();
+  const endOfToday = new Date(); endOfToday.setHours(23, 59, 59, 999);
+  const worklist = (installmentsQ.data?.items ?? [])
+    .filter((r) => r.status === 'overdue'
+      || (r.status === 'active' && !!r.next_due_date && new Date(r.next_due_date) <= endOfToday))
+    .sort((a, b) => {
+      const ao = a.status === 'overdue' ? 0 : 1;
+      const bo = b.status === 'overdue' ? 0 : 1;
+      if (ao !== bo) return ao - bo;                         // overdue first
+      return (a.next_due_date ?? '9999').localeCompare(b.next_due_date ?? '9999');
+    })
+    .slice(0, 50);
+
   return (
     <>
       <div className="hidden md:block">
         <PageHeader
-          kicker={t('staffToday.kicker')}
           title={t('common.today')}
-          subtitle={t('staffToday.shift')}
           actions={<Button variant="primary" onClick={() => setSaleOpen(true)}><Plus size={16} /> {t('common.newSale')}</Button>}
         />
       </div>
 
       {/* ── Mobile: dark received hero + stat tiles (mockup-style) ───── */}
       <div className="md:hidden">
-        <MobileHeader title={t('common.today')} subtitle={t('staffToday.shift')} onAdd={() => setSaleOpen(true)} addLabel={t('common.newSale')} />
+        <MobileHeader title={t('common.today')} subtitle={t('staffToday.worklistSub', { count: worklist.length, defaultValue: "{{count}} ta yig'ish kerak" })} onAdd={() => setSaleOpen(true)} addLabel={t('common.newSale')} />
         <div className="rounded-card bg-ink p-6 text-white">
           <div className="text-[11px] font-medium uppercase tracking-kicker text-white/55">{t('staffToday.received')}</div>
           <div className="mt-1.5 flex items-baseline gap-1.5 font-mono leading-none">
@@ -56,6 +71,42 @@ export default function StaffTodayPage() {
       </section>
       )}
 
+      {/* ── Worklist: due today + overdue (the clerk's actual job) ───── */}
+      <section className="mt-6 card p-0 overflow-hidden">
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+          <h3 className="text-base font-semibold">{t('staffToday.worklistTitle', { defaultValue: "Bugun yig'ish kerak" })}</h3>
+          <span className="text-[11px] uppercase tracking-wider text-muted">{t('staffToday.worklistHint', { defaultValue: 'Muddati bugun yoki kechikkan' })}</span>
+        </div>
+        {installmentsQ.isLoading && <div className="px-6 py-8 text-center text-sm text-muted">{t('common.loading')}</div>}
+        {!installmentsQ.isLoading && worklist.length === 0 && (
+          <div className="px-6 py-8 text-center text-sm text-muted">{t('staffToday.worklistEmpty', { defaultValue: "Bugun yig'ish kerak shartnoma yo'q" })}</div>
+        )}
+        <ul>
+          {worklist.map((i) => {
+            const remaining = Math.max(0, i.principal - i.paid_amount);
+            const od = i.status === 'overdue' && i.next_due_date
+              ? Math.max(0, Math.floor((Date.now() - new Date(i.next_due_date).getTime()) / 86_400_000)) : 0;
+            return (
+              <li key={i.id}>
+                <button type="button" onClick={() => setDetailId(i.id)}
+                        className="flex w-full items-center gap-3 border-b border-line px-5 py-3 text-left transition last:border-0 hover:bg-cream">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{i.customer_name ?? i.contract_number ?? i.id.slice(0, 8)}</div>
+                    <div className="truncate text-[12px] text-muted">
+                      {money(i.monthly_amount)} {t('billing.currency')} · {shortDate(i.next_due_date)}
+                      {od > 0 && <span className="font-medium text-[color:var(--c-danger-strong)]"> · {t('installments.overdueDays', { n: od, defaultValue: `${od} kun kechikkan` })}</span>}
+                    </div>
+                  </div>
+                  <StatusBadge status={i.status} />
+                  <span className="hidden tabular-nums text-[12px] text-muted sm:block">{money(remaining)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {/* Recent confirmed payments (read-only context) */}
       <section className="mt-6 card p-0 overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h3 className="text-base font-semibold">{t('staffToday.recent')}</h3>
@@ -80,6 +131,7 @@ export default function StaffTodayPage() {
       </section>
 
       <InstallmentModal open={saleOpen} onClose={() => setSaleOpen(false)} />
+      <InstallmentDetailModal id={detailId} onClose={() => setDetailId(null)} />
     </>
   );
 }
