@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { inputCls } from '@/components/ui/Modal';
+import { Field, inputCls } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
 import humoLogo from '@/assets/card-schemes/humo.png';
 import uzcardLogo from '@/assets/card-schemes/uzcard.png';
@@ -200,7 +200,12 @@ export function CardManager({ cards, onChange, title }: Props) {
   const digits = onlyDigits(num);
   // Reject a card whose full PAN is already saved (no duplicate cards).
   const isDup = digits.length >= 16 && cards.some((c) => onlyDigits(c.number) === digits);
-  const canAdd = digits.length >= 16 && digits.length <= 19 && !isDup;
+  const panOk = digits.length >= 16 && digits.length <= 19;
+  const holderOk = !!holder.trim();
+  const bankOk = !!(bank ?? '').trim();
+  // Holder + bank are REQUIRED so the card tile always shows the bank name and
+  // the owner's full name (never a blank card).
+  const canAdd = panOk && !isDup && holderOk && bankOk;
 
   const onNum = async (v: string) => {
     const d = onlyDigits(v).slice(0, 19);
@@ -256,23 +261,32 @@ export function CardManager({ cards, onChange, title }: Props) {
         <div className="mx-auto max-w-[340px]">
           <BankCard card={{ id: 'preview', number: digits, holder, bank, scheme }} />
         </div>
-        <div className="mt-3 space-y-2">
-          <div className="relative">
-            <input value={num} onChange={(e) => onNum(e.target.value)}
-                   className={inputCls} inputMode="numeric" autoComplete="off"
-                   placeholder="0000 0000 0000 0000" />
-            {looking && <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted" />}
-          </div>
-          <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
-                 className={inputCls} placeholder={t('cards.holder', 'Karta egasi')} autoComplete="off" />
-          {/* #45: bank is auto-filled from the BIN lookup when known, but always
-              editable — binlist often has no Uzbek-bank record, so don't leave it blank. */}
-          <input value={bank ?? ''} onChange={(e) => setBank(e.target.value)}
-                 className={inputCls} placeholder={t('cards.bank', 'Bank nomi')} autoComplete="off" />
+        <div className="mt-3 space-y-3">
+          <Field label={t('cards.number', 'Karta raqami')} required>
+            <div className="relative">
+              <input value={num} onChange={(e) => onNum(e.target.value)}
+                     className={inputCls} inputMode="numeric" autoComplete="off"
+                     placeholder="0000 0000 0000 0000" />
+              {looking && <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted" />}
+            </div>
+          </Field>
+          <Field label={t('cards.holder', 'Karta egasi (F.I.Sh)')} required>
+            <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
+                   className={inputCls} placeholder="ALISHER VALIYEV" autoComplete="off" />
+          </Field>
+          {/* Bank is auto-filled from the BIN lookup when known, but always
+              editable + required — binlist often has no Uzbek-bank record. */}
+          <Field label={t('cards.bank', 'Bank nomi')} required hint={t('cards.bankHint', "Avtomatik aniqlanadi yoki o'zingiz yozing")}>
+            <input value={bank ?? ''} onChange={(e) => setBank(e.target.value)}
+                   className={inputCls} placeholder="Aloqabank" autoComplete="off" />
+          </Field>
           {isDup && (
             <p className="text-[12px] font-medium text-danger">
               {t('cards.duplicate', 'Bu karta allaqachon qo‘shilgan')}
             </p>
+          )}
+          {panOk && !isDup && (!holderOk || !bankOk) && (
+            <p className="text-[12px] text-muted">{t('cards.fillAll', "Karta egasi va bank nomini ham to'ldiring")}</p>
           )}
           <Button variant="outline" size="md" className="w-full" type="button" disabled={!canAdd} onClick={add}>
             <Plus size={14} /> {t('cards.add', "Karta qo'shish")}

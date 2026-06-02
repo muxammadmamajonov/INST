@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Bell, CheckCircle2, Coins, ListChecks, Loader2, Megaphone, Plus,
-  ScrollText, Settings as SettingsIcon, Trash2,
+  Settings as SettingsIcon, Trash2,
 } from 'lucide-react';
 import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
 import { Button } from '@/components/ui/Button';
@@ -16,7 +16,7 @@ import { usePlatformSettings, useOnboardingOptions, type BizType, type HowFoundO
 import { usePutSetting } from '@/lib/mutations';
 import { slugify } from '@/lib/catalogSchema';
 
-type TabKey = 'defaults' | 'reminders' | 'support' | 'billing' | 'onboarding' | 'terms';
+type TabKey = 'defaults' | 'reminders' | 'support' | 'billing' | 'onboarding';
 
 /**
  * Platforma admin · Sozlamalar — URL-addressable master/detail via SettingsShell
@@ -94,7 +94,6 @@ export default function PlatformSettingsPage() {
     { key: 'reminders', label: t('platformSettings.remindersTitle'), sub: t('platformSettings.remindersHint'), icon: Bell },
     { key: 'support',   label: t('platformSettings.supportTitle'),   sub: t('platformSettings.supportHint'),   icon: Megaphone },
     { key: 'onboarding',label: t('platformSettings.onboardingTitle', 'Onboarding'), sub: t('platformSettings.onboardingHint', 'Biznes turlari va manbalar'), icon: ListChecks },
-    { key: 'terms',     label: t('platformSettings.termsTitle', "To'lov siyosati"), sub: t('platformSettings.termsHint', 'Obuna to‘lovi shartlari'), icon: ScrollText },
     { key: 'billing',   label: t('platformSettings.billingTitle'),   sub: t('platformSettings.billingHint'),   icon: Coins },
   ];
 
@@ -186,16 +185,8 @@ export default function PlatformSettingsPage() {
 
           case 'onboarding': return <OnboardingTab />;
 
-          case 'terms': return <PaymentTermsTab />;
-
           case 'billing': return (
             <div className="space-y-4">
-              <SectionCard icon={<Coins size={18} />} title={t('platformSettings.billingTitle')} hint={t('platformSettings.billingHint')}>
-                <KV k={t('platformSettings.baseCurrency')} v="UZS" />
-                <KV k={t('platformSettings.priceModel')} v={t('platformSettings.priceModelValue')} />
-                <KV k={t('platformSettings.taxIncluded')} v={t('platformSettings.yes')} />
-                <p className="mt-3 text-[12px] text-muted">{t('platformSettings.billingNote')}</p>
-              </SectionCard>
               <BillingCardsTab />
               <BillingProvidersTab />
             </div>
@@ -205,52 +196,6 @@ export default function PlatformSettingsPage() {
         }
       }}
     </SettingsShell>
-  );
-}
-
-// ── Payment terms (subscription policy shown to tenants at checkout) ──────────
-
-function PaymentTermsTab() {
-  const { t } = useTranslation();
-  const q = usePlatformSettings();
-  const put = usePutSetting();
-  const [uz, setUz] = useState('');
-  const [ru, setRu] = useState('');
-  const [ok, setOk] = useState(false);
-
-  useEffect(() => {
-    const row = q.data?.find((s) => s.key === 'payment_terms');
-    const v = (row?.value ?? {}) as { uz?: string; ru?: string };
-    setUz(v.uz ?? '');
-    setRu(v.ru ?? '');
-  }, [q.data]);
-
-  const save = async () => {
-    setOk(false);
-    try {
-      await put.mutateAsync({ key: 'payment_terms', value: { uz: uz.trim(), ru: ru.trim() } });
-      setOk(true); setTimeout(() => setOk(false), 2500);
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? 'failed');
-    }
-  };
-
-  return (
-    <SectionCard icon={<ScrollText size={18} />}
-                 title={t('platformSettings.termsTitle', "To'lov siyosati")}
-                 hint={t('platformSettings.termsCardHint', 'Bu matn bizneslarga obuna to‘lovi sahifasida ko‘rsatiladi.')}>
-      <Field label={t('platformSettings.termsUz', "Matn (o'zbekcha)")}>
-        <textarea className={inputCls + ' min-h-[160px] resize-y py-2'} value={uz}
-                  onChange={(e) => setUz(e.target.value)}
-                  placeholder={t('platformSettings.termsPh', "To‘lov shartlari, qaytarish siyosati, bog‘lanish...") ?? ''} />
-      </Field>
-      <Field label={t('platformSettings.termsRu', 'Текст (русский)')}>
-        <textarea className={inputCls + ' min-h-[160px] resize-y py-2'} value={ru}
-                  onChange={(e) => setRu(e.target.value)} />
-      </Field>
-      <SaveBar onSave={save} pending={put.isPending} ok={ok} />
-    </SectionCard>
   );
 }
 
@@ -475,15 +420,6 @@ function SaveBar({ onSave, pending, ok }: { onSave: () => void; pending: boolean
         {pending ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
         {t('common.save')}
       </Button>
-    </div>
-  );
-}
-
-function KV({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 text-sm">
-      <dt className="text-muted">{k}</dt>
-      <dd className="truncate text-[13px] text-ink-soft">{v}</dd>
     </div>
   );
 }

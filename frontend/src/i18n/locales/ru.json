@@ -734,7 +734,7 @@
     "contactChannelId": "ID Telegram-канала",
     "companyEmail": "Корпоративный e-mail",
     "billingTitle": "Биллинг",
-    "billingHint": "Валюта, модель ценообразования",
+    "billingHint": "Карты для приёма и онлайн-оплата",
     "baseCurrency": "Базовая валюта",
     "priceModel": "Модель цены",
     "priceModelValue": "Ежемесячная подписка",

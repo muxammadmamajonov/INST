@@ -18,10 +18,10 @@ interface Props {
  */
 export function PageHeader({ title, actions, className }: Props) {
   return (
-    <header className={cn('mb-6', className)}>
-      <h1 className="text-[28px] md:text-[34px] font-semibold tracking-tight leading-none">{title}</h1>
+    <header className={cn('mb-6 flex items-center justify-between gap-4', className)}>
+      <h1 className="min-w-0 text-[28px] md:text-[34px] font-semibold tracking-tight leading-none">{title}</h1>
       {actions && (
-        <div className="mt-4 flex items-center gap-2 overflow-x-auto whitespace-nowrap">{actions}</div>
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
       )}
     </header>
   );
