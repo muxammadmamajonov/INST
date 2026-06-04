@@ -262,9 +262,10 @@ async def list_customers(
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
     if q:
-        # One search box covers every identity field. A raw substring match drives
-        # the text columns; a digits-only variant (separators stripped) matches the
-        # numeric identifiers so "AA 123 4567" / "+998 90…" still hit packed values.
+        # One search box covers the plaintext identity fields. The government-ID
+        # columns (passport_*, jshshir) are encrypted at rest (#72) and so are
+        # not substring-searchable — a LIKE would scan ciphertext and match
+        # nothing — so they're intentionally excluded here.
         term = q.strip().lower()
         like = f"%{term}%"
         digits = "".join(ch for ch in term if ch.isdigit())
@@ -272,10 +273,6 @@ async def list_customers(
             func.lower(Customer.full_name).like(like),
             func.lower(func.coalesce(Customer.phone, "")).like(like),
             func.lower(func.coalesce(Customer.secondary_phone, "")).like(like),
-            func.lower(func.coalesce(Customer.passport_series, "")).like(like),
-            func.lower(func.coalesce(Customer.passport_number, "")).like(like),
-            func.lower(func.coalesce(Customer.passport_id, "")).like(like),
-            func.lower(func.coalesce(Customer.jshshir, "")).like(like),
             func.lower(func.coalesce(Customer.address, "")).like(like),
         ]
         if digits:
@@ -283,9 +280,6 @@ async def list_customers(
             conds += [
                 func.coalesce(Customer.phone, "").like(dlike),
                 func.coalesce(Customer.secondary_phone, "").like(dlike),
-                func.coalesce(Customer.passport_number, "").like(dlike),
-                func.coalesce(Customer.passport_id, "").like(dlike),
-                func.coalesce(Customer.jshshir, "").like(dlike),
             ]
         base = base.where(or_(*conds))
     rows = (await db.execute(
@@ -553,11 +547,12 @@ async def list_guarantors(
     tenant, _ = ctx
     base = select(Guarantor).where(Guarantor.tenant_id == tenant.id)
     if q:
+        # jshshir is encrypted at rest (#72) and not substring-searchable; search
+        # the plaintext name + phone only.
         like = f"%{q.lower()}%"
         base = base.where(
             func.lower(Guarantor.full_name).like(like)
             | Guarantor.phone.like(like)
-            | Guarantor.jshshir.like(like)
         )
     rows = (await db.execute(
         base.order_by(Guarantor.created_at.desc()).offset(offset).limit(min(limit, 200))

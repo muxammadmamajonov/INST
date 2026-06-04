@@ -113,13 +113,14 @@ class Settings(BaseSettings):
     def _enforce_production_secrets(self) -> Settings:
         """Guard against insecure production config.
 
-        ``secret_key`` signs every session JWT (and the bot webhook secret is
-        derived from it), so a leftover ``change-me``/empty value means anyone
-        can forge a token for any user — that is catastrophic, so we refuse to
-        boot. Weaker-but-functional issues (a short key, or ``risk_hash_salt``
-        left on its dev default) are logged at CRITICAL but don't block boot, so
-        an already-running deploy isn't bricked by config that is merely
-        sub-optimal rather than forgeable.
+        Two values block boot in production. ``secret_key`` signs every session
+        JWT (and derives the bot webhook secret), so a leftover ``change-me``
+        lets anyone forge a token for any user. ``risk_hash_salt`` keys the
+        cross-tenant risk HMAC (#72); its dev default is public, so leaving it
+        would make the 14-digit JSHSHIR space trivially reversible. A merely
+        *short* secret_key is logged at CRITICAL but doesn't block, so an
+        already-running deploy isn't bricked by config that is sub-optimal
+        rather than forgeable.
         """
         if not self.is_production:
             return self
@@ -138,9 +139,10 @@ class Settings(BaseSettings):
                 len(self.secret_key),
             )
         if self.risk_hash_salt in {"", "muddato-risk-dev-salt"}:
-            log.critical(
-                "RISK_HASH_SALT is unset/default in production — set a stable "
-                "secret; cross-tenant risk hashing is weak until then."
+            raise ValueError(
+                "Refusing to start in production: RISK_HASH_SALT is unset or the "
+                "public dev default — it keys the cross-tenant risk HMAC; set a "
+                "stable random secret value."
             )
         return self
 

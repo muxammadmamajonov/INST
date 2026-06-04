@@ -11,6 +11,7 @@ Privacy contract (Round 23):
 from __future__ import annotations
 
 import hashlib
+import hmac
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
@@ -55,11 +56,20 @@ def normalize_jshshir(jshshir: str | None) -> str | None:
 
 
 def hash_jshshir(jshshir: str | None) -> str | None:
-    """Salted SHA-256 of a normalized JSHSHIR. None if not a valid 14-digit id."""
+    """HMAC-SHA256 of a normalized JSHSHIR, keyed by RISK_HASH_SALT. None if the
+    value is not a valid 14-digit id.
+
+    HMAC (not a bare ``sha256(salt:msg)``) is the correct keyed-hash construction,
+    and the key is a required production secret — config refuses to boot on the
+    public dev default (#72) — so the 14-digit identifier space cannot be
+    rainbow-tabled by anyone who doesn't hold the key.
+    """
     norm = normalize_jshshir(jshshir)
     if norm is None:
         return None
-    return hashlib.sha256(f"{settings.risk_hash_salt}:{norm}".encode()).hexdigest()
+    return hmac.new(
+        settings.risk_hash_salt.encode(), norm.encode(), hashlib.sha256,
+    ).hexdigest()
 
 
 def severity_for_days_overdue(days: int) -> RiskSeverity | None:

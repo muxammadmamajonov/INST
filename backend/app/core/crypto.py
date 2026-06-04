@@ -18,6 +18,8 @@ import logging
 from functools import lru_cache
 
 from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import String
+from sqlalchemy.types import TypeDecorator
 
 from app.config import settings
 
@@ -37,7 +39,7 @@ def encrypt_secret(plaintext: str) -> str:
 
 
 def is_encrypted(stored: str | None) -> bool:
-    return bool(stored) and stored.startswith(_PREFIX)
+    return stored is not None and stored.startswith(_PREFIX)
 
 
 def decrypt_secret(stored: str | None) -> str | None:
@@ -50,3 +52,25 @@ def decrypt_secret(stored: str | None) -> str | None:
     except (InvalidToken, ValueError):
         log.error("crypto.decrypt_failed — secret unreadable (SECRET_KEY rotated?)")
         return None
+
+
+class EncryptedStr(TypeDecorator):
+    """A String column transparently Fernet-encrypted at rest (#72).
+
+    Python sees plaintext; Postgres stores ``enc:<token>``. Reads pass legacy
+    plaintext through unchanged (so rows written before this type still read,
+    and the one-time backfill can run lazily), and a token that fails to decrypt
+    comes back as ``None`` (fail-closed) rather than leaking ciphertext into a
+    response. Backed by String(255): a Fernet token for a short identifier is
+    ~120 chars, so the historical String(8..32) widths are widened by migration
+    r69piienc.
+    """
+
+    impl = String(255)
+    cache_ok = True
+
+    def process_bind_param(self, value: str | None, dialect: object) -> str | None:
+        return None if value is None else encrypt_secret(str(value))
+
+    def process_result_value(self, value: str | None, dialect: object) -> str | None:
+        return None if value is None else decrypt_secret(value)

@@ -10,6 +10,7 @@ from sqlalchemy import BigInteger, Date, ForeignKey, Index, Numeric, String, Uni
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.crypto import EncryptedStr
 from app.db import Base
 
 from .base import TimestampMixin, phone_t, text_short, uuid_pk
@@ -31,13 +32,17 @@ class Customer(Base, TimestampMixin):
     phone: Mapped[str] = mapped_column(String(32), nullable=False)
     secondary_phone: Mapped[phone_t]
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    # Government-ID fields are Fernet-encrypted at rest via EncryptedStr (#72).
+    # The jshshir index is dropped: an index over ciphertext is useless and
+    # nothing looks these up by equality (risk scoring hashes jshshir into its
+    # own column on customer_risk_signals).
     # Legacy combined field, kept for backwards-compat (auto-derived from series+number)
-    passport_id: Mapped[str | None] = mapped_column(String(32))
-    passport_series: Mapped[str | None] = mapped_column(String(8))    # e.g. "AA"
-    passport_number: Mapped[str | None] = mapped_column(String(16))   # e.g. "1234567"
+    passport_id: Mapped[str | None] = mapped_column(EncryptedStr)
+    passport_series: Mapped[str | None] = mapped_column(EncryptedStr)    # e.g. "AA"
+    passport_number: Mapped[str | None] = mapped_column(EncryptedStr)    # e.g. "1234567"
     # JSHSHIR (Jismoniy Shaxslarning Shaxsiy Identifikasiya Raqami) — Uzbek
     # 14-digit individual taxpayer / national identifier.
-    jshshir: Mapped[str | None] = mapped_column(String(14), index=True)
+    jshshir: Mapped[str | None] = mapped_column(EncryptedStr)
     birthdate: Mapped[date | None] = mapped_column(Date)
     passport_photo_urls: Mapped[list[str]] = mapped_column(JSONB, default=list)
     # ── employment / income (Round 22 — telefon-shop kit) ───────────

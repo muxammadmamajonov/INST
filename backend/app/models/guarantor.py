@@ -14,6 +14,7 @@ from sqlalchemy import BigInteger, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.crypto import EncryptedStr
 from app.db import Base
 
 from .base import TimestampMixin, text_short, uuid_pk
@@ -31,9 +32,11 @@ class Guarantor(Base, TimestampMixin):
     )
     full_name: Mapped[text_short] = mapped_column(nullable=False)
     phone: Mapped[str] = mapped_column(String(32), nullable=False)
-    passport_series: Mapped[str | None] = mapped_column(String(8))
-    passport_number: Mapped[str | None] = mapped_column(String(16))
-    jshshir: Mapped[str | None] = mapped_column(String(14), index=True)
+    # Government-ID fields are Fernet-encrypted at rest via EncryptedStr (#72);
+    # the jshshir index is dropped (useless over ciphertext, no equality lookups).
+    passport_series: Mapped[str | None] = mapped_column(EncryptedStr)
+    passport_number: Mapped[str | None] = mapped_column(EncryptedStr)
+    jshshir: Mapped[str | None] = mapped_column(EncryptedStr)
     # Relationship to the borrower (e.g. "aka", "ota", "hamkasb").
     relationship_label: Mapped[str | None] = mapped_column("relationship", String(64))
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
