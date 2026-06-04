@@ -11,8 +11,7 @@ Privacy contract (Round 23):
 from __future__ import annotations
 
 import hashlib
-from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -21,10 +20,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import (
-    Customer, CustomerRiskSignal, Installment, Payment, TenantSettings,
+    Customer,
+    CustomerRiskSignal,
+    Installment,
+    Payment,
+    TenantSettings,
 )
 from app.models.enums import (
-    InstallmentStatus, PaymentStatus, RiskSeverity, RiskSignalSource,
+    InstallmentStatus,
+    PaymentStatus,
+    RiskSeverity,
+    RiskSignalSource,
     RiskSignalStatus,
 )
 
@@ -115,7 +121,7 @@ async def _external_signals(
 
     Returns only count + severity breakdown — never source tenant ids.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     rows = (await db.execute(
         select(CustomerRiskSignal.severity, func.count(CustomerRiskSignal.id))
         .where(
@@ -253,6 +259,11 @@ async def upsert_signal(
 
 
 __all__ = (
-    "normalize_jshshir", "hash_jshshir", "severity_for_days_overdue",
-    "score", "upsert_signal", "APPEAL_WINDOW_DAYS", "AUTO_PUBLISH_OVERDUE_DAYS",
+    "APPEAL_WINDOW_DAYS",
+    "AUTO_PUBLISH_OVERDUE_DAYS",
+    "hash_jshshir",
+    "normalize_jshshir",
+    "score",
+    "severity_for_days_overdue",
+    "upsert_signal",
 )

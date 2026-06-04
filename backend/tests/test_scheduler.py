@@ -39,7 +39,7 @@ def test_default_template_unknown_key_returns_empty() -> None:
 def test_scheduler_module_importable() -> None:
     """The whole module must import without touching the DB. Catches the
     classic 'import-time side effect on settings.database_url' regression."""
-    import app.services.scheduler as scheduler  # noqa: F401
+    import app.services.scheduler as scheduler
 
     # Symbols our admin endpoints rely on.
     for sym in (

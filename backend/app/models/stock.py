@@ -46,4 +46,4 @@ class StockMovement(Base, TimestampMixin):
         ForeignKey("installments.id", ondelete="SET NULL"), index=True,
     )
 
-    product: Mapped["Product"] = relationship()
+    product: Mapped[Product] = relationship()

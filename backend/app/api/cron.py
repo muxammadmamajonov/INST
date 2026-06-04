@@ -20,9 +20,13 @@ from app.core.security import current_user
 from app.models import User
 from app.models.enums import PlatformRole
 from app.services.scheduler import (
-    apply_late_fees_job, daily_owner_briefing_job,
-    default_reminder_templates, get_scheduler,
-    mark_overdue_installments_job, publish_risk_signals_job, send_reminders_job,
+    apply_late_fees_job,
+    daily_owner_briefing_job,
+    default_reminder_templates,
+    get_scheduler,
+    mark_overdue_installments_job,
+    publish_risk_signals_job,
+    send_reminders_job,
 )
 
 router = APIRouter(prefix="/admin/cron", tags=["admin"])

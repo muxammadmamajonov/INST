@@ -7,7 +7,13 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -18,10 +24,10 @@ from .base import TimestampMixin, money, slug_t, text_short, uuid_pk
 from .enums import SubscriptionStatus, TenantStatus, pg_enum
 
 if TYPE_CHECKING:
-    from .user import TenantUser
     from .customer import Customer
-    from .product import Product
     from .installment import Installment
+    from .product import Product
+    from .user import TenantUser
 
 
 class Plan(Base, TimestampMixin):
@@ -125,13 +131,13 @@ class Tenant(Base, TimestampMixin):
     suspended_at:  Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # relationships ----------------------------------------------------------
-    memberships: Mapped[list["TenantUser"]] = relationship(
+    memberships: Mapped[list[TenantUser]] = relationship(
         back_populates="tenant", cascade="all, delete-orphan",
     )
-    customers: Mapped[list["Customer"]] = relationship(back_populates="tenant")
-    products: Mapped[list["Product"]] = relationship(back_populates="tenant")
-    installments: Mapped[list["Installment"]] = relationship(back_populates="tenant")
-    subscriptions: Mapped[list["TenantSubscription"]] = relationship(
+    customers: Mapped[list[Customer]] = relationship(back_populates="tenant")
+    products: Mapped[list[Product]] = relationship(back_populates="tenant")
+    installments: Mapped[list[Installment]] = relationship(back_populates="tenant")
+    subscriptions: Mapped[list[TenantSubscription]] = relationship(
         back_populates="tenant", cascade="all, delete-orphan",
     )
 
@@ -157,8 +163,8 @@ class TenantSubscription(Base, TimestampMixin):
     amount: Mapped[money]
     notes: Mapped[str | None] = mapped_column(String(500))
 
-    tenant: Mapped["Tenant"] = relationship(back_populates="subscriptions")
-    plan: Mapped["Plan"] = relationship()
+    tenant: Mapped[Tenant] = relationship(back_populates="subscriptions")
+    plan: Mapped[Plan] = relationship()
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "starts_at", name="uq_tenant_sub_start"),

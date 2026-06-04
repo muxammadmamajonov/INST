@@ -31,7 +31,7 @@ import base64
 import binascii
 import hmac
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID
@@ -45,7 +45,9 @@ from app.core.crypto import decrypt_secret
 from app.db import get_db
 from app.models import Installment, Payment, TenantSettings
 from app.models.enums import (
-    InstallmentStatus, PaymentMethod, PaymentStatus,
+    InstallmentStatus,
+    PaymentMethod,
+    PaymentStatus,
 )
 
 router = APIRouter(prefix="/payme", tags=["webhooks"])
@@ -69,7 +71,7 @@ STATE_CANCELLED_AFTER_COMPLETE = -2
 
 
 def _now_ms() -> int:
-    return int(datetime.now(timezone.utc).timestamp() * 1000)
+    return int(datetime.now(UTC).timestamp() * 1000)
 
 
 def _rpc_error(rpc_id: Any, code: int, message: str, data: dict | None = None) -> dict:
@@ -286,7 +288,7 @@ async def _perform_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any
     if pay.status == PaymentStatus.refunded:
         return _rpc_error(rpc_id, ERR_CANT_PERFORM, "transaction_cancelled")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     pay.status = PaymentStatus.approved
     pay.paid_at = now
     pay.approved_at = now
@@ -330,7 +332,7 @@ async def _cancel_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any,
         })
 
     was_completed = pay.status == PaymentStatus.approved
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     pay.status = PaymentStatus.refunded
     pay.provider_payload = {**(pay.provider_payload or {}), "was_completed": was_completed, "cancel_reason": params.get("reason")}
 
@@ -388,8 +390,8 @@ async def _get_statement(
         return _rpc_result(rpc_id, {"transactions": []})
 
     from datetime import datetime as _dt
-    from_dt = _dt.fromtimestamp(from_ms / 1000, tz=timezone.utc)
-    to_dt = _dt.fromtimestamp(to_ms / 1000, tz=timezone.utc)
+    from_dt = _dt.fromtimestamp(from_ms / 1000, tz=UTC)
+    to_dt = _dt.fromtimestamp(to_ms / 1000, tz=UTC)
 
     rows = (await db.execute(
         select(Payment).where(

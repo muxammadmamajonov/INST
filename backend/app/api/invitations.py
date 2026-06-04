@@ -21,7 +21,7 @@ URL shapes
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -30,12 +30,20 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.tenant import resolve_tenant, _require_owner_or_manager
+from app.api.tenant import _require_owner_or_manager, resolve_tenant
 from app.config import settings
 from app.db import get_db
 from app.models import (
-    Customer, Guarantor, Installment, InstallmentGuarantor, Invitation, Plan,
-    Tenant, TenantSettings, TenantUser, User,
+    Customer,
+    Guarantor,
+    Installment,
+    InstallmentGuarantor,
+    Invitation,
+    Plan,
+    Tenant,
+    TenantSettings,
+    TenantUser,
+    User,
 )
 from app.models.enums import CustomerStatus, TenantRole
 
@@ -131,7 +139,7 @@ async def create_invitation(
         role=body.role,
         preset=body.preset,
         created_by_user_id=membership.user_id,
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=body.expires_hours),
+        expires_at=datetime.now(UTC) + timedelta(hours=body.expires_hours),
     )
     db.add(inv)
     await db.flush()
@@ -161,7 +169,7 @@ async def list_invitations(
     if kind:
         q = q.where(Invitation.kind == kind)
     if only_open:
-        q = q.where(Invitation.used_at.is_(None), Invitation.expires_at > datetime.now(timezone.utc))
+        q = q.where(Invitation.used_at.is_(None), Invitation.expires_at > datetime.now(UTC))
     rows = (await db.execute(q.order_by(Invitation.created_at.desc()).limit(200))).scalars().all()
     bot_user = await _tenant_bot_username(db, tenant)
     return [_serialize(i, tenant.slug, bot_user) for i in rows]
@@ -212,7 +220,7 @@ async def get_invitation_context(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "invitation_not_found")
     if inv.used_at:
         raise HTTPException(status.HTTP_410_GONE, "invitation_already_used")
-    if inv.expires_at < datetime.now(timezone.utc):
+    if inv.expires_at < datetime.now(UTC):
         raise HTTPException(status.HTTP_410_GONE, "invitation_expired")
 
     # Platform-admin invites have no tenant — render a platform-branded form.
@@ -278,7 +286,7 @@ async def claim_invitation(
     )).scalar_one_or_none()
     if inv is None or inv.used_at:
         raise HTTPException(status.HTTP_410_GONE, "invitation_invalid_or_used")
-    if inv.expires_at < datetime.now(timezone.utc):
+    if inv.expires_at < datetime.now(UTC):
         raise HTTPException(status.HTTP_410_GONE, "invitation_expired")
 
     init_data = body.get("init_data", "")
@@ -343,9 +351,10 @@ async def claim_invitation(
             if body.get("passport_series") and body.get("passport_number"):
                 c.passport_id = f"{body['passport_series'].upper()}{body['passport_number']}"
             if body.get("birthdate"):
+                from contextlib import suppress
                 from datetime import date as _date
-                try: c.birthdate = _date.fromisoformat(body["birthdate"])
-                except (ValueError, TypeError): pass
+                with suppress(ValueError, TypeError):
+                    c.birthdate = _date.fromisoformat(body["birthdate"])
             db.add(c)
     elif inv.kind == "guarantor":
         # Self-onboarding guarantor (kafil). Upsert by (tenant, phone); if
@@ -439,7 +448,7 @@ async def claim_invitation(
     else:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown_invitation_kind")
 
-    inv.used_at = datetime.now(timezone.utc)
+    inv.used_at = datetime.now(UTC)
     inv.used_by_user_id = user.id
     from app.services import audit
     await audit.record(

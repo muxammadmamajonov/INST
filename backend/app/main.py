@@ -117,6 +117,6 @@ async def root() -> dict[str, str]:
     return {"name": settings.project_name, "frontend": settings.frontend_url}
 
 
-from app.api.router import api_router  # noqa: E402
+from app.api.router import api_router
 
 app.include_router(api_router, prefix="/api")

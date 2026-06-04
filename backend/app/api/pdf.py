@@ -24,13 +24,18 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.tenant import resolve_tenant, _require_owner_or_manager
+from app.api.tenant import _require_owner_or_manager, resolve_tenant
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    Customer, Installment, Payment, Tenant, TenantSettings, TenantUser, User,
+    Customer,
+    Installment,
+    Payment,
+    Tenant,
+    TenantSettings,
+    TenantUser,
+    User,
 )
-from app.models.enums import TenantRole
 
 router = APIRouter(tags=["pdf"])
 log = logging.getLogger("muddato.pdf.api")
@@ -165,8 +170,8 @@ async def update_contract_template(
     rules `render_contract_pdf` enforces, so a saved template always
     renders deterministically.
     """
-    from app.services.pdf import TemplateValidationError, validate_custom_template
     from app.models import Plan
+    from app.services.pdf import TemplateValidationError, validate_custom_template
 
     tenant, membership = ctx
     _require_owner_or_manager(membership)

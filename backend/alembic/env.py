@@ -3,14 +3,15 @@ from __future__ import annotations
 
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
+
+import app.models  # noqa: F401  (ensures all models are imported)
+from alembic import context
 
 # Import the project settings + metadata. This also wires every ORM model
 # into the metadata so autogenerate sees them.
 from app.config import settings
 from app.db import Base
-import app.models  # noqa: F401  (ensures all models are imported)
 
 config = context.config
 if config.config_file_name is not None:

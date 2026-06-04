@@ -1,13 +1,13 @@
 """H5 — schedule state derived from paid_amount (no per-event drift)."""
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from app.models.enums import InstallmentStatus
 from app.services.installments import add_months, apply_payment, recompute_state, reverse_payment
 
-NOW = datetime(2026, 6, 15, tzinfo=timezone.utc)
+NOW = datetime(2026, 6, 15, tzinfo=UTC)
 
 
 class _Inst:

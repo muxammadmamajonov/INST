@@ -23,7 +23,7 @@ lengths need confirmation with a UZ accountant before public launch.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -33,7 +33,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Installment, Invoice, Plan, Tenant
 from app.models.enums import (
-    InstallmentStatus, InvoiceStatus, TenantStatus,
+    InstallmentStatus,
+    InvoiceStatus,
+    TenantStatus,
 )
 
 log = logging.getLogger("muddato.billing")
@@ -136,7 +138,7 @@ async def generate_invoice(
     if tenant.plan_code == "trial":
         return None
 
-    today = (issued_at or datetime.now(timezone.utc)).date()
+    today = (issued_at or datetime.now(UTC)).date()
     if period_start is None or period_end is None:
         period_start, period_end = _period_bounds(today)
 
@@ -165,7 +167,7 @@ async def generate_invoice(
         included_contracts=cfg.limits.get("contract"),
     )
 
-    issued = issued_at or datetime.now(timezone.utc)
+    issued = issued_at or datetime.now(UTC)
     inv = Invoice(
         tenant_id=tenant.id,
         plan_code=tenant.plan_code,
@@ -288,7 +290,7 @@ async def run_dunning(db: AsyncSession, *, now: datetime | None = None) -> dict:
 
     Returns a small summary dict for logging. Idempotent — safe to run daily.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
 
     # 1. open + past due → overdue
     open_overdue = (await db.execute(

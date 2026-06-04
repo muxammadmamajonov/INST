@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Callable
+from contextlib import suppress
 from datetime import date, timedelta
-from typing import Annotated, Any, Callable, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import orjson
@@ -45,13 +47,11 @@ async def _cached(tenant_id: UUID, name: str, params: str,
         hit = await rds.get(key)
         if hit:
             return orjson.loads(hit)
-    except Exception:  # noqa: BLE001 — cache is best-effort, never fatal
+    except Exception:
         pass
     data = jsonable_encoder(await compute())
-    try:
+    with suppress(Exception):
         await rds.set(key, orjson.dumps(data), ex=CACHE_TTL)
-    except Exception:  # noqa: BLE001
-        pass
     return data
 
 

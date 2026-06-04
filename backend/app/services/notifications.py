@@ -81,7 +81,7 @@ async def send_to_telegram(
             else:
                 await bot.send_message(chat_id, text=text, reply_markup=markup)
         return True
-    except (TelegramAPIError, asyncio.TimeoutError) as e:
+    except (TimeoutError, TelegramAPIError) as e:
         log.warning("notifications.send_failed chat=%s err=%s", chat_id, e)
         return False
 

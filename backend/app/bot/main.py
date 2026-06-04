@@ -2,25 +2,30 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Final
-
-from datetime import datetime, timezone
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (
-    BotCommand, BotCommandScopeDefault, InlineKeyboardButton, InlineKeyboardMarkup,
-    KeyboardButton, Message, ReplyKeyboardMarkup, WebAppInfo,
+    BotCommand,
+    BotCommandScopeDefault,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    Message,
+    ReplyKeyboardMarkup,
+    WebAppInfo,
 )
+from sqlalchemy import select
 
 from app.api.demo import consume_intent
 from app.config import settings
 from app.db import SessionLocal
 from app.models import User
 from app.services.onboarding import provision_tenant_from_intent
-from sqlalchemy import select
 
 logger = logging.getLogger("muddato.bot")
 
@@ -63,7 +68,7 @@ async def _ensure_user(message: Message) -> User | None:
             user.telegram_username = message.from_user.username
             user.first_name = message.from_user.first_name
             user.last_name = message.from_user.last_name
-        user.last_seen_at = datetime.now(timezone.utc)
+        user.last_seen_at = datetime.now(UTC)
         await db.commit()
         await db.refresh(user)
         return user

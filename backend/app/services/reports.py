@@ -23,8 +23,14 @@ from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    Customer, Installment, InstallmentItem, Payment, Product, TenantSettings,
-    TenantUser, User,
+    Customer,
+    Installment,
+    InstallmentItem,
+    Payment,
+    Product,
+    TenantSettings,
+    TenantUser,
+    User,
 )
 from app.models.enums import InstallmentStatus, PaymentStatus
 

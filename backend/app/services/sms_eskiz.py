@@ -118,7 +118,7 @@ async def _login() -> str | None:
             return None
         await get_redis().set(_TOKEN_KEY, token, ex=_TOKEN_TTL_SECONDS)
         return token
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.warning("sms.login_error err=%s", e)
         return None
 
@@ -129,7 +129,7 @@ async def _get_token(*, force: bool = False) -> str | None:
             cached = await get_redis().get(_TOKEN_KEY)
             if cached:
                 return cached
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("sms.token_cache_read_error err=%s", e)
     return await _login()
 
@@ -169,7 +169,7 @@ async def send_sms(phone: str, text: str, *, sender: str | None = None) -> SmsRe
             if not token:
                 return SmsResult(ok=False, parts=parts, cost_uzs=0, error="auth_failed")
             r = await _attempt(token)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.warning("sms.send_error phone=%s err=%s", mobile, e)
         return SmsResult(ok=False, parts=parts, cost_uzs=0, error=str(e)[:200])
 

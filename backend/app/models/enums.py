@@ -183,9 +183,23 @@ def pg_enum(py_enum: type[enum.Enum], name: str) -> Enum:
 
 
 __all__ = (
-    "TenantStatus", "PlanCode", "SubscriptionStatus", "PlatformRole", "TenantRole",
-    "CustomerStatus", "InstallmentStatus", "PaymentStatus", "PaymentMethod",
-    "PaymentProvider", "BroadcastStatus", "BroadcastTarget",
-    "RiskSeverity", "RiskSignalStatus", "RiskSignalSource",
-    "NotificationChannelType", "SmsStatus", "StockMovementKind", "pg_enum",
+    "BroadcastStatus",
+    "BroadcastTarget",
+    "CustomerStatus",
+    "InstallmentStatus",
+    "NotificationChannelType",
+    "PaymentMethod",
+    "PaymentProvider",
+    "PaymentStatus",
+    "PlanCode",
+    "PlatformRole",
+    "RiskSeverity",
+    "RiskSignalSource",
+    "RiskSignalStatus",
+    "SmsStatus",
+    "StockMovementKind",
+    "SubscriptionStatus",
+    "TenantRole",
+    "TenantStatus",
+    "pg_enum",
 )

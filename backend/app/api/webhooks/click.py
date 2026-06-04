@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
@@ -120,7 +120,7 @@ def _err(click_trans_id: str, mtid: str, mprep: str | None, code: int, note: str
 async def prepare(
     click_trans_id: Annotated[str, Form()],
     service_id: Annotated[str, Form()],
-    click_paydoc_id: Annotated[str, Form()],  # noqa: ARG001  (logged, not used in calc)
+    click_paydoc_id: Annotated[str, Form()],
     merchant_trans_id: Annotated[str, Form()],
     amount: Annotated[str, Form()],
     action: Annotated[str, Form()],
@@ -204,7 +204,7 @@ async def complete(
     amount: Annotated[str, Form()],
     action: Annotated[str, Form()],
     error: Annotated[str, Form()],
-    error_note: Annotated[str, Form()],  # noqa: ARG001
+    error_note: Annotated[str, Form()],
     sign_time: Annotated[str, Form()],
     sign_string: Annotated[str, Form()],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -252,7 +252,7 @@ async def complete(
 
     # Idempotent approval.
     if payment.status != PaymentStatus.approved:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         payment.status = PaymentStatus.approved
         payment.paid_at = now
         payment.approved_at = now
@@ -277,4 +277,4 @@ async def complete(
     }
 
 
-__all__ = ("router", "_click_sign")
+__all__ = ("_click_sign", "router")

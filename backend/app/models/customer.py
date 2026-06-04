@@ -1,11 +1,10 @@
 """Customers — end clients of a tenant's shop."""
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
-
-from datetime import date
 
 from sqlalchemy import BigInteger, Date, ForeignKey, Index, Numeric, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
@@ -17,8 +16,8 @@ from .base import TimestampMixin, phone_t, text_short, uuid_pk
 from .enums import CustomerStatus, pg_enum
 
 if TYPE_CHECKING:
-    from .tenant import Tenant
     from .installment import Installment
+    from .tenant import Tenant
 
 
 class Customer(Base, TimestampMixin):
@@ -54,8 +53,8 @@ class Customer(Base, TimestampMixin):
     )
     metadata_json: Mapped[dict] = mapped_column("metadata", JSONB, default=dict)
 
-    tenant: Mapped["Tenant"] = relationship(back_populates="customers")
-    installments: Mapped[list["Installment"]] = relationship(back_populates="customer")
+    tenant: Mapped[Tenant] = relationship(back_populates="customers")
+    installments: Mapped[list[Installment]] = relationship(back_populates="customer")
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "phone", name="uq_customer_tenant_phone"),

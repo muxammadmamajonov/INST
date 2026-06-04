@@ -40,7 +40,7 @@ class Guarantor(Base, TimestampMixin):
     address: Mapped[str | None] = mapped_column(String(500))
     photo_urls: Mapped[list[str]] = mapped_column(JSONB, default=list)
 
-    tenant: Mapped["Tenant"] = relationship()
+    tenant: Mapped[Tenant] = relationship()
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "phone", name="uq_guarantor_tenant_phone"),

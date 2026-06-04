@@ -12,12 +12,12 @@ import string
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.core.redis import get_redis
 from app.core.ratelimit import public_form_limit
+from app.core.redis import get_redis
 
 router = APIRouter(prefix="/demo", tags=["demo"])
 
@@ -94,7 +94,7 @@ async def consume_intent(slug: str) -> dict | None:
     return json.loads(raw) if raw else None
 
 
-__all__ = ("router", "consume_intent", "INTENT_TTL_SECONDS", "TRIAL_DAYS")
+__all__ = ("INTENT_TTL_SECONDS", "TRIAL_DAYS", "consume_intent", "router")
 
 
 # ---- placeholder import to satisfy linters that flag empty Depends use ------

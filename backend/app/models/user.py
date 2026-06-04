@@ -2,13 +2,19 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from decimal import Decimal
-
 from sqlalchemy import (
-    BigInteger, Boolean, Date, DateTime, ForeignKey, Numeric, String, UniqueConstraint,
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -52,7 +58,7 @@ class User(Base, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    memberships: Mapped[list["TenantUser"]] = relationship(
+    memberships: Mapped[list[TenantUser]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         foreign_keys="TenantUser.user_id",
@@ -84,8 +90,8 @@ class TenantUser(Base, TimestampMixin):
     # tenant-wide ``TenantSettings.commission_rate_pct`` default (Round 24).
     commission_rate_pct: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
 
-    tenant: Mapped["Tenant"] = relationship(back_populates="memberships")
-    user: Mapped["User"] = relationship(back_populates="memberships", foreign_keys=[user_id])
+    tenant: Mapped[Tenant] = relationship(back_populates="memberships")
+    user: Mapped[User] = relationship(back_populates="memberships", foreign_keys=[user_id])
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "user_id", name="uq_tenant_user"),

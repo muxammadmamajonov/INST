@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -10,7 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Plan, Tenant, TenantSettings, TenantSubscription, TenantUser, User
 from app.models.enums import (
-    SubscriptionStatus, TenantRole, TenantStatus,
+    SubscriptionStatus,
+    TenantRole,
+    TenantStatus,
 )
 
 
@@ -51,7 +53,7 @@ async def provision_tenant_from_intent(
     base_slug = _slugify(intent.get("business_name", ""))
     slug = await _unique_slug(db, base_slug)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     tenant = Tenant(
         slug=slug,
         name=intent.get("business_name") or "Demo biznes",

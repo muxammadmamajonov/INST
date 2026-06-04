@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 from app.api.router import api_router
 from app.models import Invoice
-from app.models.enums import InvoiceStatus, PlanCode
+from app.models.enums import InvoiceStatus
 
 
 def test_invoice_columns_exist() -> None:

@@ -29,7 +29,7 @@ def test_stock_movement_kind_enum() -> None:
 
 
 def test_product_has_min_stock_level() -> None:
-    assert "min_stock_level" in Product.__table__.columns.keys()
+    assert "min_stock_level" in Product.__table__.columns
 
 
 def test_inventory_callables() -> None:

@@ -33,6 +33,6 @@ async def get_config(db: AsyncSession) -> dict[str, Any]:
     cfg = dict(DEFAULTS)
     if row and isinstance(row.value, dict):
         for k in DEFAULTS:
-            if k in row.value and row.value[k] is not None or k in row.value:
+            if (k in row.value and row.value[k] is not None) or k in row.value:
                 cfg[k] = row.value[k]
     return cfg

@@ -1,20 +1,23 @@
 """Telegram-based authentication."""
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.security import current_user, issue_token
 from app.core.ratelimit import login_limit, signup_limit
+from app.core.security import current_user, issue_token
 from app.core.telegram_auth import (
-    TelegramLoginPayload, verify_init_data, verify_login, verify_oauth_result,
+    TelegramLoginPayload,
+    verify_init_data,
+    verify_login,
+    verify_oauth_result,
 )
-from pydantic import BaseModel, Field
 from app.db import get_db
 from app.models import TenantUser, User
 from app.schemas.auth import LoginResponse, MeResponse, MeTenant
@@ -48,7 +51,7 @@ async def _upsert_user(
         if first_name:  user.first_name = first_name
         if last_name:   user.last_name = last_name
         if photo_url:   user.photo_url = photo_url
-    user.last_seen_at = datetime.now(timezone.utc)
+    user.last_seen_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(user)
     return user
@@ -110,7 +113,8 @@ async def telegram_oauth(
 
     verified = False
     if _looks_like_jwt(raw_hash):
-        from jose import jwt as jose_jwt, JWTError
+        from jose import JWTError
+        from jose import jwt as jose_jwt
         client_secret = settings.telegram_login_client_secret
         if not client_secret:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "client_secret_unset")
@@ -177,7 +181,8 @@ async def signup(
 
     verified = False
     if _looks_like_jwt(raw_hash):
-        from jose import jwt as jose_jwt, JWTError
+        from jose import JWTError
+        from jose import jwt as jose_jwt
         client_secret = settings.telegram_login_client_secret
         if not client_secret:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "client_secret_unset")
@@ -456,7 +461,7 @@ async def update_me(
             try:
                 user.birthdate = date.fromisoformat(raw)
             except ValueError:
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid_birthdate")
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid_birthdate") from None
 
     await db.flush()
     await db.commit()
