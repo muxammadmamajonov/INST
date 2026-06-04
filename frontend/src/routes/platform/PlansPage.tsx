@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { usePlatformPlans, type PlanRow } from '@/lib/queries';
 import { money } from '@/lib/format';
@@ -80,6 +81,8 @@ export default function PlatformPlansPage() {
 
       {query.isLoading ? (
         <SkeletonList rows={4} />
+      ) : query.isError ? (
+        <ErrorCard onRetry={() => query.refetch()} />
       ) : (
         <ul className="space-y-2">
           {plans.map((p) => (

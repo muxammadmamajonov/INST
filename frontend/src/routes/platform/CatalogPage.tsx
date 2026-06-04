@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/Select';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -74,11 +75,14 @@ function SubHeader({ onAdd, addLabel }: { onAdd: () => void; addLabel: string })
 }
 
 /** A list of tappable rows; each opens its detail popup. */
-function ItemList({ loading, empty, emptyText, children }: {
-  loading: boolean; empty?: boolean; emptyText: string; children: React.ReactNode;
+function ItemList({ loading, error, onRetry, empty, emptyText, children }: {
+  loading: boolean; error?: boolean; onRetry?: () => void; empty?: boolean; emptyText: string; children: React.ReactNode;
 }) {
   const { t } = useTranslation();
   if (loading) return <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>;
+  // A failed fetch must not fall through to the empty text ("no categories"),
+  // which would wrongly imply the catalog is empty rather than unreachable.
+  if (error) return <ErrorCard onRetry={onRetry} />;
   if (empty) return <div className="card p-12 text-center text-sm text-muted">{emptyText}</div>;
   return (
     <div className="card overflow-hidden p-0">
@@ -155,7 +159,7 @@ function CategoriesTab({ cats, lng }: { cats: ReturnType<typeof useCatalogCatego
     <>
       <SubHeader onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newCategory')} />
       <SearchInput value={q} onChange={setQ} className="mb-3" placeholder={t('platformCatalog.searchCategories', 'Kategoriya qidirish…') ?? ''} />
-      <ItemList loading={cats.isLoading} empty={filtered.length === 0} emptyText={t('platformCatalog.noCategories')}>
+      <ItemList loading={cats.isLoading} error={cats.isError} onRetry={() => cats.refetch()} empty={filtered.length === 0} emptyText={t('platformCatalog.noCategories')}>
         {filtered.map((c) => (
           <Row key={c.id}
                media={<span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-xl">{c.icon_emoji || '📦'}</span>}
@@ -221,7 +225,7 @@ function BrandsTab({ cats, lng, catName }: {
     <>
       <SubHeader onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')} />
       <SearchInput value={q} onChange={setQ} className="mb-3" placeholder={t('platformCatalog.searchBrands', 'Brend qidirish…') ?? ''} />
-      <ItemList loading={brands.isLoading} empty={filtered.length === 0} emptyText={t('platformCatalog.noBrands')}>
+      <ItemList loading={brands.isLoading} error={brands.isError} onRetry={() => brands.refetch()} empty={filtered.length === 0} emptyText={t('platformCatalog.noBrands')}>
         {filtered.map((b) => (
           <Row key={b.id}
                media={<span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-base font-semibold text-ink-soft">{b.name.slice(0, 1)}</span>}
@@ -360,7 +364,7 @@ function ModelsTab({ cats, lng, catName }: {
                     options={(brands.data ?? []).map((b) => ({ value: b.id, label: b.name }))} />
       </FilterDrawer>
 
-      <ItemList loading={models.isLoading} empty={shown.length === 0} emptyText={t('platformCatalog.noModels')}>
+      <ItemList loading={models.isLoading} error={models.isError} onRetry={() => models.refetch()} empty={shown.length === 0} emptyText={t('platformCatalog.noModels')}>
         {shown.map((m) => (
           <Row key={m.id}
                media={m.image_url

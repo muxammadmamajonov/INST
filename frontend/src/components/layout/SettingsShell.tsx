@@ -5,6 +5,7 @@ import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { DesktopActionBar } from '@/components/layout/TopBar';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { cn } from '@/lib/cn';
 
 export interface SettingsTab {
@@ -22,6 +23,11 @@ interface Props {
   children: (activeKey: string) => ReactNode;
   /** Show a loading card in the detail pane (the rail/list stay visible). */
   loading?: boolean;
+  /** Show an error+retry card in the detail pane instead of the body — so a
+   *  failed settings load isn't mistaken for a still-loading or blank form. */
+  error?: boolean;
+  /** Retry callback for the error card. */
+  onRetry?: () => void;
   /** Optional block above the rail (desktop) / above the menu list (mobile) —
    *  e.g. a profile summary card. */
   railTop?: ReactNode;
@@ -47,7 +53,7 @@ interface Props {
  * never blank even while the settings bundle is still loading or errored — only
  * the detail pane shows the loading card.
  */
-export function SettingsShell({ title, tabs, children, loading, railTop, footer }: Props) {
+export function SettingsShell({ title, tabs, children, loading, error, onRetry, railTop, footer }: Props) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
 
@@ -71,7 +77,9 @@ export function SettingsShell({ title, tabs, children, loading, railTop, footer 
   const detail = (key: string) =>
     loading
       ? <div className="card p-12 text-center text-sm text-muted">{t('common.loading')}</div>
-      : children(key);
+      : error
+        ? <ErrorCard onRetry={onRetry} />
+        : children(key);
 
   return (
     <>

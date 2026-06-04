@@ -6,6 +6,7 @@ import { KpiCard } from '@/components/ui/KpiCard';
 import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { DesktopActionBar } from '@/components/layout/TopBar';
 import { usePlatformOverview, usePlatformRiskStats } from '@/lib/queries';
 import { money } from '@/lib/format';
@@ -54,6 +55,14 @@ export default function PlatformOverviewPage() {
           actions={<DesktopActionBar />}
         />
       </div>
+
+      {/* A failed load would otherwise render an all-zeros dashboard that looks
+          like a brand-new platform. Surface the failure with a retry instead. */}
+      {overview.isError && (
+        <div className="mb-4">
+          <ErrorCard onRetry={() => overview.refetch()} />
+        </div>
+      )}
 
       {/* ── Mobile dashboard (mockup-style) ─────────────────────────── */}
       <div className="md:hidden">

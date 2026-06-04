@@ -39,16 +39,72 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/** Endpoints that authenticate (or de-authenticate) and must never trigger the
+ *  re-validation dance below — a 401 from them is already conclusive. */
+function isAuthEndpoint(url: string): boolean {
+  return url.includes('/auth/me') || url.includes('/auth/telegram') || url.includes('/auth/login');
+}
+
+/** Single in-flight `/auth/me` re-validation, shared across every endpoint that
+ *  401s at the same time. Prevents a burst of stale-token 401s (one per query on
+ *  a dashboard) from firing N parallel /me checks or N redirects. */
+let revalidating: Promise<boolean> | null = null;
+
+/** Re-check the session against /auth/me exactly once. Resolves `true` if the
+ *  token is still valid, `false` if it is now rejected (→ caller logs out). Any
+ *  non-401 failure (network blip, 5xx) is treated as "still valid" so a flaky
+ *  connection never logs the user out. */
+function revalidateSession(): Promise<boolean> {
+  if (!revalidating) {
+    // Use a bare axios GET (not `api`) so this probe can never re-enter this
+    // response interceptor — belt-and-braces on top of the isAuthEndpoint skip.
+    const token = localStorage.getItem('muddato.session');
+    revalidating = axios
+      .get(`${BASE}/auth/me`, {
+        headers: looksLikeJwt(token) ? { Authorization: `Bearer ${token}` } : undefined,
+        timeout: 20_000,
+      })
+      .then(() => true)
+      .catch((e: AxiosError) => (e.response?.status === 401 ? false : true))
+      .finally(() => { revalidating = null; });
+  }
+  return revalidating;
+}
+
+/** Hard sign-out from the interceptor. Mirrors lib/auth#logout but kept local to
+ *  avoid an import cycle (auth.ts already imports from api.ts). Clears the JWT
+ *  and bounces to login — unless we're already on an /auth/ page. */
+function forceLogout(): void {
+  localStorage.removeItem('muddato.session');
+  if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth/')) {
+    window.location.assign('/auth/login');
+  }
+}
+
 api.interceptors.response.use(
   (r) => r,
-  (err: AxiosError) => {
-    // Only the canonical /auth/me 401 truly means "token is invalid". Random
-    // 401s from data endpoints (e.g. a role check race, a stale connection,
-    // a CORS preflight quirk) should NOT silently log the user out. They get
-    // surfaced as in-page errors instead.
+  async (err: AxiosError) => {
     const url = err.config?.url ?? '';
-    if (err.response?.status === 401 && url.includes('/auth/me')) {
+    const is401 = err.response?.status === 401;
+    const hasToken = looksLikeJwt(localStorage.getItem('muddato.session'));
+
+    // A 401 from /auth/me itself is conclusive: the token is invalid, drop it.
+    // (We never re-validate the re-validation request — that would loop.)
+    if (is401 && url.includes('/auth/me')) {
       localStorage.removeItem('muddato.session');
+      return Promise.reject(err);
+    }
+
+    // A 401 from any *other* endpoint while we hold a token usually means the
+    // 14-day JWT just expired. Previously we ignored these and the user was left
+    // "logged-in-but-broken" (stale `me`, error toasts). Re-validate once against
+    // /auth/me: if it also 401s, the session is truly dead → log out & redirect.
+    // If /auth/me still passes, this was an isolated 401 (role race, transient)
+    // and we surface it in-page as before. The module-level in-flight promise
+    // guards against concurrent re-validation when many queries 401 together.
+    if (is401 && hasToken && !isAuthEndpoint(url)) {
+      const stillValid = await revalidateSession();
+      if (!stillValid) forceLogout();
     }
     return Promise.reject(err);
   },
