@@ -22,8 +22,8 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from sqlalchemy import func, select, update
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from sqlalchemy import and_, case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ratelimit import payment_init_limit
@@ -130,48 +130,57 @@ async def me_summary(
         }
     customer_ids = [c.id for c in customers]
 
-    installments = (await db.execute(
-        select(Installment).where(
-            Installment.customer_id.in_(customer_ids),
-            Installment.status.in_([
-                InstallmentStatus.active, InstallmentStatus.overdue,
-                InstallmentStatus.draft,
-            ]),
-        )
-    )).scalars().all()
-
     today = date.today()
     month_end = today + timedelta(days=30)
-
-    total_outstanding = sum(
-        ((i.principal or Decimal("0")) - (i.paid_amount or Decimal("0"))) for i in installments
-    )
-    overdue_count = sum(1 for i in installments if i.status == InstallmentStatus.overdue)
-
-    due_today = sum(
-        (i.monthly_amount or Decimal("0"))
-        for i in installments
-        if i.next_due_date == today
-    )
-    due_this_month = sum(
-        (i.monthly_amount or Decimal("0"))
-        for i in installments
-        if i.next_due_date is not None and today <= i.next_due_date <= month_end
+    active_states = [
+        InstallmentStatus.active, InstallmentStatus.overdue, InstallmentStatus.draft,
+    ]
+    base = (
+        Installment.customer_id.in_(customer_ids),
+        Installment.status.in_(active_states),
     )
 
-    # Find soonest next_due_date.
-    upcoming = [i for i in installments if i.next_due_date is not None and i.next_due_date >= today]
-    upcoming.sort(key=lambda i: i.next_due_date or date.max)
-    next_due = upcoming[0] if upcoming else None
+    # (#78) Aggregate in SQL instead of loading every installment into memory —
+    # a customer with thousands of contracts across shops would otherwise OOM.
+    total_outstanding, overdue_count, due_today, due_this_month, installments_count = (
+        await db.execute(
+            select(
+                func.coalesce(func.sum(
+                    func.coalesce(Installment.principal, 0)
+                    - func.coalesce(Installment.paid_amount, 0)
+                ), 0),
+                func.coalesce(func.sum(
+                    case((Installment.status == InstallmentStatus.overdue, 1), else_=0)
+                ), 0),
+                func.coalesce(func.sum(
+                    case((Installment.next_due_date == today, Installment.monthly_amount), else_=0)
+                ), 0),
+                func.coalesce(func.sum(case(
+                    (and_(Installment.next_due_date >= today,
+                          Installment.next_due_date <= month_end), Installment.monthly_amount),
+                    else_=0,
+                )), 0),
+                func.count(Installment.id),
+            ).where(*base)
+        )
+    ).one()
+
+    nxt = (await db.execute(
+        select(Installment.next_due_date, Installment.monthly_amount).where(
+            *base,
+            Installment.next_due_date.is_not(None),
+            Installment.next_due_date >= today,
+        ).order_by(Installment.next_due_date.asc()).limit(1)
+    )).first()
 
     return {
         "total_outstanding":  _money(total_outstanding),
         "due_this_month":     _money(due_this_month),
         "due_today":          _money(due_today),
-        "overdue_count":      overdue_count,
-        "installments_count": len(installments),
-        "next_due_date":      next_due.next_due_date.isoformat() if next_due and next_due.next_due_date else None,
-        "next_due_amount":    _money(next_due.monthly_amount) if next_due else "0",
+        "overdue_count":      int(overdue_count or 0),
+        "installments_count": int(installments_count or 0),
+        "next_due_date":      nxt[0].isoformat() if nxt and nxt[0] else None,
+        "next_due_amount":    _money(nxt[1]) if nxt else "0",
     }
 
 
@@ -182,9 +191,12 @@ async def list_my_installments(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,  # "open" (default) | "completed" | "all"
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=100_000),
 ) -> list[dict]:
     """List the user's installments + the shop name + the most-relevant
-    next-step (e.g. "Bugun to'lash kerak: 850,000 so'm")."""
+    next-step. Bounded + batched (#78): page size is capped and the per-row
+    tenant/item lookups collapse into two IN queries (was 1+2N)."""
     customers = await _my_customer_rows(db, user)
     if not customers:
         return []
@@ -200,17 +212,32 @@ async def list_my_installments(
         q = q.where(Installment.status == InstallmentStatus.completed)
     # else "all" — no filter
 
-    rows = (await db.execute(q.order_by(Installment.next_due_date.asc().nulls_last()))).scalars().all()
+    rows = (await db.execute(
+        q.order_by(Installment.next_due_date.asc().nulls_last(), Installment.id.asc())
+        .offset(offset).limit(limit)
+    )).scalars().all()
+    if not rows:
+        return []
+
+    # (#78) Batch the per-row lookups (was 1+2N): one query for tenants, one for items.
+    tenants = {
+        t.id: t for t in (await db.execute(
+            select(Tenant).where(Tenant.id.in_({inst.tenant_id for inst in rows}))
+        )).scalars()
+    }
+    items_by_inst: dict[UUID, list[InstallmentItem]] = {}
+    for it in (await db.execute(
+        select(InstallmentItem)
+        .where(InstallmentItem.installment_id.in_([inst.id for inst in rows]))
+        .order_by(InstallmentItem.installment_id)
+    )).scalars():
+        items_by_inst.setdefault(it.installment_id, []).append(it)
 
     out: list[dict] = []
     today = date.today()
     for inst in rows:
-        # Look up tenant + items lazily; for the list view we just need name+logo.
-        tenant = (await db.execute(select(Tenant).where(Tenant.id == inst.tenant_id))).scalar_one_or_none()
-        # 1-line item summary ("iPhone 14 Pro 256GB", or "3 mahsulot" if multi)
-        items = (await db.execute(
-            select(InstallmentItem).where(InstallmentItem.installment_id == inst.id).limit(3)
-        )).scalars().all()
+        tenant = tenants.get(inst.tenant_id)
+        items = items_by_inst.get(inst.id, [])[:3]
         if len(items) == 0:
             item_summary = "—"
         elif len(items) == 1:

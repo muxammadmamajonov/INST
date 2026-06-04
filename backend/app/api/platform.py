@@ -2,23 +2,35 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete as sa_delete, func, select
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    Customer, Installment, Invitation, Payment, Plan, Tenant,
-    TenantBalanceTxn, TenantSubscription, TenantUser, User,
+    Customer,
+    Installment,
+    Invitation,
+    Payment,
+    Plan,
+    Tenant,
+    TenantBalanceTxn,
+    TenantSubscription,
+    TenantUser,
+    User,
 )
 from app.models.enums import (
-    InstallmentStatus, PaymentStatus, PlatformRole, TenantStatus,
+    InstallmentStatus,
+    PaymentStatus,
+    PlatformRole,
+    TenantStatus,
 )
 
 router = APIRouter(prefix="/platform", tags=["platform"])
@@ -58,7 +70,7 @@ async def _mint_owner_invite(db: AsyncSession, *, tenant_id, actor_user_id) -> s
         )
     )).scalars().all()
     for s in stale:
-        s.expires_at = datetime.now(timezone.utc)
+        s.expires_at = datetime.now(UTC)
 
     inv = Invitation(
         token=_token(),
@@ -66,7 +78,7 @@ async def _mint_owner_invite(db: AsyncSession, *, tenant_id, actor_user_id) -> s
         kind="staff",
         role="owner",
         created_by_user_id=actor_user_id,
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=OWNER_INVITE_HOURS),
+        expires_at=datetime.now(UTC) + timedelta(hours=OWNER_INVITE_HOURS),
     )
     db.add(inv)
     await db.flush()
@@ -106,7 +118,7 @@ async def overview(
     ).scalar_one()
 
     # ── Real money metrics (GMV processed = approved customer payments) ──────
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     # First day of the month 6 months back → 7 monthly buckets incl. this one.
     y, m = month_start.year, month_start.month - 6
@@ -184,7 +196,7 @@ async def platform_payments(
     the tenant; this is the platform's monitoring view + the Overview CTA."""
     _require_platform(user)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     collected = (await db.execute(
@@ -472,7 +484,8 @@ async def approve_topup(
     """Confirm a card-transfer top-up and credit the tenant's balance."""
     _require_super(user)
     from app.models import TenantTopup
-    from app.services import audit, subscription_checkout as sc
+    from app.services import audit
+    from app.services import subscription_checkout as sc
     try:
         tid = UUID(topup_id)
     except ValueError:
@@ -499,8 +512,9 @@ async def reject_topup(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     _require_super(user)
+    from datetime import datetime as _dt
+
     from app.models import TenantTopup
-    from datetime import datetime as _dt, timezone as _tz
     try:
         tid = UUID(topup_id)
     except ValueError:
@@ -512,7 +526,7 @@ async def reject_topup(
         raise HTTPException(status.HTTP_409_CONFLICT, "not_pending")
     topup.status = "rejected"
     topup.reviewed_by_user_id = user.id
-    topup.reviewed_at = _dt.now(_tz.utc)
+    topup.reviewed_at = _dt.now(UTC)
     await db.commit()
     return {"id": str(topup.id), "status": topup.status}
 
@@ -676,7 +690,7 @@ async def create_admin_invitation(
     open ``anyone-becomes-admin`` URL.
     """
     _require_super(user)
-    from datetime import timedelta, timezone
+    from datetime import timedelta
 
     from app.api.invitations import _token
     from app.config import settings
@@ -689,7 +703,7 @@ async def create_admin_invitation(
         role=body.role,
         preset={},
         created_by_user_id=user.id,
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=body.expires_hours),
+        expires_at=datetime.now(UTC) + timedelta(hours=body.expires_hours),
     )
     db.add(inv)
     await db.flush()
@@ -716,7 +730,8 @@ async def create_admin_invitation(
 
 # ── plan edit ──────────────────────────────────────────────────────────────
 
-from decimal import Decimal as _Decimal  # noqa: E402
+from decimal import Decimal as _Decimal
+
 
 class PlanPatchIn(BaseModel):
     price_monthly:           _Decimal | None = None
@@ -1066,7 +1081,7 @@ async def remove_admin(
 
 # ── audit log ──────────────────────────────────────────────────────────────
 
-from app.models import AuditLog  # noqa: E402
+from app.models import AuditLog
 
 
 @router.get("/audit")
@@ -1105,7 +1120,7 @@ async def list_audit(
     if date_from:
         from datetime import date as _date
         try:
-            df = datetime.combine(_date.fromisoformat(date_from), datetime.min.time(), tzinfo=timezone.utc)
+            df = datetime.combine(_date.fromisoformat(date_from), datetime.min.time(), tzinfo=UTC)
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_date") from None
         q = q.where(AuditLog.created_at >= df)
@@ -1113,7 +1128,7 @@ async def list_audit(
     if date_to:
         from datetime import date as _date
         try:
-            dt = datetime.combine(_date.fromisoformat(date_to), datetime.max.time(), tzinfo=timezone.utc)
+            dt = datetime.combine(_date.fromisoformat(date_to), datetime.max.time(), tzinfo=UTC)
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_date") from None
         q = q.where(AuditLog.created_at <= dt)
@@ -1161,8 +1176,9 @@ async def clear_audit(
 
 # ── promo codes ────────────────────────────────────────────────────────────
 
-from app.models import PromoCode  # noqa: E402
 from decimal import Decimal
+
+from app.models import PromoCode
 
 
 class PromoCodeIn(BaseModel):
@@ -1179,10 +1195,13 @@ class PromoCodeIn(BaseModel):
 async def list_promos(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     _require_platform(user)
     rows = (await db.execute(
         select(PromoCode).order_by(PromoCode.created_at.desc())
+        .offset(offset).limit(limit)
     )).scalars().all()
     return {
         "items": [
@@ -1261,17 +1280,20 @@ async def delete_promo(
 
 # ── ad campaigns ───────────────────────────────────────────────────────────
 
-from app.models import AdCampaign  # noqa: E402
+from app.models import AdCampaign
 
 
 @router.get("/ads")
 async def list_ads(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     _require_platform(user)
     rows = (await db.execute(
         select(AdCampaign).order_by(AdCampaign.created_at.desc())
+        .offset(offset).limit(limit)
     )).scalars().all()
     return {
         "items": [
@@ -1365,7 +1387,7 @@ async def delete_ad(
 
 # ── referrals ──────────────────────────────────────────────────────────────
 
-from app.models import Referral, Tenant  # noqa: E402
+from app.models import Referral
 
 
 def _display_name(u: User | None) -> str | None:
@@ -1379,10 +1401,13 @@ def _display_name(u: User | None) -> str | None:
 async def list_referrals(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     _require_platform(user)
     rows = (await db.execute(
         select(Referral).order_by(Referral.created_at.desc())
+        .offset(offset).limit(limit)
     )).scalars().all()
 
     # Resolve human-readable names so the UI shows people/businesses, not UUIDs.
@@ -1506,7 +1531,7 @@ async def delete_referral(
 
 # ── settings (singleton key/value) ─────────────────────────────────────────
 
-from app.models import PlatformSetting  # noqa: E402
+from app.models import PlatformSetting
 
 
 @router.get("/settings")

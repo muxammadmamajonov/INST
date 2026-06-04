@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import Integer, cast, func, or_, select, text
 from sqlalchemy import delete as sa_delete
@@ -29,6 +29,7 @@ from app.models import (
     Installment,
     InstallmentGuarantor,
     InstallmentItem,
+    Invoice,
     Payment,
     Product,
     StockMovement,
@@ -1799,14 +1800,17 @@ async def tenant_billing(
 async def tenant_invoices(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=100_000),
 ) -> list[dict]:
-    """Invoice history, newest first."""
+    """Invoice history, newest first (#78: bounded)."""
     from app.models import Invoice
 
     tenant, _ = ctx
     rows = (await db.execute(
         select(Invoice).where(Invoice.tenant_id == tenant.id)
         .order_by(Invoice.issued_at.desc())
+        .offset(offset).limit(limit)
     )).scalars().all()
     return [_invoice_dict(i) for i in rows]
 
