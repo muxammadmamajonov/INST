@@ -98,7 +98,13 @@ export default function PlatformSettingsPage() {
   ];
 
   return (
-    <SettingsShell title={t('nav.settings')} tabs={tabs} loading={q.isLoading || !q.data}>
+    <SettingsShell
+      title={t('nav.settings')}
+      tabs={tabs}
+      loading={q.isLoading || (!q.data && !q.isError)}
+      error={q.isError}
+      onRetry={() => q.refetch()}
+    >
       {(key) => {
         switch (key as TabKey) {
           case 'defaults': return (

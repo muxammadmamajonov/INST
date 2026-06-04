@@ -201,6 +201,8 @@ export default function TenantCustomersPage() {
             <DataTable<CustomerRow>
               columns={cols}
               rows={rows}
+              isError={query.isError}
+              onRetry={() => query.refetch()}
               rowKey={(c) => c.id}
               onRowClick={(c) => setDetail(c)}
               pageSize={25}

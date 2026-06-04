@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { usePlatformPayments, usePlatformTopups } from '@/lib/queries';
 import { useReviewTopup } from '@/lib/mutations';
@@ -77,6 +78,8 @@ export default function PlatformPaymentsPage() {
 
       {q.isLoading ? (
         <SkeletonList rows={6} />
+      ) : q.isError ? (
+        <ErrorCard onRetry={() => q.refetch()} />
       ) : (d?.items.length ?? 0) === 0 ? (
         <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center text-sm text-muted">{t('platformPayments.empty')}</div>
       ) : (

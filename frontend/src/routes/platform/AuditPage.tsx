@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { FileClock } from 'lucide-react';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
@@ -72,6 +73,8 @@ export default function PlatformAuditPage() {
 
       {q.isLoading ? (
         <SkeletonList rows={8} />
+      ) : q.isError ? (
+        <ErrorCard onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
         <div className="card flex flex-col items-center gap-2 px-6 py-14 text-center">
           <FileClock size={20} className="text-muted" />

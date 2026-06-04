@@ -7,6 +7,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { Badge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { usePlatformReferrals, usePlatformReferralLink, type ReferralRow } from '@/lib/queries';
 import { useDeleteReferral } from '@/lib/mutations';
@@ -78,6 +79,8 @@ export default function PlatformReferralsPage() {
 
       {q.isLoading ? (
         <SkeletonList rows={5} />
+      ) : q.isError ? (
+        <ErrorCard onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
         <div className="card flex flex-col items-center gap-2 px-6 py-14 text-center">
           <Gift size={20} className="text-muted" />

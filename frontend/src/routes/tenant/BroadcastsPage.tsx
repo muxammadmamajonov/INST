@@ -9,6 +9,7 @@ import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { toast, confirmDialog } from '@/lib/feedback';
@@ -62,6 +63,8 @@ export default function TenantBroadcastsPage() {
 
       {query.isLoading ? (
         <SkeletonList rows={5} />
+      ) : query.isError ? (
+        <ErrorCard onRetry={() => query.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyCard icon={<Megaphone size={20} className="text-muted" />}
                    title={t('broadcasts.emptyTitle', { defaultValue: 'Hali xabarnoma yuborilmagan' })}

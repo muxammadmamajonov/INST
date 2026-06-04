@@ -6,6 +6,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { DetailModal } from '@/components/ui/DetailModal';
 import { usePlatformAdmins, type AdminRow } from '@/lib/queries';
 import { useUpdateAdmin, useRemoveAdmin } from '@/lib/mutations';
@@ -45,6 +46,8 @@ export default function PlatformAdminsPage() {
 
       {q.isLoading ? (
         <SkeletonList rows={5} />
+      ) : q.isError ? (
+        <ErrorCard onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
           <ShieldCheck size={20} className="text-muted" />
