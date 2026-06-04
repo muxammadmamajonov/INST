@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Cancel superseded runs on the same ref to save runner minutes.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Lint + unit tests + type check. The unit suite needs NO external services:
+  # app.config requires DATABASE_URL / DATABASE_URL_SYNC / REDIS_URL /
+  # TELEGRAM_BOT_TOKEN at import time. tests/conftest.py supplies dummy values
+  # via os.environ.setdefault; we also set them here at job level so the gate is
+  # robust even if that conftest is ever removed. (They are never connected to
+  # in the unit suite — they only satisfy the pydantic-settings required fields.)
+  # ---------------------------------------------------------------------------
+  lint-test:
+    name: Lint, test, type-check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/postgres
+      DATABASE_URL_SYNC: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+      REDIS_URL: redis://localhost:6379/0
+      TELEGRAM_BOT_TOKEN: "0000000000:dummy-ci-token"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv (with Python 3.12)
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "0.5.11"
+          python-version: "3.12"
+
+      - name: Install dependencies (incl. dev group)
+        run: uv sync --dev
+
+      # LINT — blocking. Ruff config lives in backend/pyproject.toml.
+      - name: Ruff (lint)
+        run: uv run ruff check .
+
+      # TESTS — blocking. Pure unit suite; dummy env vars supplied above.
+      - name: Pytest
+        run: uv run pytest -q
+
+      # TYPE CHECK — ADVISORY ONLY (continue-on-error). There is a known set of
+      # pre-existing mypy errors being burned down in a separate effort, so we
+      # surface the report in the logs but do NOT fail the build on it. Once the
+      # backlog reaches zero, flip continue-on-error to false (or drop it) to
+      # make mypy blocking.
+      - name: Mypy (advisory)
+        continue-on-error: true
+        run: uv run mypy app
+
+  # ---------------------------------------------------------------------------
+  # Migration check — blocking. Spins up a real Postgres 16 and applies the
+  # whole Alembic chain against a fresh database to prove every revision still
+  # applies cleanly. alembic/env.py injects the URL from
+  # settings.database_url_sync (a psycopg/sync URL), which pydantic-settings
+  # reads from the DATABASE_URL_SYNC env var — hence we point that at the
+  # service container. app.config (imported by env.py) also requires
+  # DATABASE_URL / REDIS_URL / TELEGRAM_BOT_TOKEN, so we provide those too.
+  # ---------------------------------------------------------------------------
+  migrations:
+    name: Alembic migrations
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        # Wait until Postgres is actually accepting connections before the job
+        # steps run, so the very first `alembic upgrade` doesn't race the boot.
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Sync (psycopg) URL — this is the one Alembic actually connects with.
+      DATABASE_URL_SYNC: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+      # Async (asyncpg) URL — required by app.config at import time; not used by
+      # the migration run itself.
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/postgres
+      REDIS_URL: redis://localhost:6379/0
+      TELEGRAM_BOT_TOKEN: "0000000000:dummy-ci-token"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv (with Python 3.12)
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "0.5.11"
+          python-version: "3.12"
+
+      - name: Install dependencies (incl. dev group)
+        run: uv sync --dev
+
+      - name: Alembic upgrade head (fresh DB)
+        run: uv run alembic upgrade head
