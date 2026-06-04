@@ -41,6 +41,7 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -524,15 +525,25 @@ async def send_reminders_job() -> dict[str, Any]:
         sent_sms = 0
         skipped = 0
         checked = 0
+        # (#75) Cache TenantSettings per tenant for the run — every reminder for
+        # the same tenant shares one settings row, so a per-installment lookup is
+        # a needless N+1. Bounded by tenant count, not installment count.
+        _ts_cache: dict[UUID, TenantSettings | None] = {}
+
+        async def _settings_for(tenant_id: UUID) -> TenantSettings | None:
+            if tenant_id not in _ts_cache:
+                _ts_cache[tenant_id] = (await db.execute(
+                    select(TenantSettings).where(TenantSettings.tenant_id == tenant_id)
+                )).scalar_one_or_none()
+            return _ts_cache[tenant_id]
+
         async for inst in _iter_keyset(db, _reminders_base, Installment.id):
             checked += 1
             if inst.next_due_date is None:
                 continue
             offset = (inst.next_due_date - today).days  # negative = overdue
             # Determine which template applies.
-            s = (await db.execute(
-                select(TenantSettings).where(TenantSettings.tenant_id == inst.tenant_id)
-            )).scalar_one_or_none()
+            s = await _settings_for(inst.tenant_id)
             offsets = list((s.reminder_offsets_days if s else None) or [3, 1, 0])
             overdue_every = (s.reminder_overdue_every_days if s else 3) or 3
             templates = (s.reminder_templates if s else {}) or {}
@@ -553,14 +564,16 @@ async def send_reminders_job() -> dict[str, Any]:
                     continue
                 tpl_key = "overdue"
 
-            # Dedup: same customer + installment + tpl_key + today
+            # Dedup: same tenant + kind + installment, already sent today (#75) —
+            # an indexed lookup on (tenant_id, kind, installment_id, created_at)
+            # instead of a leading-wildcard LIKE on the body that can't use an index.
             already = (await db.execute(
-                select(Notification).where(
+                select(Notification.id).where(
                     Notification.tenant_id == inst.tenant_id,
                     Notification.kind == f"reminder.{tpl_key}",
+                    Notification.installment_id == inst.id,
                     Notification.created_at >= datetime.combine(today, datetime.min.time(), tzinfo=UTC),
-                    Notification.body.like(f"%installment={inst.id}%"),
-                )
+                ).limit(1)
             )).scalar_one_or_none()
             if already:
                 skipped += 1
@@ -605,9 +618,8 @@ async def send_reminders_job() -> dict[str, Any]:
                     tenant_id=inst.tenant_id,
                     kind=f"reminder.{tpl_key}",
                     title="To'lov eslatmasi",
-                    # We embed installment id in the body so the dedup query
-                    # above can find prior sends without a separate FK column.
-                    body=f"{body}\n\n<sub>installment={inst.id}</sub>",
+                    installment_id=inst.id,
+                    body=body,
                 )
                 if telegram_ok:
                     sent_customer += 1
