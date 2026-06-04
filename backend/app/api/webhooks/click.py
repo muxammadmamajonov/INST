@@ -40,6 +40,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import decrypt_secret
+from app.core.ratelimit import webhook_limit
 from app.db import get_db
 from app.models import Installment, Payment, TenantSettings
 from app.models.enums import PaymentMethod, PaymentStatus
@@ -116,7 +117,7 @@ def _err(click_trans_id: str, mtid: str, mprep: str | None, code: int, note: str
     return out
 
 
-@router.post("/prepare")
+@router.post("/prepare", dependencies=[webhook_limit()])
 async def prepare(
     click_trans_id: Annotated[str, Form()],
     service_id: Annotated[str, Form()],
@@ -195,7 +196,7 @@ async def prepare(
     }
 
 
-@router.post("/complete")
+@router.post("/complete", dependencies=[webhook_limit()])
 async def complete(
     click_trans_id: Annotated[str, Form()],
     service_id: Annotated[str, Form()],

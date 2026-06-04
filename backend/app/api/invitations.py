@@ -26,16 +26,25 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.tenant import resolve_tenant, _require_owner_or_manager
+from app.api.tenant import _require_owner_or_manager, resolve_tenant
 from app.config import settings
+from app.core.ratelimit import public_form_limit
 from app.db import get_db
 from app.models import (
-    Customer, Guarantor, Installment, InstallmentGuarantor, Invitation, Plan,
-    Tenant, TenantSettings, TenantUser, User,
+    Customer,
+    Guarantor,
+    Installment,
+    InstallmentGuarantor,
+    Invitation,
+    Plan,
+    Tenant,
+    TenantSettings,
+    TenantUser,
+    User,
 )
 from app.models.enums import CustomerStatus, TenantRole
 
@@ -199,12 +208,19 @@ class InvitationContext(BaseModel):
     locales:        list[str] = ["uz", "ru"]
 
 
-@router.get("/inv/{token}", response_model=InvitationContext)
+@router.get(
+    "/inv/{token}",
+    response_model=InvitationContext,
+    dependencies=[public_form_limit()],
+)
 async def get_invitation_context(
     token: str,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> InvitationContext:
-    """Public — Mini-App calls this to render the right form."""
+    """Public — Mini-App calls this to render the right form.
+
+    Rate-limited per IP: the route reveals whether a token is live, so an
+    unthrottled GET is a token-enumeration oracle."""
     inv = (await db.execute(
         select(Invitation).where(Invitation.token == token)
     )).scalar_one_or_none()
@@ -242,20 +258,44 @@ async def get_invitation_context(
     )
 
 
+# Cap the free-form metadata bag: a public, unauthenticated endpoint must not
+# let a caller persist an unbounded blob into the Customer's JSONB. Narrowly
+# typed (str→str) and size-bounded so it can hold a handful of custom-field
+# answers without becoming an arbitrary-payload sink.
+_MAX_EXTRA_FIELDS = 32
+_MAX_EXTRA_VALUE_LEN = 500
+
+
 class ClaimCustomerIn(BaseModel):
+    """Customer **and** guarantor (kafil) self-onboarding payload — they share
+    the same passport/contact shape; guarantors additionally carry a
+    ``relationship`` label."""
     init_data: str                      # Telegram Mini-App initData
     full_name: str = Field(min_length=2, max_length=120)
     phone:     str = Field(min_length=4, max_length=32)
-    passport_series: str | None = None
-    passport_number: str | None = None
+    passport_series: str | None = Field(default=None, max_length=8)
+    passport_number: str | None = Field(default=None, max_length=16)
     jshshir:   str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^\d{14}$")
-    birthdate: str | None = None
-    address:   str | None = None
+    birthdate: str | None = Field(default=None, max_length=32)
+    address:   str | None = Field(default=None, max_length=512)
+    relationship: str | None = Field(default=None, max_length=64)   # guarantor only
     locale:    Literal["uz", "ru"] = "uz"
-    extra:     dict = Field(default_factory=dict)
+    extra:     dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("extra")
+    @classmethod
+    def _bound_extra(cls, value: dict[str, str]) -> dict[str, str]:
+        if len(value) > _MAX_EXTRA_FIELDS:
+            raise ValueError(f"at most {_MAX_EXTRA_FIELDS} extra fields allowed")
+        for v in value.values():
+            if len(v) > _MAX_EXTRA_VALUE_LEN:
+                raise ValueError(f"extra value exceeds {_MAX_EXTRA_VALUE_LEN} chars")
+        return value
 
 
 class ClaimStaffIn(BaseModel):
+    """Staff and platform-admin claim payload (both keyed off the Telegram
+    account; no passport/customer fields)."""
     init_data:  str
     first_name: str = Field(min_length=1, max_length=64)
     last_name:  str | None = Field(default=None, max_length=64)
@@ -263,14 +303,32 @@ class ClaimStaffIn(BaseModel):
     locale:     Literal["uz", "ru"] = "uz"
 
 
-@router.post("/inv/{token}/claim", response_model=dict)
+def _parse_claim_body(kind: str, body: dict) -> ClaimCustomerIn | ClaimStaffIn:
+    """Validate the raw claim body against the model the invitation ``kind``
+    dictates (a kind-discriminated union). Returns 422 on any schema violation,
+    so the public endpoint never reads unvalidated ``body.get(...)`` fields."""
+    model: type[ClaimCustomerIn] | type[ClaimStaffIn] = (
+        ClaimStaffIn if kind in {"staff", "platform_admin"} else ClaimCustomerIn
+    )
+    try:
+        return model.model_validate(body)
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, exc.errors()) from exc
+
+
+@router.post("/inv/{token}/claim", response_model=dict, dependencies=[public_form_limit()])
 async def claim_invitation(
     token: str,
     body: dict,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     """Public — Mini-App posts the form here. Verifies initData → catches
-    Telegram ID → upserts the user → creates Customer or TenantUser."""
+    Telegram ID → upserts the user → creates Customer or TenantUser.
+
+    The raw body is validated against ``ClaimCustomerIn`` / ``ClaimStaffIn``
+    (selected by ``inv.kind``) before any field is read — the endpoint is
+    public, unauthenticated and side-effectful, so an unvalidated dict here is
+    an injection surface."""
     from app.core.telegram_auth import verify_init_data
 
     inv = (await db.execute(
@@ -281,8 +339,10 @@ async def claim_invitation(
     if inv.expires_at < datetime.now(timezone.utc):
         raise HTTPException(status.HTTP_410_GONE, "invitation_expired")
 
-    init_data = body.get("init_data", "")
-    parsed = verify_init_data(init_data, bot_token=settings.telegram_bot_token)
+    # Bind the body to the right schema now that we know the invitation kind.
+    claim = _parse_claim_body(inv.kind, body)
+
+    parsed = verify_init_data(claim.init_data, bot_token=settings.telegram_bot_token)
     if parsed is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "init_data_invalid")
     u = parsed.user
@@ -293,11 +353,12 @@ async def claim_invitation(
         user = User(
             telegram_id=u.id, telegram_username=u.username,
             first_name=u.first_name, last_name=u.last_name, photo_url=u.photo_url,
-            locale=body.get("locale", "uz"),
+            locale=claim.locale,
         )
         db.add(user); await db.flush()
 
     if inv.kind == "customer":
+        assert isinstance(claim, ClaimCustomerIn)
         # If the invite was minted for a pre-created customer (operator filled all
         # data, then handed over a one-time link), attach the joiner's Telegram id
         # to THAT customer instead of creating a new one — that flips them to
@@ -313,8 +374,8 @@ async def claim_invitation(
             c.telegram_id = u.id
             if c.status == CustomerStatus.pending:
                 c.status = CustomerStatus.active
-            if not c.phone and body.get("phone"):
-                c.phone = body.get("phone")
+            if not c.phone and claim.phone:
+                c.phone = claim.phone
         else:
             # Legacy / unbound self-onboarding: create a new Customer from the form.
             # Resolve auto-approve flag for this tenant — if the owner has
@@ -330,27 +391,28 @@ async def claim_invitation(
             # Build Customer; use phone from body (Telegram doesn't share it freely).
             c = Customer(
                 tenant_id=inv.tenant_id,
-                full_name=body.get("full_name") or f"{u.first_name or ''} {u.last_name or ''}".strip(),
-                phone=body.get("phone"),
+                full_name=claim.full_name or f"{u.first_name or ''} {u.last_name or ''}".strip(),
+                phone=claim.phone,
                 telegram_id=u.id,
-                passport_series=body.get("passport_series"),
-                passport_number=body.get("passport_number"),
-                jshshir=body.get("jshshir"),
-                address=body.get("address"),
+                passport_series=claim.passport_series,
+                passport_number=claim.passport_number,
+                jshshir=claim.jshshir,
+                address=claim.address,
                 status=initial_status,
-                metadata_json={"extra": body.get("extra") or {}, "via_invitation": str(inv.id)},
+                metadata_json={"extra": claim.extra, "via_invitation": str(inv.id)},
             )
-            if body.get("passport_series") and body.get("passport_number"):
-                c.passport_id = f"{body['passport_series'].upper()}{body['passport_number']}"
-            if body.get("birthdate"):
+            if claim.passport_series and claim.passport_number:
+                c.passport_id = f"{claim.passport_series.upper()}{claim.passport_number}"
+            if claim.birthdate:
                 from datetime import date as _date
-                try: c.birthdate = _date.fromisoformat(body["birthdate"])
+                try: c.birthdate = _date.fromisoformat(claim.birthdate)
                 except (ValueError, TypeError): pass
             db.add(c)
     elif inv.kind == "guarantor":
+        assert isinstance(claim, ClaimCustomerIn)
         # Self-onboarding guarantor (kafil). Upsert by (tenant, phone); if
         # the invite preset names an installment, link them to it.
-        phone = body.get("phone")
+        phone = claim.phone
         existing_g = None
         if phone:
             existing_g = (await db.execute(
@@ -359,20 +421,20 @@ async def claim_invitation(
                 )
             )).scalar_one_or_none()
         g = existing_g or Guarantor(tenant_id=inv.tenant_id, phone=phone or "")
-        g.full_name = body.get("full_name") or g.full_name or (
+        g.full_name = claim.full_name or g.full_name or (
             f"{u.first_name or ''} {u.last_name or ''}".strip()
         )
         g.telegram_id = u.id
-        if body.get("passport_series"):
-            g.passport_series = body["passport_series"]
-        if body.get("passport_number"):
-            g.passport_number = body["passport_number"]
-        if body.get("jshshir"):
-            g.jshshir = body["jshshir"]
-        if body.get("relationship"):
-            g.relationship_label = body["relationship"]
-        if body.get("address"):
-            g.address = body["address"]
+        if claim.passport_series:
+            g.passport_series = claim.passport_series
+        if claim.passport_number:
+            g.passport_number = claim.passport_number
+        if claim.jshshir:
+            g.jshshir = claim.jshshir
+        if claim.relationship:
+            g.relationship_label = claim.relationship
+        if claim.address:
+            g.address = claim.address
         if existing_g is None:
             db.add(g)
         await db.flush()
@@ -405,6 +467,7 @@ async def claim_invitation(
                             installment_id=ins.id, guarantor_id=g.id, sequence=seq,
                         ))
     elif inv.kind == "staff":
+        assert isinstance(claim, ClaimStaffIn)
         role = TenantRole(inv.role or "sales")
         existing = (await db.execute(
             select(TenantUser).where(
@@ -421,21 +484,22 @@ async def claim_invitation(
                 invited_by_id=inv.created_by_user_id,
                 invitation_status="active",   # they just claimed it
             ))
-        if body.get("phone"):
-            user.phone = body["phone"]
-        if body.get("first_name"):
-            user.first_name = body["first_name"]
-        if body.get("last_name"):
-            user.last_name = body["last_name"]
+        if claim.phone:
+            user.phone = claim.phone
+        if claim.first_name:
+            user.first_name = claim.first_name
+        if claim.last_name:
+            user.last_name = claim.last_name
     elif inv.kind == "platform_admin":
+        assert isinstance(claim, ClaimStaffIn)
         from app.models.enums import PlatformRole
         role_value = inv.role if inv.role in {"super_admin", "support"} else "support"
         user.platform_role = PlatformRole(role_value)
         user.is_active = True
-        if body.get("first_name"):
-            user.first_name = body["first_name"]
-        if body.get("phone"):
-            user.phone = body["phone"]
+        if claim.first_name:
+            user.first_name = claim.first_name
+        if claim.phone:
+            user.phone = claim.phone
     else:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown_invitation_kind")
 

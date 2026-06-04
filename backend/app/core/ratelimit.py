@@ -87,3 +87,14 @@ def payment_init_limit() -> Any:
 
 def public_form_limit() -> Any:
     return Depends(rate_limit("public_form", limit=10, window_seconds=600))
+
+
+def webhook_limit() -> Any:
+    """IP-keyed throttle for payment-provider callbacks (Payme/Click/subscription).
+
+    Generous on purpose — providers legitimately retry, and a stuck transaction
+    can fire many times — but bounded so a spoofed caller can't hammer the
+    O(N)-tenant-scan auth (one linear secret match per request). Fails open like
+    the rest of the limiter, so a Redis outage never blocks a real settlement.
+    """
+    return Depends(rate_limit("webhook", limit=600, window_seconds=60))

@@ -42,10 +42,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import decrypt_secret
+from app.core.ratelimit import webhook_limit
 from app.db import get_db
 from app.models import Installment, Payment, TenantSettings
 from app.models.enums import (
-    InstallmentStatus, PaymentMethod, PaymentStatus,
+    InstallmentStatus,
+    PaymentMethod,
+    PaymentStatus,
 )
 
 router = APIRouter(prefix="/payme", tags=["webhooks"])
@@ -129,7 +132,7 @@ def _installment_id_from_account(account: dict | None) -> UUID | None:
         return None
 
 
-@router.post("")
+@router.post("", dependencies=[webhook_limit()])
 async def payme_rpc(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
