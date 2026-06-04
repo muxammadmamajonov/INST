@@ -6,6 +6,7 @@ catalog (brand logos / category & model images) and tenant product photos.
 """
 from __future__ import annotations
 
+import json
 import secrets as pysecrets
 from io import BytesIO
 
@@ -13,6 +14,7 @@ import httpx
 from fastapi import HTTPException, status
 
 from app.config import settings
+from app.core.crypto import decrypt_secret, encrypt_secret
 
 _IMG_EXT = {
     "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg",
@@ -93,3 +95,25 @@ async def upload_image(data: bytes, content_type: str | None) -> str:
     if r.status_code not in (200, 201):
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"upload_failed_{r.status_code}")
     return f"https://archive.org/download/{ident}/{fname}"
+
+
+def make_kyc_ref(*, url: str, tenant_id: str) -> str:
+    """Opaque, tamper-proof, tenant-bound reference to a stored KYC media URL.
+
+    Fernet-encrypts ``{t, u}`` (#107) so the raw — still public — storage URL is
+    never handed to the client, and the ref is usable only by the owning tenant
+    (the proxy checks ``t`` against the caller's tenant before it streams).
+    """
+    return encrypt_secret(json.dumps({"t": str(tenant_id), "u": url}, separators=(",", ":")))
+
+
+def read_kyc_ref(ref: str) -> tuple[str, str] | None:
+    """Return ``(tenant_id, url)`` from a ref, or None if it's invalid/tampered."""
+    raw = decrypt_secret(ref)
+    if not raw or not raw.startswith("{"):
+        return None
+    try:
+        data = json.loads(raw)
+        return str(data["t"]), str(data["u"])
+    except (ValueError, KeyError, TypeError):
+        return None
