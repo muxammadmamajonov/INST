@@ -36,11 +36,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.main import build_bot, build_dispatcher, setup_commands
 from app.config import settings
+from app.core.security import current_user
 from app.db import get_db
-from app.models import TenantSettings
+from app.models import TenantSettings, User
+from app.models.enums import PlatformRole
 
 router = APIRouter(prefix="/bot", tags=["bot"])
 logger = logging.getLogger("muddato.bot.api")
+
+
+def _require_platform_admin(user: User) -> None:
+    """Bot webhook management is platform-operator-only (#65). Anonymous access
+    here let anyone disable the platform bot webhook (killing all Telegram
+    delivery) or read bot diagnostics."""
+    if user.platform_role not in (PlatformRole.super_admin, PlatformRole.support):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "platform_admin_only")
 
 _bot = build_bot()
 _dp = build_dispatcher()
@@ -119,8 +129,9 @@ async def telegram_webhook(
 
 
 @router.post("/set-webhook")
-async def set_webhook():
+async def set_webhook(user: Annotated[User, Depends(current_user)]):
     """Idempotently register the webhook, slash commands, and chat menu button."""
+    _require_platform_admin(user)
     url = f"{settings.backend_url.rstrip('/')}{WEBHOOK_PATH}"
     await _bot.set_webhook(
         url=url,
@@ -146,13 +157,15 @@ async def set_webhook():
 
 
 @router.post("/delete-webhook")
-async def delete_webhook():
+async def delete_webhook(user: Annotated[User, Depends(current_user)]):
+    _require_platform_admin(user)
     await _bot.delete_webhook(drop_pending_updates=True)
     return {"ok": True}
 
 
 @router.get("/info")
-async def webhook_info():
+async def webhook_info(user: Annotated[User, Depends(current_user)]):
+    _require_platform_admin(user)
     info = await _bot.get_webhook_info()
     me = await _bot.get_me()
     return {

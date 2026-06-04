@@ -57,6 +57,12 @@ class Installment(Base, TimestampMixin):
     monthly_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     paid_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     paid_amount: Mapped[money]
+    # (#108) Early-payoff discount recorded when the customer initiates a payoff.
+    # While set, the loan is considered settled once
+    # ``paid_amount >= principal - payoff_discount_amount`` — otherwise paying the
+    # discounted quote would never close the loan and the customer would keep
+    # getting dunned for the discount amount.
+    payoff_discount_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
 
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     next_due_date: Mapped[date | None] = mapped_column(Date, index=True)

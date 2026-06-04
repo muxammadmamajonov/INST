@@ -1,0 +1,52 @@
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+
+interface Props {
+  children: ReactNode;
+}
+
+interface State {
+  hasError: boolean;
+}
+
+/**
+ * Top-level error boundary. A render throw anywhere below it is caught here
+ * instead of white-screening the whole SPA. Deliberately dependency-light —
+ * the fallback uses plain Tailwind classes and no app providers (i18n, router,
+ * design-system components), since any of those could be what crashed.
+ */
+export class ErrorBoundary extends Component<Props, State> {
+  state: State = { hasError: false };
+
+  static getDerivedStateFromError(): State {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    // TODO: report to Sentry once @sentry/react is added
+    console.error('Unhandled render error:', error, info.componentStack);
+  }
+
+  render(): ReactNode {
+    if (!this.state.hasError) return this.props.children;
+
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-cream p-6">
+        <div className="w-full max-w-sm rounded-2xl border border-line bg-white p-8 text-center shadow-sm">
+          <h1 className="text-lg font-semibold tracking-tight text-ink">
+            Nimadir noto&apos;g&apos;ri ketdi
+          </h1>
+          <p className="mt-2 text-sm text-ink/60">
+            Kutilmagan xatolik yuz berdi. Sahifani qayta yuklab ko&apos;ring.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-6 inline-flex h-10 items-center justify-center rounded-xl bg-ink px-5 text-sm font-medium text-white transition hover:bg-ink/90"
+          >
+            Qayta yuklash
+          </button>
+        </div>
+      </div>
+    );
+  }
+}

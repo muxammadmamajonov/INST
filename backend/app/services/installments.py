@@ -36,15 +36,23 @@ def recompute_state(inst: Installment, *, now: datetime) -> None:
     principal = inst.principal or Decimal("0")
     paid = inst.paid_amount or Decimal("0")
     months = inst.months or 0
+    # (#108) An early-payoff discount lowers the amount needed to settle the loan.
+    # The loan is "paid off" at ``principal - payoff_discount_amount``; without
+    # this, paying the discounted quote leaves a residual balance == the discount
+    # and the customer keeps getting overdue reminders + late fees.
+    discount = inst.payoff_discount_amount or Decimal("0")
+    payoff_target = principal - discount
+
+    settled = principal > 0 and paid >= payoff_target
 
     if monthly > 0:
-        months_paid = int(paid // monthly)
+        months_paid = months if settled else int(paid // monthly)
     else:
-        months_paid = months if paid >= principal else 0
+        months_paid = months if settled else 0
     months_paid = max(0, min(months_paid, months))
     inst.paid_count = months_paid
 
-    if principal > 0 and paid >= principal:
+    if settled:
         inst.status = InstallmentStatus.completed
         inst.closed_at = now
         inst.next_due_date = None

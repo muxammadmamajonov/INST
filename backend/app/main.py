@@ -9,12 +9,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import ORJSONResponse
 
 from app.config import settings
-
-logger = logging.getLogger("muddato")
-logging.basicConfig(
-    level=settings.log_level.upper(),
-    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+from app.core.observability import (
+    RequestContextMiddleware,
+    SecurityHeadersMiddleware,
+    configure_logging,
+    init_sentry,
+    setup_metrics,
 )
+
+# (#70) Structured JSON logging + Sentry, wired before anything logs.
+configure_logging()
+init_sentry()
+logger = logging.getLogger("muddato")
 
 
 @asynccontextmanager
@@ -50,6 +56,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# (#70) Baseline security headers on every API response + per-request
+# correlation id. Order: SecurityHeaders is added last so it runs outermost and
+# stamps headers on every response (including error responses).
+app.add_middleware(RequestContextMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
+
+# (#70) RED metrics at /metrics when the instrumentator is installed (no-op
+# otherwise) — registered before routes are included.
+setup_metrics(app)
 
 
 @app.exception_handler(Exception)
@@ -72,4 +87,5 @@ async def root() -> dict[str, str]:
 
 
 from app.api.router import api_router  # noqa: E402
+
 app.include_router(api_router, prefix="/api")

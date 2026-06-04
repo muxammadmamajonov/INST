@@ -23,6 +23,7 @@ class _Inst:
         self.next_due_date = None
         self.status = InstallmentStatus.active
         self.closed_at = None
+        self.payoff_discount_amount = None
         self.__dict__.update(kw)
 
 
@@ -74,3 +75,33 @@ def test_behind_schedule_marks_overdue() -> None:
     inst = _Inst()
     apply_payment(inst, Decimal("100000"), now=NOW)
     assert inst.status == InstallmentStatus.overdue
+
+
+# ── #108 early-payoff discount settles the loan ────────────────────────────
+
+def test_early_payoff_discount_completes_below_principal() -> None:
+    # Loan of 1,200,000 with a 10% early-payoff discount (120,000). Paying the
+    # discounted payoff (1,080,000 — below principal) MUST close the loan, not
+    # leave a 120,000 residual that keeps dunning the customer.
+    inst = _Inst(payoff_discount_amount=Decimal("120000"))
+    apply_payment(inst, Decimal("1080000"), now=NOW)
+    assert inst.status == InstallmentStatus.completed
+    assert inst.next_due_date is None
+    assert inst.closed_at == NOW
+    assert inst.paid_count == inst.months  # shown as fully paid
+
+
+def test_without_discount_paying_below_principal_does_not_complete() -> None:
+    # Same under-principal amount but NO discount recorded → still owing.
+    inst = _Inst()
+    apply_payment(inst, Decimal("1080000"), now=NOW)
+    assert inst.status != InstallmentStatus.completed
+    assert inst.closed_at is None
+
+
+def test_partial_payment_with_discount_still_not_settled() -> None:
+    # A discount is recorded, but the customer pays less than the payoff target
+    # (1,080,000) → loan stays open.
+    inst = _Inst(payoff_discount_amount=Decimal("120000"))
+    apply_payment(inst, Decimal("500000"), now=NOW)
+    assert inst.status != InstallmentStatus.completed

@@ -8,3 +8,29 @@
   Cache-Control: no-cache, must-revalidate
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# ── Security headers ──────────────────────────────────────────────────────
+# Applied to every route. The app is a React SPA that runs standalone
+# (muddato.uz / muddato.pages.dev) AND embedded inside the Telegram WebApp
+# client, so frame-ancestors must allow Telegram to frame it.
+#
+# CSP is enforced (not report-only) and intentionally permissive enough to
+# avoid breaking the app:
+#   script-src   'unsafe-inline' for Vite/React inline bootstrap; telegram.org
+#                for the Telegram WebApp SDK (index.html loads
+#                https://telegram.org/js/telegram-web-app.js).
+#   style-src    'unsafe-inline' for Tailwind / inline style attributes.
+#   img-src      data: + https: — catalog/product images come from archive.org
+#                and other arbitrary https hosts.
+#   connect-src  'self' https: — axios talks to same-origin /api (proxied), and
+#                CardManager.tsx fetches https://lookup.binlist.net for BIN data.
+#   frame-src    https://yandex.uz — ContactPage.tsx embeds the Yandex Maps
+#                widget in an <iframe>.
+#   frame-ancestors  Telegram web hosts + tg: so the WebApp can frame us.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self' data:; frame-src 'self' https://yandex.uz; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org tg://; base-uri 'self'; form-action 'self'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(), microphone=(), camera=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains

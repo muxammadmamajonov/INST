@@ -17,7 +17,7 @@ Round 21.2-21.4 add: /me/payments/initiate, upload-receipt, payoff-quote.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
@@ -26,11 +26,17 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import current_user
 from app.core.ratelimit import payment_init_limit
+from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    Customer, Installment, InstallmentItem, Notification, Payment, Tenant, User,
+    Customer,
+    Installment,
+    InstallmentItem,
+    Notification,
+    Payment,
+    Tenant,
+    User,
 )
 from app.models.enums import InstallmentStatus, PaymentStatus
 
@@ -79,11 +85,10 @@ async def mark_notifications_read(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     """Mark all of the user's unread notifications as read."""
-    from datetime import datetime, timezone
     await db.execute(
         update(Notification)
         .where(Notification.user_id == user.id, Notification.read_at.is_(None))
-        .values(read_at=datetime.now(timezone.utc))
+        .values(read_at=datetime.now(UTC))
     )
     await db.commit()
     return {"ok": True}
@@ -371,8 +376,9 @@ async def my_installment_detail(
 # │ Round 21.2 — payment initiation + status polling                    │
 # ╰─────────────────────────────────────────────────────────────────────╯
 
-from pydantic import BaseModel, Field
 from urllib.parse import urlencode
+
+from pydantic import BaseModel, Field
 
 from app.config import settings as app_settings
 from app.models import TenantSettings
@@ -575,7 +581,6 @@ async def list_payment_methods(
 
 from fastapi import File, Form, UploadFile
 
-
 # Allowlist + 6 MB cap — photos of a printed receipt rarely exceed 2 MB,
 # and the cap stops accidental video uploads.
 RECEIPT_MAX_BYTES = 6 * 1024 * 1024
@@ -759,15 +764,26 @@ async def execute_payoff(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> InitiatePaymentOut:
-    """Initiate a payment for the *exact* payoff_amount; on approval the
-    installment closes (Click + Payme webhooks already detect
-    paid_amount >= principal and flip status=completed).
+    """Initiate a payment for the *exact* payoff_amount; on settlement the
+    installment closes.
 
-    Implementation: just calls `initiate_payment` internally with the
-    quoted amount so all the credential checks + deep-link building
-    happen in one place.
+    (#108) Before initiating, persist the early-payoff discount on the
+    installment. Otherwise the customer pays ``principal - discount`` and
+    ``recompute_state`` — which closes a loan at ``paid >= principal`` — never
+    flips it to completed, leaving a residual balance equal to the discount and
+    resuming overdue reminders/late fees on a loan they were told they paid off.
+    Recording ``payoff_discount_amount`` lowers the settlement threshold so the
+    webhook that applies this payment closes the loan.
     """
     quote = await payoff_quote(installment_id, user, db)
+    discount = Decimal(quote["discount_amount"])
+    if discount > 0:
+        inst = (await db.execute(
+            select(Installment).where(Installment.id == installment_id)
+        )).scalar_one_or_none()
+        if inst is not None:
+            inst.payoff_discount_amount = discount
+            await db.commit()
     return await initiate_payment(
         InitiatePaymentIn(
             installment_id=installment_id,

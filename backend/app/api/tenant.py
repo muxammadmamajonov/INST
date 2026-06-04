@@ -6,27 +6,45 @@ back to the first tenant the user is a member of.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import Integer, cast, delete as sa_delete, func, or_, select
+from sqlalchemy import Integer, cast, func, or_, select, text
+from sqlalchemy import delete as sa_delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
-    Broadcast, BroadcastRecipient, CatalogModel, Customer, Guarantor,
-    Installment, InstallmentGuarantor, InstallmentItem, Payment, Product,
-    StockMovement, Tenant, TenantUser, User,
+    Broadcast,
+    BroadcastRecipient,
+    CatalogModel,
+    Customer,
+    Guarantor,
+    Installment,
+    InstallmentGuarantor,
+    InstallmentItem,
+    Payment,
+    Product,
+    StockMovement,
+    Tenant,
+    TenantUser,
+    User,
 )
 from app.models.enums import (
-    BroadcastStatus, BroadcastTarget, CustomerStatus, InstallmentStatus,
-    PaymentMethod, PaymentStatus, StockMovementKind, TenantRole,
+    BroadcastStatus,
+    BroadcastTarget,
+    CustomerStatus,
+    InstallmentStatus,
+    PaymentMethod,
+    PaymentStatus,
+    StockMovementKind,
+    TenantRole,
     TenantStatus,
 )
 
@@ -62,9 +80,24 @@ async def resolve_tenant(
             tenant = (await db.execute(select(Tenant).where(Tenant.id == tid))).scalar_one_or_none()
             if tenant is None:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant_not_found")
+            # (#109) Leave a trace EVERY time a super-admin enters a tenant they
+            # are not a member of. The comment above used to claim this was
+            # audit-logged; it wasn't. Commit the audit row here (this runs in a
+            # dependency, so a read-only handler would otherwise roll it back),
+            # then mark the synthesized membership so downstream handlers can
+            # flag impersonated mutations.
+            from app.services import audit
+            await audit.record(
+                db, action="tenant.super_admin_enter",
+                tenant_id=tenant.id, actor_user_id=user.id,
+                entity_type="tenant", entity_id=str(tenant.id),
+                after={"impersonating": True},
+            )
+            await db.commit()
             membership = TenantUser(
                 tenant_id=tenant.id, user_id=user.id, role=TenantRole.owner, is_active=True,
             )
+            membership.impersonated = True  # type: ignore[attr-defined]  # transient flag, not persisted
             return tenant, membership
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no_tenant_membership")
     tenant = (await db.execute(select(Tenant).where(Tenant.id == membership.tenant_id))).scalar_one()
@@ -351,7 +384,7 @@ async def _mint_customer_invite(db: AsyncSession, tenant: Tenant, customer_id: U
     token = secrets.token_urlsafe(24)[:40]
     db.add(Invitation(
         token=token, tenant_id=tenant.id, kind="customer", customer_id=customer_id,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+        expires_at=datetime.now(UTC) + timedelta(days=30),
     ))
     await db.flush()
     bot = await _tenant_bot_username(db, tenant)
@@ -658,8 +691,9 @@ async def risk_report(
     """Manually flag a customer (e.g. confirmed fraud). Published immediately
     (no peer review yet — every report is audit-logged). Owner/manager only,
     and only meaningful for opted-in tenants with a JSHSHIR on file."""
-    from app.services import audit, risk as risk_svc
     from app.models.enums import RiskSeverity, RiskSignalSource, RiskSignalStatus
+    from app.services import audit
+    from app.services import risk as risk_svc
     tenant, membership = ctx
     _require_owner_or_manager(membership)
 
@@ -946,7 +980,7 @@ async def _next_contract_number(db: AsyncSession, tenant: Tenant) -> str:
     ``(tenant_id, contract_number)`` and a retry at the insert site, this is
     safe under concurrency too (the loser re-reads MAX and gets the next value).
     """
-    year = datetime.now(timezone.utc).year
+    year = datetime.now(UTC).year
     prefix = f"MDD-{year}-"
     last = (await db.execute(
         select(func.coalesce(
@@ -1016,7 +1050,7 @@ async def remind_installment(
     the UI can offer a `tel:` call fallback when no Telegram send happened.
     """
     from app.models import TenantSettings
-    from app.services.notifications import render, notify_user
+    from app.services.notifications import notify_user, render
     from app.services.scheduler import default_reminder_templates
 
     tenant, _ = ctx
@@ -1157,6 +1191,16 @@ async def create_installment(
     # limit blocks; a soft limit with overage is allowed and flagged so the UI
     # can warn that it will be billed as overage.
     from app.services import billing, plan_limits
+    # (#110) Serialize the count→check→insert against concurrent creates for the
+    # SAME tenant with a transaction-scoped advisory lock. Without it, two
+    # simultaneous requests both read active_now = N-1, both pass the check, and
+    # both insert → the tenant blows past a hard plan cap. The lock is held until
+    # this request's transaction commits (the row is inserted below in the same
+    # unit of work), so a competing request blocks until it can see our insert.
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+        {"k": f"contract_limit:{tenant.id}"},
+    )
     active_now = await billing.active_installment_count(db, tenant.id)
     decision = await plan_limits.check_limit(db, tenant, "contract", active_now, 1)
     if not decision.allowed:
@@ -1314,7 +1358,7 @@ async def cancel_installment(
     if ins.status == InstallmentStatus.cancelled:
         raise HTTPException(status.HTTP_409_CONFLICT, "already_cancelled")
     ins.status = InstallmentStatus.cancelled
-    ins.closed_at = datetime.now(timezone.utc)
+    ins.closed_at = datetime.now(UTC)
     reason = (body.reason or "").strip()
     if reason:
         stamp = f"[bekor qilindi] {reason}"
@@ -1553,7 +1597,7 @@ async def staff_today(
     """A salesperson's shift snapshot: what *they* collected today, the shop's
     pending-approval queue, and customers added today."""
     tenant, _ = ctx
-    day_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     received = (await db.execute(
         select(func.coalesce(func.sum(Payment.amount), 0)).where(
             Payment.tenant_id == tenant.id,
@@ -1595,7 +1639,7 @@ async def create_payment(
     # Owners/managers can record-and-approve in one step; everyone else (sales)
     # submits a pending payment the owner reviews.
     approve = body.mark_approved and membership.role in (TenantRole.owner, TenantRole.manager)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payment = Payment(
         tenant_id=tenant.id, installment_id=ins.id, customer_id=ins.customer_id,
         amount=body.amount, method=body.method,
@@ -1638,7 +1682,7 @@ async def approve_payment(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "payment_not_found")
     if payment.status != PaymentStatus.pending:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_pending")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payment.status = PaymentStatus.approved
     payment.approved_by_user_id = user.id
     payment.approved_at = now
@@ -1680,7 +1724,7 @@ async def reject_payment(
         raise HTTPException(status.HTTP_409_CONFLICT, "not_pending")
     payment.status = PaymentStatus.rejected
     payment.approved_by_user_id = user.id   # records the actor regardless of outcome
-    payment.approved_at = datetime.now(timezone.utc)
+    payment.approved_at = datetime.now(UTC)
     from app.services import audit
     await audit.record(
         db, action="payment.reject", tenant_id=tenant.id,
@@ -1698,7 +1742,7 @@ class PlanChangeRequest(BaseModel):
     plan_code: str = Field(min_length=1, max_length=32)
 
 
-def _invoice_dict(inv: "Invoice") -> dict:
+def _invoice_dict(inv: Invoice) -> dict:
     return {
         "id": str(inv.id),
         "plan_code": inv.plan_code,
@@ -1724,7 +1768,6 @@ async def tenant_billing(
     """Current plan, live usage, projected charge, and any upsell nudge."""
     from app.models import Invoice
     from app.services import billing
-
     from app.services.plan_limits import effective_config
 
     tenant, _ = ctx
@@ -2089,7 +2132,7 @@ def _import_row_error(row: int, e: Exception) -> dict:
     from pydantic import ValidationError
     if isinstance(e, ValidationError):
         fields = [str(err.get("loc", ("field",))[0]) for err in e.errors()]
-        msgs = [f"{str(err.get('loc', ('field',))[0])}: {err.get('msg', 'invalid')}"
+        msgs = [f"{err.get('loc', ('field',))[0]!s}: {err.get('msg', 'invalid')}"
                 for err in e.errors()]
         return {"row": row, "fields": fields, "error": "; ".join(msgs)}
     return {"row": row, "fields": [], "error": str(e)}
@@ -2334,7 +2377,7 @@ async def create_broadcast(
         target=payload.target,
         status=BroadcastStatus.sending,
         created_by_user_id=membership.user_id,
-        started_at=datetime.now(timezone.utc),
+        started_at=datetime.now(UTC),
     )
     db.add(b)
     await db.flush()  # assign b.id before recipients reference it
@@ -2357,7 +2400,7 @@ async def create_broadcast(
         db.add(BroadcastRecipient(
             broadcast_id=b.id, customer_id=c.id, telegram_id=c.telegram_id,
             status="sent" if ok else "failed",
-            delivered_at=datetime.now(timezone.utc) if ok else None,
+            delivered_at=datetime.now(UTC) if ok else None,
             error=None if ok else ("no_telegram" if not c.telegram_id else "send_failed"),
         ))
         if ok:
@@ -2367,7 +2410,7 @@ async def create_broadcast(
 
     b.sent_count = sent
     b.failed_count = failed
-    b.finished_at = datetime.now(timezone.utc)
+    b.finished_at = datetime.now(UTC)
     b.status = BroadcastStatus.sent if failed == 0 or sent > 0 else BroadcastStatus.failed
 
     from app.services import audit

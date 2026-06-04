@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, status
@@ -40,7 +40,7 @@ def verify_receipt_sig(blob_id: str, sig: str | None) -> bool:
 
 
 def issue_token(*, user_id: str, extra: dict | None = None) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload: dict[str, Any] = {
         "sub": user_id,
         "iat": int(now.timestamp()),
@@ -71,11 +71,12 @@ async def current_user(
     try:
         payload = decode_token(token)
     except HTTPException:
-        log.warning("auth.401 invalid_token token_prefix=%s", token[:16])
+        # (#70) Never log token material — no prefix, no claims.
+        log.warning("auth.401 invalid_token")
         raise
     user_id = payload.get("sub")
     if not user_id:
-        log.warning("auth.401 bad_token claims=%s", payload)
+        log.warning("auth.401 bad_token")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad_token")
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if user is None:

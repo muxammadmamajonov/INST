@@ -16,20 +16,40 @@ and confirms the exact account-field mapping in their Cabinet.
 """
 from __future__ import annotations
 
+import hmac
 import logging
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.webhooks.click import _click_sign
+from app.api.webhooks.payme import _parse_basic
 from app.db import get_db
 from app.models import TenantTopup
-from app.services import audit, subscription_checkout as sc
+from app.services import audit
+from app.services import subscription_checkout as sc
 
 router = APIRouter(prefix="/subscription", tags=["webhooks"])
 log = logging.getLogger("muddato.webhooks.subscription")
+
+# Payme JSON-RPC auth-error envelope (matches per-tenant payme.py).
+ERR_AUTH = -32504
+
+
+def _provider_secret(providers: dict[str, Any], name: str) -> str | None:
+    """Pull the platform merchant secret for ``name`` out of the
+    ``billing_providers`` setting, tolerating a few key spellings. Returns None
+    when the provider is missing/disabled or no secret is configured — callers
+    treat that as "route not wired" and return 503 so an unconfigured webhook
+    can never credit a balance (#64)."""
+    p = providers.get(name)
+    if not isinstance(p, dict) or not p.get("enabled"):
+        return None
+    secret = p.get("secret_key") or p.get(f"{name}_secret_key") or p.get("key")
+    return str(secret) if secret else None
 
 
 async def _credit_by_topup_id(
@@ -59,14 +79,30 @@ async def _credit_by_topup_id(
 async def payme_subscription(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, Any]:
     """Payme platform-subscription callback.
 
-    Scaffold: when a payment confirmation carries ``account.topup_id`` we credit
-    the matching top-up. Replace with the full JSON-RPC contract + Basic-auth
-    against the platform ``payme_secret_key`` once credentials are wired.
+    AUTH (#64): HTTP Basic ``Paycom:<platform_payme_secret>`` is verified with a
+    constant-time compare against the secret in the ``billing_providers`` setting
+    — exactly as the per-tenant ``payme.py`` authenticates a tenant's secret.
+    If no platform secret is configured the route is effectively unmounted (503),
+    so an unconfigured webhook can never credit a balance. On a finalised payment
+    (PerformTransaction) carrying ``account.topup_id`` we credit the matching
+    top-up idempotently.
     """
-    body = await request.json()
+    providers = await sc.get_providers(db)
+    secret = _provider_secret(providers, "payme")
+    if not secret:
+        # Not wired → behave as if the route does not exist.
+        return _payme_err(None, "subscription_payme_not_configured", http=503)
+
+    supplied = _parse_basic(authorization)
+    if not supplied or not hmac.compare_digest(supplied, secret):
+        log.warning("subscription.payme.auth_failed")
+        return _payme_err(_rpc_id(await _safe_json(request)), "auth_failed")
+
+    body = await _safe_json(request)
     params = body.get("params", {}) if isinstance(body, dict) else {}
     account = params.get("account", {}) if isinstance(params, dict) else {}
     topup_id = account.get("topup_id")
@@ -86,14 +122,58 @@ async def click_subscription(
 ) -> dict[str, Any]:
     """Click platform-subscription callback.
 
-    Scaffold: Click sends ``action`` 0 (Prepare) then 1 (Complete). We credit on
-    Complete using ``merchant_trans_id`` (= our ``topup_id``). Replace with full
-    MD5 ``sign_string`` verification once the platform Click keys are set.
+    AUTH (#64): the MD5 ``sign_string`` is recomputed from the request fields +
+    the platform Click ``secret_key`` (from ``billing_providers``) and compared
+    constant-time, exactly as per-tenant ``click.py`` does. No secret configured
+    → 503. Click sends ``action`` 0 (Prepare) then 1 (Complete); we credit on
+    Complete using ``merchant_trans_id`` (= our ``topup_id``).
     """
+    providers = await sc.get_providers(db)
+    secret = _provider_secret(providers, "click")
+    if not secret:
+        return {"error": -8, "error_note": "subscription_click_not_configured"}
+
     form = await request.form()
     action = str(form.get("action", ""))
-    topup_id = form.get("merchant_trans_id")
-    if action == "1" and topup_id:   # Complete
-        await _credit_by_topup_id(db, str(topup_id), provider_ref=str(form.get("click_trans_id") or ""))
+    service_id = str(form.get("service_id", ""))
+    merchant_trans_id = str(form.get("merchant_trans_id", ""))
+    expected = _click_sign(
+        click_trans_id=str(form.get("click_trans_id", "")),
+        service_id=service_id,
+        secret_key=secret,
+        merchant_trans_id=merchant_trans_id,
+        # merchant_prepare_id is part of the signature only on Complete (action 1).
+        merchant_prepare_id=str(form.get("merchant_prepare_id", "")) if action == "1" else None,
+        amount=str(form.get("amount", "")),
+        action=action,
+        sign_time=str(form.get("sign_time", "")),
+    )
+    supplied_sign = str(form.get("sign_string", ""))
+    if not supplied_sign or not hmac.compare_digest(supplied_sign, expected):
+        log.warning("subscription.click.sign_check_failed")
+        return {"error": -1, "error_note": "SIGN CHECK FAILED"}
+
+    if action == "1" and merchant_trans_id:   # Complete
+        await _credit_by_topup_id(db, merchant_trans_id, provider_ref=str(form.get("click_trans_id") or ""))
     # Click expects error/error_note; 0 = success.
     return {"error": 0, "error_note": "Success"}
+
+
+async def _safe_json(request: Request) -> dict[str, Any]:
+    try:
+        body = await request.json()
+    except Exception:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _rpc_id(body: dict[str, Any]) -> Any:
+    return body.get("id") if isinstance(body, dict) else None
+
+
+def _payme_err(rpc_id: Any, message: str, *, http: int = 200) -> Any:
+    from fastapi.responses import ORJSONResponse
+    return ORJSONResponse(
+        status_code=http,
+        content={"jsonrpc": "2.0", "id": rpc_id, "error": {"code": ERR_AUTH, "message": message}},
+    )

@@ -40,7 +40,8 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
-from jose import jwt as jose_jwt, JWTError
+from jose import JWTError
+from jose import jwt as jose_jwt
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -236,23 +237,25 @@ async def telegram_callback(
             audience=settings.telegram_login_client_id,
             options={"verify_aud": True, "verify_iss": False},
         )
-    except JWTError:
-        # Some Telegram OIDC installs sign with a different alg or skip aud.
-        # Retry once with all verification relaxed so we at least get the
-        # claims we trust (since the code-exchange itself was authenticated
-        # via our Basic auth client_secret).
-        try:
-            claims = jose_jwt.get_unverified_claims(id_token)
-            log.warning("oidc.id_token_verify_failed_used_unverified sub=%s", claims.get("sub"))
-        except JWTError as e2:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"id_token_invalid: {e2}") from e2
+    except JWTError as e:
+        # FAIL CLOSED (#66). Never fall back to unverified claims — accepting a
+        # JWT whose signature/audience we could not verify is a textbook auth
+        # bypass: if the token-endpoint response is influenced (MITM, spoofed
+        # endpoint, misconfig) an attacker forges identity. A legitimately
+        # issued Telegram id_token (HS256 over client_secret) verifies here;
+        # anything else is rejected outright.
+        log.warning("oidc.id_token_verify_failed err=%s", type(e).__name__)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "id_token_invalid") from e
 
+    # Reject (don't just log) a present-but-wrong nonce — it means this id_token
+    # was not minted for this browser session (replay/confusion). A *missing*
+    # nonce is still tolerated (some Telegram installs drop it; code+state+PKCE
+    # already bind the session), but a *mismatched* one is rejected.
     if claims.get("nonce") and claims["nonce"] != expected_nonce:
-        log.warning("oidc.nonce_mismatch got=%s exp=%s", claims.get("nonce"), expected_nonce)
-        # don't reject — Telegram occasionally drops nonce; the code+state+PKCE
-        # already binds the session to this browser
+        log.warning("oidc.nonce_mismatch — rejecting")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "nonce_mismatch")
 
-    log.info("oidc.claims keys=%s sub=%r id=%r", list(claims.keys()), claims.get("sub"), claims.get("id"))
+    log.info("oidc.claims keys=%s", list(claims.keys()))
     tg_id = _telegram_id_from_claims(claims)
 
     user = await _upsert_user(
@@ -268,7 +271,7 @@ async def telegram_callback(
 
 
 async def _login_from_userinfo(
-    db: AsyncSession, body: dict, expected_nonce: str,  # noqa: ARG001
+    db: AsyncSession, body: dict, expected_nonce: str,
 ) -> LoginResponse:
     """Token endpoint returned a userinfo-shaped JSON instead of an id_token."""
     u = body.get("user") if isinstance(body.get("user"), dict) else body
