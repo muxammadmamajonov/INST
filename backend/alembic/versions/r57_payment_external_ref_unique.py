@@ -47,14 +47,20 @@ def upgrade() -> None:
          WHERE p.id = r.id AND r.rn > 1
         """
     ))
-    op.create_index(
-        "uq_payments_external_ref",
-        "payments",
-        ["external_ref"],
-        unique=True,
-        postgresql_where=sa.text("external_ref IS NOT NULL"),
-    )
+    # Build the unique index CONCURRENTLY so the deploy doesn't take an ACCESS
+    # EXCLUSIVE lock on the payments table. CONCURRENTLY cannot run inside a
+    # transaction, so drop into an autocommit block (requires
+    # transaction_per_migration in env.py). IF NOT EXISTS keeps a retried deploy
+    # idempotent. The dedupe above is already committed by the time the block
+    # opens, so CONCURRENTLY sees the de-duplicated data. (#76)
+    with op.get_context().autocommit_block():
+        op.execute(sa.text(
+            "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_payments_external_ref "
+            "ON payments (external_ref) WHERE external_ref IS NOT NULL"
+        ))
 
 
 def downgrade() -> None:
-    op.drop_index("uq_payments_external_ref", table_name="payments")
+    # DROP INDEX CONCURRENTLY likewise can't run in a transaction.
+    with op.get_context().autocommit_block():
+        op.execute(sa.text("DROP INDEX CONCURRENTLY IF EXISTS uq_payments_external_ref"))
