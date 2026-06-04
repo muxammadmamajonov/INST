@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.webhooks.click import _click_sign
 from app.api.webhooks.payme import _parse_basic
+from app.core.ratelimit import webhook_limit
 from app.db import get_db
 from app.models import TenantTopup
 from app.services import audit
@@ -75,7 +76,7 @@ async def _credit_by_topup_id(
     return credited
 
 
-@router.post("/payme")
+@router.post("/payme", dependencies=[webhook_limit()])
 async def payme_subscription(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -115,7 +116,7 @@ async def payme_subscription(
     return {"result": {"ok": True}}
 
 
-@router.post("/click")
+@router.post("/click", dependencies=[webhook_limit()])
 async def click_subscription(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],

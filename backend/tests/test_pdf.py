@@ -13,7 +13,10 @@ from __future__ import annotations
 import pytest
 
 from app.services.pdf import (
-    ALLOWED_VARIABLES, TemplateValidationError, validate_custom_template, _env,
+    ALLOWED_VARIABLES,
+    TemplateValidationError,
+    _env,
+    validate_custom_template,
 )
 
 
@@ -22,7 +25,7 @@ def test_allowed_variables_set_is_sane() -> None:
         "tenant", "customer", "installment", "items",
         "schedule", "guarantors", "today", "totals", "settings_block",
     }
-    assert ALLOWED_VARIABLES == expected
+    assert expected == ALLOWED_VARIABLES
 
 
 def test_validator_passes_minimal_safe_template() -> None:

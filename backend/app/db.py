@@ -31,26 +31,49 @@ class Base(AsyncAttrs, DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-def _make_engine() -> AsyncEngine:
-    url = settings.database_url
-    # Supabase transaction pooler (port 6543) runs PgBouncer in transaction mode,
-    # which forbids prepared statements. Disable asyncpg's caches and give every
-    # ad-hoc statement a UUID-suffixed name so PgBouncer never sees a collision.
-    connect_args: dict[str, object] = {}
-    if "+asyncpg" in url and ("6543" in url or "pooler.supabase.com" in url):
-        connect_args = {
+def _is_transaction_pooler(url: str) -> bool:
+    """Supabase transaction pooler (port 6543) runs in transaction mode, which
+    forbids prepared statements + session-level GUCs."""
+    return "+asyncpg" in url and ("6543" in url or "pooler.supabase.com" in url)
+
+
+def _engine_kwargs(url: str) -> dict[str, object]:
+    """Engine kwargs derived from settings — the connection-budget + timeout
+    knobs live here so they're env-driven and unit-testable (#68)."""
+    connect_args: dict[str, object] = {
+        # asyncpg client-side per-query timeout (seconds). Pooler-safe and the
+        # primary guard: it cancels a query stuck on a slow scan OR a lock wait,
+        # freeing the connection so it can't pile up.
+        "command_timeout": settings.db_statement_timeout_ms / 1000,
+    }
+    if _is_transaction_pooler(url):
+        # Disable asyncpg's caches + give every statement a unique name so the
+        # pooler never sees a prepared-statement collision.
+        connect_args.update({
             "statement_cache_size": 0,
             "prepared_statement_cache_size": 0,
             "prepared_statement_name_func": lambda: f"__asyncpg_{uuid4().hex}__",
+        })
+    else:
+        # Direct/session connection: also enforce server-side ceilings (the
+        # transaction pooler forbids these session params; on the pooler set
+        # them at the Supabase role level instead — see docs/RUNBOOK.md).
+        connect_args["server_settings"] = {
+            "statement_timeout": str(settings.db_statement_timeout_ms),
+            "lock_timeout": str(settings.db_lock_timeout_ms),
         }
-    return create_async_engine(
-        url,
-        pool_size=5,
-        max_overflow=5,
-        pool_pre_ping=True,
-        echo=False,
-        connect_args=connect_args,
-    )
+    return {
+        "pool_size": settings.db_pool_size,
+        "max_overflow": settings.db_max_overflow,
+        "pool_pre_ping": True,
+        "pool_recycle": 1800,   # recycle every 30 min so the pooler doesn't hand back a dead conn
+        "echo": False,
+        "connect_args": connect_args,
+    }
+
+
+def _make_engine() -> AsyncEngine:
+    return create_async_engine(settings.database_url, **_engine_kwargs(settings.database_url))
 
 
 engine: AsyncEngine = _make_engine()
@@ -82,4 +105,4 @@ __all__: tuple[str, ...] = (
 
 
 # Convenience re-export so `from app.db import Any` doesn't surprise import sorters.
-_AnyMarker: Any = None  # noqa: F841
+_AnyMarker: Any = None

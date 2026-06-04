@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -20,7 +20,13 @@ from app.api.tenant import resolve_tenant
 from app.core.security import current_user, decode_token
 from app.db import get_db
 from app.models import (
-    CatalogBrand, CatalogCategory, CatalogColor, CatalogModel, Tenant, TenantUser, User,
+    CatalogBrand,
+    CatalogCategory,
+    CatalogColor,
+    CatalogModel,
+    Tenant,
+    TenantUser,
+    User,
 )
 from app.models.enums import PlatformRole
 from app.services.media import upload_image as _store_image
@@ -222,10 +228,12 @@ async def list_models(
     category_id: UUID | None = None,
     brand_id: UUID | None = None,
     q: str | None = None,
-    limit: int = 500,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=100_000),
 ) -> list[dict]:
     """Flat model list for the platform Products subpage — filter by category /
-    brand and free-text search the name/slug."""
+    brand and free-text search the name/slug. (#78) Public endpoint: tightened
+    from a 500/1000 cap to 50/200 with offset paging."""
     # Flat list is platform-admin oriented but reachable by tenants; only show
     # global models here (proposed models surface in the brand-scoped picker).
     query = select(CatalogModel).where(CatalogModel.tenant_id.is_(None))
@@ -240,7 +248,8 @@ async def list_models(
             | func.lower(CatalogModel.slug).like(func.lower(like))
         )
     rows = (await db.execute(
-        query.order_by(CatalogModel.sort_order, CatalogModel.name).limit(min(limit, 1000))
+        query.order_by(CatalogModel.sort_order, CatalogModel.name, CatalogModel.id)
+        .offset(offset).limit(limit)
     )).scalars().all()
     return [_model_dict(m) for m in rows]
 

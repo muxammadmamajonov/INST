@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import functools
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -52,11 +52,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import SessionLocal
 from app.models import (
-    Customer, CustomerRiskSignal, Holiday, Installment, Payment, TenantSettings,
+    Customer,
+    CustomerRiskSignal,
+    Holiday,
+    Installment,
+    Payment,
+    TenantSettings,
 )
 from app.models.enums import (
-    InstallmentStatus, PaymentMethod, PaymentStatus,
-    RiskSignalSource, RiskSignalStatus,
+    InstallmentStatus,
+    PaymentMethod,
+    PaymentStatus,
+    RiskSignalSource,
+    RiskSignalStatus,
 )
 
 log = logging.getLogger("muddato.scheduler")
@@ -406,7 +414,7 @@ async def apply_late_fees_job() -> dict[str, Any]:
     day. The query filters out installments that already got a fee today.
     """
     today = date.today()
-    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
     applied = 0
     skipped_zero = 0
     skipped_dup = 0
@@ -464,8 +472,8 @@ async def apply_late_fees_job() -> dict[str, Any]:
                 method=PaymentMethod.cash,  # stored on the principal owed side
                 status=PaymentStatus.approved,
                 notes=f"[late_fee] {days_overdue}d × {rate} × {remaining}",
-                paid_at=datetime.now(timezone.utc),
-                approved_at=datetime.now(timezone.utc),
+                paid_at=datetime.now(UTC),
+                approved_at=datetime.now(UTC),
             ))
             applied += 1
         # Commit this batch and advance the keyset cursor.
@@ -493,7 +501,7 @@ async def send_reminders_job() -> dict[str, Any]:
     same (customer, installment, offset_day) tuple.
     """
     from app.models import Notification
-    from app.services.notifications import notify_user, notify_tenant_target, render
+    from app.services.notifications import notify_tenant_target, notify_user, render
 
     today = date.today()
 
@@ -517,15 +525,25 @@ async def send_reminders_job() -> dict[str, Any]:
         sent_sms = 0
         skipped = 0
         checked = 0
+        # (#75) Cache TenantSettings per tenant for the run — every reminder for
+        # the same tenant shares one settings row, so a per-installment lookup is
+        # a needless N+1. Bounded by tenant count, not installment count.
+        _ts_cache: dict[UUID, TenantSettings | None] = {}
+
+        async def _settings_for(tenant_id: UUID) -> TenantSettings | None:
+            if tenant_id not in _ts_cache:
+                _ts_cache[tenant_id] = (await db.execute(
+                    select(TenantSettings).where(TenantSettings.tenant_id == tenant_id)
+                )).scalar_one_or_none()
+            return _ts_cache[tenant_id]
+
         async for inst in _iter_keyset(db, _reminders_base, Installment.id):
             checked += 1
             if inst.next_due_date is None:
                 continue
             offset = (inst.next_due_date - today).days  # negative = overdue
             # Determine which template applies.
-            s = (await db.execute(
-                select(TenantSettings).where(TenantSettings.tenant_id == inst.tenant_id)
-            )).scalar_one_or_none()
+            s = await _settings_for(inst.tenant_id)
             offsets = list((s.reminder_offsets_days if s else None) or [3, 1, 0])
             overdue_every = (s.reminder_overdue_every_days if s else 3) or 3
             templates = (s.reminder_templates if s else {}) or {}
@@ -546,14 +564,16 @@ async def send_reminders_job() -> dict[str, Any]:
                     continue
                 tpl_key = "overdue"
 
-            # Dedup: same customer + installment + tpl_key + today
+            # Dedup: same tenant + kind + installment, already sent today (#75) —
+            # an indexed lookup on (tenant_id, kind, installment_id, created_at)
+            # instead of a leading-wildcard LIKE on the body that can't use an index.
             already = (await db.execute(
-                select(Notification).where(
+                select(Notification.id).where(
                     Notification.tenant_id == inst.tenant_id,
                     Notification.kind == f"reminder.{tpl_key}",
-                    Notification.created_at >= datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc),
-                    Notification.body.like(f"%installment={inst.id}%"),
-                )
+                    Notification.installment_id == inst.id,
+                    Notification.created_at >= datetime.combine(today, datetime.min.time(), tzinfo=UTC),
+                ).limit(1)
             )).scalar_one_or_none()
             if already:
                 skipped += 1
@@ -598,18 +618,16 @@ async def send_reminders_job() -> dict[str, Any]:
                     tenant_id=inst.tenant_id,
                     kind=f"reminder.{tpl_key}",
                     title="To'lov eslatmasi",
-                    # We embed installment id in the body so the dedup query
-                    # above can find prior sends without a separate FK column.
-                    body=f"{body}\n\n<sub>installment={inst.id}</sub>",
+                    installment_id=inst.id,
+                    body=body,
                 )
                 if telegram_ok:
                     sent_customer += 1
 
             # SMS fallback (Round 25): no Telegram link OR the Telegram send
             # failed → try SMS, subject to tenant budget + customer opt-in.
-            if not telegram_ok:
-                if await _try_sms_fallback(db, s, customer, inst, tpl_key, body):
-                    sent_sms += 1
+            if not telegram_ok and await _try_sms_fallback(db, s, customer, inst, tpl_key, body):
+                sent_sms += 1
 
             # For overdue, also poke the tenant's owner so they can take action.
             if tpl_key == "overdue":
@@ -679,8 +697,8 @@ async def _try_sms_fallback(
 
     kind = f"reminder.{tpl_key}"
     today = date.today()
-    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
-    month_start = datetime(today.year, today.month, 1, tzinfo=timezone.utc)
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
+    month_start = datetime(today.year, today.month, 1, tzinfo=UTC)
 
     # Dedup: already sent (or pending) for this installment + kind today.
     dup = (await db.execute(
@@ -736,9 +754,8 @@ async def daily_owner_briefing_job() -> dict[str, Any]:
     Body lives here for now; Round 24 will move it to `services/reports.py`
     and add per-tenant customisation.
     """
-    from app.models import TenantUser, User
+    from app.models import Tenant, TenantUser, User
     from app.models.enums import TenantRole
-    from app.models import Tenant
     from app.services.notifications import send_to_telegram
 
     today = date.today()
@@ -824,9 +841,9 @@ async def enforce_trials_job() -> dict[str, Any]:
     from app.models.enums import TenantRole, TenantStatus
     from app.services.notifications import send_to_telegram
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     today = now.date()
-    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
 
     async with SessionLocal() as db:
         # The platform owner picks what an expired demo does: suspend (default,

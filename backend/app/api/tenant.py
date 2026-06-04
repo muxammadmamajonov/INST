@@ -11,7 +11,18 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel, Field
 from sqlalchemy import Integer, cast, func, or_, select, text
 from sqlalchemy import delete as sa_delete
@@ -22,13 +33,13 @@ from app.core.security import current_user
 from app.db import get_db
 from app.models import (
     Broadcast,
-    BroadcastRecipient,
     CatalogModel,
     Customer,
     Guarantor,
     Installment,
     InstallmentGuarantor,
     InstallmentItem,
+    Invoice,
     Payment,
     Product,
     StockMovement,
@@ -251,9 +262,10 @@ async def list_customers(
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
     if q:
-        # One search box covers every identity field. A raw substring match drives
-        # the text columns; a digits-only variant (separators stripped) matches the
-        # numeric identifiers so "AA 123 4567" / "+998 90…" still hit packed values.
+        # One search box covers the plaintext identity fields. The government-ID
+        # columns (passport_*, jshshir) are encrypted at rest (#72) and so are
+        # not substring-searchable — a LIKE would scan ciphertext and match
+        # nothing — so they're intentionally excluded here.
         term = q.strip().lower()
         like = f"%{term}%"
         digits = "".join(ch for ch in term if ch.isdigit())
@@ -261,10 +273,6 @@ async def list_customers(
             func.lower(Customer.full_name).like(like),
             func.lower(func.coalesce(Customer.phone, "")).like(like),
             func.lower(func.coalesce(Customer.secondary_phone, "")).like(like),
-            func.lower(func.coalesce(Customer.passport_series, "")).like(like),
-            func.lower(func.coalesce(Customer.passport_number, "")).like(like),
-            func.lower(func.coalesce(Customer.passport_id, "")).like(like),
-            func.lower(func.coalesce(Customer.jshshir, "")).like(like),
             func.lower(func.coalesce(Customer.address, "")).like(like),
         ]
         if digits:
@@ -272,9 +280,6 @@ async def list_customers(
             conds += [
                 func.coalesce(Customer.phone, "").like(dlike),
                 func.coalesce(Customer.secondary_phone, "").like(dlike),
-                func.coalesce(Customer.passport_number, "").like(dlike),
-                func.coalesce(Customer.passport_id, "").like(dlike),
-                func.coalesce(Customer.jshshir, "").like(dlike),
             ]
         base = base.where(or_(*conds))
     rows = (await db.execute(
@@ -542,11 +547,12 @@ async def list_guarantors(
     tenant, _ = ctx
     base = select(Guarantor).where(Guarantor.tenant_id == tenant.id)
     if q:
+        # jshshir is encrypted at rest (#72) and not substring-searchable; search
+        # the plaintext name + phone only.
         like = f"%{q.lower()}%"
         base = base.where(
             func.lower(Guarantor.full_name).like(like)
             | Guarantor.phone.like(like)
-            | Guarantor.jshshir.like(like)
         )
     rows = (await db.execute(
         base.order_by(Guarantor.created_at.desc()).offset(offset).limit(min(limit, 200))
@@ -1101,7 +1107,8 @@ async def remind_installment(
                 tenant_id=tenant.id,
                 kind=f"reminder.manual.{tpl_key}",
                 title="To'lov eslatmasi",
-                body=f"{body}\n\n<sub>installment={ins.id}</sub>",
+                installment_id=ins.id,
+                body=body,
             )
     return {"sent": sent, "channel": "telegram" if sent else None, "phone": customer.phone}
 
@@ -1799,14 +1806,17 @@ async def tenant_billing(
 async def tenant_invoices(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=100_000),
 ) -> list[dict]:
-    """Invoice history, newest first."""
+    """Invoice history, newest first (#78: bounded)."""
     from app.models import Invoice
 
     tenant, _ = ctx
     rows = (await db.execute(
         select(Invoice).where(Invoice.tenant_id == tenant.id)
         .order_by(Invoice.issued_at.desc())
+        .offset(offset).limit(limit)
     )).scalars().all()
     return [_invoice_dict(i) for i in rows]
 
@@ -1838,7 +1848,7 @@ async def tenant_plan_change(
     # the owner must top up first (402 → the UI shows balance + shortfall).
     price = int(target.price_monthly or 0)
     if price > 0:
-        balance = tenant.balance or 0
+        balance = int(tenant.balance or 0)
         if balance < price:
             raise HTTPException(
                 status.HTTP_402_PAYMENT_REQUIRED,
@@ -1856,7 +1866,7 @@ async def tenant_plan_change(
 
     if price > 0:
         from app.models import TenantBalanceTxn
-        tenant.balance = (tenant.balance or 0) - price
+        tenant.balance = (tenant.balance or Decimal(0)) - price
         db.add(TenantBalanceTxn(
             tenant_id=tenant.id, amount=-price, kind="plan_charge",
             note=f"{new_code} · 1 oy", balance_after=tenant.balance,
@@ -1870,7 +1880,7 @@ async def tenant_plan_change(
     )
     await db.commit()
     await db.refresh(tenant)
-    return {"plan_code": tenant.plan_code, "status": tenant.status.value, "balance": tenant.balance}
+    return {"plan_code": tenant.plan_code, "status": tenant.status.value, "balance": int(tenant.balance)}
 
 
 # ── balance top-up / online subscription checkout (Round 37) ─────────────────
@@ -1886,7 +1896,7 @@ async def tenant_topup_info(
 
     tenant, _ = ctx
     return {
-        "balance": tenant.balance or 0,
+        "balance": int(tenant.balance or 0),
         "terms": await sc.get_payment_terms(db),
         "cards": await sc.get_billing_cards(db),
         "providers": await sc.providers_enabled(db),
@@ -1907,7 +1917,7 @@ async def tenant_topups(
         .order_by(TenantTopup.created_at.desc()).limit(50)
     )).scalars().all()
     return [{
-        "id": str(r.id), "amount": r.amount, "method": r.method, "status": r.status,
+        "id": str(r.id), "amount": int(r.amount), "method": r.method, "status": r.status,
         "dest_card_label": r.dest_card_label,
         "created_at": r.created_at.isoformat(),
     } for r in rows]
@@ -2350,21 +2360,19 @@ async def list_broadcasts(
 @router.post("/broadcasts", status_code=status.HTTP_201_CREATED)
 async def create_broadcast(
     payload: BroadcastIn,
+    background: BackgroundTasks,
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Compose and immediately deliver a broadcast to the tenant's customers."""
+    """Compose a broadcast and deliver it off the request path (#75).
+
+    Persists only the Broadcast shell (status=sending) and hands delivery to a
+    background task. A broadcast can fan out to thousands of Telegram sends;
+    doing them inline would pin a DB connection and block the request for
+    minutes. The UI polls GET /broadcasts for the final sent/failed counts.
+    """
     tenant, membership = ctx
     _require_owner_or_manager(membership)
-
-    # Resolve the audience by target. Overdue/custom need contract joins we
-    # don't expose yet — fall back to active so a send is never silently empty.
-    cq = select(Customer).where(Customer.tenant_id == tenant.id)
-    if payload.target == BroadcastTarget.all:
-        cq = cq.where(Customer.status != CustomerStatus.blocked)
-    else:
-        cq = cq.where(Customer.status == CustomerStatus.active)
-    customers = (await db.execute(cq)).scalars().all()
 
     b = Broadcast(
         tenant_id=tenant.id,
@@ -2380,47 +2388,21 @@ async def create_broadcast(
         started_at=datetime.now(UTC),
     )
     db.add(b)
-    await db.flush()  # assign b.id before recipients reference it
-
-    from app.services.notifications import send_to_telegram
-
-    button = (
-        (payload.button_label, payload.button_url)
-        if payload.button_label and payload.button_url else None
-    )
-    sent = failed = 0
-    for c in customers:
-        text = f"<b>{b.title}</b>\n\n{b.body_uz}"
-        ok = False
-        if c.telegram_id:
-            ok = await send_to_telegram(
-                c.telegram_id, text,
-                photo_url=b.media_url, button=button,
-            )
-        db.add(BroadcastRecipient(
-            broadcast_id=b.id, customer_id=c.id, telegram_id=c.telegram_id,
-            status="sent" if ok else "failed",
-            delivered_at=datetime.now(UTC) if ok else None,
-            error=None if ok else ("no_telegram" if not c.telegram_id else "send_failed"),
-        ))
-        if ok:
-            sent += 1
-        else:
-            failed += 1
-
-    b.sent_count = sent
-    b.failed_count = failed
-    b.finished_at = datetime.now(UTC)
-    b.status = BroadcastStatus.sent if failed == 0 or sent > 0 else BroadcastStatus.failed
+    await db.flush()  # assign b.id before audit + background scheduling reference it
 
     from app.services import audit
     await audit.record(
         db, action="broadcast.send", tenant_id=tenant.id,
         actor_user_id=membership.user_id, entity_type="broadcast", entity_id=str(b.id),
-        after={"sent": sent, "failed": failed, "target": b.target.value},
+        after={"target": b.target.value},
     )
     await db.commit()
     await db.refresh(b)
+
+    # Deliver after the response returns (own session, recipients committed at end).
+    from app.services.notifications import deliver_broadcast_bg
+    background.add_task(deliver_broadcast_bg, broadcast_id=b.id, tenant_id=tenant.id)
+
     return _broadcast_dict(b)
 
 

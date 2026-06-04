@@ -49,6 +49,8 @@ dependencies = [
     # Image optimization (Round 32) — downscale + WebP-convert catalog/product
     # media before storing on archive.org. Free, no external service.
     "pillow>=10.4",
+    "sentry-sdk[fastapi]>=2.0",
+    "prometheus-fastapi-instrumentator>=7.0",
 ]
 
 [dependency-groups]
@@ -64,10 +66,36 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Alembic migrations are generated and carry large Uzbek seed-data blocks; they
+# are linted by their own conventions, not the app rules.
+extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
-ignore = ["E501"]   # let the formatter handle line length
+ignore = [
+    "E501",                        # line length — the formatter's job
+    "E402",                        # intentional mid-file section imports in API routers
+    "E701", "E702",                # compound one-line statements — an existing codebase idiom
+    "RUF001", "RUF002", "RUF003",  # ambiguous-unicode: false positives on Uzbek/Cyrillic text
+    "UP042",                       # str+Enum → StrEnum: changes str(member) semantics; deferred
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency-injection markers are intentionally called in arg defaults.
+extend-immutable-calls = [
+    "fastapi.Depends", "fastapi.Query", "fastapi.File", "fastapi.Form",
+    "fastapi.Header", "fastapi.Path", "fastapi.Body", "fastapi.Cookie",
+]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+# Pragmatic baseline for a large existing codebase: not strict, but it catches
+# real type errors (None-safety, bad arguments). Generated migrations, one-off
+# scripts, and tests are out of scope.
+exclude = ['^alembic/', '^scripts/', '^tests/']
+warn_unused_ignores = false
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

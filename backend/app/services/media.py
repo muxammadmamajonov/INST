@@ -49,7 +49,7 @@ def _optimize(data: bytes, ct: str) -> tuple[bytes, str, str]:
         # Only keep the WebP if it actually saved space.
         if optimized and len(optimized) < len(data):
             return optimized, "image/webp", "webp"
-    except Exception:  # noqa: BLE001 — never block an upload on optimization
+    except Exception:
         pass
     return data, ct, _IMG_EXT[ct]
 

@@ -46,7 +46,7 @@ class Product(Base, TimestampMixin):
     attributes: Mapped[dict] = mapped_column(JSONB, default=dict)   # colour, RAM, storage…
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-    tenant: Mapped["Tenant"] = relationship(back_populates="products")
+    tenant: Mapped[Tenant] = relationship(back_populates="products")
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "sku", name="uq_product_tenant_sku"),

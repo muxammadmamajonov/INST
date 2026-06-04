@@ -3,14 +3,15 @@ from __future__ import annotations
 
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
+
+import app.models  # noqa: F401  (ensures all models are imported)
+from alembic import context
 
 # Import the project settings + metadata. This also wires every ORM model
 # into the metadata so autogenerate sees them.
 from app.config import settings
 from app.db import Base
-import app.models  # noqa: F401  (ensures all models are imported)
 
 config = context.config
 if config.config_file_name is not None:
@@ -31,6 +32,7 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
         compare_server_default=True,
+        transaction_per_migration=True,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -48,6 +50,11 @@ def run_migrations_online() -> None:
             target_metadata=target_metadata,
             compare_type=True,
             compare_server_default=True,
+            # Each migration runs in its own transaction (not one giant
+            # transaction for the whole chain), so a late failure doesn't roll
+            # back everything and a migration can drop into an autocommit_block
+            # for CONCURRENTLY DDL (#76).
+            transaction_per_migration=True,
         )
         with context.begin_transaction():
             context.run_migrations()

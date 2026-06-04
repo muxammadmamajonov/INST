@@ -22,7 +22,7 @@ from uuid import UUID
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,7 +72,8 @@ async def send_to_telegram(
         markup = InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text=label, url=url),
         ]])
-    try:
+
+    async def _do_send() -> None:
         # Hard timeout so a slow/unreachable Telegram API never hangs a request
         # (notifications are best-effort; the caller shouldn't wait forever).
         async with asyncio.timeout(8):
@@ -80,8 +81,23 @@ async def send_to_telegram(
                 await bot.send_photo(chat_id, photo=photo_url, caption=text, reply_markup=markup)
             else:
                 await bot.send_message(chat_id, text=text, reply_markup=markup)
+
+    try:
+        await _do_send()
         return True
-    except (TelegramAPIError, asyncio.TimeoutError) as e:
+    except TelegramRetryAfter as e:
+        # (#75) Telegram flood control — honour retry_after once (capped so a
+        # hostile value can't hang the caller), then make a single retry.
+        wait = min(int(getattr(e, "retry_after", 1) or 1), 5)
+        log.warning("notifications.flood_wait chat=%s retry_after=%s", chat_id, wait)
+        try:
+            await asyncio.sleep(wait)
+            await _do_send()
+            return True
+        except (TimeoutError, TelegramAPIError) as e2:
+            log.warning("notifications.send_failed_after_flood chat=%s err=%s", chat_id, e2)
+            return False
+    except (TimeoutError, TelegramAPIError) as e:
         log.warning("notifications.send_failed chat=%s err=%s", chat_id, e)
         return False
 
@@ -96,6 +112,7 @@ async def notify_user(
     body: str,
     link: str | None = None,
     photo_url: str | None = None,
+    installment_id: UUID | None = None,
     persist: bool = True,
 ) -> bool:
     """Send a notification to a user and (optionally) persist a Notification row.
@@ -118,6 +135,7 @@ async def notify_user(
         db.add(Notification(
             user_id=user_id, tenant_id=tenant_id,
             kind=kind, title=title, body=body, link=link,
+            installment_id=installment_id,
         ))
         await db.commit()
     return sent
@@ -186,3 +204,65 @@ async def notify_tenant_target_bg(
             )
     except Exception:  # background best-effort; never crash the worker
         log.exception("notifications.bg_failed tenant=%s kind=%s", tenant_id, kind)
+
+
+async def deliver_broadcast_bg(*, broadcast_id: UUID, tenant_id: UUID) -> None:
+    """Deliver a broadcast off the request path (#75).
+
+    Opens its own session and commits the recipient rows + final counts in one
+    short transaction at the *end* — the Telegram sends happen outside any open
+    transaction, so no DB connection is pinned for the whole (potentially
+    minutes-long) send, and the request returns immediately.
+    """
+    from datetime import UTC, datetime
+
+    from app.db import SessionLocal
+    from app.models import Broadcast, BroadcastRecipient, Customer
+    from app.models.enums import BroadcastStatus, BroadcastTarget, CustomerStatus
+
+    try:
+        async with SessionLocal() as db:
+            b = (await db.execute(
+                select(Broadcast).where(Broadcast.id == broadcast_id)
+            )).scalar_one_or_none()
+            if b is None:
+                return
+            cq = select(Customer).where(Customer.tenant_id == tenant_id)
+            if b.target == BroadcastTarget.all:
+                cq = cq.where(Customer.status != CustomerStatus.blocked)
+            else:
+                cq = cq.where(Customer.status == CustomerStatus.active)
+            customers = (await db.execute(cq)).scalars().all()
+
+            button = (
+                (b.button_label, b.button_url)
+                if b.button_label and b.button_url else None
+            )
+            text = f"<b>{b.title}</b>\n\n{b.body_uz}"
+            sent = failed = 0
+            for c in customers:
+                ok = False
+                if c.telegram_id:
+                    ok = await send_to_telegram(
+                        c.telegram_id, text, photo_url=b.media_url, button=button,
+                    )
+                db.add(BroadcastRecipient(
+                    broadcast_id=b.id, customer_id=c.id, telegram_id=c.telegram_id,
+                    status="sent" if ok else "failed",
+                    delivered_at=datetime.now(UTC) if ok else None,
+                    error=None if ok else ("no_telegram" if not c.telegram_id else "send_failed"),
+                ))
+                if ok:
+                    sent += 1
+                    # Telegram caps bulk sends at ~30 msg/s; a small gap stays under it.
+                    await asyncio.sleep(0.03)
+                else:
+                    failed += 1
+
+            b.sent_count = sent
+            b.failed_count = failed
+            b.finished_at = datetime.now(UTC)
+            b.status = BroadcastStatus.sent if (sent > 0 or failed == 0) else BroadcastStatus.failed
+            await db.commit()
+    except Exception:  # background best-effort; never crash the worker
+        log.exception("notifications.broadcast_bg_failed broadcast=%s", broadcast_id)

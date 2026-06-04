@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     project_name: str = Field(default="Muddato")
     secret_key: str = Field(default="change-me")
     log_level: str = Field(default="info")
+    # (#82) The reminder/billing scheduler runs in a dedicated worker process
+    # (app/worker.py). Web machines set RUN_SCHEDULER=false so they don't each
+    # boot APScheduler; default True keeps a single-process / dev deploy working.
+    run_scheduler: bool = Field(default=True)
 
     # urls
     frontend_url: str = Field(default="http://localhost:5173")
@@ -35,6 +39,19 @@ class Settings(BaseSettings):
     database_url: str = Field(...)        # asyncpg (runtime)
     database_url_sync: str = Field(...)   # psycopg (Alembic / one-offs)
     supabase_project_ref: str | None = Field(default=None)
+
+    # Connection-pool budget (env-driven so it can be tuned per deploy). The
+    # global budget is roughly
+    #   web_machines x (db_pool_size + db_max_overflow)  +  worker connections
+    # and MUST stay under the Supabase pooler connection ceiling. See fly.toml
+    # and docs/RUNBOOK.md for the budget math.
+    db_pool_size: int = Field(default=5)
+    db_max_overflow: int = Field(default=5)
+    # Hard ceilings so one slow query / stuck lock can't pile up connections.
+    # Enforced client-side via asyncpg command_timeout (pooler-safe) always, and
+    # server-side (statement_timeout / lock_timeout) on direct connections.
+    db_statement_timeout_ms: int = Field(default=30_000)
+    db_lock_timeout_ms: int = Field(default=10_000)
 
     # redis
     redis_url: str = Field(...)
@@ -96,13 +113,14 @@ class Settings(BaseSettings):
     def _enforce_production_secrets(self) -> Settings:
         """Guard against insecure production config.
 
-        ``secret_key`` signs every session JWT (and the bot webhook secret is
-        derived from it), so a leftover ``change-me``/empty value means anyone
-        can forge a token for any user — that is catastrophic, so we refuse to
-        boot. Weaker-but-functional issues (a short key, or ``risk_hash_salt``
-        left on its dev default) are logged at CRITICAL but don't block boot, so
-        an already-running deploy isn't bricked by config that is merely
-        sub-optimal rather than forgeable.
+        Two values block boot in production. ``secret_key`` signs every session
+        JWT (and derives the bot webhook secret), so a leftover ``change-me``
+        lets anyone forge a token for any user. ``risk_hash_salt`` keys the
+        cross-tenant risk HMAC (#72); its dev default is public, so leaving it
+        would make the 14-digit JSHSHIR space trivially reversible. A merely
+        *short* secret_key is logged at CRITICAL but doesn't block, so an
+        already-running deploy isn't bricked by config that is sub-optimal
+        rather than forgeable.
         """
         if not self.is_production:
             return self
@@ -121,9 +139,10 @@ class Settings(BaseSettings):
                 len(self.secret_key),
             )
         if self.risk_hash_salt in {"", "muddato-risk-dev-salt"}:
-            log.critical(
-                "RISK_HASH_SALT is unset/default in production — set a stable "
-                "secret; cross-tenant risk hashing is weak until then."
+            raise ValueError(
+                "Refusing to start in production: RISK_HASH_SALT is unset or the "
+                "public dev default — it keys the cross-tenant risk HMAC; set a "
+                "stable random secret value."
             )
         return self
 

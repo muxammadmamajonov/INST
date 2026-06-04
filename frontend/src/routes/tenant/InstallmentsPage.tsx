@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { useTenantInstallments, useTenantInstallmentDetail, type InstallmentRow, type InstallmentDetail as InstallmentDetailType } from '@/lib/queries';
 import {
   useRemindInstallment, useRecordTenantPayment,
@@ -219,6 +220,8 @@ export default function TenantInstallmentsPage() {
 
       {query.isLoading ? (
         <SkeletonList rows={6} />
+      ) : query.isError ? (
+        <ErrorCard onRetry={() => query.refetch()} />
       ) : filteredRows.length === 0 ? (
         <EmptyCard
           icon={<CreditCard size={20} className="text-muted" />}
@@ -232,6 +235,8 @@ export default function TenantInstallmentsPage() {
             <DataTable<InstallmentRow>
               columns={cols}
               rows={filteredRows}
+              isError={query.isError}
+              onRetry={() => query.refetch()}
               rowKey={(r) => r.id}
               onRowClick={(r) => setDetailId(r.id)}
               pageSize={25}

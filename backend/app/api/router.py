@@ -4,8 +4,24 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from . import (
-    auth, auth_oidc, bot, catalog, contact, cron, demo, invitations, me, onboarding, pdf, plans,
-    platform, receipts, reports, sms, tenant, tenant_settings,
+    auth,
+    auth_oidc,
+    bot,
+    catalog,
+    contact,
+    cron,
+    demo,
+    invitations,
+    me,
+    onboarding,
+    pdf,
+    plans,
+    platform,
+    receipts,
+    reports,
+    sms,
+    tenant,
+    tenant_settings,
 )
 from .webhooks import click, payme, subscription
 

@@ -6,6 +6,13 @@ kill_timeout = "10s"
 [build]
   dockerfile = "Dockerfile"
 
+# (#82) Two process types from one image: `app` serves HTTP (uvicorn); `worker`
+# runs APScheduler (app/worker.py). Only `app` is attached to [http_service].
+# Scale independently: `fly scale count app=3 worker=1`.
+[processes]
+  app = "uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"
+  worker = "python -m app.worker"
+
 # Run pending DB migrations BEFORE new app machines start — Fly waits for this
 # to exit 0 before swapping traffic. Uses DATABASE_URL_SYNC (psycopg) since
 # Alembic doesn't speak asyncpg.
@@ -15,19 +22,31 @@ kill_timeout = "10s"
 [env]
   ENVIRONMENT = "production"
   LOG_LEVEL = "info"
+  # (#82) The scheduler runs in the dedicated `worker` process, so the web
+  # `app` process must NOT boot it. Only the `app` process honours this flag;
+  # the worker boots the scheduler unconditionally.
+  RUN_SCHEDULER = "false"
 
+# Horizontal scale (#68/#82). >=2 `app` machines serve HTTP; a single `worker`
+# machine runs the cron scheduler (the Postgres lease lock still guards overlap
+# during a deploy). Scale: `fly scale count app=3 worker=1`.
+#
+# DB CONNECTION BUDGET: each machine opens up to (DB_POOL_SIZE + DB_MAX_OVERFLOW)
+# = 10 connections by default. Keep (machine_count x 10) under the Supabase
+# pooler ceiling (~200 on the transaction pooler) — i.e. ~20 machines of
+# headroom at the defaults. Scale with `fly scale count N` / raise the floor.
 [http_service]
   internal_port = 8000
   force_https = true
-  auto_stop_machines = "stop"
+  auto_stop_machines = "suspend"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 2
   processes = ["app"]
 
 [http_service.concurrency]
   type = "requests"
-  hard_limit = 200
-  soft_limit = 100
+  hard_limit = 400
+  soft_limit = 200
 
 [[http_service.checks]]
   interval = "20s"
@@ -37,6 +56,8 @@ kill_timeout = "10s"
   path = "/health"
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "512mb"
-  cpus = 1
+  # Bumped from shared-cpu-1x/512mb: WeasyPrint PDF rendering + concurrent
+  # request handling need headroom (512mb OOM-killed under a few concurrent
+  # contract/receipt renders).
+  size = "shared-cpu-2x"
+  memory = "1024mb"

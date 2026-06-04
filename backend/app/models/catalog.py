@@ -72,7 +72,7 @@ class CatalogBrand(Base, TimestampMixin):
     sort_order: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-    models: Mapped[list["CatalogModel"]] = relationship(
+    models: Mapped[list[CatalogModel]] = relationship(
         back_populates="brand", cascade="all, delete-orphan",
     )
 
@@ -117,7 +117,7 @@ class CatalogModel(Base, TimestampMixin):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
     )
 
-    brand: Mapped["CatalogBrand"] = relationship(back_populates="models")
+    brand: Mapped[CatalogBrand] = relationship(back_populates="models")
 
     # Includes tenant_id so two shops can each propose the same slug; global
     # rows (tenant_id NULL) are kept unique-per-slug by the platform UI.

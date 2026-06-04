@@ -80,7 +80,7 @@ class TenantSettings(Base, TimestampMixin):
     bot_token_ciphertext: Mapped[str | None] = mapped_column(String(500))
     bot_username:         Mapped[str | None] = mapped_column(String(64))
     from datetime import datetime as _dt
-    bot_activated_at:     Mapped["_dt | None"] = mapped_column(nullable=True)
+    bot_activated_at:     Mapped[_dt | None] = mapped_column(nullable=True)
 
     # ── customer-form custom fields + moderation ───────────────────
     # JSON array: [{"key","label","type","required","options"?,"order"}]

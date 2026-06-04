@@ -36,7 +36,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    Customer, Installment, InstallmentItem, Payment, Tenant, TenantSettings,
+    Customer,
+    Installment,
+    InstallmentItem,
+    Payment,
+    Tenant,
+    TenantSettings,
 )
 
 log = logging.getLogger("muddato.pdf")

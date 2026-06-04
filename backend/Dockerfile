@@ -1,5 +1,11 @@
 # --- builder ---
-FROM python:3.12-slim AS builder
+# Pin the base image to a specific patch + distro (3.12.8 on Debian bookworm)
+# instead of the floating `python:3.12-slim` tag, so rebuilds are reproducible
+# and a silently-republished `3.12-slim` can't shift our toolchain underneath us.
+# NOTE (#81 follow-up): digest-pinning (FROM python@sha256:...) is the stronger
+# guarantee — it freezes the *exact* image bytes — but needs a registry-resolution
+# step to look up / refresh the digest. Adopt that once such a step exists in CI.
+FROM python:3.12.8-slim-bookworm AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -17,8 +23,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fonts-dejavu fonts-noto-core fonts-noto-cjk-extra \
     && rm -rf /var/lib/apt/lists/*
 
-# Install uv (fast Python package manager).
-COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /uvx /usr/local/bin/
+# Install uv (fast Python package manager). Pinned to a concrete patch (0.5.11)
+# rather than the floating `:0.5` minor so the resolver/build is deterministic.
+# (Same #81 follow-up applies: prefer @sha256 digest once CI can resolve it.)
+COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 COPY pyproject.toml uv.lock* ./
@@ -28,7 +36,8 @@ COPY . .
 RUN uv sync --frozen --no-dev || uv sync --no-dev
 
 # --- runtime ---
-FROM python:3.12-slim AS runtime
+# Same pin rationale (and #81 digest-pinning follow-up) as the builder stage above.
+FROM python:3.12.8-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:${PATH}"
@@ -41,8 +50,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fonts-dejavu fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
 
+# Run as a dedicated unprivileged user (defense-in-depth: a compromised process
+# can't write outside /app or escalate as root). Create it *before* the COPY so
+# the --chown below resolves the uid/gid. uvicorn binds 8000 (> 1024), so no
+# privileged-port capability is needed.
+RUN groupadd --system appuser && \
+    useradd --system --gid appuser --no-create-home --home-dir /app appuser
+
 WORKDIR /app
-COPY --from=builder /app /app
+# --chown hands the app code + the .venv (which is on PATH) to appuser with the
+# build artifact's existing read/execute bits, so the non-root user can import
+# the venv and run the entrypoint.
+COPY --from=builder --chown=appuser:appuser /app /app
+
+USER appuser
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

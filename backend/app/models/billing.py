@@ -56,7 +56,7 @@ class Invoice(Base, TimestampMixin):
     payment_method: Mapped[str | None] = mapped_column(String(20))   # click | payme | manual
     provider_ref: Mapped[str | None] = mapped_column(String(120))
 
-    tenant: Mapped["Tenant"] = relationship()
+    tenant: Mapped[Tenant] = relationship()
 
     __table_args__ = (
         # One invoice per tenant per billing period — prevents double-billing

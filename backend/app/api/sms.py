@@ -12,7 +12,7 @@ module is read/config only.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -42,8 +42,8 @@ async def sms_usage(
     )).scalar_one_or_none()
     budget = int((s.sms_budget_uzs_per_month if s else 0) or 0)
 
-    now = datetime.now(timezone.utc)
-    month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+    now = datetime.now(UTC)
+    month_start = datetime(now.year, now.month, 1, tzinfo=UTC)
     spent = (await db.execute(
         select(func.coalesce(func.sum(SmsMessage.cost_uzs), Decimal("0"))).where(
             SmsMessage.tenant_id == tenant.id,
@@ -172,7 +172,7 @@ async def set_customer_channels(
         )).scalars().all()
     }
     seen: set[NotificationChannelType] = set()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for item in body.channels:
         ctype = NotificationChannelType(item.channel)
         seen.add(ctype)

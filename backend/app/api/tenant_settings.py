@@ -7,7 +7,7 @@ the fields you pass; missing fields are left alone.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.tenant import resolve_tenant, _require_owner_or_manager
+from app.api.tenant import _require_owner_or_manager, resolve_tenant
 from app.config import settings as app_settings
 from app.db import get_db
 from app.models import Plan, Tenant, TenantSettings, TenantUser
@@ -346,7 +346,7 @@ async def activate_tenant_bot(
     #    secret_token is derived deterministically from SECRET_KEY +
     #    tenant_id so we can verify it on every incoming update without
     #    storing yet another secret per tenant. See app.api.bot._tenant_secret.
-    from app.api.bot import _tenant_secret      # local import to dodge a circle
+    from app.api.bot import _tenant_secret  # local import to dodge a circle
     webhook_url = f"{app_settings.backend_url.rstrip('/')}/api/bot/t/{tenant.id}/webhook"
     secret_token = _tenant_secret(tenant.id)
     async with httpx.AsyncClient(timeout=10.0) as http:
@@ -384,7 +384,7 @@ async def activate_tenant_bot(
                     "web_app": {"url": app_settings.frontend_url.rstrip("/")},
                 }},
             )
-    except Exception as e:    # noqa: BLE001
+    except Exception as e:
         log.warning("tenant_bot_setup_commands_failed: %s", e)
 
     # 3) Persist
@@ -392,7 +392,7 @@ async def activate_tenant_bot(
     s.bot_mode = "tenant"
     s.bot_token_ciphertext = body.bot_token   # TODO: encrypt at rest with Fernet
     s.bot_username = bot_username
-    s.bot_activated_at = datetime.now(timezone.utc)
+    s.bot_activated_at = datetime.now(UTC)
 
     from app.services import audit
     await audit.record(
@@ -422,7 +422,7 @@ async def deactivate_tenant_bot(
         try:
             async with httpx.AsyncClient(timeout=5.0) as http:
                 await http.post(f"https://api.telegram.org/bot{s.bot_token_ciphertext}/deleteWebhook")
-        except Exception as e:    # noqa: BLE001
+        except Exception as e:
             log.warning("tenant_bot_unset_webhook_failed: %s", e)
     s.bot_mode = "shared"
     s.bot_token_ciphertext = None
@@ -500,6 +500,7 @@ async def invite_staff(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     from sqlalchemy import func as _f
+
     from app.models import User
     from app.models.enums import TenantRole
     tenant, membership = ctx

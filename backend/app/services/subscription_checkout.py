@@ -18,7 +18,7 @@ once real credentials and the provider's exact callback contract are wired up.
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -121,7 +121,7 @@ async def mark_topup_paid(
     ))
     topup.status = "paid"
     topup.reviewed_by_user_id = reviewed_by_user_id
-    topup.reviewed_at = datetime.now(timezone.utc)
+    topup.reviewed_at = datetime.now(UTC)
     if provider_ref:
         topup.provider_ref = provider_ref
     return True

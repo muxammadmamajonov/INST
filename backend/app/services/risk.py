@@ -11,8 +11,8 @@ Privacy contract (Round 23):
 from __future__ import annotations
 
 import hashlib
-from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+import hmac
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -21,10 +21,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import (
-    Customer, CustomerRiskSignal, Installment, Payment, TenantSettings,
+    Customer,
+    CustomerRiskSignal,
+    Installment,
+    Payment,
+    TenantSettings,
 )
 from app.models.enums import (
-    InstallmentStatus, PaymentStatus, RiskSeverity, RiskSignalSource,
+    InstallmentStatus,
+    PaymentStatus,
+    RiskSeverity,
+    RiskSignalSource,
     RiskSignalStatus,
 )
 
@@ -49,11 +56,20 @@ def normalize_jshshir(jshshir: str | None) -> str | None:
 
 
 def hash_jshshir(jshshir: str | None) -> str | None:
-    """Salted SHA-256 of a normalized JSHSHIR. None if not a valid 14-digit id."""
+    """HMAC-SHA256 of a normalized JSHSHIR, keyed by RISK_HASH_SALT. None if the
+    value is not a valid 14-digit id.
+
+    HMAC (not a bare ``sha256(salt:msg)``) is the correct keyed-hash construction,
+    and the key is a required production secret — config refuses to boot on the
+    public dev default (#72) — so the 14-digit identifier space cannot be
+    rainbow-tabled by anyone who doesn't hold the key.
+    """
     norm = normalize_jshshir(jshshir)
     if norm is None:
         return None
-    return hashlib.sha256(f"{settings.risk_hash_salt}:{norm}".encode()).hexdigest()
+    return hmac.new(
+        settings.risk_hash_salt.encode(), norm.encode(), hashlib.sha256,
+    ).hexdigest()
 
 
 def severity_for_days_overdue(days: int) -> RiskSeverity | None:
@@ -115,7 +131,7 @@ async def _external_signals(
 
     Returns only count + severity breakdown — never source tenant ids.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     rows = (await db.execute(
         select(CustomerRiskSignal.severity, func.count(CustomerRiskSignal.id))
         .where(
@@ -253,6 +269,11 @@ async def upsert_signal(
 
 
 __all__ = (
-    "normalize_jshshir", "hash_jshshir", "severity_for_days_overdue",
-    "score", "upsert_signal", "APPEAL_WINDOW_DAYS", "AUTO_PUBLISH_OVERDUE_DAYS",
+    "APPEAL_WINDOW_DAYS",
+    "AUTO_PUBLISH_OVERDUE_DAYS",
+    "hash_jshshir",
+    "normalize_jshshir",
+    "score",
+    "severity_for_days_overdue",
+    "upsert_signal",
 )

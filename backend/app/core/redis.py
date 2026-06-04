@@ -11,7 +11,17 @@ _client: Redis | None = None
 def get_redis() -> Redis:
     global _client
     if _client is None:
-        _client = Redis.from_url(settings.redis_url, decode_responses=True)
+        # (#77) Socket timeouts so a hung/unreachable Redis can't block a request
+        # forever; keepalive + periodic health check recycle dead pooled sockets
+        # (important behind Upstash's serverless proxy).
+        _client = Redis.from_url(
+            settings.redis_url,
+            decode_responses=True,
+            socket_timeout=5,
+            socket_connect_timeout=5,
+            socket_keepalive=True,
+            health_check_interval=30,
+        )
     return _client
 
 

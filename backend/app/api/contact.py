@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from aiogram.exceptions import TelegramAPIError
 from fastapi import APIRouter, HTTPException, Request, status
@@ -29,7 +29,7 @@ class ContactSubmission(BaseModel):
 @router.post("/submit", status_code=status.HTTP_202_ACCEPTED, dependencies=[public_form_limit()])
 async def submit_contact(body: ContactSubmission, request: Request) -> dict:
     """Format the form and post it into the Telegram support channel."""
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    ts = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     ip = request.client.host if request.client else None
     ua = (request.headers.get("user-agent") or "").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -58,5 +58,5 @@ async def submit_contact(body: ContactSubmission, request: Request) -> dict:
     return {"ok": True}
 
 
-# noqa: silence unused import warnings
+# Reference `settings` so the import isn't flagged unused (read lazily elsewhere).
 _ = settings
