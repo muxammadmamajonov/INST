@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import ORJSONResponse
 
 from app.config import settings
+from app.core.health import readiness
 from app.core.observability import (
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
@@ -39,6 +40,18 @@ async def lifespan(_: FastAPI):
         await shutdown_scheduler()
     except Exception:
         logger.exception("scheduler.shutdown_failed")
+    # (#77) Release pooled DB connections + the Redis client on shutdown so a
+    # `fly deploy` rollover doesn't leak connections against the pooler limit.
+    try:
+        from app.db import engine
+        await engine.dispose()
+    except Exception:
+        logger.exception("engine.dispose_failed")
+    try:
+        from app.core.redis import close_redis
+        await close_redis()
+    except Exception:
+        logger.exception("redis.close_failed")
     logger.info("muddato.stop")
 
 
@@ -78,7 +91,18 @@ async def _unhandled_exception_handler(request: Request, exc: Exception):
 
 @app.get("/health", tags=["meta"])
 async def health() -> dict[str, str]:
+    """Liveness — the process is up (no dependency checks)."""
     return {"status": "ok", "env": settings.environment}
+
+
+@app.get("/ready", tags=["meta"])
+async def ready() -> ORJSONResponse:
+    """Readiness — probes DB + Redis; 503 if either is unreachable (#77)."""
+    ok, checks = await readiness()
+    return ORJSONResponse(
+        status_code=200 if ok else 503,
+        content={"status": "ready" if ok else "not_ready", **checks},
+    )
 
 
 @app.get("/", tags=["meta"])
