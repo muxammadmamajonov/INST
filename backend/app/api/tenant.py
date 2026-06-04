@@ -20,6 +20,7 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Response,
     UploadFile,
     status,
 )
@@ -218,6 +219,62 @@ class CustomerPatch(BaseModel):
     mehnat_daftarchasi_photo_urls: list[str] | None = None
 
 
+def _proxy_kyc(urls: list[str] | None, tenant_id: object) -> list[str]:
+    """Rewrite raw (public) KYC photo URLs into authenticated app-proxy URLs so a
+    passport/ID scan is never returned to the client as a world-readable link
+    (#107). Idempotent: an already-proxied or non-http value passes through."""
+    from urllib.parse import quote
+
+    from app.services.media import make_kyc_ref
+
+    out: list[str] = []
+    for u in urls or []:
+        if not u or not u.startswith(("http://", "https://")):
+            out.append(u)
+            continue
+        ref = make_kyc_ref(url=u, tenant_id=str(tenant_id))
+        out.append(f"/api/tenant/kyc-media?ref={quote(ref, safe='')}")
+    return out
+
+
+@router.get("/kyc-media")
+async def kyc_media(
+    ref: str,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+) -> Response:
+    """Authenticated proxy for a KYC photo (#107).
+
+    The raw storage URL is encrypted inside ``ref`` and bound to the owning
+    tenant, so an anonymous caller or a member of another tenant cannot fetch a
+    passport/ID scan. We stream the bytes server-side instead of ever exposing
+    the underlying public URL.
+    """
+    from app.services.media import read_kyc_ref
+
+    tenant, _ = ctx
+    parsed = read_kyc_ref(ref)
+    if parsed is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_ref")
+    tid, url = parsed
+    if tid != str(tenant.id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "wrong_tenant")
+
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            resp = await client.get(url)
+    except httpx.HTTPError:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "fetch_failed") from None
+    if resp.status_code != 200:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "media_not_found")
+    return Response(
+        content=resp.content,
+        media_type=resp.headers.get("content-type", "application/octet-stream"),
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
 def _customer_dict(c: Customer) -> dict:
     return {
         "id":              str(c.id),
@@ -235,7 +292,7 @@ def _customer_dict(c: Customer) -> dict:
         "notes":           c.notes,
         "employment_place": c.employment_place,
         "monthly_income":  int(c.monthly_income) if c.monthly_income is not None else None,
-        "mehnat_daftarchasi_photo_urls": c.mehnat_daftarchasi_photo_urls or [],
+        "mehnat_daftarchasi_photo_urls": _proxy_kyc(c.mehnat_daftarchasi_photo_urls, c.tenant_id),
         "created_at":      c.created_at.isoformat(),
     }
 
@@ -532,7 +589,7 @@ def _guarantor_dict(g: Guarantor) -> dict:
         "relationship":    g.relationship_label,
         "telegram_id":     g.telegram_id,
         "address":         g.address,
-        "photo_urls":      g.photo_urls or [],
+        "photo_urls":      _proxy_kyc(g.photo_urls, g.tenant_id),
         "created_at":      g.created_at.isoformat(),
     }
 
