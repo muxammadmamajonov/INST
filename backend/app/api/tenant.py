@@ -1853,7 +1853,7 @@ async def tenant_plan_change(
     # the owner must top up first (402 → the UI shows balance + shortfall).
     price = int(target.price_monthly or 0)
     if price > 0:
-        balance = tenant.balance or 0
+        balance = int(tenant.balance or 0)
         if balance < price:
             raise HTTPException(
                 status.HTTP_402_PAYMENT_REQUIRED,
@@ -1871,7 +1871,7 @@ async def tenant_plan_change(
 
     if price > 0:
         from app.models import TenantBalanceTxn
-        tenant.balance = (tenant.balance or 0) - price
+        tenant.balance = (tenant.balance or Decimal(0)) - price
         db.add(TenantBalanceTxn(
             tenant_id=tenant.id, amount=-price, kind="plan_charge",
             note=f"{new_code} · 1 oy", balance_after=tenant.balance,
@@ -1885,7 +1885,7 @@ async def tenant_plan_change(
     )
     await db.commit()
     await db.refresh(tenant)
-    return {"plan_code": tenant.plan_code, "status": tenant.status.value, "balance": tenant.balance}
+    return {"plan_code": tenant.plan_code, "status": tenant.status.value, "balance": int(tenant.balance)}
 
 
 # ── balance top-up / online subscription checkout (Round 37) ─────────────────
@@ -1901,7 +1901,7 @@ async def tenant_topup_info(
 
     tenant, _ = ctx
     return {
-        "balance": tenant.balance or 0,
+        "balance": int(tenant.balance or 0),
         "terms": await sc.get_payment_terms(db),
         "cards": await sc.get_billing_cards(db),
         "providers": await sc.providers_enabled(db),
@@ -1922,7 +1922,7 @@ async def tenant_topups(
         .order_by(TenantTopup.created_at.desc()).limit(50)
     )).scalars().all()
     return [{
-        "id": str(r.id), "amount": r.amount, "method": r.method, "status": r.status,
+        "id": str(r.id), "amount": int(r.amount), "method": r.method, "status": r.status,
         "dest_card_label": r.dest_card_label,
         "created_at": r.created_at.isoformat(),
     } for r in rows]

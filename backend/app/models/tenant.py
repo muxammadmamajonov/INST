@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -107,7 +108,10 @@ class Tenant(Base, TimestampMixin):
     contact_phone: Mapped[str | None] = mapped_column(String(32))
     # Prepaid subscription balance in so'm. The platform tops it up (after the
     # tenant pays); activating a paid plan deducts the plan price from it.
-    balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Money: Numeric(14,2) so the ledger is exact and type-consistent with every
+    # other money column (installments, plans). Was Integer — mixing int and
+    # Decimal money across the schema invites silent truncation/cast bugs (#69).
+    balance: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"), nullable=False)
     locale: Mapped[str] = mapped_column(String(8), default="uz", nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Tashkent", nullable=False)
     logo_url: Mapped[str | None] = mapped_column(String(500))
@@ -139,6 +143,12 @@ class Tenant(Base, TimestampMixin):
     installments: Mapped[list[Installment]] = relationship(back_populates="tenant")
     subscriptions: Mapped[list[TenantSubscription]] = relationship(
         back_populates="tenant", cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        # Prepaid balance is app-guaranteed non-negative (a plan change refuses
+        # on insufficient funds); codify that invariant in the DB too (#69).
+        CheckConstraint("balance >= 0", name="balance_nonneg"),
     )
 
 
@@ -180,15 +190,19 @@ class TenantBalanceTxn(Base):
     tenant_id: Mapped[UUID] = mapped_column(
         ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
     )
-    amount: Mapped[int] = mapped_column(Integer, nullable=False)         # signed so'm
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)   # signed so'm
     kind: Mapped[str] = mapped_column(String(24), nullable=False)        # topup | plan_charge | adjustment
     note: Mapped[str | None] = mapped_column(String(300))
-    balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    balance_after: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     created_by_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()",
+    )
+
+    __table_args__ = (
+        CheckConstraint("balance_after >= 0", name="balance_after_nonneg"),
     )
 
 
@@ -208,7 +222,7 @@ class TenantTopup(Base, TimestampMixin):
     tenant_id: Mapped[UUID] = mapped_column(
         ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
     )
-    amount: Mapped[int] = mapped_column(Integer, nullable=False)         # so'm
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)   # so'm
     method: Mapped[str] = mapped_column(String(16), nullable=False)      # card | payme | click
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False, index=True)
     receipt_url: Mapped[str | None] = mapped_column(String(500))
@@ -225,3 +239,7 @@ class TenantTopup(Base, TimestampMixin):
         ForeignKey("users.id", ondelete="SET NULL"),
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="amount_positive"),
+    )

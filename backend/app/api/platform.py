@@ -356,7 +356,8 @@ async def delete_tenant(
 
 async def _apply_balance(db, *, tenant: Tenant, amount: int, kind: str, note: str | None, user_id) -> None:
     """Mutate a tenant's balance and append a ledger row. amount is signed."""
-    tenant.balance = (tenant.balance or 0) + amount
+    from decimal import Decimal
+    tenant.balance = (tenant.balance or Decimal(0)) + amount
     db.add(TenantBalanceTxn(
         tenant_id=tenant.id, amount=amount, kind=kind, note=note,
         balance_after=tenant.balance, created_by_user_id=user_id,
@@ -404,7 +405,7 @@ async def tenant_detail(
         "id": str(t.id), "name": t.name, "slug": t.slug,
         "status": t.status.value, "plan_code": t.plan_code, "locale": t.locale,
         "contact_phone": t.contact_phone, "billing_email": t.billing_email,
-        "balance": t.balance or 0,
+        "balance": int(t.balance or 0),
         "plan_overrides": t.plan_overrides or {},
         "created_at": t.created_at.isoformat(),
         "trial_ends_at": t.trial_ends_at.isoformat() if t.trial_ends_at else None,
@@ -443,10 +444,10 @@ async def topup_balance(
     from app.services import audit
     await audit.record(
         db, action="tenant.balance_topup", tenant_id=t.id, actor_user_id=user.id,
-        entity_type="tenant", entity_id=str(t.id), after={"amount": body.amount, "balance": t.balance},
+        entity_type="tenant", entity_id=str(t.id), after={"amount": body.amount, "balance": int(t.balance)},
     )
     await db.commit()
-    return {"balance": t.balance}
+    return {"balance": int(t.balance)}
 
 
 # ── tenant-initiated top-ups (review queue) ──────────────────────────────────
@@ -470,7 +471,7 @@ async def list_topups(
     rows = (await db.execute(q.limit(200))).all()
     return {"items": [{
         "id": str(r.id), "tenant_id": str(r.tenant_id), "tenant_name": name,
-        "amount": r.amount, "method": r.method, "status": r.status,
+        "amount": int(r.amount), "method": r.method, "status": r.status,
         "receipt_url": r.receipt_url, "created_at": r.created_at.isoformat(),
     } for r, name in rows]}
 
@@ -499,7 +500,7 @@ async def approve_topup(
     await audit.record(
         db, action="subscription.confirm", tenant_id=topup.tenant_id, actor_user_id=user.id,
         entity_type="topup", entity_id=str(topup.id),
-        after={"amount": topup.amount, "method": topup.method},
+        after={"amount": int(topup.amount), "method": topup.method},
     )
     await db.commit()
     return {"id": str(topup.id), "status": topup.status, "credited": credited}
