@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     project_name: str = Field(default="Muddato")
     secret_key: str = Field(default="change-me")
     log_level: str = Field(default="info")
+    # (#82) The reminder/billing scheduler runs in a dedicated worker process
+    # (app/worker.py). Web machines set RUN_SCHEDULER=false so they don't each
+    # boot APScheduler; default True keeps a single-process / dev deploy working.
+    run_scheduler: bool = Field(default=True)
 
     # urls
     frontend_url: str = Field(default="http://localhost:5173")

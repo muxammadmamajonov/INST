@@ -27,19 +27,26 @@ logger = logging.getLogger("muddato")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info("muddato.start env=%s frontend=%s", settings.environment, settings.frontend_url)
-    # Round 18 — boot APScheduler. The job store is Postgres-backed so a
-    # `fly deploy` doesn't lose the schedule, and `coalesce=True` keeps a
-    # long outage from firing N catch-up runs at once.
-    from app.services.scheduler import setup_scheduler, shutdown_scheduler
-    try:
-        await setup_scheduler()
-    except Exception:
-        logger.exception("scheduler.boot_failed — running without background jobs")
+    # (#82) The scheduler runs in its own worker process (app/worker.py). Web
+    # machines set RUN_SCHEDULER=false so they don't each boot APScheduler; the
+    # Postgres lease lock still guards overlap. Default True keeps a
+    # single-process / dev deploy working out of the box.
+    scheduler_on = settings.run_scheduler
+    if scheduler_on:
+        from app.services.scheduler import setup_scheduler
+        try:
+            await setup_scheduler()
+        except Exception:
+            logger.exception("scheduler.boot_failed — running without background jobs")
+    else:
+        logger.info("scheduler.disabled — handled by the worker process (RUN_SCHEDULER=false)")
     yield
-    try:
-        await shutdown_scheduler()
-    except Exception:
-        logger.exception("scheduler.shutdown_failed")
+    if scheduler_on:
+        from app.services.scheduler import shutdown_scheduler
+        try:
+            await shutdown_scheduler()
+        except Exception:
+            logger.exception("scheduler.shutdown_failed")
     # (#77) Release pooled DB connections + the Redis client on shutdown so a
     # `fly deploy` rollover doesn't leak connections against the pooler limit.
     try:
