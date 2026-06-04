@@ -16,18 +16,27 @@ kill_timeout = "10s"
   ENVIRONMENT = "production"
   LOG_LEVEL = "info"
 
+# Horizontal scale (#68). Keep >=2 machines for HA and let Fly autostart more
+# under load. The cron scheduler boots in every machine, but a Postgres lease
+# lock (app/services/scheduler.py) makes that safe — each job runs once across
+# the fleet. Full worker-process extraction is tracked in #82.
+#
+# DB CONNECTION BUDGET: each machine opens up to (DB_POOL_SIZE + DB_MAX_OVERFLOW)
+# = 10 connections by default. Keep (machine_count x 10) under the Supabase
+# pooler ceiling (~200 on the transaction pooler) — i.e. ~20 machines of
+# headroom at the defaults. Scale with `fly scale count N` / raise the floor.
 [http_service]
   internal_port = 8000
   force_https = true
-  auto_stop_machines = "stop"
+  auto_stop_machines = "suspend"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 2
   processes = ["app"]
 
 [http_service.concurrency]
   type = "requests"
-  hard_limit = 200
-  soft_limit = 100
+  hard_limit = 400
+  soft_limit = 200
 
 [[http_service.checks]]
   interval = "20s"
@@ -37,6 +46,8 @@ kill_timeout = "10s"
   path = "/health"
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "512mb"
-  cpus = 1
+  # Bumped from shared-cpu-1x/512mb: WeasyPrint PDF rendering + concurrent
+  # request handling need headroom (512mb OOM-killed under a few concurrent
+  # contract/receipt renders).
+  size = "shared-cpu-2x"
+  memory = "1024mb"

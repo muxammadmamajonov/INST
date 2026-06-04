@@ -36,6 +36,19 @@ class Settings(BaseSettings):
     database_url_sync: str = Field(...)   # psycopg (Alembic / one-offs)
     supabase_project_ref: str | None = Field(default=None)
 
+    # Connection-pool budget (env-driven so it can be tuned per deploy). The
+    # global budget is roughly
+    #   web_machines x (db_pool_size + db_max_overflow)  +  worker connections
+    # and MUST stay under the Supabase pooler connection ceiling. See fly.toml
+    # and docs/RUNBOOK.md for the budget math.
+    db_pool_size: int = Field(default=5)
+    db_max_overflow: int = Field(default=5)
+    # Hard ceilings so one slow query / stuck lock can't pile up connections.
+    # Enforced client-side via asyncpg command_timeout (pooler-safe) always, and
+    # server-side (statement_timeout / lock_timeout) on direct connections.
+    db_statement_timeout_ms: int = Field(default=30_000)
+    db_lock_timeout_ms: int = Field(default=10_000)
+
     # redis
     redis_url: str = Field(...)
 
