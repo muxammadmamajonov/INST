@@ -39,3 +39,23 @@ async def test_cannot_read_other_tenants_customer_by_id(isolation_ctx) -> None:
         headers={**ctx["auth_a"], "X-Tenant-Id": ctx["tenant_a"]},
     )
     assert r.status_code == 404
+
+
+async def test_cannot_patch_other_tenants_customer(isolation_ctx) -> None:
+    client, ctx = isolation_ctx
+    # Write isolation: A (in A's context) must not be able to mutate B's customer.
+    r = await client.patch(
+        f"/api/tenant/customers/{ctx['customer_b']}",
+        headers={**ctx["auth_a"], "X-Tenant-Id": ctx["tenant_a"]},
+        json={"full_name": "Hacked By A"},
+    )
+    assert r.status_code == 404  # scoped — B's row is invisible, so not found
+
+
+async def test_cannot_delete_other_tenants_customer(isolation_ctx) -> None:
+    client, ctx = isolation_ctx
+    r = await client.delete(
+        f"/api/tenant/customers/{ctx['customer_b']}",
+        headers={**ctx["auth_a"], "X-Tenant-Id": ctx["tenant_a"]},
+    )
+    assert r.status_code == 404
