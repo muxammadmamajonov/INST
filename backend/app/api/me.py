@@ -708,16 +708,32 @@ async def upload_receipt(
 async def _store_receipt(
     db: AsyncSession, content: bytes, content_type: str, *, tenant_id: UUID,
 ) -> str:
-    """Persist receipt bytes in ``receipt_blobs`` and return a short, signed
-    capability URL (``/api/receipts/<id>?s=<hmac>``) that the receipt-serve
-    endpoint authorizes. Keeps the bytes off the hot ``payments`` row, so
-    payment lists stay light and the image loads lazily only when rendered."""
+    """Persist receipt bytes and return a short, signed capability URL
+    (``/api/receipts/<id>?s=<hmac>``) that the receipt-serve endpoint authorizes.
+    Keeps the bytes off the hot ``payments`` row, so payment lists stay light and
+    the image loads lazily only when rendered.
+
+    (#96) When an object store is configured the bytes go to a private bucket and
+    only the key is kept in Postgres; otherwise they stay in ``receipt_blobs.data``
+    (the default). Upload happens before the row is persisted, so a rolled-back
+    payment leaves at most an orphan object (reconcilable), never a broken row."""
+    from uuid import uuid4
+
     from app.api.receipts import receipt_url
     from app.models import ReceiptBlob
+    from app.services.receipt_storage import get_receipt_store, receipt_object_key
 
-    blob = ReceiptBlob(tenant_id=tenant_id, content_type=content_type, data=content)
+    store = get_receipt_store()
+    blob_id = uuid4()
+    blob = ReceiptBlob(id=blob_id, tenant_id=tenant_id, content_type=content_type)
+    if store is not None:
+        key = receipt_object_key(blob_id, content_type)
+        await store.put(key, content, content_type)
+        blob.object_key = key
+    else:
+        blob.data = content
     db.add(blob)
-    await db.flush()  # assign blob.id within the caller's transaction
+    await db.flush()  # assign within the caller's transaction
     return receipt_url(str(blob.id))
 
 

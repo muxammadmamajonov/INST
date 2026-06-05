@@ -40,6 +40,17 @@ class Settings(BaseSettings):
     database_url_sync: str = Field(...)   # psycopg (Alembic / one-offs)
     supabase_project_ref: str | None = Field(default=None)
 
+    # (#96) Receipt image storage. "postgres" (default) keeps bytes in
+    # receipt_blobs.data — fine at low volume, simple, no extra infra. "supabase"
+    # moves the bytes to a *private* Supabase Storage bucket (only a reference +
+    # the HMAC capability URL stay in Postgres) so the primary DB / WAL / backups
+    # don't bloat at scale. Activation = set RECEIPT_STORAGE_BACKEND=supabase +
+    # SUPABASE_SERVICE_KEY, then run scripts/backfill_receipts_to_object_store.py.
+    receipt_storage_backend: str = Field(default="postgres")  # postgres | supabase
+    supabase_url: str | None = Field(default=None)            # else derived from project_ref
+    supabase_service_key: str | None = Field(default=None)    # service_role key (server-only)
+    receipt_bucket: str = Field(default="receipts")
+
     # Connection-pool budget (env-driven so it can be tuned per deploy). The
     # global budget is roughly
     #   web_machines x (db_pool_size + db_max_overflow)  +  worker connections
@@ -120,6 +131,16 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @property
+    def supabase_base_url(self) -> str | None:
+        """Base URL of the Supabase project — explicit ``supabase_url`` wins,
+        else derived from the project ref (``https://<ref>.supabase.co``)."""
+        if self.supabase_url:
+            return self.supabase_url.rstrip("/")
+        if self.supabase_project_ref:
+            return f"https://{self.supabase_project_ref}.supabase.co"
+        return None
 
     @model_validator(mode="after")
     def _enforce_production_secrets(self) -> Settings:

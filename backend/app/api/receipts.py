@@ -41,8 +41,26 @@ async def serve_receipt(
     )).scalar_one_or_none()
     if blob is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "receipt_not_found")
+
+    headers = {"Cache-Control": "private, max-age=86400"}
+    # (#96) Object-stored receipt: fetch the bytes from the private bucket and
+    # proxy them (the bucket is never exposed; access stays gated by the HMAC sig).
+    if blob.object_key:
+        from app.services.receipt_storage import get_receipt_store
+        store = get_receipt_store()
+        if store is None:
+            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "receipt_store_unavailable")
+        got = await store.get(blob.object_key)
+        if got is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "receipt_not_found")
+        data, ct = got
+        return Response(content=data, media_type=ct, headers=headers)
+
+    # Legacy Postgres blob.
+    if blob.data is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "receipt_not_found")
     return Response(
         content=blob.data,
         media_type=blob.content_type or "image/jpeg",
-        headers={"Cache-Control": "private, max-age=86400"},
+        headers=headers,
     )

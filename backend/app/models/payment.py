@@ -130,4 +130,8 @@ class ReceiptBlob(Base, TimestampMixin):
         ForeignKey("tenants.id", ondelete="CASCADE"), index=True,
     )
     content_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    # (#96) Exactly one of these holds the bytes: ``object_key`` (receipt lives in
+    # a private object-storage bucket) or ``data`` (legacy Postgres blob). ``data``
+    # is nullable so object-stored rows don't carry the image in the primary DB.
+    object_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
