@@ -55,6 +55,57 @@ def _pg_test_url() -> str | None:
 
 
 @pytest_asyncio.fixture
+async def migrated_db():
+    """Async engine on TEST_DATABASE_URL with the REAL schema applied via
+    ``alembic upgrade head`` — so the ``muddato_app`` role + RLS policies from
+    migration r73 exist (the model-only ``isolation_ctx`` can't exercise those).
+
+    Starts from a clean ``public`` schema each run (cluster roles persist; the
+    migration is idempotent). Skips cleanly without a reachable test Postgres.
+    """
+    url = _pg_test_url()
+    if not url:
+        pytest.skip("TEST_DATABASE_URL not set — integration tier runs in CI")
+
+    import asyncio
+
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine(url)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+            await conn.execute(text("CREATE SCHEMA public"))
+    except Exception as exc:  # unreachable PG → skip rather than error the suite
+        await engine.dispose()
+        pytest.skip(f"test Postgres unreachable: {exc}")
+
+    def _upgrade() -> None:
+        from alembic.config import Config
+
+        from alembic import command
+
+        # env.py targets settings.database_url_sync; the integration job (+ local
+        # runs) point that at the same test DB, so `upgrade` migrates this schema.
+        command.upgrade(Config("alembic.ini"), "head")
+
+    await asyncio.to_thread(_upgrade)
+    try:
+        yield engine
+    finally:
+        # Leave a clean, empty public schema so a following fixture (e.g. the
+        # model-only isolation_ctx) isn't tripped by migration-built constraints
+        # its metadata.drop_all can't order. Cluster roles persist (idempotent).
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+                await conn.execute(text("CREATE SCHEMA public"))
+        finally:
+            await engine.dispose()
+
+
+@pytest_asyncio.fixture
 async def isolation_ctx():
     """Ephemeral schema on TEST_DATABASE_URL with a get_db override and two seeded
     tenants (A, B) — each an owner user + one customer. Yields (client, ctx) where

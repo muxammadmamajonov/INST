@@ -1,0 +1,99 @@
+"""#95 — row-level security enforced at the database layer (integration).
+
+These run against a real Postgres with the REAL schema (``alembic upgrade head``,
+so the ``muddato_app`` role + policies from r73 exist) and prove the *database*
+blocks cross-tenant access even if application code were to forget its WHERE —
+the defense-in-depth backstop behind the app-level isolation (test_tenant_isolation).
+
+Mirrors the production cutover verification as a permanent regression guard:
+a wrong/dropped policy or a missing grant fails this suite. Skips without a
+reachable test Postgres (the CI `integration` job provides one).
+"""
+from __future__ import annotations
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+_FAKE = "00000000-0000-0000-0000-0000000000ff"
+
+
+async def _seed_two_tenants(engine) -> tuple[str, str]:
+    from app.models import Customer, Tenant
+
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+    async with Session() as s:
+        ta, tb = Tenant(slug="rls-a", name="RLS A"), Tenant(slug="rls-b", name="RLS B")
+        s.add_all([ta, tb])
+        await s.flush()
+        s.add_all([
+            Customer(tenant_id=ta.id, full_name="A One", phone="+998900000011"),
+            Customer(tenant_id=tb.id, full_name="B One", phone="+998900000012"),
+        ])
+        await s.commit()
+        return str(ta.id), str(tb.id)
+
+
+async def _scoped(engine, guc: str | None, sql: str, params: dict | None = None):
+    """Run ``sql`` as the restricted role with app.tenant_id = ``guc`` (or unset),
+    rolling back so the probe never mutates the DB."""
+    async with engine.connect() as conn:
+        tr = await conn.begin()
+        try:
+            await conn.execute(text("SET LOCAL ROLE muddato_app"))
+            if guc is not None:
+                await conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": guc})
+            return (await conn.execute(text(sql), params or {})).scalar_one()
+        finally:
+            await tr.rollback()
+
+
+async def test_rls_backstop_filters_customers_by_tenant_guc(migrated_db) -> None:
+    a, b = await _seed_two_tenants(migrated_db)
+    # No GUC (platform/scheduler path) → fail-open, sees all.
+    assert await _scoped(migrated_db, None, "SELECT count(*) FROM customers") == 2
+    # Scoped to a tenant → sees only that tenant's row.
+    assert await _scoped(migrated_db, a, "SELECT count(*) FROM customers") == 1
+    assert await _scoped(migrated_db, b, "SELECT count(*) FROM customers") == 1
+    # A foreign/unknown tenant → 0 rows (RLS *excludes* non-matching, the real proof).
+    assert await _scoped(migrated_db, _FAKE, "SELECT count(*) FROM customers") == 0
+    # The one row visible under GUC=a is genuinely A's.
+    leaked = await _scoped(
+        migrated_db, a, "SELECT count(*) FROM customers WHERE tenant_id <> :a", {"a": a}
+    )
+    assert leaked == 0
+
+
+async def test_rls_with_check_blocks_cross_tenant_write(migrated_db) -> None:
+    a, b = await _seed_two_tenants(migrated_db)
+    blocked = False
+    async with migrated_db.connect() as conn:
+        tr = await conn.begin()
+        try:
+            await conn.execute(text("SET LOCAL ROLE muddato_app"))
+            await conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": a})
+            # Try to move A's customer into tenant B → WITH CHECK must reject it.
+            await conn.execute(
+                text("UPDATE customers SET tenant_id = :b WHERE tenant_id = :a"),
+                {"a": a, "b": b},
+            )
+        except Exception as exc:
+            blocked = any(s in str(exc).lower() for s in ("policy", "row-level security", "violates"))
+        finally:
+            await tr.rollback()
+    assert blocked, "WITH CHECK should block moving a row to another tenant"
+
+
+async def test_rls_permits_shared_global_rows_under_tenant_scope(migrated_db) -> None:
+    """A row with tenant_id IS NULL (shared/global — e.g. the global catalog or a
+    platform-level record) must stay readable under a tenant scope; RLS must never
+    hide global data. Probed on receipt_blobs (nullable tenant, minimal columns)."""
+    a, _ = await _seed_two_tenants(migrated_db)
+    async with migrated_db.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO receipt_blobs (id, tenant_id, content_type, created_at, updated_at) "
+            "VALUES (gen_random_uuid(), NULL, 'image/webp', now(), now())"
+        ))
+    seen = await _scoped(
+        migrated_db, a, "SELECT count(*) FROM receipt_blobs WHERE tenant_id IS NULL"
+    )
+    assert seen == 1, "global (tenant_id NULL) rows must remain visible under a tenant GUC"
