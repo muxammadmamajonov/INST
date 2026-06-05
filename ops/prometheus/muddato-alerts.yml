@@ -1,0 +1,222 @@
+# Muddato BNPL backend — Prometheus alerting rules.
+#
+# Scope: alerts evaluated against the metrics scraped from the Muddato API
+# /metrics endpoint (prometheus-fastapi-instrumentator RED metrics + the app's
+# muddato_* domain metrics + the default process_* collectors).
+#
+# Deploy:
+#   * Fly managed Prometheus: rules are managed through the Fly Grafana /
+#     Alertmanager stack — see docs/OBSERVABILITY.md §3.
+#   * Self-hosted Prometheus: drop this file into rule_files: in prometheus.yml
+#     and `promtool check rules ops/prometheus/muddato-alerts.yml` before reload.
+#
+# Convention: every alert carries labels.severity (page|ticket) and
+# annotations.summary + annotations.description. Thresholds are commented with
+# their rationale so they can be retuned as real traffic/SLOs are learned.
+#
+# severity semantics:
+#   page   = wake someone up / immediate response (customer-facing or money/fraud)
+#   ticket = look at it within a business day (degradation, hygiene)
+
+groups:
+  - name: muddato-http
+    rules:
+      # --- Availability: 5xx error ratio -----------------------------------
+      # Rationale: 5% of all requests failing server-side is a clear, sustained
+      # outage signal (well above normal background noise of the odd 500). The
+      # clamp_min denominator avoids divide-by-zero when traffic is ~0. 5m `for`
+      # rides out a single bad deploy blip while still paging fast.
+      - alert: HighHTTP5xxRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total[5m])), 1e-9)
+            > 0.05
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "High HTTP 5xx error ratio ({{ $value | humanizePercentage }})"
+          description: >-
+            More than 5% of requests are returning 5xx over the last 5m
+            (current: {{ $value | humanizePercentage }}). Check recent deploys,
+            Sentry for the dominant exception, and DB/Redis reachability.
+            See docs/RUNBOOK.md §7.
+
+      # --- Latency: global p95 --------------------------------------------
+      # Rationale: uses the handler-less high-resolution histogram for an
+      # accurate global p95. 1s is the user-facing SLO ceiling for this API
+      # (most endpoints are sub-200ms; PDF/contract renders are the slow tail).
+      # 10m `for` avoids paging on a transient GC/cold-start spike.
+      - alert: HighRequestLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(http_request_duration_highr_seconds_bucket[5m])) by (le)
+          ) > 1
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Global request p95 latency above 1s ({{ $value | humanizeDuration }})"
+          description: >-
+            p95 request latency has exceeded 1s for 10m (current:
+            {{ $value | humanizeDuration }}). Inspect the "Top routes by p95"
+            panel to find the offending handler; check DB pool saturation and
+            CPU on the app machines.
+
+  - name: muddato-domain
+    rules:
+      # --- Security: webhook auth-failure spike ----------------------------
+      # Rationale: Payme/Click return HTTP 200 even when auth/signature checks
+      # fail (the verdict is in the JSON-RPC body), so 5xx/4xx alerts CANNOT see
+      # forged webhook attempts. A sustained >0.2 auth_failed/s (>~12/min) is far
+      # above the occasional legitimate misconfiguration and indicates
+      # credential-stuffing or signature forgery against the payment callbacks.
+      # 5m `for` filters a one-off retry storm from a real campaign.
+      - alert: WebhookAuthFailureSpike
+        expr: rate(muddato_webhook_requests_total{result="auth_failed"}[5m]) > 0.2
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Webhook auth failures on {{ $labels.provider }} ({{ $value | printf \"%.2f\" }}/s)"
+          description: >-
+            Provider {{ $labels.provider }} is producing auth_failed webhook
+            results at {{ $value | printf "%.2f" }}/s (>0.2/s for 5m). Payment
+            providers return HTTP 200 on auth failure, so this is the only
+            signal of forged/credential-stuffed webhook calls. Verify the shared
+            secret/Basic-auth creds haven't rotated, then check source IPs for
+            an attack. See docs/RUNBOOK.md §7.
+
+      # --- Fraud/ops: refund spike vs approvals ----------------------------
+      # Rationale: refunds are normal at a low rate, but a sudden surge relative
+      # to approvals signals fraud, a buggy refund loop, or a provider incident.
+      # We compare the refunded rate to the approved rate over 30m (smooths the
+      # low event volume) and fire when refunds exceed 30% of approvals AND there
+      # is a non-trivial absolute refund rate (clamp_min guards the early-traffic
+      # case where one refund and zero approvals would read as Inf). Tune the
+      # 0.30 ratio once a real refund baseline exists.
+      - alert: PaymentRefundSpike
+        expr: |
+          sum(rate(muddato_payments_total{status="refunded"}[30m]))
+            / clamp_min(sum(rate(muddato_payments_total{status="approved"}[30m])), 1e-9)
+            > 0.30
+          and
+          sum(rate(muddato_payments_total{status="refunded"}[30m])) > 0.001
+        for: 15m
+        labels:
+          severity: page
+        annotations:
+          summary: "Refunds are a high share of payments ({{ $value | humanizePercentage }} of approvals)"
+          description: >-
+            Refund rate has exceeded 30% of the approval rate for 15m (current
+            ratio {{ $value | humanizePercentage }}). Investigate for fraud, a
+            runaway refund job, or a Payme/Click provider incident. Cross-check
+            the payments panel and recent refund-triggering deploys.
+
+  - name: muddato-cron
+    rules:
+      # --- Cron job errors -------------------------------------------------
+      # Rationale: cron jobs run in the worker process with no HTTP surface, so
+      # they are invisible to the RED alerts. ANY error in the trailing hour is
+      # worth a ticket — these jobs move money (late fees, billing) and customer
+      # comms (reminders). increase(...[1h]) > 0 catches even a single failure.
+      - alert: CronJobErrors
+        expr: increase(muddato_cron_runs_total{result="error"}[1h]) > 0
+        for: 0m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Cron job {{ $labels.job }} errored ({{ $value | printf \"%.0f\" }}x in 1h)"
+          description: >-
+            Job {{ $labels.job }} recorded {{ $value | printf "%.0f" }} error(s)
+            in the last hour. Check the worker machine logs
+            (`fly logs -a muddato-api`) for the traceback and Sentry for the
+            captured exception.
+
+      # --- Cron staleness: DAILY jobs --------------------------------------
+      # Rationale: every job except billing_cycle runs daily. If the last
+      # SUCCESS gauge is older than 26h (= 24h cadence + 2h slack for a delayed
+      # run / brief worker outage) the job is effectively dead — the error alert
+      # above only fires if the job RAN and failed; this catches the worse case
+      # where the scheduler stopped firing it at all.
+      #   93600s = 26h.
+      # NOTE: a brand-new deploy has no gauge sample yet, so this only evaluates
+      # once a job has succeeded at least once (absent series don't alert here).
+      - alert: CronJobStale
+        expr: time() - muddato_cron_last_success_timestamp_seconds{job!="billing_cycle"} > 93600
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "Daily cron {{ $labels.job }} has not succeeded in >26h"
+          description: >-
+            Job {{ $labels.job }} last succeeded
+            {{ $value | humanizeDuration }} ago (threshold 26h). The worker
+            scheduler may be down or the job is silently failing before it can
+            record success. Check `fly status`/`fly logs -a muddato-api` for the
+            worker process. See docs/RUNBOOK.md §7.
+
+      # --- Cron staleness: MONTHLY billing_cycle ---------------------------
+      # Rationale: billing_cycle runs MONTHLY on the 1st, so the daily 26h window
+      # above would false-positive every day. It is excluded there and given its
+      # own >32-day window here: 32 days covers the longest month (31d) + ~1 day
+      # of slack. If billing hasn't succeeded in 32 days a monthly invoice run
+      # was missed — directly impacts revenue.
+      #   2764800s = 32 days.
+      - alert: CronJobStaleBillingCycle
+        expr: time() - muddato_cron_last_success_timestamp_seconds{job="billing_cycle"} > 2764800
+        for: 1h
+        labels:
+          severity: page
+        annotations:
+          summary: "Monthly billing_cycle has not succeeded in >32 days"
+          description: >-
+            The monthly billing_cycle job last succeeded
+            {{ $value | humanizeDuration }} ago (threshold 32d). A billing run
+            was likely missed — customers may not have been invoiced. Verify the
+            worker scheduler and re-run the billing cycle if a month was skipped.
+
+  - name: muddato-process
+    rules:
+      # --- Memory pressure -------------------------------------------------
+      # Rationale: the app VM is shared-cpu-2x / 1024 MiB (backend/fly.toml).
+      # WeasyPrint PDF rendering is the memory hog and previously OOM-killed a
+      # 512 MiB VM. We page when RSS exceeds ~880 MiB (~86% of 1024 MiB), leaving
+      # headroom before the OOM killer hits.
+      #   THRESHOLD TO TUNE PER FLY VM SIZE:
+      #     512  MiB VM -> 450 MiB  = 471859200
+      #     1024 MiB VM -> 880 MiB  = 922746880   <-- current (shared-cpu-2x/1024)
+      #     2048 MiB VM -> 1800 MiB = 1887436800
+      # If you resize the VM, update both this number and the dashboard note.
+      - alert: HighMemory
+        expr: process_resident_memory_bytes > 922746880
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "App RSS above ~880 MiB ({{ $value | humanize1024 }}B) on {{ $labels.instance }}"
+          description: >-
+            Resident memory on {{ $labels.instance }} has been above ~880 MiB
+            (86% of the 1024 MiB VM) for 10m (current {{ $value | humanize1024 }}B).
+            Likely concurrent PDF/contract renders. Consider scaling out
+            (`fly scale count`) or up (`fly scale vm`); see backend/fly.toml [[vm]].
+            Re-tune this threshold if the VM size changed.
+
+      # --- Target down -----------------------------------------------------
+      # Rationale: the scrape target being unreachable means either the instance
+      # is genuinely down or /metrics stopped responding. 2m `for` rides out a
+      # rolling deploy / machine suspend (auto_stop_machines) without crying wolf,
+      # while still catching a real hard-down quickly.
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "Scrape target down: {{ $labels.job }} / {{ $labels.instance }}"
+          description: >-
+            Prometheus cannot scrape {{ $labels.instance }} (job
+            {{ $labels.job }}) — up == 0 for 2m. The machine may be down or
+            /metrics unreachable. Check `fly status -a muddato-api` and
+            `GET /health`. See docs/RUNBOOK.md §7.
