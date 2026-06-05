@@ -72,7 +72,9 @@ async def _can_access_installment(
         if customer is not None and customer.telegram_id == user.telegram_id:
             return inst
 
-    raise HTTPException(status.HTTP_403_FORBIDDEN, "no_access")
+    # (#89) Uniform 404 — a 403 here reveals the installment exists to a
+    # non-owner (existence oracle). Indistinguishable from "not found".
+    raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
 
 
 # ── endpoints ────────────────────────────────────────────────────────────

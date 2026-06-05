@@ -562,7 +562,9 @@ async def payment_status(
     if pay is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "payment_not_found")
     if pay.customer_id not in customer_ids:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "no_access")
+        # (#89) Uniform 404 (as the docstring says) — don't reveal to a non-owner
+        # that the payment exists.
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "payment_not_found")
     return {
         "id":          str(pay.id),
         "status":      pay.status.value,
