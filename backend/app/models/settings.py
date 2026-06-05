@@ -73,6 +73,9 @@ class TenantSettings(Base, TimestampMixin):
     click_secret_key:  Mapped[str | None] = mapped_column(String(512))  # encrypted at rest
     payme_merchant_id: Mapped[str | None] = mapped_column(String(64))
     payme_secret_key:  Mapped[str | None] = mapped_column(String(512))  # encrypted at rest
+    # (#84) Blind index (keyed HMAC) of the Payme secret so the webhook finds the
+    # tenant in one indexed lookup instead of decrypting every tenant's key.
+    payme_secret_bidx: Mapped[str | None] = mapped_column(String(64), index=True)
     card_payment_instructions: Mapped[str | None] = mapped_column(String(2000))
 
     # ── bot strategy override + tenant's own bot ───────────────────

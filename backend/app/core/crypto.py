@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import logging
 from functools import lru_cache
 
@@ -52,6 +53,16 @@ def decrypt_secret(stored: str | None) -> str | None:
     except (InvalidToken, ValueError):
         log.error("crypto.decrypt_failed — secret unreadable (SECRET_KEY rotated?)")
         return None
+
+
+def blind_index(value: str, *, context: str) -> str:
+    """Deterministic, keyed hash for an indexed equality lookup over a value kept
+    encrypted at rest (#84). Keyed by SECRET_KEY and domain-separated by
+    ``context`` (the same value in two columns yields different indexes), it lets
+    a webhook find the one matching row in O(1) without decrypting every row —
+    while revealing nothing to anyone who doesn't hold SECRET_KEY."""
+    key = hashlib.sha256(f"{settings.secret_key}|bidx|{context}".encode()).digest()
+    return hmac.new(key, value.encode(), hashlib.sha256).hexdigest()
 
 
 class EncryptedStr(TypeDecorator):
