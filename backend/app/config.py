@@ -144,6 +144,17 @@ class Settings(BaseSettings):
                 "public dev default — it keys the cross-tenant risk HMAC; set a "
                 "stable random secret value."
             )
+        # (#97) CORS sends credentials, so a wildcard / localhost / empty origin
+        # list in production would let any (or a dev) origin make credentialed
+        # requests. Refuse to boot on that.
+        origins = self.allowed_origins_list
+        bad = [o for o in origins if o == "*" or "localhost" in o or "127.0.0.1" in o]
+        if not origins or bad:
+            raise ValueError(
+                "Refusing to start in production: ALLOWED_ORIGINS must be a "
+                "non-empty list of explicit origins with no '*' and no localhost "
+                f"(got: {origins or '[]'})."
+            )
         return self
 
 

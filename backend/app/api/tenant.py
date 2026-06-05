@@ -212,8 +212,10 @@ class CustomerPatch(BaseModel):
     birthdate:       date | None = None
     address:         str | None = None
     notes:           str | None = None
-    status:          CustomerStatus | None = None
-    telegram_id:     int | None = None
+    # (#85) status + telegram_id are intentionally NOT patchable here: status
+    # changes must go through the audited approve/reject endpoints, and
+    # telegram_id is identity (set only via the Telegram link flow). Exposing
+    # them let a PATCH bypass moderation + audit and attach an arbitrary id.
     employment_place: str | None = Field(default=None, max_length=200)
     monthly_income:   Decimal | None = None
     mehnat_daftarchasi_photo_urls: list[str] | None = None
@@ -631,11 +633,10 @@ async def create_guarantor(
     rel = data.pop("relationship", None)
     g = Guarantor(tenant_id=tenant.id, relationship_label=rel, **data)
     db.add(g)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "guarantor_phone_exists") from None
+    # (#87) A duplicate (tenant_id, phone) raises IntegrityError → the global
+    # handler maps it to 409 guarantor_phone_exists. Previously a bare `except
+    # Exception` here mislabeled ANY failure as a duplicate phone.
+    await db.commit()
     await db.refresh(g)
     return _guarantor_dict(g)
 
@@ -1717,6 +1718,12 @@ async def create_payment(
 
     if approve:
         from app.services.installments import apply_payment
+        # (#86) Lock the installment row before applying — exactly like
+        # approve_payment — so two concurrent record-and-approve calls on the
+        # same installment can't interleave on paid_amount and lose an update.
+        ins = (await db.execute(
+            select(Installment).where(Installment.id == ins.id).with_for_update()
+        )).scalar_one()
         apply_payment(ins, payment.amount or Decimal("0"), now=now)
         from app.services import audit
         await audit.record(
