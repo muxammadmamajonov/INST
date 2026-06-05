@@ -6,7 +6,7 @@ Alembic autogenerate sees the full schema in dependency order.
 from __future__ import annotations
 
 from .audit import AuditLog
-from .billing import Invoice
+from .billing import Invoice, SequenceCounter
 from .broadcast import Broadcast, BroadcastRecipient
 from .catalog import CatalogBrand, CatalogCategory, CatalogColor, CatalogModel
 from .customer import Customer
@@ -53,6 +53,7 @@ __all__ = (
     "PromoCode",
     "ReceiptBlob",
     "Referral",
+    "SequenceCounter",
     "SmsMessage",
     "StockMovement",
     "Tenant",

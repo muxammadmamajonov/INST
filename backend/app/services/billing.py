@@ -27,7 +27,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -122,6 +122,24 @@ def _period_bounds(today: date) -> tuple[date, date]:
     return start, nxt - timedelta(days=1)
 
 
+async def next_invoice_number(db: AsyncSession, year: int) -> str:
+    """Gapless sequential invoice number for ``year`` (e.g. "2026-000001").
+
+    Bumped by an atomic upsert-increment inside the caller's transaction, so it
+    serializes concurrent issuers and a rollback leaves no gap (see
+    SequenceCounter). The human format is subject to the [LEGAL_REVIEW] sign-off.
+    """
+    seq = (await db.execute(
+        text(
+            "INSERT INTO sequence_counters (name, value) VALUES (:n, 1) "
+            "ON CONFLICT (name) DO UPDATE SET value = sequence_counters.value + 1 "
+            "RETURNING value"
+        ),
+        {"n": f"invoice:{year}"},
+    )).scalar_one()
+    return f"{year}-{int(seq):06d}"
+
+
 async def generate_invoice(
     db: AsyncSession,
     tenant: Tenant,
@@ -171,6 +189,7 @@ async def generate_invoice(
     inv = Invoice(
         tenant_id=tenant.id,
         plan_code=tenant.plan_code,
+        invoice_number=await next_invoice_number(db, issued.year),
         period_start=period_start,
         period_end=period_end,
         active_installments_count=active_count,

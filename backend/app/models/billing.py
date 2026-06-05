@@ -34,6 +34,9 @@ class Invoice(Base, TimestampMixin):
     # Plan snapshot — the invoice records what plan was billed even if the
     # tenant later switches.
     plan_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    # (#99) Gapless sequential legal invoice number (e.g. "2026-000001"). Unique;
+    # assigned from a transaction-safe counter so rollbacks leave no gaps.
+    invoice_number: Mapped[str | None] = mapped_column(String(32), unique=True, index=True)
     period_start: Mapped[date] = mapped_column(Date, nullable=False)
     period_end: Mapped[date] = mapped_column(Date, nullable=False)
 
@@ -63,3 +66,19 @@ class Invoice(Base, TimestampMixin):
         # if the billing cron is retried or fires twice.
         UniqueConstraint("tenant_id", "period_start", name="uq_invoice_tenant_period"),
     )
+
+
+class SequenceCounter(Base):
+    """A gapless, transaction-safe named counter (#99).
+
+    Legal invoice numbers must be gapless. A plain DB SEQUENCE leaves gaps (a
+    rolled-back txn consumes a value); this counter is bumped by an atomic
+    ``INSERT ... ON CONFLICT DO UPDATE ... RETURNING`` inside the invoice
+    transaction, so concurrent issuers serialize on the row and a rollback rolls
+    the increment back too — no gaps.
+    """
+
+    __tablename__ = "sequence_counters"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
