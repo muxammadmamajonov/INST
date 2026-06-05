@@ -15,7 +15,14 @@
 // Note: hop-by-hop headers and length-modifying headers are stripped before
 // forwarding so the response stream the Fly origin emits is preserved as-is.
 
-const ORIGIN = 'https://muddato-api.fly.dev';
+// (#98) Origin is env-configurable — set `API_ORIGIN` on the Pages project so
+// staging/preview can point at a different backend without a code change. The
+// default keeps production working out of the box.
+const DEFAULT_ORIGIN = 'https://muddato-api.fly.dev';
+
+// (#98) Hard ceiling on the upstream fetch so a hung Fly origin can't hold a
+// proxied request open until the platform kills it — return a clean 504.
+const UPSTREAM_TIMEOUT_MS = 30_000;
 
 // Headers that must NOT be forwarded across the proxy hop, per RFC 7230 §6.1.
 const HOP_BY_HOP = new Set([
@@ -34,20 +41,38 @@ function stripHopByHop(src: Headers): Headers {
   return out;
 }
 
-export const onRequest: PagesFunction = async ({ request }) => {
+export const onRequest: PagesFunction<{ API_ORIGIN?: string }> = async ({ request, env }) => {
+  const origin = env.API_ORIGIN || DEFAULT_ORIGIN;
   const url = new URL(request.url);
-  const target = `${ORIGIN}${url.pathname}${url.search}`;
+  const target = `${origin}${url.pathname}${url.search}`;
 
   // Body is only present on methods that can carry one. For GET/HEAD we pass
   // undefined; otherwise we stream the original body straight through.
   const hasBody = !['GET', 'HEAD'].includes(request.method);
 
-  const upstream = await fetch(target, {
-    method: request.method,
-    headers: stripHopByHop(request.headers),
-    body: hasBody ? request.body : undefined,
-    redirect: 'manual',
-  });
+  // (#98) Abort the upstream fetch after UPSTREAM_TIMEOUT_MS so a slow/hung
+  // origin surfaces as a 504 instead of hanging the request.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(target, {
+      method: request.method,
+      headers: stripHopByHop(request.headers),
+      body: hasBody ? request.body : undefined,
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const aborted = err instanceof Error && err.name === 'AbortError';
+    return new Response(
+      JSON.stringify({ detail: aborted ? 'upstream_timeout' : 'upstream_unreachable' }),
+      { status: 504, headers: { 'content-type': 'application/json' } },
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 
   // Mirror the upstream response. We drop hop-by-hop headers on the way back
   // too — Fly sometimes emits `transfer-encoding: chunked` which Cloudflare
