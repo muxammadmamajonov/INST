@@ -116,7 +116,7 @@ export default function PlatformReferralsPage() {
           <DefList>
             <DefRow label={t('platformReferrals.colReferrer', 'Taklif qilgan')}>{detail.referrer_name}</DefRow>
             <DefRow label={t('platformReferrals.colReferee', 'Taklif qilingan')}>{detail.referee_name}</DefRow>
-            <DefRow label={t('platformReferrals.colCredit', 'Bonus')}>{money(detail.credit_amount)} UZS</DefRow>
+            <DefRow label={t('platformReferrals.colCredit', 'Bonus')}>{money(detail.credit_amount)} {t('billing.currency')}</DefRow>
             <DefRow label={t('platformReferrals.colDate', 'Sana')}>{shortDate(detail.created_at)}</DefRow>
           </DefList>
         )}

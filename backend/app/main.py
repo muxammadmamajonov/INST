@@ -7,9 +7,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import ORJSONResponse
+from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
 from app.core.health import readiness
+from app.core.limits import MaxBodySizeMiddleware
 from app.core.observability import (
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
@@ -73,9 +75,14 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    # (#97) Explicit, not wildcard. Wildcard methods/headers with credentials is
+    # spec-incompatible (browsers reject "*" + credentials) and looser than
+    # needed — these are the verbs + headers the SPA actually sends.
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Tenant-Id"],
 )
+# (#88) Reject an oversized request body on its Content-Length before it is read.
+app.add_middleware(MaxBodySizeMiddleware)
 # (#70) Baseline security headers on every API response + per-request
 # correlation id. Order: SecurityHeaders is added last so it runs outermost and
 # stamps headers on every response (including error responses).
@@ -85,6 +92,27 @@ app.add_middleware(SecurityHeadersMiddleware)
 # (#70) RED metrics at /metrics when the instrumentator is installed (no-op
 # otherwise) — registered before routes are included.
 setup_metrics(app)
+
+
+# (#87) Map known unique-constraint names to stable, user-facing 409 codes.
+_INTEGRITY_CODES = {
+    "uq_customer_tenant_phone": "customer_phone_exists",
+    "uq_guarantor_tenant_phone": "guarantor_phone_exists",
+    "uq_product_tenant_sku": "product_sku_exists",
+    "uq_invoice_tenant_period": "invoice_period_exists",
+}
+
+
+@app.exception_handler(IntegrityError)
+async def _integrity_error_handler(request: Request, exc: IntegrityError) -> ORJSONResponse:
+    """(#87) A unique-constraint violation becomes a clean 409 with a stable code
+    instead of a generic 500. The session is already rolled back by get_db's error
+    path. An unknown constraint gets a generic ``conflict`` — still a 409, never a
+    mislabeled duplicate or a 500."""
+    constraint = getattr(getattr(exc, "orig", None), "constraint_name", None)
+    code = _INTEGRITY_CODES.get(constraint or "", "conflict")
+    logger.warning("integrity.conflict path=%s constraint=%s", request.url.path, constraint)
+    return ORJSONResponse(status_code=409, content={"detail": code})
 
 
 @app.exception_handler(Exception)

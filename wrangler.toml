@@ -3,3 +3,9 @@
 name = "muddato"
 compatibility_date = "2026-05-01"
 pages_build_output_dir = "frontend/dist"
+
+# (#98) API origin the /api/* proxy Function forwards to. Overridable per
+# environment (Pages dashboard or `[env.*.vars]`) without a code change; the
+# Function falls back to this default if the binding is unset.
+[vars]
+API_ORIGIN = "https://muddato-api.fly.dev"

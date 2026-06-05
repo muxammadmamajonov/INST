@@ -106,17 +106,20 @@ def _parse_basic(authz: str | None) -> str | None:
 async def _tenant_settings_by_payme_secret(
     db: AsyncSession, secret: str,
 ) -> TenantSettings | None:
-    """Match the provided secret against any tenant's stored Payme key.
+    """Find the tenant whose stored Payme key matches ``secret`` (#84).
 
-    Linear scan is acceptable: tenants count in the hundreds, the secret is
-    short, and constant-time HMAC compare keeps timing-attack noise minimal.
+    O(1): an indexed lookup by a blind HMAC of the secret, then exactly one
+    decrypt + constant-time compare to verify. This replaces a full-table scan
+    that Fernet-decrypted every tenant's key on every call — an amplification-DoS
+    vector on an unauthenticated endpoint.
     """
-    rows = (await db.execute(
-        select(TenantSettings).where(TenantSettings.payme_secret_key.is_not(None))
-    )).scalars().all()
-    for s in rows:
-        if hmac.compare_digest(decrypt_secret(s.payme_secret_key) or "", secret):
-            return s
+    from app.core.crypto import blind_index
+    bidx = blind_index(secret, context="payme_secret")
+    s = (await db.execute(
+        select(TenantSettings).where(TenantSettings.payme_secret_bidx == bidx)
+    )).scalar_one_or_none()
+    if s is not None and hmac.compare_digest(decrypt_secret(s.payme_secret_key) or "", secret):
+        return s
     return None
 
 

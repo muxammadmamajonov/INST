@@ -7,9 +7,11 @@ import {
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
 import { money } from '@/lib/format';
 import { toast } from '@/lib/feedback';
 import { openExternalLink } from '@/lib/telegram';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 
 interface PayoffQuote {
   installment_id: string;
@@ -41,42 +43,38 @@ export default function ClientPayoffPage() {
   const [quoteErr, setQuoteErr] = useState<string | null>(null);
   const [methods, setMethods] = useState<MethodRow[]>([]);
   const [chosen, setChosen] = useState<MethodRow['method'] | null>(null);
-  const [paying, setPaying] = useState(false);
+  const { pending: paying, run: runPay } = useSubmitGuard();
 
   useEffect(() => {
     if (!id) return;
     api.get<PayoffQuote>(`/me/installments/${id}/payoff-quote`)
       .then((r) => setQuote(r.data))
-      .catch((err) => {
-        const e = err as { response?: { data?: { detail?: string } }; message?: string };
-        setQuoteErr(e.response?.data?.detail ?? e.message ?? 'failed');
-      });
+      .catch((err) => setQuoteErr(apiErrorMessage(err)));
     api.get<{ methods: MethodRow[] }>(`/me/installments/${id}/payment-methods`)
       .then((r) => setMethods(r.data.methods))
       .catch(() => {/* silently fall back to cash */});
   }, [id]);
 
-  const onPay = async () => {
+  const onPay = () => {
     if (!id || !chosen) return;
     if (chosen === 'cash') {
       nav(`/${locale}/me/installments/${id}/receipt?amount=${encodeURIComponent(quote?.payoff_amount ?? '0')}`);
       return;
     }
-    setPaying(true);
-    try {
-      const { data } = await api.post<{ payment_id: string; pay_url: string | null }>(
-        `/me/installments/${id}/payoff`,
-        { method: chosen },
-      );
-      if (data.pay_url) openExternalLink(data.pay_url);
-      // Forward to /pay with payment_id so the polling UI takes over.
-      nav(`/${locale}/me/installments/${id}/pay?payment_id=${data.payment_id}&method=${chosen}`);
-    } catch (err) {
-      const e = err as { response?: { data?: { detail?: string } }; message?: string };
-      toast.error(e.response?.data?.detail ?? e.message ?? 'failed');
-    } finally {
-      setPaying(false);
-    }
+    // Synchronous one-shot guard — block a double-tap from firing two payoffs.
+    void runPay(async () => {
+      try {
+        const { data } = await api.post<{ payment_id: string; pay_url: string | null }>(
+          `/me/installments/${id}/payoff`,
+          { method: chosen },
+        );
+        if (data.pay_url) openExternalLink(data.pay_url);
+        // Forward to /pay with payment_id so the polling UI takes over.
+        nav(`/${locale}/me/installments/${id}/pay?payment_id=${data.payment_id}&method=${chosen}`);
+      } catch (err) {
+        toast.error(apiErrorMessage(err));
+      }
+    });
   };
 
   if (inst.isLoading) return <div className="grid min-h-[40vh] place-items-center"><Loader2 className="animate-spin text-accent" /></div>;

@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, ChevronDown, Loader2 } from 'lucide-react';
 import { api, setSessionToken } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
 import { getTelegramWebApp, isInsideTelegramClient } from '@/lib/telegram';
 import { Logo } from '@/components/layout/Logo';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
@@ -74,10 +75,7 @@ export default function JoinPage() {
         }
         if (u?.last_name) setLastName(u.last_name);
       })
-      .catch((ex) => {
-        const e = ex as { response?: { data?: { detail?: string }; status?: number }; message?: string };
-        setError(e.response?.data?.detail ?? e.message ?? 'failed');
-      })
+      .catch((ex) => setError(apiErrorMessage(ex)))
       .finally(() => setLoading(false));
   }, [token]);
 
@@ -111,8 +109,11 @@ export default function JoinPage() {
       }
       setDone(true);
     } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } }; message?: string };
-      setError(e.response?.data?.detail ?? e.message ?? 'failed');
+      // A locally-thrown Error (e.g. "open in Telegram first") carries a ready
+      // localized message and no axios response — keep it; map API errors via
+      // the shared helper so backend snake_case codes are localized.
+      const e = ex as { response?: unknown; message?: string };
+      setError(e?.response ? apiErrorMessage(ex) : (e?.message ?? apiErrorMessage(ex)));
     } finally {
       setSubmitting(false);
     }

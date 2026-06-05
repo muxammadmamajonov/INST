@@ -5,6 +5,7 @@ import { AlertCircle, Loader2 } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { api, getSessionToken } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
 
 const INTENT_KEY = 'muddato.signupIntent';
 
@@ -53,9 +54,8 @@ export default function SignupPage() {
         void data;
         nav(`/${lng}/tenant/overview`, { replace: true });
       } catch (err) {
-        const e = err as { response?: { data?: { detail?: string } }; message?: string };
         sessionStorage.removeItem(INTENT_KEY);
-        setError(e.response?.data?.detail ?? e.message ?? t('signup.errGeneric', 'Xatolik'));
+        setError(apiErrorMessage(err));
         setPhase('form');
         ranRef.current = false;
       }
@@ -83,8 +83,7 @@ export default function SignupPage() {
       );
       window.location.href = data.authorize_url;
     } catch (err) {
-      const e = err as { response?: { data?: { detail?: string } }; message?: string };
-      setError(e.response?.data?.detail ?? e.message ?? t('signup.errGeneric', 'Xatolik'));
+      setError(apiErrorMessage(err));
       setBusy(false);
       startingRef.current = false;
     }

@@ -22,6 +22,7 @@ import { apiErrorMessage, isNotFound } from '@/lib/errors';
 import { useTenantCustomers, type CustomerRow } from '@/lib/queries';
 import { useApproveCustomer, useDeleteCustomer, useRejectCustomer, useResendCustomerInvite } from '@/lib/mutations';
 import { shortDate, money } from '@/lib/format';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 import { CustomerModal } from './_modals/CustomerModal';
 
 type StatusFilter = '' | 'pending' | 'active' | 'blocked';
@@ -64,6 +65,10 @@ export default function TenantCustomersPage() {
   const approve = useApproveCustomer();
   const reject = useRejectCustomer();
   const resendInvite = useResendCustomerInvite();
+  // Synchronous one-shot guards — block a double-tap from firing two
+  // approve/reject mutations before react-query's isPending flips.
+  const approveGuard = useSubmitGuard();
+  const rejectGuard = useSubmitGuard();
 
   const openCreate = () => { setEditing(null); setFormOpen(true); };
   const openEdit = (c: CustomerRow) => { setDetail(null); setEditing(c); setFormOpen(true); };
@@ -81,14 +86,16 @@ export default function TenantCustomersPage() {
       toast.error(apiErrorMessage(ex));
     }
   };
-  const onApprove = async (c: CustomerRow) => {
+  const onApprove = (c: CustomerRow) => approveGuard.run(async () => {
     try { await approve.mutateAsync(c.id); setDetail(null); toast.success(t('customers.approved', { defaultValue: 'Tasdiqlandi' })); }
     catch (ex) { toast.error(apiErrorMessage(ex)); }
-  };
+  });
   const onReject = async (c: CustomerRow) => {
     if (!(await confirmDialog({ message: t('customers.rejectConfirm', { name: c.full_name, defaultValue: `Reject ${c.full_name}?` }), danger: true, confirmLabel: t('customers.reject', { defaultValue: 'Rad etish' }) }))) return;
-    try { await reject.mutateAsync(c.id); setDetail(null); toast.success(t('customers.rejected', { defaultValue: 'Rad etildi' })); }
-    catch (ex) { toast.error(apiErrorMessage(ex)); }
+    await rejectGuard.run(async () => {
+      try { await reject.mutateAsync(c.id); setDetail(null); toast.success(t('customers.rejected', { defaultValue: 'Rad etildi' })); }
+      catch (ex) { toast.error(apiErrorMessage(ex)); }
+    });
   };
 
   const passport = (c: CustomerRow) =>
@@ -237,11 +244,11 @@ export default function TenantCustomersPage() {
         deleting={del.isPending}
         actions={detail?.status === 'pending' ? (
           <>
-            <Button variant="outline" size="md" onClick={() => onReject(detail)} loading={reject.isPending}
+            <Button variant="outline" size="md" onClick={() => onReject(detail)} loading={reject.isPending || rejectGuard.pending}
               className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]">
               <X size={15} /> {t('customers.reject', { defaultValue: 'Rad etish' })}
             </Button>
-            <Button variant="primary" size="md" onClick={() => onApprove(detail)} loading={approve.isPending}>
+            <Button variant="primary" size="md" onClick={() => onApprove(detail)} loading={approve.isPending || approveGuard.pending}>
               <Check size={15} /> {t('customers.approve', { defaultValue: 'Tasdiqlash' })}
             </Button>
           </>

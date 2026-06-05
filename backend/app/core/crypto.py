@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import logging
 from functools import lru_cache
 
@@ -54,6 +55,16 @@ def decrypt_secret(stored: str | None) -> str | None:
         return None
 
 
+def blind_index(value: str, *, context: str) -> str:
+    """Deterministic, keyed hash for an indexed equality lookup over a value kept
+    encrypted at rest (#84). Keyed by SECRET_KEY and domain-separated by
+    ``context`` (the same value in two columns yields different indexes), it lets
+    a webhook find the one matching row in O(1) without decrypting every row —
+    while revealing nothing to anyone who doesn't hold SECRET_KEY."""
+    key = hashlib.sha256(f"{settings.secret_key}|bidx|{context}".encode()).digest()
+    return hmac.new(key, value.encode(), hashlib.sha256).hexdigest()
+
+
 class EncryptedStr(TypeDecorator):
     """A String column transparently Fernet-encrypted at rest (#72).
 
@@ -61,13 +72,16 @@ class EncryptedStr(TypeDecorator):
     plaintext through unchanged (so rows written before this type still read,
     and the one-time backfill can run lazily), and a token that fails to decrypt
     comes back as ``None`` (fail-closed) rather than leaking ciphertext into a
-    response. Backed by String(255): a Fernet token for a short identifier is
-    ~120 chars, so the historical String(8..32) widths are widened by migration
-    r69piienc.
+    response. ``EncryptedStr(n)`` backs onto ``String(n)`` (default 255 — a
+    Fernet token for a short identifier is ~120 chars); pick a width that fits
+    the ciphertext of the longest plaintext stored (e.g. 500 for a bot token).
     """
 
-    impl = String(255)
+    impl = String
     cache_ok = True
+
+    def __init__(self, length: int = 255, **kw: object) -> None:
+        super().__init__(length=length, **kw)
 
     def process_bind_param(self, value: str | None, dialect: object) -> str | None:
         return None if value is None else encrypt_secret(str(value))

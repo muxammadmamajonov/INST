@@ -259,6 +259,12 @@ async def patch_settings(
             # Don't overwrite stored secrets with their masked echo.
             if k.endswith("secret_key") and isinstance(v, str) and v.startswith("*"):
                 continue
+            # (#84) Index the Payme secret by a blind HMAC so the webhook does an
+            # O(1) lookup instead of decrypting every tenant's key — computed from
+            # the plaintext, before the encrypt step just below.
+            if k == "payme_secret_key" and isinstance(v, str):
+                from app.core.crypto import blind_index
+                s.payme_secret_bidx = blind_index(v, context="payme_secret") if v else None
             # Encrypt provider secrets at rest before storing.
             if k.endswith("secret_key") and isinstance(v, str) and v:
                 from app.core.crypto import encrypt_secret
@@ -390,7 +396,7 @@ async def activate_tenant_bot(
     # 3) Persist
     s = await _get_or_create_settings(db, tenant)
     s.bot_mode = "tenant"
-    s.bot_token_ciphertext = body.bot_token   # TODO: encrypt at rest with Fernet
+    s.bot_token_ciphertext = body.bot_token   # encrypted at rest by EncryptedStr (#83)
     s.bot_username = bot_username
     s.bot_activated_at = datetime.now(UTC)
 

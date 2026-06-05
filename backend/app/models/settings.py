@@ -8,6 +8,7 @@ from sqlalchemy import ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.crypto import EncryptedStr
 from app.db import Base
 
 from .base import TimestampMixin, uuid_pk
@@ -72,12 +73,17 @@ class TenantSettings(Base, TimestampMixin):
     click_secret_key:  Mapped[str | None] = mapped_column(String(512))  # encrypted at rest
     payme_merchant_id: Mapped[str | None] = mapped_column(String(64))
     payme_secret_key:  Mapped[str | None] = mapped_column(String(512))  # encrypted at rest
+    # (#84) Blind index (keyed HMAC) of the Payme secret so the webhook finds the
+    # tenant in one indexed lookup instead of decrypting every tenant's key.
+    payme_secret_bidx: Mapped[str | None] = mapped_column(String(64), index=True)
     card_payment_instructions: Mapped[str | None] = mapped_column(String(2000))
 
     # ── bot strategy override + tenant's own bot ───────────────────
     # Defaults to plan's bot_mode but tenant can switch (within plan caps).
     bot_mode:             Mapped[str] = mapped_column(String(16), default="shared", nullable=False)
-    bot_token_ciphertext: Mapped[str | None] = mapped_column(String(500))
+    # Fernet-encrypted at rest via EncryptedStr (#83); String(500) holds the
+    # ciphertext of a ~46-char bot token comfortably. Reads return plaintext.
+    bot_token_ciphertext: Mapped[str | None] = mapped_column(EncryptedStr(500))
     bot_username:         Mapped[str | None] = mapped_column(String(64))
     from datetime import datetime as _dt
     bot_activated_at:     Mapped[_dt | None] = mapped_column(nullable=True)

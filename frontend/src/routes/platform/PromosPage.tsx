@@ -12,6 +12,7 @@ import { usePlatformPromos, type PromoRow } from '@/lib/queries';
 import { useDeletePromo } from '@/lib/mutations';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { confirmDialog, toast } from '@/lib/feedback';
+import { money } from '@/lib/format';
 import { CreatePromoModal } from './_modals/CreatePromoModal';
 
 export default function PlatformPromosPage() {
@@ -32,7 +33,7 @@ export default function PlatformPromosPage() {
     }
   };
   const openEdit = (p: PromoRow) => { setDetail(null); setEditing(p); };
-  const valueLabel = (p: PromoRow) => p.kind === 'percent' ? `${p.value}%` : `${p.value} UZS`;
+  const valueLabel = (p: PromoRow) => p.kind === 'percent' ? `${p.value}%` : `${money(p.value)} ${t('billing.currency')}`;
 
   return (
     <>

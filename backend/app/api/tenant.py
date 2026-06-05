@@ -212,8 +212,10 @@ class CustomerPatch(BaseModel):
     birthdate:       date | None = None
     address:         str | None = None
     notes:           str | None = None
-    status:          CustomerStatus | None = None
-    telegram_id:     int | None = None
+    # (#85) status + telegram_id are intentionally NOT patchable here: status
+    # changes must go through the audited approve/reject endpoints, and
+    # telegram_id is identity (set only via the Telegram link flow). Exposing
+    # them let a PATCH bypass moderation + audit and attach an arbitrary id.
     employment_place: str | None = Field(default=None, max_length=200)
     monthly_income:   Decimal | None = None
     mehnat_daftarchasi_photo_urls: list[str] | None = None
@@ -631,11 +633,10 @@ async def create_guarantor(
     rel = data.pop("relationship", None)
     g = Guarantor(tenant_id=tenant.id, relationship_label=rel, **data)
     db.add(g)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "guarantor_phone_exists") from None
+    # (#87) A duplicate (tenant_id, phone) raises IntegrityError → the global
+    # handler maps it to 409 guarantor_phone_exists. Previously a bare `except
+    # Exception` here mislabeled ANY failure as a duplicate phone.
+    await db.commit()
     await db.refresh(g)
     return _guarantor_dict(g)
 
@@ -948,8 +949,10 @@ async def tenant_upload_image(
     file: Annotated[UploadFile, File()],
 ) -> dict:
     """Any tenant member — store a product photo on archive.org, return its URL."""
+    from app.core.limits import MAX_UPLOAD_BYTES, read_capped
     from app.services.media import upload_image as _store_image
-    url = await _store_image(await file.read(), file.content_type)
+    data = await read_capped(file, MAX_UPLOAD_BYTES)  # (#88) cap before buffering
+    url = await _store_image(data, file.content_type)
     return {"url": url}
 
 
@@ -1717,6 +1720,12 @@ async def create_payment(
 
     if approve:
         from app.services.installments import apply_payment
+        # (#86) Lock the installment row before applying — exactly like
+        # approve_payment — so two concurrent record-and-approve calls on the
+        # same installment can't interleave on paid_amount and lose an update.
+        ins = (await db.execute(
+            select(Installment).where(Installment.id == ins.id).with_for_update()
+        )).scalar_one()
         apply_payment(ins, payment.amount or Decimal("0"), now=now)
         from app.services import audit
         await audit.record(
@@ -2027,7 +2036,8 @@ async def tenant_create_topup(
         dest_card_label = " · ".join(
             p for p in [card.get("bank"), (f"···{_last4}" if _last4 else None)] if p
         ) or dest_card_id
-        content = await receipt.read()
+        from app.core.limits import MAX_UPLOAD_BYTES, read_capped
+        content = await read_capped(receipt, MAX_UPLOAD_BYTES)  # (#88)
         receipt_url = await upload_image(content, receipt.content_type)
 
     topup = TenantTopup(
@@ -2211,10 +2221,11 @@ async def import_preview(
     file: UploadFile = File(...),
 ) -> dict:
     """Step 1 of the import wizard — detect columns + sample rows."""
-    raw = await file.read()
-    if len(raw) > 5_000_000:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "file_too_large")
+    from app.core.limits import MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, read_capped
+    raw = await read_capped(file, MAX_IMPORT_BYTES)  # (#88) cap before reading
     headers, rows = _parse_upload(file.filename or "", raw)
+    if len(rows) > MAX_IMPORT_ROWS:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "too_many_rows")
     return {"columns": headers, "sample": rows[:5], "total_rows": len(rows)}
 
 
@@ -2263,8 +2274,11 @@ async def import_products(
     if "name_uz" not in mapping_dict:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "name_uz_required")
 
-    raw = await file.read()
+    from app.core.limits import MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, read_capped
+    raw = await read_capped(file, MAX_IMPORT_BYTES)  # (#88)
     _, rows = _parse_upload(file.filename or "", raw)
+    if len(rows) > MAX_IMPORT_ROWS:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "too_many_rows")
     mapped = _apply_mapping(rows, mapping_dict)
 
     # Pass 1 — validate + build every row. Nothing is written until we know the
@@ -2328,8 +2342,11 @@ async def import_customers(
     if "full_name" not in mapping_dict or "phone" not in mapping_dict:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "name_phone_required")
 
-    raw = await file.read()
+    from app.core.limits import MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, read_capped
+    raw = await read_capped(file, MAX_IMPORT_BYTES)  # (#88)
     _, rows = _parse_upload(file.filename or "", raw)
+    if len(rows) > MAX_IMPORT_ROWS:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "too_many_rows")
     mapped = _apply_mapping(rows, mapping_dict)
 
     # Validate every row first; only commit if ALL rows are valid. A bad file

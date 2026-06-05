@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Modal, Field, inputCls } from '@/components/ui/Modal';
+import { Modal, Field, inputCls, inputErrCls } from '@/components/ui/Modal';
 import { Switch } from '@/components/ui/Switch';
 import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
 import { useCreatePromo, useUpdatePromo } from '@/lib/mutations';
 import type { PromoRow } from '@/lib/queries';
 
@@ -33,8 +34,15 @@ export function CreatePromoModal({ open, onClose, editing }: Props) {
     }
   }, [editing, open]);
 
+  // Percentage promos are bounded 0–100; a fixed-amount promo is only bounded
+  // below. Clamp here so a hand-typed "500%" can never be submitted (mirrors the
+  // backend CHECK on percentage discounts).
+  const valueNum = Number(value);
+  const percentOutOfRange = kind === 'percent' && (!Number.isFinite(valueNum) || valueNum < 0 || valueNum > 100);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (percentOutOfRange) return;
     if (isEdit && editing) {
       await update.mutateAsync({
         id: editing.id,
@@ -66,7 +74,7 @@ export function CreatePromoModal({ open, onClose, editing }: Props) {
       footer={
         <>
           <Button variant="ghost" type="button" onClick={onClose}>Bekor qilish</Button>
-          <Button variant="primary" type="submit" form="create-promo-form" disabled={m.isPending || code.length < 2}>
+          <Button variant="primary" type="submit" form="create-promo-form" disabled={m.isPending || code.length < 2 || percentOutOfRange}>
             {m.isPending ? (<><Loader2 size={16} className="animate-spin" /> Saqlanmoqda…</>) : (isEdit ? 'Saqlash' : 'Yaratish')}
           </Button>
         </>
@@ -94,9 +102,21 @@ export function CreatePromoModal({ open, onClose, editing }: Props) {
           </div>
         </Field>
 
-        <Field label={kind === 'percent' ? 'Chegirma %' : 'Chegirma UZS'} required>
+        <Field label={kind === 'percent' ? 'Chegirma %' : 'Chegirma UZS'} required
+               error={percentOutOfRange ? '0–100 oralig‘ida bo‘lsin' : null}>
           <input required type="number" min="0" step="0.01"
-            value={value} onChange={(e) => setValue(e.target.value)} className={inputCls} />
+            max={kind === 'percent' ? 100 : undefined}
+            value={value}
+            onChange={(e) => {
+              const raw = e.target.value;
+              // Hard-clamp percentage input to 0–100 as the user types.
+              if (kind === 'percent' && raw !== '') {
+                const n = Number(raw);
+                if (Number.isFinite(n) && n > 100) { setValue('100'); return; }
+              }
+              setValue(raw);
+            }}
+            className={cn(inputCls, percentOutOfRange && inputErrCls)} />
         </Field>
 
         <Field label="Maksimal ishlatishlar" hint="Bo'sh = cheksiz">

@@ -103,7 +103,9 @@ export function Select({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('common.search', 'Qidirish…')}
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+                // text-base (16px) — stops iOS Safari zooming in when this
+                // dropdown search field gains focus.
+                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
               />
             </div>
           )}

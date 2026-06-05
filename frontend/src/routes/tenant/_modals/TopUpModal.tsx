@@ -8,9 +8,12 @@ import { Button } from '@/components/ui/Button';
 import { BankCard } from '@/components/ui/CardManager';
 import { MoneyInput } from '@/components/ui/FormFields';
 import { useTenantTopupInfo, createTopup } from '@/lib/queries';
+import { apiErrorMessage } from '@/lib/errors';
 import { money } from '@/lib/format';
 import { toast } from '@/lib/feedback';
 import { openExternalLink } from '@/lib/telegram';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
+import { downscaleImage, isAllowedImage, IMAGE_MAX_BYTES, IMAGE_MAX_MB } from '@/lib/image';
 
 interface Props { open: boolean; onClose: () => void }
 
@@ -30,10 +33,22 @@ export function TopUpModal({ open, onClose }: Props) {
   const [method, setMethod] = useState<Method>('card');
   const [receipt, setReceipt] = useState<File | null>(null);
   const [cardId, setCardId] = useState<string>('');
-  const [busy, setBusy] = useState(false);
+  const { pending: busy, run: runSubmit } = useSubmitGuard();
 
   const amt = amount;
   const terms = lng === 'ru' ? d?.terms.ru : d?.terms.uz;
+
+  // Validate MIME + downscale the transfer-receipt photo before it's attached.
+  const onReceipt = async (f: File | null) => {
+    if (!f) { setReceipt(null); return; }
+    if (!isAllowedImage(f)) { toast.error(t('topup.receiptNotImage', 'Faqat rasm yuborish mumkin')); return; }
+    const prepared = await downscaleImage(f);
+    if (prepared.size > IMAGE_MAX_BYTES) {
+      toast.error(t('topup.receiptTooLarge', { mb: IMAGE_MAX_MB, defaultValue: `Rasm ${IMAGE_MAX_MB} MB dan kichik bo‘lsin` }));
+      return;
+    }
+    setReceipt(prepared);
+  };
 
   // Default the destination card to the first available one once cards load.
   useEffect(() => {
@@ -47,29 +62,30 @@ export function TopUpModal({ open, onClose }: Props) {
     { key: 'click', label: 'Click', show: !!d?.providers.click },
   ];
 
-  const submit = async () => {
+  const submit = () => {
     if (!amt) { toast.error(t('topup.enterAmount', 'Summani kiriting')); return; }
     if (method === 'card' && !receipt) { toast.error(t('topup.receiptRequired', 'Chek rasmini yuklang')); return; }
     if (method === 'card' && !cardId) { toast.error(t('topup.cardRequired', 'Kartani tanlang')); return; }
-    setBusy(true);
-    try {
-      const r = await createTopup({ amount: amt, method, receipt: receipt ?? undefined, card_id: method === 'card' ? cardId : undefined });
-      await qc.invalidateQueries({ queryKey: ['tenant', 'topups'] });
-      if (r.checkout_url) {
-        openExternalLink(r.checkout_url);
-        toast.success(t('topup.redirecting', 'To‘lov sahifasi ochildi'));
-      } else {
-        toast.success(t('topup.submitted', 'So‘rov yuborildi — tasdiqlanishini kuting'));
+    // Synchronous one-shot guard — a double-tap can't submit two top-ups.
+    void runSubmit(async () => {
+      try {
+        const r = await createTopup({ amount: amt, method, receipt: receipt ?? undefined, card_id: method === 'card' ? cardId : undefined });
+        await qc.invalidateQueries({ queryKey: ['tenant', 'topups'] });
+        if (r.checkout_url) {
+          openExternalLink(r.checkout_url);
+          toast.success(t('topup.redirecting', 'To‘lov sahifasi ochildi'));
+        } else {
+          toast.success(t('topup.submitted', 'So‘rov yuborildi — tasdiqlanishini kuting'));
+        }
+        onClose();
+        setAmount(0); setReceipt(null); setMethod('card'); setCardId('');
+      } catch (ex) {
+        const det = (ex as { response?: { data?: { detail?: string } } }).response?.data?.detail;
+        toast.error(det === 'provider_not_configured'
+          ? t('topup.providerOff', 'Bu to‘lov usuli hali sozlanmagan.')
+          : apiErrorMessage(ex));
       }
-      onClose();
-      setAmount(0); setReceipt(null); setMethod('card'); setCardId('');
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      const det = e.response?.data?.detail;
-      toast.error(det === 'provider_not_configured'
-        ? t('topup.providerOff', 'Bu to‘lov usuli hali sozlanmagan.')
-        : (det ?? t('common.errorLoading')));
-    } finally { setBusy(false); }
+    });
   };
 
   return (
@@ -89,7 +105,7 @@ export function TopUpModal({ open, onClose }: Props) {
              </>
            }>
       <div className="space-y-4">
-        <Field label={t('topup.amount', 'Summa')} hint="UZS">
+        <Field label={t('topup.amount', 'Summa')} hint={t('billing.currency')}>
           <MoneyInput value={amount} onChange={setAmount} />
         </Field>
 
@@ -132,8 +148,8 @@ export function TopUpModal({ open, onClose }: Props) {
               <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2.5 text-sm text-ink-soft hover:border-ink/30">
                 <Upload size={15} />
                 <span className="truncate">{receipt ? receipt.name : t('topup.choose', 'Rasm tanlash')}</span>
-                <input type="file" accept="image/*" className="hidden"
-                       onChange={(e) => setReceipt(e.target.files?.[0] ?? null)} />
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className="hidden"
+                       onChange={(e) => void onReceipt(e.target.files?.[0] ?? null)} />
               </label>
             </Field>
           </div>

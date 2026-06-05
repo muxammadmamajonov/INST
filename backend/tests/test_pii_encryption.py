@@ -107,5 +107,6 @@ def test_production_accepts_strong_risk_salt() -> None:
     from app.config import Settings
 
     s = Settings(environment="production", secret_key="A" * 48,
-                 risk_hash_salt="x7-strong-random-salt-value")
+                 risk_hash_salt="x7-strong-random-salt-value",
+                 allowed_origins="https://app.muddato.uz")  # non-localhost (#97)
     assert s.is_production and s.risk_hash_salt == "x7-strong-random-salt-value"

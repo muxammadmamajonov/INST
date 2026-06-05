@@ -8,10 +8,12 @@ import {
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
 import { money } from '@/lib/format';
 import { toast } from '@/lib/feedback';
 import { openExternalLink } from '@/lib/telegram';
 import { formatMoney, MONEY_MAX } from '@/components/ui/FormFields';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 
 /** /me/installments/:id/pay
  *
@@ -43,7 +45,7 @@ export default function ClientPayPage() {
   const [methodsErr, setMethodsErr] = useState<string | null>(null);
   const [chosen, setChosen] = useState<MethodRow['method'] | null>(null);
   const [amount, setAmount] = useState<string>('');
-  const [initiating, setInitiating] = useState(false);
+  const { pending: initiating, run: runInitiate } = useSubmitGuard();
   const [paymentId, setPaymentId] = useState<string | null>(params.get('payment_id'));
   const [status, setStatus] = useState<string | null>(null);
   const [pollExhausted, setPollExhausted] = useState(false);
@@ -61,10 +63,7 @@ export default function ClientPayPage() {
       `/me/installments/${id}/payment-methods`,
     )
       .then((r) => setMethods(r.data.methods))
-      .catch((err) => {
-        const e = err as { response?: { data?: { detail?: string } }; message?: string };
-        setMethodsErr(e.response?.data?.detail ?? e.message ?? 'failed');
-      });
+      .catch((err) => setMethodsErr(apiErrorMessage(err)));
   }, [id]);
 
   // Poll payment status while waiting — bounded so it never spins forever.
@@ -108,31 +107,31 @@ export default function ClientPayPage() {
   }, [status, qc]);
 
   // ── handlers ────────────────────────────────────────────────────────
-  const onInitiate = async () => {
+  const onInitiate = () => {
     if (!id || !chosen) return;
     if (chosen === 'cash') {
       nav(`/${locale}/me/installments/${id}/receipt?amount=${encodeURIComponent(amount || '0')}`);
       return;
     }
-    setInitiating(true);
-    try {
-      const { data } = await api.post<{ payment_id: string; method: string; pay_url: string | null }>(
-        '/me/payments/initiate',
-        { installment_id: id, amount, method: chosen },
-      );
-      setPaymentId(data.payment_id);
-      setParams({ payment_id: data.payment_id, method: data.method }, { replace: true });
-      if (data.pay_url) {
-        // Open the provider checkout. Inside Telegram this uses WebApp.openLink
-        // (in-app browser) so our polling tab survives; on web it opens a tab.
-        openExternalLink(data.pay_url);
+    // Synchronous one-shot guard — a fast double-tap can't fire two /initiate
+    // calls (two payments) before React disables the button.
+    void runInitiate(async () => {
+      try {
+        const { data } = await api.post<{ payment_id: string; method: string; pay_url: string | null }>(
+          '/me/payments/initiate',
+          { installment_id: id, amount, method: chosen },
+        );
+        setPaymentId(data.payment_id);
+        setParams({ payment_id: data.payment_id, method: data.method }, { replace: true });
+        if (data.pay_url) {
+          // Open the provider checkout. Inside Telegram this uses WebApp.openLink
+          // (in-app browser) so our polling tab survives; on web it opens a tab.
+          openExternalLink(data.pay_url);
+        }
+      } catch (err) {
+        toast.error(apiErrorMessage(err));
       }
-    } catch (err) {
-      const e = err as { response?: { data?: { detail?: string } }; message?: string };
-      toast.error(e.response?.data?.detail ?? e.message ?? 'failed');
-    } finally {
-      setInitiating(false);
-    }
+    });
   };
 
   const refresh = async () => {
@@ -336,7 +335,7 @@ export default function ClientPayPage() {
 
       {overRemaining && (
         <p className="mt-3 text-[12px] text-danger">
-          {t('client.overRemaining', { amount: money(remaining), defaultValue: `Maksimal: ${money(remaining)} so'm` })}
+          {t('client.overRemaining', { amount: money(remaining), defaultValue: `Maksimal: ${money(remaining)} ${t('billing.currency')}` })}
         </p>
       )}
 

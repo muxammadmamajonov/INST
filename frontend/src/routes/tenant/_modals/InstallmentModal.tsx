@@ -558,7 +558,7 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                   </div>
 
                   <div className="mt-2 grid gap-2 md:grid-cols-2">
-                    <Field label={t('installments.unitPrice')} hint="UZS">
+                    <Field label={t('installments.unitPrice')} hint={t('billing.currency')}>
                       <MoneyInput value={it.unit_price}
                                   onChange={(n) => patchItem(it.key, { unit_price: n })} />
                     </Field>
@@ -679,7 +679,7 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                        value={months}
                        onChange={(e) => setMonths(Math.max(1, Math.min(maxMonths, Number(e.target.value || 6))))} />
               </Field>
-              <Field label={t('installments.downPayment')} hint={minDownPct > 0 ? undefined : 'UZS'}
+              <Field label={t('installments.downPayment')} hint={minDownPct > 0 ? undefined : t('billing.currency')}
                      error={downTooLow ? t('installments.errDownTooLow', { amount: money(minDown), pct: minDownPct, defaultValue: `Kamida ${money(minDown)} (${minDownPct}%)` }) : undefined}>
                 <MoneyInput value={down} onChange={setDown} />
               </Field>
@@ -795,11 +795,12 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
 }
 
 function Stat({ label, value, highlight }: { label: string; value: number; highlight?: boolean }) {
+  const { t } = useTranslation();
   return (
     <div>
       <div className="text-[10px] uppercase tracking-wider text-white/55">{label}</div>
       <div className={`mt-1 tabular-nums ${highlight ? 'text-[22px] font-semibold text-accent' : 'text-[16px] font-medium'}`}>
-        {money(value)} <span className="text-[11px] font-normal opacity-70">UZS</span>
+        {money(value)} <span className="text-[11px] font-normal opacity-70">{t('billing.currency')}</span>
       </div>
     </div>
   );

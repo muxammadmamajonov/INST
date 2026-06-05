@@ -32,9 +32,19 @@ function humanize(code: string): string {
 
 export function apiErrorMessage(err: unknown): string {
   const e = err as {
+    code?: string;
     response?: { status?: number; data?: { detail?: unknown } };
     message?: string;
   };
+
+  // Network / timeout failures never reach a response. axios surfaces the 20s
+  // timeout (api.ts) as `ECONNABORTED` and a dropped/blocked request as
+  // `ERR_NETWORK`; on flaky Uzbek mobile both fire often. Map them to a friendly
+  // "check your connection" message instead of falling through to a generic one.
+  if (!e?.response && (e?.code === 'ECONNABORTED' || e?.code === 'ERR_NETWORK')) {
+    return i18n.t('errors.connection', 'Internet aloqasi yo‘q yoki sekin — qayta urinib ko‘ring');
+  }
+
   const detail = e?.response?.data?.detail;
   // detail can be a string code or a structured {message} object.
   const code = typeof detail === 'string'

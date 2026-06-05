@@ -224,10 +224,10 @@ export function ProductModal({ open, onClose, existing }: Props) {
                    onChange={(e) => setF('stock', e.target.value ? Number(e.target.value) : undefined)} />
           </Field>
 
-          <Field label={t('products.basePrice')} required hint="UZS">
+          <Field label={t('products.basePrice')} required hint={t('billing.currency')}>
             <MoneyInput value={form.base_price || 0} onChange={(n) => setF('base_price', n)} />
           </Field>
-          <Field label={t('products.costPrice')} hint="UZS">
+          <Field label={t('products.costPrice')} hint={t('billing.currency')}>
             <MoneyInput value={form.cost_price ?? 0} onChange={(n) => setF('cost_price', n === 0 ? undefined : n)} />
           </Field>
           <Field label={t('products.minStockLevel', 'Minimal qoldiq')} hint={t('products.minStockHint', 'Ogohlantirish chegarasi')}>

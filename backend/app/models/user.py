@@ -12,9 +12,11 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -62,6 +64,20 @@ class User(Base, TimestampMixin):
         back_populates="user",
         cascade="all, delete-orphan",
         foreign_keys="TenantUser.user_id",
+    )
+
+    __table_args__ = (
+        # (#95) Normalized-unique identity: one person = one email / phone.
+        # Partial (NULLs allowed) + functional (case-insensitive email, digits-
+        # only phone) so "+998 90 …" and "99890…" can't both register.
+        Index(
+            "uq_users_email_lower", text("lower(email)"),
+            unique=True, postgresql_where=text("email IS NOT NULL"),
+        ),
+        Index(
+            "uq_users_phone_digits", text("regexp_replace(phone, '[^0-9]', '', 'g')"),
+            unique=True, postgresql_where=text("phone IS NOT NULL"),
+        ),
     )
 
 

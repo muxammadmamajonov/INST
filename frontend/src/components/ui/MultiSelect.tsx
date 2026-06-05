@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { inputCls } from './Modal';
@@ -18,6 +19,7 @@ export function MultiSelect({
   id?: string;
   className?: string;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -60,7 +62,7 @@ export function MultiSelect({
     ? (placeholder ?? '—')
     : value.length === 1
       ? (options.find((o) => o.value === value[0])?.label ?? value[0])
-      : `${value.length} tanlangan`;
+      : t('common.selected', { count: value.length, defaultValue: '{{count}} tanlangan' });
 
   return (
     <div ref={ref} className={cn('relative', className)} onKeyDown={onKeyDown}>

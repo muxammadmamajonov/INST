@@ -11,7 +11,10 @@ export function SearchInput({
 }) {
   return (
     <label className={cn(
-      'flex h-10 w-full max-w-md items-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm',
+      // text-base (16px) on the input prevents iOS Safari's focus-zoom; the
+      // viewport (index.html) intentionally allows pinch-zoom, so we can't rely
+      // on maximum-scale to suppress it.
+      'flex h-10 w-full max-w-md items-center gap-2 rounded-xl border border-line bg-surface px-3 text-base',
       'focus-within:border-ink/25 focus-within:bg-white',
       className,
     )}>
