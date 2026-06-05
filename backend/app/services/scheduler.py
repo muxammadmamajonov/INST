@@ -723,7 +723,8 @@ async def _try_sms_fallback(
     )).scalar_one()
     est = sms_eskiz.estimate_cost_uzs(sms_eskiz.strip_html(text))
     if Decimal(spent) + Decimal(est) > Decimal(budget):
-        log.info("cron.sms_fallback skip=over_budget tenant=%s", inst.tenant_id)
+        # (#106) Per-row — debug, not info, so it doesn't flood logs at scale.
+        log.debug("cron.sms_fallback skip=over_budget tenant=%s", inst.tenant_id)
         return False
 
     sender = (s.sms_sender_alpha if s else None) or None

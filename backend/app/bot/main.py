@@ -1,6 +1,7 @@
 """Telegram bot — primarily a launcher for the MuddatoPages WebApp."""
 from __future__ import annotations
 
+import html
 import logging
 from datetime import UTC, datetime
 from typing import Final
@@ -76,7 +77,8 @@ async def _ensure_user(message: Message) -> User | None:
 
 @router.message(CommandStart())
 async def cmd_start(message: Message, command: CommandObject | None = None) -> None:
-    name = message.from_user.first_name if message.from_user else "do'st"
+    # (#101) Escape the Telegram first_name before it goes into an HTML message.
+    name = html.escape(message.from_user.first_name) if (message.from_user and message.from_user.first_name) else "do'st"
     user = await _ensure_user(message)
 
     # Deep-link routing: /start arg → demo / invitation / unknown.
@@ -96,7 +98,7 @@ async def cmd_start(message: Message, command: CommandObject | None = None) -> N
             db_user = (await db.execute(select(User).where(User.telegram_id == user.telegram_id))).scalar_one()
             tenant = await provision_tenant_from_intent(db, user=db_user, intent=intent)
         await message.answer(
-            f"<b>{tenant.name}</b> tayyor! 🎉\n\n"
+            f"<b>{html.escape(tenant.name)}</b> tayyor! 🎉\n\n"
             f"7 kunlik demo ishga tushdi. Tariflar va xodimlarni keyin sozlaysiz.\n\n"
             "Quyidagi tugmani bossangiz panelga kirasiz.",
             reply_markup=_open_webapp_keyboard("Panelni ochish"),

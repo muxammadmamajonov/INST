@@ -46,12 +46,10 @@ class TimestampMixin:
     )
 
 
-class SoftDeleteMixin:
-    """`deleted_at` for soft-deletes — apps filter with ``WHERE deleted_at IS NULL``."""
-
-    deleted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True, index=True,
-    )
+# (#100) No SoftDeleteMixin: Muddato deliberately does NOT soft-delete. Financial
+# history is preserved by FK ondelete=RESTRICT on payments/installments + status
+# flags (Customer.status, *.is_active), not a deleted_at column. The mixin was
+# unused dead code implying a `WHERE deleted_at IS NULL` filter no table supports.
 
 
 # ---- common types used by several models -----------------------------------
@@ -59,7 +57,6 @@ class SoftDeleteMixin:
 telegram_id_t = Annotated[int | None, mapped_column(BigInteger, index=True, unique=False)]
 
 __all__ = (
-    "SoftDeleteMixin",
     "TimestampMixin",
     "dt_aware",
     "money",

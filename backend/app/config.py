@@ -96,6 +96,11 @@ class Settings(BaseSettings):
     # rotating it orphans every existing signal hash.
     risk_hash_salt: str = Field(default="muddato-risk-dev-salt")
 
+    # (#105) Optional shared secret for triggering cron jobs via the X-Cron-Secret
+    # header (e.g. an external scheduler). When set, POST /admin/cron/run requires
+    # it in addition to a super-admin caller.
+    cron_secret: str | None = Field(default=None)
+
     @field_validator("allowed_origins")
     @classmethod
     def _normalise_origins(cls, v: str) -> str:

@@ -11,11 +11,13 @@ exposed to tenants. Used for:
 """
 from __future__ import annotations
 
+import hmac
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 
+from app.config import settings
 from app.core.security import current_user
 from app.models import User
 from app.models.enums import PlatformRole
@@ -36,6 +38,18 @@ log = logging.getLogger("muddato.cron.api")
 def _require_platform_admin(user: User) -> None:
     if user.platform_role not in (PlatformRole.super_admin, PlatformRole.support):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "platform_admin_only")
+
+
+def _authorize_cron_run(user: User, cron_secret: str | None) -> None:
+    """(#105) Firing platform-wide financial/notification jobs is super-admin
+    only — `support` can list/inspect but not run them. When a CRON_SECRET is
+    configured (for an external scheduler), the X-Cron-Secret header must also
+    match (constant-time)."""
+    if user.platform_role != PlatformRole.super_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "super_admin_only")
+    configured = settings.cron_secret
+    if configured and not (cron_secret and hmac.compare_digest(cron_secret, configured)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "bad_cron_secret")
 
 
 @router.get("/jobs")
@@ -63,10 +77,12 @@ async def list_jobs(user: Annotated[User, Depends(current_user)]) -> dict:
 async def run_job_now(
     job_id: str,
     user: Annotated[User, Depends(current_user)],
+    x_cron_secret: Annotated[str | None, Header(alias="X-Cron-Secret")] = None,
 ) -> dict:
-    """Manually run one of the recurring jobs. Idempotent — the jobs guard
+    """Manually run one of the recurring jobs. Super-admin only (plus the
+    X-Cron-Secret header when one is configured). Idempotent — the jobs guard
     against duplicate effects."""
-    _require_platform_admin(user)
+    _authorize_cron_run(user, x_cron_secret)
 
     runners = {
         "mark_overdue_installments": mark_overdue_installments_job,

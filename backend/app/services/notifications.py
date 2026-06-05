@@ -15,6 +15,7 @@ cron's job. This is the pure "send" primitive.
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
 from typing import Any
 from uuid import UUID
@@ -53,7 +54,12 @@ def render(template: str, **vars: Any) -> str:
         return ""
     out = template
     for k, v in vars.items():
-        out = out.replace("{" + k + "}", "" if v is None else str(v))
+        # (#101) Escape user-controlled values (names, contract fields) before
+        # they land in a parse_mode=HTML message. A bare "<"/"&" in a name would
+        # otherwise make Telegram reject the whole message (silent reminder loss),
+        # besides being a minor injection vector. The template's own HTML tags are
+        # untouched — only the substituted values are escaped.
+        out = out.replace("{" + k + "}", "" if v is None else html.escape(str(v)))
     return out
 
 
