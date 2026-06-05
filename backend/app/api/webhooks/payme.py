@@ -42,6 +42,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import decrypt_secret
+from app.core.metrics import record_payment, record_webhook
 from app.core.ratelimit import webhook_limit
 from app.db import get_db
 from app.models import Installment, Payment, TenantSettings
@@ -149,21 +150,26 @@ async def payme_rpc(
     secret = _parse_basic(authorization)
     tenant_settings = await _tenant_settings_by_payme_secret(db, secret) if secret else None
     if tenant_settings is None:
+        record_webhook("payme", "auth_failed")  # spike = credential-stuffing signal
         return _rpc_error(rpc_id, ERR_AUTH, "auth_failed")
 
-    if method == "CheckPerformTransaction":
-        return await _check_perform(db, tenant_settings, rpc_id, params)
-    if method == "CreateTransaction":
-        return await _create_transaction(db, tenant_settings, rpc_id, params)
-    if method == "PerformTransaction":
-        return await _perform_transaction(db, tenant_settings, rpc_id, params)
-    if method == "CancelTransaction":
-        return await _cancel_transaction(db, tenant_settings, rpc_id, params)
-    if method == "CheckTransaction":
-        return await _check_transaction(db, tenant_settings, rpc_id, params)
-    if method == "GetStatement":
-        return await _get_statement(db, tenant_settings, rpc_id, params)
-    return _rpc_error(rpc_id, ERR_METHOD_NOT_FOUND, "method_not_found")
+    # Dispatch by JSON-RPC method, then record the business outcome (ok vs error)
+    # — invisible to HTTP metrics since every reply is HTTP 200.
+    handlers = {
+        "CheckPerformTransaction": _check_perform,
+        "CreateTransaction": _create_transaction,
+        "PerformTransaction": _perform_transaction,
+        "CancelTransaction": _cancel_transaction,
+        "CheckTransaction": _check_transaction,
+        "GetStatement": _get_statement,
+    }
+    handler = handlers.get(method)
+    if handler is None:
+        record_webhook("payme", "error")
+        return _rpc_error(rpc_id, ERR_METHOD_NOT_FOUND, "method_not_found")
+    resp = await handler(db, tenant_settings, rpc_id, params)
+    record_webhook("payme", "error" if "error" in resp else "ok")
+    return resp
 
 
 # ── method handlers ───────────────────────────────────────────────────────
@@ -306,6 +312,7 @@ async def _perform_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any
     if inst is not None:
         from app.services.installments import apply_payment
         apply_payment(inst, pay.amount or Decimal("0"), now=now)
+    record_payment("payme", "approved")  # counted once — the idempotent retry returns above
     await db.commit()
 
     return _rpc_result(rpc_id, {
@@ -348,6 +355,7 @@ async def _cancel_transaction(db: AsyncSession, ts: TenantSettings, rpc_id: Any,
         if inst is not None:
             from app.services.installments import reverse_payment
             reverse_payment(inst, pay.amount or Decimal("0"), now=now)
+    record_payment("payme", "refunded")  # counted once — the idempotent retry returns above
     await db.commit()
 
     return _rpc_result(rpc_id, {

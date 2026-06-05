@@ -27,6 +27,15 @@ kill_timeout = "10s"
   # the worker boots the scheduler unconditionally.
   RUN_SCHEDULER = "false"
 
+# (#70 follow-up) Fly scrapes every machine's /metrics into its managed
+# Prometheus → Grafana. The `app` machines serve /metrics via uvicorn on 8000;
+# the `worker` machine exposes the same port for its cron-health metrics
+# (app/worker.py → start_worker_metrics_server). Dashboards + alert rules live
+# in ops/grafana + ops/prometheus; see docs/OBSERVABILITY.md.
+[metrics]
+  port = 8000
+  path = "/metrics"
+
 # Horizontal scale (#68/#82). >=2 `app` machines serve HTTP; a single `worker`
 # machine runs the cron scheduler (the Postgres lease lock still guards overlap
 # during a deploy). Scale: `fly scale count app=3 worker=1`.

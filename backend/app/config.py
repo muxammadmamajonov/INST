@@ -119,6 +119,13 @@ class Settings(BaseSettings):
     # production via RLS_ENABLED=true once the role + policies are verified live.
     rls_enabled: bool = Field(default=False)
 
+    # (#70 follow-up) Port the dedicated worker process exposes its Prometheus
+    # metrics on. Cron-health metrics live in the worker (the scheduler runs
+    # there, not in the web app), so Fly's [metrics] scrape needs them served from
+    # that machine too — the web app already serves /metrics via uvicorn on the
+    # same port. Set to 0 to disable the worker's metrics server.
+    metrics_port: int = Field(default=8000)
+
     @field_validator("allowed_origins")
     @classmethod
     def _normalise_origins(cls, v: str) -> str:

@@ -40,6 +40,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import decrypt_secret
+from app.core.metrics import record_webhook
 from app.core.ratelimit import webhook_limit
 from app.db import get_db
 from app.models import Installment, Payment, TenantSettings
@@ -148,6 +149,7 @@ async def prepare(
     )
     if expected_sign != sign_string.lower():
         log.warning("click.prepare.bad_sign service=%s trans=%s", service_id, click_trans_id)
+        record_webhook("click", "auth_failed")  # bad signature — forgery/credential signal
         return _err(click_trans_id, merchant_trans_id, None, ERR_SIGN_CHECK_FAILED, "sign_failed")
 
     payment = await _load_payment(db, merchant_trans_id)
@@ -229,6 +231,7 @@ async def complete(
         sign_time=sign_time,
     )
     if expected_sign != sign_string.lower():
+        record_webhook("click", "auth_failed")  # bad signature — forgery/credential signal
         return _err(click_trans_id, merchant_trans_id, merchant_prepare_id, ERR_SIGN_CHECK_FAILED, "sign_failed")
 
     payment = await _load_payment(db, merchant_trans_id, for_update=True)

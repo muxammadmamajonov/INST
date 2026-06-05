@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.webhooks.click import _click_sign
 from app.api.webhooks.payme import _parse_basic
+from app.core.metrics import record_webhook
 from app.core.ratelimit import webhook_limit
 from app.db import get_db
 from app.models import TenantTopup
@@ -101,6 +102,7 @@ async def payme_subscription(
     supplied = _parse_basic(authorization)
     if not supplied or not hmac.compare_digest(supplied, secret):
         log.warning("subscription.payme.auth_failed")
+        record_webhook("subscription", "auth_failed")
         return _payme_err(_rpc_id(await _safe_json(request)), "auth_failed")
 
     body = await _safe_json(request)

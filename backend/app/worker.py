@@ -13,7 +13,12 @@ import contextlib
 import logging
 import signal
 
-from app.core.observability import configure_logging, init_sentry
+from app.config import settings
+from app.core.observability import (
+    configure_logging,
+    init_sentry,
+    start_worker_metrics_server,
+)
 from app.services.scheduler import setup_scheduler, shutdown_scheduler
 
 log = logging.getLogger("muddato.worker")
@@ -25,6 +30,8 @@ async def _boot() -> None:
     process honours)."""
     configure_logging()
     init_sentry()
+    # Expose cron-health metrics (recorded in this process) so Fly can scrape them.
+    start_worker_metrics_server(settings.metrics_port)
     await setup_scheduler()
 
 

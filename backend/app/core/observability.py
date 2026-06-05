@@ -110,6 +110,22 @@ def setup_metrics(app: Any) -> None:
         log.exception("metrics.setup_failed")
 
 
+def start_worker_metrics_server(port: int) -> None:
+    """Expose the default Prometheus registry over HTTP from a non-web process
+    (the scheduler worker). Cron-health metrics (muddato_cron_*) only exist in
+    that process, so Fly needs them served from the worker machine too. No-op
+    when ``port`` is 0/unset or prometheus_client is unavailable; never raises."""
+    if not port:
+        return
+    try:
+        from prometheus_client import start_http_server
+
+        start_http_server(port)
+        log.info("worker.metrics.exposed port=%d path=/metrics", port)
+    except Exception:
+        log.exception("worker.metrics.setup_failed")
+
+
 class RequestContextMiddleware(BaseHTTPMiddleware):
     """Bind a per-request correlation id (+ path/method) into the structlog
     contextvars so every log line emitted during the request is correlatable,

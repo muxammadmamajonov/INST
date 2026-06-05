@@ -43,6 +43,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -160,6 +161,14 @@ def get_scheduler() -> AsyncIOScheduler:
     return _scheduler
 
 
+def _record_job_event(event: Any) -> None:
+    """APScheduler listener → cron-health metrics. Centralised here so every
+    registered job is covered without instrumenting each job body; a stalled job
+    surfaces as a stale ``muddato_cron_last_success_timestamp_seconds`` gauge."""
+    from app.core.metrics import record_cron_run
+    record_cron_run(getattr(event, "job_id", "unknown"), "error" if event.exception else "ok")
+
+
 async def setup_scheduler() -> AsyncIOScheduler:
     """Boot APScheduler with a Postgres jobstore + register recurring jobs.
 
@@ -238,6 +247,7 @@ async def setup_scheduler() -> AsyncIOScheduler:
         replace_existing=True,
     )
 
+    sched.add_listener(_record_job_event, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
     sched.start()
     log.info("scheduler.started jobs=%s", [j.id for j in sched.get_jobs()])
     _scheduler = sched
