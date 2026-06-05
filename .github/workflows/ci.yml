@@ -50,13 +50,9 @@ jobs:
       - name: Pytest
         run: uv run pytest -q
 
-      # TYPE CHECK — ADVISORY ONLY (continue-on-error). There is a known set of
-      # pre-existing mypy errors being burned down in a separate effort, so we
-      # surface the report in the logs but do NOT fail the build on it. Once the
-      # backlog reaches zero, flip continue-on-error to false (or drop it) to
-      # make mypy blocking.
-      - name: Mypy (advisory)
-        continue-on-error: true
+      # TYPE CHECK — BLOCKING. The pre-existing backlog reached zero, so mypy is
+      # now a hard gate: any new type error fails the build (no regressions).
+      - name: Mypy
         run: uv run mypy app
 
   # ---------------------------------------------------------------------------
