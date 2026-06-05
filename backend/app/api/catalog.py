@@ -195,11 +195,14 @@ async def list_brands_for_category(
         or (b.category_id and str(b.category_id) == cid)
     ]
     # Model counts scoped to this category (a brand's models can span categories).
-    counts = dict((await db.execute(
-        select(CatalogModel.brand_id, func.count(CatalogModel.id))
-        .where(CatalogModel.category_id == cat.id)
-        .group_by(CatalogModel.brand_id)
-    )).all())
+    counts: dict[UUID, int] = {
+        brand_id: n
+        for brand_id, n in (await db.execute(
+            select(CatalogModel.brand_id, func.count(CatalogModel.id))
+            .where(CatalogModel.category_id == cat.id)
+            .group_by(CatalogModel.brand_id)
+        )).all()
+    }
     return [_brand_dict(b, model_count=int(counts.get(b.id, 0))) for b in brands]
 
 

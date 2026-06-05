@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 import httpx
@@ -287,7 +287,7 @@ async def patch_settings(
             plan = (await db.execute(
                 select(Plan).where(Plan.code == tenant.plan_code)
             )).scalar_one_or_none()
-            cap = plan.max_custom_fields if plan else 0
+            cap = cast(int, plan.max_custom_fields) if plan else 0
             if len(body.customer_form.fields) > cap:
                 raise HTTPException(
                     status.HTTP_402_PAYMENT_REQUIRED,
@@ -303,7 +303,7 @@ async def patch_settings(
         plan = (await db.execute(
             select(Plan).where(Plan.code == tenant.plan_code)
         )).scalar_one_or_none()
-        cap = plan.max_custom_fields if plan else 0
+        cap = cast(int, plan.max_custom_fields) if plan else 0
         if len(body.product_form.fields) > cap:
             raise HTTPException(
                 status.HTTP_402_PAYMENT_REQUIRED,

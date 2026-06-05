@@ -69,6 +69,7 @@ async def effective_config(db: AsyncSession, tenant: Tenant) -> EffectiveConfig:
         price = int(overrides.get("price_monthly") or 0)
         overage: dict[str, Any] = dict(ov_overage)
     else:
+        assert plan is not None  # is_trial is False ⇒ plan row exists
         for k, col in LIMIT_COLUMN.items():
             limits[k] = ov_limits.get(k, getattr(plan, col))
         price = int(overrides.get("price_monthly", int(plan.price_monthly or 0)))

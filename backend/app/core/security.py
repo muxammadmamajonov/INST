@@ -36,7 +36,7 @@ def sign_receipt(blob_id: str) -> str:
 
 
 def verify_receipt_sig(blob_id: str, sig: str | None) -> bool:
-    return bool(sig) and hmac.compare_digest(sign_receipt(blob_id), sig)
+    return bool(sig) and sig is not None and hmac.compare_digest(sign_receipt(blob_id), sig)
 
 
 def issue_token(*, user_id: str, extra: dict | None = None) -> str:

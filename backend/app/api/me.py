@@ -99,9 +99,9 @@ async def _my_customer_rows(db: AsyncSession, user: User) -> list[Customer]:
     appear as a customer at multiple shops — surface them all."""
     if user.telegram_id is None:
         return []
-    return (await db.execute(
+    return list((await db.execute(
         select(Customer).where(Customer.telegram_id == user.telegram_id)
-    )).scalars().all()
+    )).scalars().all())
 
 
 def _money(d: Decimal | None) -> str:

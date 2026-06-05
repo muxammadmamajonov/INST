@@ -274,7 +274,8 @@ async def _login_from_userinfo(
     db: AsyncSession, body: dict, expected_nonce: str,
 ) -> LoginResponse:
     """Token endpoint returned a userinfo-shaped JSON instead of an id_token."""
-    u = body.get("user") if isinstance(body.get("user"), dict) else body
+    maybe_user = body.get("user")
+    u = maybe_user if isinstance(maybe_user, dict) else body
     log.info("oidc.userinfo keys=%s id=%r sub=%r", list(u.keys()), u.get("id"), u.get("sub"))
     tg_id = _telegram_id_from_claims(u)
     user = await _upsert_user(

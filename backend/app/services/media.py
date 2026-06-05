@@ -40,7 +40,7 @@ def _optimize(data: bytes, ct: str) -> tuple[bytes, str, str]:
     except ImportError:
         return data, ct, _IMG_EXT[ct]
     try:
-        img = Image.open(BytesIO(data))
+        img: Image.Image = Image.open(BytesIO(data))
         img = ImageOps.exif_transpose(img)            # honor camera rotation
         has_alpha = img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
         img = img.convert("RGBA" if has_alpha else "RGB")

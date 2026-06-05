@@ -289,7 +289,7 @@ async def mark_overdue_installments_job() -> dict[str, Any]:
             .values(status=InstallmentStatus.overdue)
         )
         await db.commit()
-        flipped = result.rowcount or 0
+        flipped = result.rowcount or 0  # type: ignore[attr-defined]  # rowcount lives on CursorResult (UPDATE), not the base Result stub
         log.info("cron.mark_overdue flipped=%d", flipped)
         return {"flipped": flipped}
 
@@ -375,7 +375,7 @@ async def publish_risk_signals_job() -> dict[str, Any]:
                     if severity is None or days < risk_svc.AUTO_PUBLISH_OVERDUE_DAYS:
                         continue
                     remaining = (inst.principal or Decimal("0")) - (inst.paid_amount or Decimal("0"))
-                    sig = await risk_svc.upsert_signal(
+                    new_sig = await risk_svc.upsert_signal(
                         db,
                         tenant_id=inst.tenant_id,
                         customer=cust,
@@ -386,7 +386,7 @@ async def publish_risk_signals_job() -> dict[str, Any]:
                         appeal_deadline=today + timedelta(days=risk_svc.APPEAL_WINDOW_DAYS),
                         evidence={"days_overdue": days, "remaining": str(remaining)},
                     )
-                    if sig is not None:
+                    if new_sig is not None:
                         created += 1
                 _last = _rows[-1][0].id
                 if len(_rows) < _CRON_BATCH:
@@ -893,6 +893,7 @@ async def enforce_trials_job() -> dict[str, Any]:
             )
         )).scalars().all()
         for t in active_trials:
+            assert t.trial_ends_at is not None  # filtered by trial_ends_at.is_not(None) above
             days_left = (t.trial_ends_at.date() - today).days
             if days_left not in TRIAL_WARN_OFFSETS:
                 continue

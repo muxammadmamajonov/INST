@@ -668,6 +668,7 @@ async def invite_admin(
         action = "promoted"
     await db.commit()
     await db.refresh(target)
+    assert target.platform_role is not None  # set to PlatformRole(...) in both branches above
     return {"id": str(target.id), "telegram_id": target.telegram_id,
             "role": target.platform_role.value, "action": action}
 
@@ -1170,7 +1171,7 @@ async def clear_audit(
     """Wipe the audit log (platform-admin only). Like clearing notifications —
     READ + this bulk delete are the only operations the audit page exposes."""
     _require_super(user)
-    deleted = (await db.execute(sa_delete(AuditLog))).rowcount or 0
+    deleted = (await db.execute(sa_delete(AuditLog))).rowcount or 0  # type: ignore[attr-defined]  # rowcount lives on CursorResult (DELETE), not the base Result stub
     await db.commit()
     return {"deleted": int(deleted)}
 

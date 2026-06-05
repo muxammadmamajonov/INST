@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import String, case, cast, func, select
@@ -67,8 +68,9 @@ async def aging(db: AsyncSession, tenant_id: UUID, *, today: date | None = None)
         .group_by(bucket)
     )).all()
 
-    buckets = {k: {"count": 0, "outstanding": ZERO}
-               for k in ("b0_30", "b31_60", "b61_90", "b90_plus")}
+    buckets: dict[str, dict[str, Any]] = {
+        k: {"count": 0, "outstanding": ZERO}
+        for k in ("b0_30", "b31_60", "b61_90", "b90_plus")}
     for key, cnt, amt in rows:
         buckets[key] = {"count": int(cnt), "outstanding": amt or ZERO}
     total_out = sum((b["outstanding"] for b in buckets.values()), ZERO)
@@ -138,17 +140,23 @@ async def staff_performance(db: AsyncSession, tenant_id: UUID) -> dict:
     )).all()
 
     # Resolve names + per-staff overrides in one pass.
-    overrides = dict((await db.execute(
-        select(TenantUser.user_id, TenantUser.commission_rate_pct)
-        .where(TenantUser.tenant_id == tenant_id)
-    )).all())
-    names = dict((await db.execute(
-        select(User.id, func.coalesce(User.first_name, User.telegram_username, cast(User.id, String)))
-        .join(TenantUser, TenantUser.user_id == User.id)
-        .where(TenantUser.tenant_id == tenant_id)
-    )).all())
+    overrides: dict[UUID, Decimal | None] = {
+        user_id: rate
+        for user_id, rate in (await db.execute(
+            select(TenantUser.user_id, TenantUser.commission_rate_pct)
+            .where(TenantUser.tenant_id == tenant_id)
+        )).all()
+    }
+    names: dict[UUID, str] = {
+        uid: name
+        for uid, name in (await db.execute(
+            select(User.id, func.coalesce(User.first_name, User.telegram_username, cast(User.id, String)))
+            .join(TenantUser, TenantUser.user_id == User.id)
+            .where(TenantUser.tenant_id == tenant_id)
+        )).all()
+    }
 
-    staff = []
+    staff: list[dict[str, Any]] = []
     for uid, cnt, volume in rows:
         rate = (overrides.get(uid) if uid else None)
         rate = rate if rate is not None else default_rate

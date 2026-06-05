@@ -28,5 +28,5 @@ def get_redis() -> Redis:
 async def close_redis() -> None:
     global _client
     if _client is not None:
-        await _client.aclose()
+        await _client.aclose()  # type: ignore[attr-defined]  # redis-py stub lacks aclose() (exists at runtime)
         _client = None
