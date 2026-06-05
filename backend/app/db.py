@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from contextvars import ContextVar
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from sqlalchemy import MetaData
+from sqlalchemy import MetaData, event, text
 from sqlalchemy.ext.asyncio import (
     AsyncAttrs,
     AsyncEngine,
@@ -13,7 +14,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Session
 
 from app.config import settings
 
@@ -90,6 +91,67 @@ async def get_db() -> AsyncIterator[AsyncSession]:
             raise
 
 
+# ── Row-level-security scope (#95) ───────────────────────────────────────────
+#
+# A tenant request runs its DB work under the RLS-subject ``muddato_app`` role
+# with ``app.tenant_id`` pinned, so the database — not just the app's WHERE
+# clauses — enforces tenant isolation. Two mechanisms keep that scope in place:
+#
+#   1. ``_apply_rls_scope`` is called by resolve_tenant once the tenant is known;
+#      it pins the scope on the *current* transaction.
+#   2. The ``after_begin`` listener re-pins it on every *subsequent* transaction
+#      (a request that commits mid-way starts a fresh transaction whose SET LOCAL
+#      state is gone — without this, late queries would lose their tenant scope).
+#
+# The contextvar carries the tenant id across both. Platform / scheduler /
+# webhook paths never call resolve_tenant, so the var stays None and their work
+# runs as ``postgres`` (which bypasses RLS) — unchanged. All of this is inert
+# unless ``settings.rls_enabled`` is on.
+
+_request_tenant_id: ContextVar[str | None] = ContextVar("rls_tenant_id", default=None)
+
+_RLS_ROLE = "muddato_app"
+
+
+def _rls_set_local_sql(tenant_id: str) -> list[tuple[str, dict[str, str]]]:
+    """The (sql, params) pairs that scope a transaction to ``tenant_id``: assume
+    the restricted role, then bind app.tenant_id via ``set_config`` (SET ... =
+    can't take a bind param; set_config can, keeping the id injection-safe)."""
+    return [
+        (f"SET LOCAL ROLE {_RLS_ROLE}", {}),
+        ("SELECT set_config('app.tenant_id', :tid, true)", {"tid": str(tenant_id)}),
+    ]
+
+
+async def _apply_rls_scope(session: AsyncSession, tenant_id: object) -> None:
+    """Pin the current request's RLS scope on ``session``'s open transaction and
+    remember it (contextvar) so after_begin can re-pin it after later commits."""
+    tid = str(tenant_id)
+    _request_tenant_id.set(tid)
+    if not settings.rls_enabled:
+        return
+    for sql, params in _rls_set_local_sql(tid):
+        await session.execute(text(sql), params)
+
+
+@event.listens_for(Session, "after_begin")
+def _rls_reapply_on_begin(session: object, transaction: object, connection: Any) -> None:
+    """Re-pin the tenant scope whenever a new transaction begins (e.g. after a
+    mid-request commit). Runs synchronously inside the async greenlet, so it can
+    emit SQL on the sync connection proxy."""
+    if not settings.rls_enabled:
+        return
+    tid = _request_tenant_id.get()
+    if not tid:
+        return
+    try:
+        UUID(tid)  # canonical-UUID guard makes the inline value injection-safe
+    except (ValueError, TypeError):
+        return
+    connection.exec_driver_sql(f"SET LOCAL ROLE {_RLS_ROLE}")
+    connection.exec_driver_sql(f"SELECT set_config('app.tenant_id', '{tid}', true)")
+
+
 def new_uuid() -> str:
     """String UUIDs to match the JSON wire format and Supabase conventions."""
     return str(uuid4())
@@ -98,6 +160,7 @@ def new_uuid() -> str:
 __all__: tuple[str, ...] = (
     "Base",
     "SessionLocal",
+    "_apply_rls_scope",
     "engine",
     "get_db",
     "new_uuid",

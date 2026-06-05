@@ -31,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
-from app.db import get_db
+from app.db import _apply_rls_scope, get_db
 from app.models import (
     Broadcast,
     CatalogModel,
@@ -110,9 +110,15 @@ async def resolve_tenant(
                 tenant_id=tenant.id, user_id=user.id, role=TenantRole.owner, is_active=True,
             )
             membership.impersonated = True  # type: ignore[attr-defined]  # transient flag, not persisted
+            # (#95) Scope DB work to the impersonated tenant under RLS too — a
+            # super-admin entering one tenant should see only that tenant's rows.
+            await _apply_rls_scope(db, tenant.id)
             return tenant, membership
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no_tenant_membership")
     tenant = (await db.execute(select(Tenant).where(Tenant.id == membership.tenant_id))).scalar_one()
+    # (#95) Pin the RLS scope for the rest of the request now that the tenant is
+    # known: every subsequent query runs as muddato_app with app.tenant_id set.
+    await _apply_rls_scope(db, tenant.id)
     return tenant, membership
 
 

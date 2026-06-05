@@ -101,6 +101,13 @@ class Settings(BaseSettings):
     # it in addition to a super-admin caller.
     cron_secret: str | None = Field(default=None)
 
+    # (#95) Row-level-security defense-in-depth. When True, a tenant request runs
+    # its DB work under a restricted, RLS-subject role (SET LOCAL ROLE muddato_app
+    # + app.tenant_id GUC — see app/db.py + migration r73). OFF by default so dev /
+    # test / a DB without the muddato_app role keep working unchanged; enabled in
+    # production via RLS_ENABLED=true once the role + policies are verified live.
+    rls_enabled: bool = Field(default=False)
+
     @field_validator("allowed_origins")
     @classmethod
     def _normalise_origins(cls, v: str) -> str:
