@@ -48,6 +48,17 @@
     "hour": "час",
     "minute": "мин"
   },
+  "time": {
+    "justNow": "только что",
+    "minutes_one": "{{count}} минута",
+    "minutes_few": "{{count}} минуты",
+    "minutes_many": "{{count}} минут",
+    "minutes_other": "{{count}} минут",
+    "hours_one": "{{count}} час",
+    "hours_few": "{{count}} часа",
+    "hours_many": "{{count}} часов",
+    "hours_other": "{{count}} часов"
+  },
   "catalogUpload": {
     "upload": "Загрузить",
     "tooLarge": "Файл больше {{mb}}MB",

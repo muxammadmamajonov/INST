@@ -41,6 +41,18 @@ export function shortDate(d: Date | string | null | undefined): string {
   return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 }
 
+/** Today's date as a `YYYY-MM-DD` string in the LOCAL timezone.
+ *  Mirrors `DatePicker`'s `toISO` (which parses/formats in local time), so a
+ *  birthdate `max={localToday()}` matches the local "today" even in the evening
+ *  in UZT (UTC+5), where `new Date().toISOString().slice(0,10)` would still
+ *  report yesterday until midnight UTC. */
+export function localToday(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function longDate(d: Date | string | null | undefined): string {
   if (!d) return '—';
   const date = typeof d === 'string' ? new Date(d) : d;
@@ -52,9 +64,11 @@ export function longDate(d: Date | string | null | undefined): string {
 export function relativeFromNow(d: Date | string): string {
   const date = typeof d === 'string' ? new Date(d) : d;
   const diff = Math.round((Date.now() - date.getTime()) / 1000);
+  // Locale-aware + pluralized via i18next ({{count}}). uz has one/other,
+  // ru declines (one/few/many) — both keyed in the `time` namespace.
   if (diff < 60) return i18n.t('time.justNow', 'hozir');
-  if (diff < 3600) return `${Math.floor(diff / 60)} min`;
-  if (diff < 86_400) return `${Math.floor(diff / 3600)} soat`;
+  if (diff < 3600) return i18n.t('time.minutes', { count: Math.floor(diff / 60), defaultValue: '{{count}} min' });
+  if (diff < 86_400) return i18n.t('time.hours', { count: Math.floor(diff / 3600), defaultValue: '{{count}} soat' });
   return shortDate(date);
 }
 

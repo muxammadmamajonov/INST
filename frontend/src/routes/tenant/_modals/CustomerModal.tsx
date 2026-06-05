@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/Switch';
 import { Button } from '@/components/ui/Button';
 import { PhoneInput, PassportInput, MoneyInput, joinPassport } from '@/components/ui/FormFields';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { localToday } from '@/lib/format';
 import { phoneOrEmpty } from '@/lib/phone';
 import { RiskBadge } from '@/components/RiskBadge';
 import { api } from '@/lib/api';
@@ -169,7 +170,7 @@ export function CustomerModal({ open, onClose, existing }: Props) {
           )}
         </Field>
         <Field label={t('customers.birthdate')}>
-          <DatePicker value={form.birthdate ?? ''} max={new Date().toISOString().slice(0, 10)}
+          <DatePicker value={form.birthdate ?? ''} max={localToday()}
                       onChange={(iso) => setF('birthdate', iso)} />
         </Field>
 

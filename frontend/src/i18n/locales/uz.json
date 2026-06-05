@@ -1,6 +1,10 @@
 {
   "common": {
     "appKicker": "MUDDATO · BO'LIB TO'LASH CRM",
+    "loadFailed": "Ma'lumot olinmadi.",
+    "emptyTitle": "Hozircha bo'sh",
+    "emptyBody": "Birinchi yozuv kelganda shu yerda paydo bo'ladi.",
+    "noResults": "Topilmadi",
     "search": "Qidirish…",
     "help": "Yordam",
     "export": "Eksport",
@@ -44,6 +48,13 @@
     "open": "Ochish",
     "sort": "Saralash"
   },
+  "time": {
+    "justNow": "hozir",
+    "minutes_one": "{{count}} daqiqa",
+    "minutes_other": "{{count}} daqiqa",
+    "hours_one": "{{count}} soat",
+    "hours_other": "{{count}} soat"
+  },
   "catalogUpload": {
     "upload": "Yuklash",
     "tooLarge": "Fayl {{mb}}MB dan katta",
@@ -72,11 +83,7 @@
     "helpPrompt": "Yordam kerakmi?",
     "welcomeTitle": "Xush kelibsiz!",
     "redirecting": "Panelingizga yo'naltirilmoqda…",
-    "retry": "Qaytadan urinish",
-    "loadFailed": "Ma'lumot olinmadi.",
-    "emptyTitle": "Hozircha bo'sh",
-    "emptyBody": "Birinchi yozuv kelganda shu yerda paydo bo'ladi.",
-    "noResults": "Topilmadi"
+    "retry": "Qaytadan urinish"
   },
   "home": {
     "welcome": "Muddato",
@@ -366,6 +373,7 @@
     "cta": "Import",
     "title": "Excel / CSV import",
     "subtitle": ".xlsx yoki .csv yuklang — ustunlarni moslang — saqlang.",
+    "bestOnDesktop": "Import kompyuterda qulayroq — fayl yuklash va ustunlarni moslash uchun.",
     "dropHint": "Faylni tanlash uchun bosing",
     "skipColumn": "— tanlanmagan —",
     "foundRows": "{{count}} ta qator topildi",
@@ -484,6 +492,7 @@
   },
   "reports": {
     "kicker": "BUSINESS · HISOBOTLAR",
+    "bestOnDesktop": "Hisobotlar kompyuterda qulayroq — keng jadvallar va eksport uchun.",
     "subtitle": "Biznesingizning to'liq moliyaviy ko'rinishi — eksport qiling, tahlil qiling.",
     "from": "Boshlanish",
     "to": "Tugash",

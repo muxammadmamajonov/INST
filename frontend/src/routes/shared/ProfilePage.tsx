@@ -12,6 +12,7 @@ import { Field, inputCls } from '@/components/ui/Modal';
 import { PhoneInput, EmailInput } from '@/components/ui/FormFields';
 import { Select } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { localToday } from '@/lib/format';
 import { toast } from '@/lib/feedback';
 import { useSession } from '@/store/session';
 import type { MeResponse } from '@/types';
@@ -153,7 +154,7 @@ function DetailsView({ form, setForm, onSave, saving, saved, t }: {
           <EmailInput value={form.email} onChange={(v) => setForm((f) => ({ ...f, email: v }))} />
         </Field>
         <Field label={t('profile.birthdate', 'Tug‘ilgan sana')}>
-          <DatePicker value={form.birthdate} max={new Date().toISOString().slice(0, 10)}
+          <DatePicker value={form.birthdate} max={localToday()}
                       onChange={(iso) => setForm((f) => ({ ...f, birthdate: iso }))} />
         </Field>
         <Field label={t('profile.gender', 'Jins')}>
