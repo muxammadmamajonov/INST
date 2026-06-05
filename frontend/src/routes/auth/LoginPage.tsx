@@ -10,6 +10,7 @@ import {
 } from '@/lib/telegram';
 import { loginViaWebAppInitData } from '@/hooks/useMe';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
 
 /**
  * Login page — two flows:
@@ -85,8 +86,7 @@ export default function LoginPage() {
       );
       window.location.href = data.authorize_url;
     } catch (err) {
-      const e = err as { response?: { data?: { detail?: string } }; message?: string };
-      setError(e.response?.data?.detail ?? e.message ?? t('auth.errSign'));
+      setError(apiErrorMessage(err));
       setBusy(false);
       startingRef.current = false; // allow retry after a real failure
     }

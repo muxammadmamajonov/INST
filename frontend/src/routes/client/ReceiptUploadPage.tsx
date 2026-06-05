@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -6,8 +6,11 @@ import {
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
 import { money } from '@/lib/format';
 import { formatMoney, MONEY_MAX } from '@/components/ui/FormFields';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
+import { downscaleImage, isAllowedImage, IMAGE_MAX_BYTES, IMAGE_MAX_MB } from '@/lib/image';
 
 /** /me/installments/:id/receipt
  *
@@ -27,45 +30,62 @@ export default function ClientReceiptUploadPage() {
   const [amount, setAmount] = useState<string>(params.get('amount') ?? '');
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const { pending: uploading, run: runUpload } = useSubmitGuard();
+  const [preparing, setPreparing] = useState(false);
   const [done, setDone] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const onFile = (f: File | null) => {
+  // Revoke the last object URL when it's replaced or on unmount — the preview
+  // blob otherwise leaks for the page's lifetime.
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+
+  // PDFs are a valid receipt here in addition to raster images.
+  const isAcceptedReceipt = (f: File) => isAllowedImage(f) || f.type === 'application/pdf';
+
+  const onFile = async (f: File | null) => {
     setErr(null);
     if (!f) { setFile(null); setPreviewUrl(null); return; }
-    if (f.size > 6 * 1024 * 1024) {
-      setErr(t('client.receiptTooLarge', 'Rasm 6 MB dan kichik bo\'lishi kerak'));
-      return;
-    }
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'].includes(f.type)) {
+    // Validate MIME by type (not just the picker's accept attr).
+    if (!isAcceptedReceipt(f)) {
       setErr(t('client.receiptNotImage', 'Faqat rasm yuborish mumkin'));
       return;
     }
-    setFile(f);
-    setPreviewUrl(URL.createObjectURL(f));
+    // Downscale large phone photos client-side before enforcing the cap, so an
+    // 8–12 MB camera JPEG sails through; PDFs/HEIC pass through untouched.
+    setPreparing(true);
+    let prepared = f;
+    try {
+      prepared = await downscaleImage(f);
+    } finally {
+      setPreparing(false);
+    }
+    if (prepared.size > IMAGE_MAX_BYTES) {
+      setErr(t('client.receiptTooLarge', { mb: IMAGE_MAX_MB, defaultValue: `Rasm ${IMAGE_MAX_MB} MB dan kichik bo'lishi kerak` }));
+      return;
+    }
+    setFile(prepared);
+    setPreviewUrl(URL.createObjectURL(prepared));
   };
 
-  const submit = async () => {
+  const submit = () => {
     if (!file || !id || !amount) return;
-    setUploading(true);
     setErr(null);
-    try {
-      const fd = new FormData();
-      fd.append('installment_id', id);
-      fd.append('amount', amount);
-      fd.append('file', file);
-      await api.post('/me/payments/upload-receipt', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      setDone(true);
-    } catch (e) {
-      const ex = e as { response?: { data?: { detail?: string } }; message?: string };
-      setErr(ex.response?.data?.detail ?? ex.message ?? 'failed');
-    } finally {
-      setUploading(false);
-    }
+    // Synchronous one-shot guard — a double-tap can't upload two receipts.
+    void runUpload(async () => {
+      try {
+        const fd = new FormData();
+        fd.append('installment_id', id);
+        fd.append('amount', amount);
+        fd.append('file', file);
+        await api.post('/me/payments/upload-receipt', fd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        setDone(true);
+      } catch (e) {
+        setErr(apiErrorMessage(e));
+      }
+    });
   };
 
   if (done) {
@@ -140,17 +160,18 @@ export default function ClientReceiptUploadPage() {
           <input
             ref={inputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
             onChange={(e) => onFile(e.target.files?.[0] ?? null)}
             className="hidden"
           />
           <button
             onClick={() => inputRef.current?.click()}
-            className="flex w-full flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line bg-surface px-4 py-12 text-sm"
+            disabled={preparing}
+            className="flex w-full flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line bg-surface px-4 py-12 text-sm disabled:opacity-60"
           >
-            <Camera size={28} className="text-accent" />
-            <span className="font-medium">{t('client.tapToCapture', 'Chek rasmini olish')}</span>
-            <span className="text-[11px] text-muted">JPEG / PNG / PDF · max 6 MB</span>
+            {preparing ? <Loader2 size={28} className="animate-spin text-accent" /> : <Camera size={28} className="text-accent" />}
+            <span className="font-medium">{preparing ? t('client.receiptPreparing', 'Tayyorlanmoqda…') : t('client.tapToCapture', 'Chek rasmini olish')}</span>
+            <span className="text-[11px] text-muted">JPEG / PNG / PDF · max {IMAGE_MAX_MB} MB</span>
           </button>
         </div>
       ) : (
@@ -179,7 +200,7 @@ export default function ClientReceiptUploadPage() {
       )}
 
       <button
-        disabled={!file || !amount || Number(amount) <= 0 || uploading}
+        disabled={!file || !amount || Number(amount) <= 0 || uploading || preparing}
         onClick={submit}
         className="mt-6 flex w-full items-center justify-center gap-2 rounded-pill bg-ink px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
       >

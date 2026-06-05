@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Clock } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { inputCls } from './Modal';
@@ -16,6 +17,7 @@ export function TimePicker({
   id?: string;
   placeholder?: string;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -56,7 +58,7 @@ export function TimePicker({
       {open && (
         <div className="absolute left-0 z-40 mt-2 flex w-40 gap-1 rounded-card border border-line bg-surface p-2 shadow-pop">
           <div className="max-h-52 flex-1 overflow-y-auto">
-            <div className="mb-1 text-center text-[10px] uppercase tracking-wider text-muted">soat</div>
+            <div className="mb-1 text-center text-[10px] uppercase tracking-wider text-muted">{t('common.hour', 'soat')}</div>
             {hours.map((h) => (
               <button key={h} type="button"
                       onClick={() => setPart(h, minute)}
@@ -66,7 +68,7 @@ export function TimePicker({
             ))}
           </div>
           <div className="max-h-52 flex-1 overflow-y-auto">
-            <div className="mb-1 text-center text-[10px] uppercase tracking-wider text-muted">daqiqa</div>
+            <div className="mb-1 text-center text-[10px] uppercase tracking-wider text-muted">{t('common.minute', 'daqiqa')}</div>
             {minutes.map((m) => (
               <button key={m} type="button"
                       onClick={() => setPart(hour, m)}

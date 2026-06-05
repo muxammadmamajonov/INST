@@ -15,7 +15,9 @@ import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { confirmDialog, toast } from '@/lib/feedback';
 import { useTenantPayments, type PaymentRow } from '@/lib/queries';
 import { useApprovePayment, useRejectPayment } from '@/lib/mutations';
+import { apiErrorMessage } from '@/lib/errors';
 import { money, shortDate } from '@/lib/format';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 import { EmptyCard } from './CustomersPage';
 
 type StatusFilter = '' | 'pending' | 'approved' | 'rejected' | 'refunded';
@@ -34,6 +36,10 @@ export default function TenantPaymentsPage() {
 
   const approve = useApprovePayment();
   const reject = useRejectPayment();
+  // Synchronous one-shot guard so a double-tap on Approve/Reject can't fire two
+  // mutations before react-query's isPending flips (it only flips post-async).
+  const approveGuard = useSubmitGuard();
+  const rejectGuard = useSubmitGuard();
 
   const rows = useMemo(
     () => allRows
@@ -44,26 +50,22 @@ export default function TenantPaymentsPage() {
   const pendingCount = useMemo(() => allRows.filter((p) => p.status === 'pending').length, [allRows]);
   const activeFilters = (statusFilter ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
 
-  const onApprove = async (p: PaymentRow) => {
+  const onApprove = (p: PaymentRow) => approveGuard.run(async () => {
     try { await approve.mutateAsync(p.id); setDetail(null); toast.success(t('tenantPayments.approved', { defaultValue: "To'lov tasdiqlandi" })); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
-    }
-  };
+    catch (ex) { toast.error(apiErrorMessage(ex)); }
+  });
   const onReject = async (p: PaymentRow) => {
     if (!(await confirmDialog({
       message: t('tenantPayments.rejectConfirm', { name: p.customer_name ?? '', amount: money(p.amount), defaultValue: "Bu to'lovni rad etasizmi?" }),
       danger: true, confirmLabel: t('tenantPayments.reject', { defaultValue: 'Rad etish' }),
     }))) return;
-    try { await reject.mutateAsync(p.id); setDetail(null); }
-    catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      toast.error(e.response?.data?.detail ?? t('common.errorLoading'));
-    }
+    await rejectGuard.run(async () => {
+      try { await reject.mutateAsync(p.id); setDetail(null); }
+      catch (ex) { toast.error(apiErrorMessage(ex)); }
+    });
   };
 
-  const [bulkBusy, setBulkBusy] = useState(false);
+  const { pending: bulkBusy, run: runBulk } = useSubmitGuard();
   const onApproveAll = async () => {
     const pend = allRows.filter((p) => p.status === 'pending');
     if (pend.length === 0) return;
@@ -71,13 +73,13 @@ export default function TenantPaymentsPage() {
       message: t('tenantPayments.approveAllConfirm', { count: pend.length, defaultValue: `{{count}} ta to'lovni tasdiqlaysizmi?` }),
       confirmLabel: t('tenantPayments.approve', { defaultValue: 'Tasdiqlash' }),
     }))) return;
-    setBulkBusy(true);
-    let ok = 0;
-    for (const p of pend) {
-      try { await approve.mutateAsync(p.id); ok += 1; } catch { /* keep going */ }
-    }
-    setBulkBusy(false);
-    toast.success(t('tenantPayments.approvedN', { count: ok, defaultValue: `{{count}} ta tasdiqlandi` }));
+    await runBulk(async () => {
+      let ok = 0;
+      for (const p of pend) {
+        try { await approve.mutateAsync(p.id); ok += 1; } catch { /* keep going */ }
+      }
+      toast.success(t('tenantPayments.approvedN', { count: ok, defaultValue: `{{count}} ta tasdiqlandi` }));
+    });
   };
 
   const subtitle = t('tenantPayments.subtitle', { count: query.data?.total ?? 0, defaultValue: "{{count}} ta to'lov" });
@@ -151,11 +153,11 @@ export default function TenantPaymentsPage() {
         subtitle={detail ? <StatusBadge status={detail.status} /> : undefined}
         actions={detail?.status === 'pending' ? (
           <>
-            <Button variant="outline" size="md" onClick={() => onReject(detail)} loading={reject.isPending}
+            <Button variant="outline" size="md" onClick={() => onReject(detail)} loading={reject.isPending || rejectGuard.pending}
               className="border-danger/40 text-danger hover:bg-[color:var(--c-danger-soft)]">
               <X size={15} /> {t('tenantPayments.reject', { defaultValue: 'Rad etish' })}
             </Button>
-            <Button variant="primary" size="md" onClick={() => onApprove(detail)} loading={approve.isPending}>
+            <Button variant="primary" size="md" onClick={() => onApprove(detail)} loading={approve.isPending || approveGuard.pending}>
               <Check size={15} /> {t('tenantPayments.approve', { defaultValue: 'Tasdiqlash' })}
             </Button>
           </>

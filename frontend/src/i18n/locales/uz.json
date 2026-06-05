@@ -38,12 +38,16 @@
     "back": "Orqaga",
     "reset": "Tozalash",
     "add": "Qo'shish",
+    "selected": "{{count}} tanlangan",
+    "hour": "soat",
+    "minute": "daqiqa",
     "open": "Ochish",
     "sort": "Saralash"
   },
   "catalogUpload": {
     "upload": "Yuklash",
-    "tooLarge": "Fayl 5MB dan katta",
+    "tooLarge": "Fayl {{mb}}MB dan katta",
+    "notImage": "Faqat rasm fayli (PNG/JPEG/WebP/SVG/GIF)",
     "notConfigured": "Yuklash sozlanmagan — havolani qo'ying"
   },
   "auth": {
@@ -122,7 +126,10 @@
     "noPaymentNow": "Hozir to'lov yo'q",
     "sendReceipt": "Chek yuborish",
     "myInstallments": "MENING BO'LIB TO'LASHLARIM",
-    "noInstallmentsYet": "Hozircha bo'lib to'lash yo'q."
+    "noInstallmentsYet": "Hozircha bo'lib to'lash yo'q.",
+    "receiptTooLarge": "Rasm {{mb}} MB dan kichik bo'lishi kerak",
+    "receiptNotImage": "Faqat rasm yoki PDF yuborish mumkin",
+    "receiptPreparing": "Tayyorlanmoqda…"
   },
   "customers": {
     "channelsTitle": "Aloqa kanallari",
@@ -1039,7 +1046,8 @@
     "no_tenant_membership": "Ruxsat yo'q",
     "bad_mapping": "Ustunlar noto'g'ri moslangan",
     "only_draft_installment_can_be_deleted": "Faqat qoralama shartnomani o'chirish mumkin — faol/yopilganlarni bekor qiling",
-    "contract_number_conflict": "Shartnoma raqamida to'qnashuv — qaytadan urinib ko'ring"
+    "contract_number_conflict": "Shartnoma raqamida to'qnashuv — qaytadan urinib ko'ring",
+    "connection": "Internet aloqasi yo'q yoki sekin — qayta urinib ko'ring"
   },
   "filters": {
     "byTime": "Vaqt bo'yicha",

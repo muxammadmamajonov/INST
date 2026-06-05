@@ -4,7 +4,9 @@ import { ImagePlus, Loader2, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { inputCls } from './Modal';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
 import { toast } from '@/lib/feedback';
+import { downscaleImage, isAllowedImage, IMAGE_MAX_BYTES, IMAGE_MAX_MB } from '@/lib/image';
 
 /** URL input + "Upload" button. Upload posts the file to the backend, which
  *  stores it on archive.org and returns a permanent public URL. You can also
@@ -26,24 +28,39 @@ export function ImageUploadField({
 
   const pick = () => fileRef.current?.click();
 
+  // MIME allowlist mirrors the `accept` attribute below — SVG/GIF are valid for
+  // brand/product art (passed through), raster photos are downscaled first.
+  const ALLOWED = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml', 'image/gif'];
+
   const onFile = async (f: File | undefined) => {
     if (!f) return;
-    if (f.size > 5 * 1024 * 1024) { toast.error(t('catalogUpload.tooLarge', '5MB dan katta')); return; }
+    // Validate by MIME type — not just the picker's `accept` (a renamed
+    // non-image otherwise slips through). The backend re-validates by magic bytes.
+    if (!ALLOWED.includes(f.type)) {
+      toast.error(t('catalogUpload.notImage', 'Faqat rasm fayli (PNG/JPEG/WebP/SVG/GIF)'));
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
     setBusy(true);
     try {
+      // Downscale large photos client-side; SVG/GIF/small files pass through.
+      const prepared = isAllowedImage(f) ? await downscaleImage(f) : f;
+      if (prepared.size > IMAGE_MAX_BYTES) {
+        toast.error(t('catalogUpload.tooLarge', { mb: IMAGE_MAX_MB, defaultValue: `${IMAGE_MAX_MB}MB dan katta` }));
+        return;
+      }
       const fd = new FormData();
-      fd.append('file', f);
+      fd.append('file', prepared);
       const res = await api.post<{ url: string }>(endpoint, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       onChange(res.data.url);
     } catch (ex) {
-      const e = ex as { response?: { status?: number; data?: { detail?: string } } };
-      const d = e.response?.data?.detail;
+      const d = (ex as { response?: { data?: { detail?: string } } }).response?.data?.detail;
       toast.error(
         d === 'media_upload_not_configured'
           ? t('catalogUpload.notConfigured', 'Yuklash sozlanmagan — havolani qo‘ying')
-          : d ?? t('common.errorLoading'),
+          : apiErrorMessage(ex),
       );
     } finally {
       setBusy(false);

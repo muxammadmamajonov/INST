@@ -20,8 +20,10 @@ import { DetailModal, DefList, DefRow } from '@/components/ui/DetailModal';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { useTenantPayments, useTenantInstallments, type PaymentRow } from '@/lib/queries';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
 import { toast } from '@/lib/feedback';
 import { money, shortDate } from '@/lib/format';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 
 const METHODS = ['cash', 'card', 'click', 'payme', 'transfer'] as const;
 type StatusFilter = '' | 'pending' | 'approved' | 'rejected' | 'refunded';
@@ -144,7 +146,7 @@ function RecordPaymentModal({ open, onClose }: { open: boolean; onClose: () => v
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<(typeof METHODS)[number]>('cash');
   const [receipt, setReceipt] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { pending: busy, run: runSubmit } = useSubmitGuard();
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -157,22 +159,24 @@ function RecordPaymentModal({ open, onClose }: { open: boolean; onClose: () => v
     if (sel && !amount) setAmount(String(sel.monthly_amount ?? ''));
   }, [insId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const submit = async () => {
+  const submit = () => {
     if (!insId || !amount) { setErr(t('staffPayments.needFields', "Shartnoma va summani tanlang.")); return; }
-    setBusy(true); setErr(null);
-    try {
-      await api.post('/tenant/payments', {
-        installment_id: insId, amount: Number(amount), method,
-        receipt_image_url: receipt.trim() || null,
-      });
-      await qc.invalidateQueries({ queryKey: ['tenant', 'payments'] });
-      await qc.invalidateQueries({ queryKey: ['tenant', 'installments'] });
-      toast.success(t('staffPayments.recorded', "To'lov qabul qilindi — tasdiqlash kutilmoqda."));
-      onClose();
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } } };
-      setErr(e.response?.data?.detail ?? t('common.errorLoading'));
-    } finally { setBusy(false); }
+    setErr(null);
+    // Synchronous one-shot guard — a double-tap can't record two payments.
+    void runSubmit(async () => {
+      try {
+        await api.post('/tenant/payments', {
+          installment_id: insId, amount: Number(amount), method,
+          receipt_image_url: receipt.trim() || null,
+        });
+        await qc.invalidateQueries({ queryKey: ['tenant', 'payments'] });
+        await qc.invalidateQueries({ queryKey: ['tenant', 'installments'] });
+        toast.success(t('staffPayments.recorded', "To'lov qabul qilindi — tasdiqlash kutilmoqda."));
+        onClose();
+      } catch (ex) {
+        setErr(apiErrorMessage(ex));
+      }
+    });
   };
 
   return (

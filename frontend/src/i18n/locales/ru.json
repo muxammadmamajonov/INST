@@ -43,11 +43,15 @@
     "back": "Назад",
     "reset": "Сбросить",
     "add": "Добавить",
-    "sort": "Сортировка"
+    "sort": "Сортировка",
+    "selected": "Выбрано: {{count}}",
+    "hour": "час",
+    "minute": "мин"
   },
   "catalogUpload": {
     "upload": "Загрузить",
-    "tooLarge": "Файл больше 5MB",
+    "tooLarge": "Файл больше {{mb}}MB",
+    "notImage": "Только изображение (PNG/JPEG/WebP/SVG/GIF)",
     "notConfigured": "Загрузка не настроена — вставьте ссылку"
   },
   "auth": {
@@ -122,7 +126,10 @@
     "noPaymentNow": "Сейчас платежей нет",
     "sendReceipt": "Отправить чек",
     "myInstallments": "МОИ РАССРОЧКИ",
-    "noInstallmentsYet": "Пока рассрочек нет."
+    "noInstallmentsYet": "Пока рассрочек нет.",
+    "receiptTooLarge": "Изображение должно быть меньше {{mb}} МБ",
+    "receiptNotImage": "Можно отправить только изображение или PDF",
+    "receiptPreparing": "Подготовка…"
   },
   "products": {
     "create": "Новый товар",
@@ -1041,7 +1048,8 @@
     "no_tenant_membership": "Нет доступа",
     "bad_mapping": "Колонки сопоставлены неверно",
     "only_draft_installment_can_be_deleted": "Удалить можно только черновик — активные/закрытые отмените",
-    "contract_number_conflict": "Конфликт номера договора — попробуйте ещё раз"
+    "contract_number_conflict": "Конфликт номера договора — попробуйте ещё раз",
+    "connection": "Нет связи или медленный интернет — попробуйте ещё раз"
   },
   "filters": {
     "byTime": "По времени",
