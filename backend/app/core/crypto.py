@@ -61,13 +61,16 @@ class EncryptedStr(TypeDecorator):
     plaintext through unchanged (so rows written before this type still read,
     and the one-time backfill can run lazily), and a token that fails to decrypt
     comes back as ``None`` (fail-closed) rather than leaking ciphertext into a
-    response. Backed by String(255): a Fernet token for a short identifier is
-    ~120 chars, so the historical String(8..32) widths are widened by migration
-    r69piienc.
+    response. ``EncryptedStr(n)`` backs onto ``String(n)`` (default 255 — a
+    Fernet token for a short identifier is ~120 chars); pick a width that fits
+    the ciphertext of the longest plaintext stored (e.g. 500 for a bot token).
     """
 
-    impl = String(255)
+    impl = String
     cache_ok = True
+
+    def __init__(self, length: int = 255, **kw: object) -> None:
+        super().__init__(length=length, **kw)
 
     def process_bind_param(self, value: str | None, dialect: object) -> str | None:
         return None if value is None else encrypt_secret(str(value))

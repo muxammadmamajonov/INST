@@ -390,7 +390,7 @@ async def activate_tenant_bot(
     # 3) Persist
     s = await _get_or_create_settings(db, tenant)
     s.bot_mode = "tenant"
-    s.bot_token_ciphertext = body.bot_token   # TODO: encrypt at rest with Fernet
+    s.bot_token_ciphertext = body.bot_token   # encrypted at rest by EncryptedStr (#83)
     s.bot_username = bot_username
     s.bot_activated_at = datetime.now(UTC)
 

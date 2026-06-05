@@ -1,4 +1,6 @@
-"""One-time, idempotent backfill: encrypt KYC government-ID PII already at rest (#72).
+"""One-time, idempotent backfill: encrypt secrets already at rest (#72 + #83).
+
+Covers KYC government-ID PII (customers/guarantors) and tenant bot tokens.
 
 Migration r69piienc widens the passport_*/jshshir columns, and the EncryptedStr
 ORM type encrypts every NEW write. Run this once after deploying to encrypt the
@@ -25,6 +27,7 @@ from app.core.crypto import encrypt_secret, is_encrypted
 _TARGETS = {
     "customers": ("passport_id", "passport_series", "passport_number", "jshshir"),
     "guarantors": ("passport_series", "passport_number", "jshshir"),
+    "tenant_settings": ("bot_token_ciphertext",),  # (#83) tenant bot tokens
 }
 
 
