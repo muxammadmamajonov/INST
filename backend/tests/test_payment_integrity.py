@@ -1,0 +1,248 @@
+"""Money-correctness + webhook idempotency over a REAL Postgres (integration).
+
+The unit tier already covers the pure logic (test_installment_state: apply_payment
+math; test_payment_webhooks: signing/parsing/cross-tenant). These prove the parts
+the unit tests *can't*: that the database itself enforces the money invariants and
+that the real Payme handlers are idempotent end-to-end against a live DB.
+
+  Money correctness (#69):
+    * Numeric(14,2) round-trips an accumulated balance with NO float drift.
+    * the amounts_nonneg / down_le_total CHECK constraints actually reject bad
+      writes (an app bug can't persist an impossible balance).
+    * the tenant ledger (TenantBalanceTxn) stores Decimal exactly.
+
+  Webhook auth + idempotency (#84 / Payme handshake):
+    * the keyed blind-index lookup authenticates only the correct secret.
+    * CreateTransaction is idempotent on external_ref (one Payment per tx id).
+    * PerformTransaction applies the payment exactly ONCE — a Payme retry can't
+      double-credit the installment.
+    * CancelTransaction reverses a completed payment.
+
+Skips without a reachable test Postgres (the CI `integration` job provides one;
+locally, export TEST_DATABASE_URL). Uses the `migrated_db` fixture (real schema +
+CHECK constraints), seeding via the ORM.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.models.enums import InstallmentStatus
+
+NOW = datetime(2026, 6, 6, 12, 0, 0)
+
+
+async def _seed_installment(
+    engine, *, principal="1200000", monthly="100000", months=12,
+    paid="0", total=None, down="0",
+) -> tuple[str, str, str]:
+    """A tenant + customer + one active installment. Returns (tenant, customer, inst) ids."""
+    from app.models import Customer, Installment, Tenant
+
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+    async with Session() as s:
+        t = Tenant(slug="pay-t", name="Pay T")
+        s.add(t)
+        await s.flush()
+        c = Customer(tenant_id=t.id, full_name="Payer One", phone="+998900000099")
+        s.add(c)
+        await s.flush()
+        inst = Installment(
+            tenant_id=t.id, customer_id=c.id,
+            total_amount=Decimal(total or principal), principal=Decimal(principal),
+            down_payment=Decimal(down), months=months, monthly_amount=Decimal(monthly),
+            paid_amount=Decimal(paid), start_date=date(2026, 1, 1),
+            status=InstallmentStatus.active,
+        )
+        s.add(inst)
+        await s.commit()
+        return str(t.id), str(c.id), str(inst.id)
+
+
+# ── money correctness (DB layer) ─────────────────────────────────────────────
+
+async def test_paid_amount_roundtrips_exactly_through_numeric(migrated_db) -> None:
+    """A sequence of awkward partial payments accumulates to an EXACT 2dp value
+    and round-trips through Numeric(14,2) as a Decimal — no binary-float drift."""
+    from app.models import Installment
+    from app.services.installments import apply_payment
+
+    _, _, inst_id = await _seed_installment(migrated_db, principal="1000000", monthly="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    # 0.10 + 0.20 + 33333.33 + 66666.37 = 100000.00 exactly (float would drift on 0.1+0.2)
+    parts = [Decimal("0.10"), Decimal("0.20"), Decimal("33333.33"), Decimal("66666.37")]
+    async with Session() as s:
+        inst = await s.get(Installment, inst_id)
+        for p in parts:
+            apply_payment(inst, p, now=NOW)
+        await s.commit()
+    async with Session() as s:  # reload from a fresh session → truly from the DB
+        inst = await s.get(Installment, inst_id)
+        assert isinstance(inst.paid_amount, Decimal)
+        assert inst.paid_amount == Decimal("100000.00")
+        assert inst.paid_amount == sum(parts)  # exact, not 99999.99999…
+
+
+async def test_check_constraint_rejects_negative_paid_amount(migrated_db) -> None:
+    from app.models import Installment
+
+    _, _, inst_id = await _seed_installment(migrated_db)
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    with pytest.raises(IntegrityError):
+        async with Session() as s:
+            inst = await s.get(Installment, inst_id)
+            inst.paid_amount = Decimal("-1")  # amounts_nonneg must reject this
+            await s.commit()
+
+
+async def test_check_constraint_rejects_down_payment_over_total(migrated_db) -> None:
+    from app.models import Installment
+
+    _, _, inst_id = await _seed_installment(migrated_db, total="1000000", principal="1000000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    with pytest.raises(IntegrityError):
+        async with Session() as s:
+            inst = await s.get(Installment, inst_id)
+            inst.down_payment = Decimal("2000000")  # down_le_total must reject this
+            await s.commit()
+
+
+async def test_tenant_balance_txn_stores_decimal_exactly(migrated_db) -> None:
+    from app.models import Tenant, TenantBalanceTxn
+
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        t = Tenant(slug="led-t", name="Ledger T")
+        s.add(t)
+        await s.flush()
+        s.add(TenantBalanceTxn(
+            tenant_id=t.id, amount=Decimal("123456.78"), kind="topup",
+            balance_after=Decimal("123456.78"),
+        ))
+        await s.commit()
+        tid = str(t.id)
+    async with Session() as s:
+        txn = (await s.execute(
+            select(TenantBalanceTxn).where(TenantBalanceTxn.tenant_id == tid)
+        )).scalar_one()
+        assert isinstance(txn.amount, Decimal)
+        assert txn.amount == Decimal("123456.78")
+
+
+# ── Payme webhook auth + idempotency (real handlers, real DB) ────────────────
+
+async def _seed_payme(engine, *, secret="payme-secret-xyz", principal="1000000", monthly="100000"):
+    from app.core.crypto import blind_index, encrypt_secret
+    from app.models import Customer, Installment, Tenant, TenantSettings
+
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+    async with Session() as s:
+        t = Tenant(slug="pm-t", name="PM T")
+        s.add(t)
+        await s.flush()
+        c = Customer(tenant_id=t.id, full_name="PM Payer", phone="+998900000088")
+        s.add(c)
+        await s.flush()
+        inst = Installment(
+            tenant_id=t.id, customer_id=c.id, total_amount=Decimal(principal),
+            principal=Decimal(principal), months=10, monthly_amount=Decimal(monthly),
+            start_date=date(2026, 1, 1), status=InstallmentStatus.active,
+        )
+        s.add(inst)
+        s.add(TenantSettings(
+            tenant_id=t.id,
+            payme_secret_key=encrypt_secret(secret),
+            payme_secret_bidx=blind_index(secret, context="payme_secret"),
+        ))
+        await s.commit()
+        return str(t.id), str(inst.id)
+
+
+async def test_payme_auth_matches_only_the_correct_secret(migrated_db) -> None:
+    from app.api.webhooks.payme import _tenant_settings_by_payme_secret
+
+    tenant_id, _ = await _seed_payme(migrated_db, secret="right-secret")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        ok = await _tenant_settings_by_payme_secret(s, "right-secret")
+        bad = await _tenant_settings_by_payme_secret(s, "wrong-secret")
+        assert ok is not None and str(ok.tenant_id) == tenant_id
+        assert bad is None  # blind-index miss + constant-time compare → no auth
+
+
+async def test_payme_create_transaction_is_idempotent_on_external_ref(migrated_db) -> None:
+    from app.api.webhooks.payme import _create_transaction
+    from app.models import Payment
+
+    _, inst_id = await _seed_payme(migrated_db)
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    params = {"account": {"installment_id": inst_id}, "id": "tx-001", "amount": 100000_00, "time": 1}
+    async with Session() as s:
+        ts = await _load_ts(s)
+        r1 = await _create_transaction(s, ts, 1, params)
+        r2 = await _create_transaction(s, ts, 1, params)  # Payme retry, same tx id
+        # Same transaction returned both times…
+        assert r1["result"]["transaction"] == r2["result"]["transaction"]
+        # …and exactly one Payment row exists for that external_ref.
+        n = (await s.execute(
+            select(func.count(Payment.id)).where(Payment.external_ref == "tx-001")
+        )).scalar_one()
+        assert n == 1
+
+
+async def test_payme_perform_applies_payment_exactly_once(migrated_db) -> None:
+    """The core anti-double-credit guarantee: a repeated PerformTransaction (a Payme
+    retry) must not apply the amount twice to the installment balance."""
+    from app.api.webhooks.payme import _create_transaction, _perform_transaction
+    from app.models import Installment
+
+    _, inst_id = await _seed_payme(migrated_db, principal="1000000", monthly="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    create = {"account": {"installment_id": inst_id}, "id": "tx-perf", "amount": 100000_00, "time": 1}
+    async with Session() as s:
+        ts = await _load_ts(s)
+        await _create_transaction(s, ts, 1, create)
+        r1 = await _perform_transaction(s, ts, 1, {"id": "tx-perf"})
+        r2 = await _perform_transaction(s, ts, 1, {"id": "tx-perf"})  # retry
+        assert r1["result"]["state"] == 2  # STATE_COMPLETED
+        assert r2["result"]["perform_time"] == r1["result"]["perform_time"]  # idempotent echo
+    async with Session() as s:
+        inst = await s.get(Installment, inst_id)
+        assert inst.paid_amount == Decimal("100000")  # applied ONCE, not 200000
+
+
+async def test_payme_cancel_reverses_a_completed_payment(migrated_db) -> None:
+    from app.api.webhooks.payme import (
+        _cancel_transaction,
+        _create_transaction,
+        _perform_transaction,
+    )
+    from app.models import Installment
+
+    _, inst_id = await _seed_payme(migrated_db, principal="1000000", monthly="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    create = {"account": {"installment_id": inst_id}, "id": "tx-cxl", "amount": 100000_00, "time": 1}
+    async with Session() as s:
+        ts = await _load_ts(s)
+        await _create_transaction(s, ts, 1, create)
+        await _perform_transaction(s, ts, 1, {"id": "tx-cxl"})
+    async with Session() as s:
+        inst = await s.get(Installment, inst_id)
+        assert inst.paid_amount == Decimal("100000")
+    async with Session() as s:
+        ts = await _load_ts(s)
+        await _cancel_transaction(s, ts, 1, {"id": "tx-cxl", "reason": 1})
+    async with Session() as s:
+        inst = await s.get(Installment, inst_id)
+        assert inst.paid_amount == Decimal("0")  # credit reversed
+
+
+async def _load_ts(session):
+    from app.models import TenantSettings
+
+    return (await session.execute(select(TenantSettings).limit(1))).scalar_one()
