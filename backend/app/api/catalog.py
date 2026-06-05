@@ -78,7 +78,9 @@ async def upload_image(
 ) -> dict:
     """Platform admin — store a brand logo / category / model image on archive.org."""
     _require_platform_admin(user)
-    url = await _store_image(await file.read(), file.content_type)
+    from app.core.limits import MAX_UPLOAD_BYTES, read_capped
+    data = await read_capped(file, MAX_UPLOAD_BYTES)  # (#88) cap before buffering
+    url = await _store_image(data, file.content_type)
     return {"url": url}
 
 

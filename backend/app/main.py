@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
 from app.core.health import readiness
+from app.core.limits import MaxBodySizeMiddleware
 from app.core.observability import (
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
@@ -80,6 +81,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Tenant-Id"],
 )
+# (#88) Reject an oversized request body on its Content-Length before it is read.
+app.add_middleware(MaxBodySizeMiddleware)
 # (#70) Baseline security headers on every API response + per-request
 # correlation id. Order: SecurityHeaders is added last so it runs outermost and
 # stamps headers on every response (including error responses).

@@ -949,8 +949,10 @@ async def tenant_upload_image(
     file: Annotated[UploadFile, File()],
 ) -> dict:
     """Any tenant member — store a product photo on archive.org, return its URL."""
+    from app.core.limits import MAX_UPLOAD_BYTES, read_capped
     from app.services.media import upload_image as _store_image
-    url = await _store_image(await file.read(), file.content_type)
+    data = await read_capped(file, MAX_UPLOAD_BYTES)  # (#88) cap before buffering
+    url = await _store_image(data, file.content_type)
     return {"url": url}
 
 
@@ -2034,7 +2036,8 @@ async def tenant_create_topup(
         dest_card_label = " · ".join(
             p for p in [card.get("bank"), (f"···{_last4}" if _last4 else None)] if p
         ) or dest_card_id
-        content = await receipt.read()
+        from app.core.limits import MAX_UPLOAD_BYTES, read_capped
+        content = await read_capped(receipt, MAX_UPLOAD_BYTES)  # (#88)
         receipt_url = await upload_image(content, receipt.content_type)
 
     topup = TenantTopup(
@@ -2218,10 +2221,11 @@ async def import_preview(
     file: UploadFile = File(...),
 ) -> dict:
     """Step 1 of the import wizard — detect columns + sample rows."""
-    raw = await file.read()
-    if len(raw) > 5_000_000:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "file_too_large")
+    from app.core.limits import MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, read_capped
+    raw = await read_capped(file, MAX_IMPORT_BYTES)  # (#88) cap before reading
     headers, rows = _parse_upload(file.filename or "", raw)
+    if len(rows) > MAX_IMPORT_ROWS:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "too_many_rows")
     return {"columns": headers, "sample": rows[:5], "total_rows": len(rows)}
 
 
@@ -2270,8 +2274,11 @@ async def import_products(
     if "name_uz" not in mapping_dict:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "name_uz_required")
 
-    raw = await file.read()
+    from app.core.limits import MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, read_capped
+    raw = await read_capped(file, MAX_IMPORT_BYTES)  # (#88)
     _, rows = _parse_upload(file.filename or "", raw)
+    if len(rows) > MAX_IMPORT_ROWS:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "too_many_rows")
     mapped = _apply_mapping(rows, mapping_dict)
 
     # Pass 1 — validate + build every row. Nothing is written until we know the
@@ -2335,8 +2342,11 @@ async def import_customers(
     if "full_name" not in mapping_dict or "phone" not in mapping_dict:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "name_phone_required")
 
-    raw = await file.read()
+    from app.core.limits import MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, read_capped
+    raw = await read_capped(file, MAX_IMPORT_BYTES)  # (#88)
     _, rows = _parse_upload(file.filename or "", raw)
+    if len(rows) > MAX_IMPORT_ROWS:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "too_many_rows")
     mapped = _apply_mapping(rows, mapping_dict)
 
     # Validate every row first; only commit if ALL rows are valid. A bad file
