@@ -47,7 +47,7 @@ from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -245,6 +245,14 @@ async def setup_scheduler() -> AsyncIOScheduler:
         run_dunning_job,
         CronTrigger(hour=4, minute=15, timezone=TASHKENT_TZ),
         id="billing_dunning",
+        replace_existing=True,
+    )
+    # (#166) Data-retention purge — delete PII past its retention window (old SMS /
+    # notifications / broadcasts / audit, dead invitations, aged risk signals).
+    sched.add_job(
+        purge_expired_pii_job,
+        CronTrigger(hour=4, minute=30, timezone=TASHKENT_TZ),
+        id="purge_expired_pii",
         replace_existing=True,
     )
 
@@ -1027,3 +1035,80 @@ def _default_template(key: str) -> str:
 # Useful for the admin endpoint that lists the canonical defaults.
 def default_reminder_templates() -> dict[str, str]:
     return dict(_DEFAULTS_UZ)
+
+
+# ── #166 data-retention purge ─────────────────────────────────────────────────
+
+# Conservative, fixed retention windows. PII past these is deleted so logs /
+# notifications / expired tokens / aged risk-signals don't grow without bound (the
+# Privacy Policy promises deletion). Financial records (installments/payments) are
+# NEVER touched — those are kept by the deliberate no-soft-delete design (#100).
+_SMS_RETENTION_DAYS = 180
+_NOTIFICATION_RETENTION_DAYS = 90
+_BROADCAST_RETENTION_DAYS = 180
+_AUDIT_RETENTION_DAYS = 365
+_INVITATION_RETENTION_DAYS = 30   # days PAST expiry before a dead invite is purged
+
+
+async def _purge_batched(db: AsyncSession, model: Any, predicate: Any, *, batch: int = 1000) -> int:
+    """Delete rows matching ``predicate`` in id-keyed batches (bounded locks, one
+    commit per batch). Idempotent. Returns the number of rows deleted."""
+    total = 0
+    while True:
+        ids = (await db.execute(
+            select(model.id).where(predicate).limit(batch)
+        )).scalars().all()
+        if not ids:
+            break
+        await db.execute(delete(model).where(model.id.in_(ids)))
+        await db.commit()
+        total += len(ids)
+    return total
+
+
+async def _purge_expired(db: AsyncSession, *, now: datetime | None = None) -> dict[str, int]:
+    """The retention-purge body (parameterized by session + clock for testing).
+    Deletes PII past its retention window; never touches installments/payments."""
+    from app.models import (
+        AuditLog,
+        Broadcast,
+        CustomerRiskSignal,
+        Invitation,
+        Notification,
+        SmsMessage,
+    )
+
+    now = now or datetime.now(UTC)
+    counts: dict[str, int] = {}
+    counts["sms_messages"] = await _purge_batched(
+        db, SmsMessage, SmsMessage.created_at < now - timedelta(days=_SMS_RETENTION_DAYS),
+    )
+    counts["notifications"] = await _purge_batched(
+        db, Notification, Notification.created_at < now - timedelta(days=_NOTIFICATION_RETENTION_DAYS),
+    )
+    # Deleting the parent broadcast cascades broadcast_recipients (telegram_id PII).
+    counts["broadcasts"] = await _purge_batched(
+        db, Broadcast, Broadcast.created_at < now - timedelta(days=_BROADCAST_RETENTION_DAYS),
+    )
+    counts["audit_log"] = await _purge_batched(
+        db, AuditLog, AuditLog.created_at < now - timedelta(days=_AUDIT_RETENTION_DAYS),
+    )
+    # Long-dead invitations hold preset PII; purge once well past expiry.
+    counts["invitations"] = await _purge_batched(
+        db, Invitation, Invitation.expires_at < now - timedelta(days=_INVITATION_RETENTION_DAYS),
+    )
+    # Risk signals carry a natural expiry; drop the ones that have aged out.
+    counts["risk_signals"] = await _purge_batched(
+        db, CustomerRiskSignal, CustomerRiskSignal.expires_at < now,
+    )
+    return counts
+
+
+@single_instance("purge_expired_pii")
+async def purge_expired_pii_job() -> dict[str, Any]:
+    """Cron 04:30 — delete PII past its retention window so it doesn't accumulate
+    forever (#166). Financial records are never deleted."""
+    async with SessionLocal() as db:
+        counts = await _purge_expired(db)
+    log.info("cron.purge_expired_pii %s", counts)
+    return {"purged": counts}

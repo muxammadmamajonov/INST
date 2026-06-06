@@ -28,6 +28,7 @@ from app.services.scheduler import (
     get_scheduler,
     mark_overdue_installments_job,
     publish_risk_signals_job,
+    purge_expired_pii_job,
     send_reminders_job,
 )
 
@@ -90,6 +91,7 @@ async def run_job_now(
         "publish_risk_signals": publish_risk_signals_job,
         "send_reminders": send_reminders_job,
         "daily_owner_briefing": daily_owner_briefing_job,
+        "purge_expired_pii": purge_expired_pii_job,
     }
     if job_id not in runners:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"unknown_job: {job_id}")
