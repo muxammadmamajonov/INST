@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { api, getSessionToken, setSessionToken } from '@/lib/api';
+import { queryClient } from '@/lib/queryClient';
 import { useSession } from '@/store/session';
 import { getTelegramWebApp, isInsideTelegramClient, waitForInitData } from '@/lib/telegram';
 import type { MeResponse } from '@/types';
@@ -89,6 +90,12 @@ export async function bootstrapTelegramAutoLogin(): Promise<BootstrapOutcome> {
       init_data: wa.initData,
     });
     setSessionToken(data.token);
+    // (#58) A freshly minted token can carry a new identity context — most
+    // importantly a tenant just provisioned out-of-band via the demo→bot flow.
+    // Drop any cached ['me'] so the next read refetches the real tenant list
+    // instead of serving a stale pre-demo `me` (tenants: []) that would route the
+    // new owner to the non-client page.
+    await queryClient.invalidateQueries({ queryKey: ['me'] });
     return { kind: 'logged-in', via: 'webapp' };
   } catch (err) {
     const e = err as {

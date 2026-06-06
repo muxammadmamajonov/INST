@@ -1,6 +1,7 @@
 /** Session store — current user, active tenant, persona resolution. */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { personaFor } from '@/store/persona';
 import type { MeResponse, Persona, TenantRole } from '@/types';
 
 interface SessionState {
@@ -50,17 +51,9 @@ export const useSession = create<SessionState>()(
       setActiveTenant: (id) => set({ activeTenantId: id }),
       enterTenant: (id, name) => set({ activeTenantId: id, impersonating: true, impersonatingName: name }),
       exitTenant: () => set({ activeTenantId: null, impersonating: false, impersonatingName: null }),
-      resolvePersona: () => {
-        const me = get().me;
-        if (!me) return 'client';
-        // A platform admin who explicitly entered a tenant renders the tenant UI.
-        if (get().impersonating && get().activeTenantId) return 'tenant';
-        if (me.platformRole) return 'platform';
-        const role = get().activeRole();
-        if (role === 'owner' || role === 'manager') return 'tenant';
-        if (role === 'sales') return 'staff';
-        return 'client';
-      },
+      // Delegates to the pure, unit-tested personaFor so the store and the
+      // router's RequireAuth/PersonaGuard share one source of truth (#58).
+      resolvePersona: () => personaFor(get().me, get().activeTenantId, get().impersonating),
       activeRole: () => {
         const me = get().me;
         const id = get().activeTenantId;

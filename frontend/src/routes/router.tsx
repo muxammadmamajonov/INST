@@ -11,6 +11,7 @@ import { getSessionToken, setSessionToken } from '@/lib/api';
 import { isInsideTelegramClient } from '@/lib/telegram';
 import { sidebarFor, bottomNavFor } from './_navConfig';
 import { useSession } from '@/store/session';
+import { personaFor, personaHome } from '@/store/persona';
 import type { Locale } from '@/i18n';
 import type { Persona } from '@/types';
 
@@ -89,6 +90,8 @@ function RequireAuth() {
   const token = getSessionToken();
   const meQuery = useMe();
   const location = useLocation();
+  const activeTenantId = useSession((s) => s.activeTenantId);
+  const impersonating = useSession((s) => s.impersonating);
 
   if (!token) {
     return <Navigate
@@ -112,15 +115,13 @@ function RequireAuth() {
 
   if (meQuery.data) {
     if (location.pathname === '/app' || location.pathname === `/${locale}/app`) {
-      const me = meQuery.data;
-      const target = me.platformRole
-        ? `/${locale}/platform/overview`
-        : (me.tenants?.[0]
-            ? (me.tenants[0]!.role === 'sales'
-                ? `/${locale}/staff/today`
-                : `/${locale}/tenant/overview`)
-            : `/${locale}/me/home`);
-      return <Navigate to={target} replace />;
+      // Land via the SAME persona logic the per-route PersonaGuard uses, so the
+      // /app redirect and the guards can never disagree (#58). personaFor falls
+      // back to the user's first tenant when the persisted activeTenantId is
+      // null/stale, so a fresh-login or just-provisioned-demo owner isn't bounced
+      // to the non-client page.
+      const persona = personaFor(meQuery.data, activeTenantId, impersonating);
+      return <Navigate to={personaHome(persona, locale)} replace />;
     }
   }
   return <Outlet />;
@@ -132,15 +133,6 @@ function RequireAuth() {
 // so a user whose real role doesn't match the URL persona is redirected to
 // their own home instead of seeing (and firing queries for) another role's UI.
 
-function personaHome(persona: Persona, locale: string): string {
-  switch (persona) {
-    case 'platform': return `/${locale}/platform/overview`;
-    case 'tenant':   return `/${locale}/tenant/overview`;
-    case 'staff':    return `/${locale}/staff/today`;
-    default:         return `/${locale}/me/home`;
-  }
-}
-
 function PersonaGuard({ allow, children }: { allow: Persona[]; children: React.ReactNode }) {
   const { i18n } = useTranslation();
   const locale = i18n.language?.startsWith('ru') ? 'ru' : 'uz';
@@ -150,8 +142,10 @@ function PersonaGuard({ allow, children }: { allow: Persona[]; children: React.R
   // react-query by one effect tick. resolvePersona() would briefly see me=null,
   // return 'client', and bounce a real owner to the non-client page. Wait for
   // the store to catch up before resolving the persona. (#36)
-  if (me && !storeMe) return <LoadingSplash />;
+  // Resolve the persona unconditionally — useSession is a hook and must run on
+  // every render (Rules of Hooks), before any early return below.
   const persona = useSession((s) => s.resolvePersona());
+  if (me && !storeMe) return <LoadingSplash />;
   if (!allow.includes(persona)) {
     return <Navigate to={personaHome(persona, locale)} replace />;
   }
