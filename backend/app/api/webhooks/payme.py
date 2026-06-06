@@ -136,6 +136,21 @@ def _installment_id_from_account(account: dict | None) -> UUID | None:
         return None
 
 
+def _amount_acceptable(inst: Installment, amount_tiyin: int) -> bool:
+    """True if a Payme tiyin amount is valid for this installment: strictly
+    positive and not exceeding the outstanding balance (principal − payoff
+    discount − already paid). Payme amounts are in tiyin (1 UZS = 100 tiyin).
+    Mirrors the Click amount check (#117) and the Payme contract's -31001."""
+    if amount_tiyin <= 0:
+        return False
+    discount = inst.payoff_discount_amount or Decimal("0")
+    outstanding = (inst.principal or Decimal("0")) - discount - (inst.paid_amount or Decimal("0"))
+    if outstanding <= 0:
+        return False
+    outstanding_tiyin = int((outstanding * 100).to_integral_value())
+    return amount_tiyin <= outstanding_tiyin
+
+
 @router.post("", dependencies=[webhook_limit()])
 async def payme_rpc(
     request: Request,
@@ -193,7 +208,7 @@ async def _check_perform(
         amount_tiyin = int(params.get("amount", 0))
     except (TypeError, ValueError):
         return _rpc_error(rpc_id, ERR_AMOUNT_INVALID, "amount_invalid")
-    if amount_tiyin <= 0:
+    if not _amount_acceptable(inst, amount_tiyin):
         return _rpc_error(rpc_id, ERR_AMOUNT_INVALID, "amount_invalid")
     if inst.status in (InstallmentStatus.completed, InstallmentStatus.cancelled):
         return _rpc_error(rpc_id, ERR_CANT_PERFORM, "installment_closed")
@@ -239,6 +254,11 @@ async def _create_transaction(
             "state": state,
             "create_time": int((existing.created_at.timestamp() if existing.created_at else 0) * 1000),
         })
+
+    # (#117) Reject an amount that doesn't fit the installment (positive, not
+    # exceeding the outstanding balance) before creating a Payment row.
+    if not _amount_acceptable(inst, amount_tiyin):
+        return _rpc_error(rpc_id, ERR_AMOUNT_INVALID, "amount_invalid")
 
     amount = Decimal(amount_tiyin) / Decimal(100)
     pay = Payment(

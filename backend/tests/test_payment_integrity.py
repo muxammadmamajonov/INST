@@ -242,6 +242,49 @@ async def test_payme_cancel_reverses_a_completed_payment(migrated_db) -> None:
         assert inst.paid_amount == Decimal("0")  # credit reversed
 
 
+# ── #117 Payme amount validation (real handlers, real DB) ────────────────────
+
+async def test_payme_check_perform_rejects_over_outstanding_amount(migrated_db) -> None:
+    from app.api.webhooks.payme import _check_perform
+
+    _, inst_id = await _seed_payme(migrated_db, principal="1000000", monthly="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        ts = await _load_ts(s)
+        # 2,000,000 UZS (tiyin) for a 1,000,000 loan → ERR_AMOUNT_INVALID (-31001)
+        r = await _check_perform(s, ts, 1, {"account": {"installment_id": inst_id}, "amount": 2000000_00})
+        assert r["error"]["code"] == -31001
+
+
+async def test_payme_create_transaction_rejects_wrong_amount_and_creates_no_row(migrated_db) -> None:
+    from app.api.webhooks.payme import _create_transaction
+    from app.models import Payment
+
+    _, inst_id = await _seed_payme(migrated_db, principal="1000000", monthly="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    params = {"account": {"installment_id": inst_id}, "id": "tx-bad-amt", "amount": 2000000_00, "time": 1}
+    async with Session() as s:
+        ts = await _load_ts(s)
+        r = await _create_transaction(s, ts, 1, params)
+        assert r["error"]["code"] == -31001
+        n = (await s.execute(
+            select(func.count(Payment.id)).where(Payment.external_ref == "tx-bad-amt")
+        )).scalar_one()
+        assert n == 0  # rejected amount must not create a Payment
+
+
+async def test_payme_create_transaction_accepts_within_outstanding(migrated_db) -> None:
+    from app.api.webhooks.payme import _create_transaction
+
+    _, inst_id = await _seed_payme(migrated_db, principal="1000000", monthly="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    params = {"account": {"installment_id": inst_id}, "id": "tx-ok-amt", "amount": 100000_00, "time": 1}
+    async with Session() as s:
+        ts = await _load_ts(s)
+        r = await _create_transaction(s, ts, 1, params)
+        assert "result" in r and "error" not in r
+
+
 async def _load_ts(session):
     from app.models import TenantSettings
 
