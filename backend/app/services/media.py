@@ -186,3 +186,44 @@ async def store_kyc_image(
     db.add(blob)
     await db.flush()
     return str(blob_id)
+
+
+def sanitize_receipt(data: bytes, content_type: str | None = None) -> tuple[bytes, str]:
+    """Sanitize a receipt upload (#114): an image is re-encoded to WebP (EXIF/GPS
+    stripped + magic-byte sniffed); a PDF bank-slip is validated by its magic
+    bytes and passed through. Anything else is rejected."""
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "empty_file")
+    if data[:5] == b"%PDF-":
+        if len(data) > MAX_IMAGE_BYTES:
+            raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "file_too_large")
+        return data, "application/pdf"
+    return sanitize_image(data, content_type)
+
+
+async def store_receipt(
+    db: AsyncSession, content: bytes, content_type: str | None, *, tenant_id: UUID,
+) -> str:
+    """Sanitize (#114) + persist a receipt PRIVATELY; return its signed capability
+    URL (``/api/receipts/<id>?s=<hmac>``). Shared by the customer cash-receipt and
+    tenant top-up (#115) flows. Bytes go to a private object store, else Postgres —
+    never public archive.org. Caller commits."""
+    from uuid import uuid4
+
+    from app.api.receipts import receipt_url
+    from app.models import ReceiptBlob
+    from app.services.receipt_storage import get_receipt_store, receipt_object_key
+
+    clean, ct = sanitize_receipt(content, content_type)
+    store = get_receipt_store()
+    blob_id = uuid4()
+    blob = ReceiptBlob(id=blob_id, tenant_id=tenant_id, content_type=ct)
+    if store is not None:
+        key = receipt_object_key(blob_id, ct)
+        await store.put(key, clean, ct)
+        blob.object_key = key
+    else:
+        blob.data = clean
+    db.add(blob)
+    await db.flush()
+    return receipt_url(str(blob_id))

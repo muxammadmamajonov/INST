@@ -148,10 +148,14 @@ def test_migration_adds_object_key_and_makes_data_nullable() -> None:
 
 def test_store_receipt_uses_object_store_when_configured() -> None:
     import app.api.me as me
+    from app.services import media
 
-    src = inspect.getsource(me._store_receipt)
+    # The object-store branching lives in the shared helper (#114/#115); the
+    # customer cash-receipt path delegates to it.
+    src = inspect.getsource(media.store_receipt)
     assert "get_receipt_store" in src
     assert "object_key" in src
+    assert "store_receipt" in inspect.getsource(me._store_receipt)
 
 
 def test_serve_receipt_streams_from_object_store_when_keyed() -> None:

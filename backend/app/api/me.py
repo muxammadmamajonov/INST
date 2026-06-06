@@ -718,24 +718,11 @@ async def _store_receipt(
     only the key is kept in Postgres; otherwise they stay in ``receipt_blobs.data``
     (the default). Upload happens before the row is persisted, so a rolled-back
     payment leaves at most an orphan object (reconcilable), never a broken row."""
-    from uuid import uuid4
+    from app.services.media import store_receipt
 
-    from app.api.receipts import receipt_url
-    from app.models import ReceiptBlob
-    from app.services.receipt_storage import get_receipt_store, receipt_object_key
-
-    store = get_receipt_store()
-    blob_id = uuid4()
-    blob = ReceiptBlob(id=blob_id, tenant_id=tenant_id, content_type=content_type)
-    if store is not None:
-        key = receipt_object_key(blob_id, content_type)
-        await store.put(key, content, content_type)
-        blob.object_key = key
-    else:
-        blob.data = content
-    db.add(blob)
-    await db.flush()  # assign within the caller's transaction
-    return receipt_url(str(blob.id))
+    # (#114) Receipts are sanitized (image EXIF/GPS stripped, PDFs magic-validated)
+    # and stored privately by the shared helper — same path as tenant top-ups (#115).
+    return await store_receipt(db, content, content_type, tenant_id=tenant_id)
 
 
 # ╭─────────────────────────────────────────────────────────────────────╮

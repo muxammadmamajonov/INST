@@ -2070,7 +2070,7 @@ async def tenant_create_topup(
     """
     from app.models import TenantTopup
     from app.services import subscription_checkout as sc
-    from app.services.media import upload_image
+    from app.services.media import store_receipt
 
     tenant, membership = ctx
     _require_owner(membership)
@@ -2100,7 +2100,9 @@ async def tenant_create_topup(
         ) or dest_card_id
         from app.core.limits import MAX_UPLOAD_BYTES, read_capped
         content = await read_capped(receipt, MAX_UPLOAD_BYTES)  # (#88)
-        receipt_url = await upload_image(content, receipt.content_type)
+        # (#115) Bank-transfer receipts hold amounts/names — store privately, not
+        # on public archive.org (mirrors the customer cash-receipt path).
+        receipt_url = await store_receipt(db, content, receipt.content_type, tenant_id=tenant.id)
 
     topup = TenantTopup(
         tenant_id=tenant.id, amount=amount, method=method, status="pending",
