@@ -158,5 +158,52 @@ jobs:
       - name: Install dependencies (incl. dev group)
         run: uv sync --dev
 
-      - name: Integration tests (tenant isolation + RLS + payment integrity)
-        run: uv run pytest -q tests/test_tenant_isolation.py tests/test_rls_enforcement.py tests/test_payment_integrity.py
+      # Run the FULL suite against the real Postgres: DB-free tests pass as in
+      # lint-test, and every DB-backed test (tenant isolation, RLS, payment
+      # integrity, KYC media, retention, privacy erasure, webapp auth) actually
+      # runs instead of skipping — no hand-maintained file list to fall out of date.
+      - name: Integration tests (full suite against a real Postgres)
+        run: uv run pytest -q
+
+  # ---------------------------------------------------------------------------
+  # Frontend — lint + type-check + unit tests + build. The frontend was entirely
+  # absent from CI; this gate matches the backend's blocking bar (eslint
+  # --max-warnings 0, tsc -b, vitest, vite build). Pure-JS vitest needs no
+  # services. All commands are static — no untrusted workflow input is used.
+  # ---------------------------------------------------------------------------
+  frontend:
+    name: Frontend lint, type-check, test, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Set up Node 20 (pnpm cache)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: ESLint (lint)
+        run: pnpm lint
+
+      - name: Type-check (tsc -b)
+        run: pnpm typecheck
+
+      - name: Vitest (unit)
+        run: pnpm test
+
+      - name: Build (vite)
+        run: pnpm build
