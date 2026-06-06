@@ -136,3 +136,67 @@ async def test_erase_customer_anonymizes_purges_and_keeps_financials(migrated_db
         assert await s.get(Installment, ins_id) is not None
         pay = await s.get(Payment, pay_id)
         assert pay is not None and pay.receipt_image_url is None
+
+
+async def test_erase_deletes_object_store_bytes(migrated_db, monkeypatch) -> None:
+    """#167/C1 — when a private bucket is configured, erasure must delete the
+    actual object bytes, not just the KycBlob/ReceiptBlob row."""
+    from app.models import Customer, KycBlob, Tenant
+    from app.models.enums import CustomerStatus
+    from app.services.privacy import erase_customer
+
+    deleted: list[str] = []
+
+    class _FakeStore:
+        backend = "fake"
+
+        async def put(self, k, d, c):
+            ...
+
+        async def get(self, k):
+            return None
+
+        async def delete(self, k):
+            deleted.append(k)
+
+    import app.services.receipt_storage as rs
+    monkeypatch.setattr(rs, "get_receipt_store", lambda: _FakeStore())
+
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        t = Tenant(slug="obj-t", name="O")
+        s.add(t)
+        await s.flush()
+        kyc = KycBlob(tenant_id=t.id, content_type="image/webp", object_key="kyc/secret.webp")
+        s.add(kyc)
+        await s.flush()
+        c = Customer(
+            tenant_id=t.id, full_name="X", phone="+998900000001",
+            passport_photo_urls=[str(kyc.id)], status=CustomerStatus.active,
+        )
+        s.add(c)
+        await s.flush()
+        kid = kyc.id
+        await erase_customer(s, c)
+        await s.commit()
+    assert "kyc/secret.webp" in deleted          # bucket bytes deleted, not just the row
+    async with Session() as s:
+        assert await s.get(KycBlob, kid) is None
+
+
+async def test_erase_writes_audit_row(migrated_db) -> None:
+    """#167/M1 — the irreversible erasure must leave an audit trail."""
+    from app.models import AuditLog, Customer
+    from app.services.privacy import erase_customer
+
+    _, cid, *_ = await _seed_customer_with_data(migrated_db)
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        c = await s.get(Customer, cid)
+        await erase_customer(s, c)
+        await s.commit()
+    async with Session() as s:
+        rows = (await s.execute(
+            select(AuditLog).where(AuditLog.action == "customer.erased")
+        )).scalars().all()
+    assert len(rows) == 1 and rows[0].entity_id == str(cid)

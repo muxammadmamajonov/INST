@@ -130,29 +130,48 @@ async def erase_customer(db: AsyncSession, customer: Any, *, actor_user_id: UUID
     )
     from app.models.enums import CustomerStatus
     from app.services import audit as audit_svc
+    from app.services.receipt_storage import get_receipt_store
 
     cid = customer.id
     counts: dict[str, int] = {}
+    store = get_receipt_store()
 
-    # 1. delete the customer's private KYC images (blob-id values in the photo lists)
+    async def _delete_blobs(model: Any, ids: list[UUID]) -> None:
+        """Delete private media blobs by id — both the object-store BYTES (when a
+        bucket is configured) and the DB rows; tenant-scoped (#167). Deleting only
+        the row would orphan the bucket object forever, defeating erasure."""
+        if not ids:
+            return
+        blobs = (await db.execute(
+            select(model).where(model.id.in_(ids), model.tenant_id == customer.tenant_id)
+        )).scalars().all()
+        if store is not None:
+            for b in blobs:
+                if b.object_key:
+                    await store.delete(b.object_key)
+        if blobs:
+            await db.execute(delete(model).where(model.id.in_([b.id for b in blobs])))
+
+    # 1. delete the customer's private KYC images — bucket bytes AND rows.
     photo_vals = (
         list(customer.passport_photo_urls or [])
         + list(customer.mehnat_daftarchasi_photo_urls or [])
     )
     kyc_ids = [u for u in (_maybe_uuid(v) for v in photo_vals) if u is not None]
-    if kyc_ids:
-        await db.execute(delete(KycBlob).where(
-            KycBlob.id.in_(kyc_ids), KycBlob.tenant_id == customer.tenant_id,
-        ))
+    await _delete_blobs(KycBlob, kyc_ids)
 
-    # 2. delete receipt images for the customer's payments + clear the reference
+    # 2. delete receipt images for the customer's payments + clear the reference.
     pays = (await db.execute(select(Payment).where(Payment.customer_id == cid))).scalars().all()
     rb_ids = [b for b in (_receipt_blob_id(p.receipt_image_url) for p in pays) if b is not None]
-    if rb_ids:
-        await db.execute(delete(ReceiptBlob).where(ReceiptBlob.id.in_(rb_ids)))
+    await _delete_blobs(ReceiptBlob, rb_ids)
     for p in pays:
         if p.receipt_image_url:
             p.receipt_image_url = None
+
+    # NB: guarantors are deliberately NOT erased here — a guarantor is a separate
+    # data subject that may back OTHER customers' installments, so erasing one
+    # customer must not destroy a guarantor still tied to live relationships.
+    # Guarantor erasure is its own request (out of scope for customer erasure).
 
     # 3. purge orphan-prone PII tables for this customer
     for key, model, col in (
@@ -181,7 +200,7 @@ async def erase_customer(db: AsyncSession, customer: Any, *, actor_user_id: UUID
 
     # 6. anonymize the customer row (financial FKs keep the row; the PII is wiped)
     customer.full_name = "[erased]"
-    customer.phone = f"erased-{str(cid)[:8]}"   # NOT NULL + unique-per-tenant → unique placeholder
+    customer.phone = f"erased-{cid.hex[:25]}"   # NOT NULL + unique-per-tenant; 25 hex ≈ collision-free, fits String(32)
     customer.secondary_phone = None
     customer.telegram_id = None
     customer.passport_id = None

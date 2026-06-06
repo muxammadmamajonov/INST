@@ -36,6 +36,8 @@ AUDITED_ACTIONS: frozenset[str] = frozenset({
     "subscription.payment", "subscription.confirm",
     # access removal + destructive tenant ops
     "staff.revoke", "installment.cancel",
+    # data-subject erasure (#167) — irreversible PII removal must always leave a trace
+    "customer.erased",
 })
 
 
