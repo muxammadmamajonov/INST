@@ -26,6 +26,11 @@ kill_timeout = "10s"
   # `app` process must NOT boot it. Only the `app` process honours this flag;
   # the worker boots the scheduler unconditionally.
   RUN_SCHEDULER = "false"
+  # (#124) Enable the DB-level RLS tenant-isolation backstop (#95) for BOTH the
+  # `app` and `worker` processes ([env] is shared). Each tenant request then runs
+  # under the restricted muddato_app role so a forgotten WHERE tenant_id can't
+  # leak across tenants. Cutover + verification steps: docs/RUNBOOK.md.
+  RLS_ENABLED = "true"
 
 # (#70 follow-up) Fly scrapes every machine's /metrics into its managed
 # Prometheus → Grafana. The `app` machines serve /metrics via uvicorn on 8000;

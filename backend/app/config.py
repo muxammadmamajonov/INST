@@ -195,6 +195,18 @@ class Settings(BaseSettings):
                 "non-empty list of explicit origins with no '*' and no localhost "
                 f"(got: {origins or '[]'})."
             )
+        # (#124) RLS is the DB-level tenant-isolation backstop (#95); it is INERT
+        # unless RLS_ENABLED=true (the app then runs tenant work under the
+        # restricted muddato_app role). Warn loudly — but don't block — so a
+        # missing env var can't silently drop the second isolation layer, while a
+        # deploy on a DB where the role isn't provisioned yet still boots. See the
+        # RLS cutover in docs/RUNBOOK.md.
+        if not self.rls_enabled:
+            log.critical(
+                "RLS_ENABLED is false in production — the database-level tenant "
+                "isolation backstop (#95) is INERT. Set RLS_ENABLED=true once the "
+                "muddato_app role + policies are verified live (docs/RUNBOOK.md)."
+            )
         return self
 
 

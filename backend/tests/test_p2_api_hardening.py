@@ -97,3 +97,29 @@ def test_cors_middleware_is_not_wildcard() -> None:
     src = inspect.getsource(main)
     assert 'allow_methods=["*"]' not in src
     assert 'allow_headers=["*"]' not in src
+
+
+# ── #124: production warns (CRITICAL) when the RLS backstop is disabled ───────
+
+def test_production_warns_when_rls_disabled(caplog) -> None:
+    import logging
+
+    from app.config import Settings
+
+    with caplog.at_level(logging.CRITICAL, logger="muddato.config"):
+        Settings(environment="production", secret_key="A" * 48,
+                 risk_hash_salt="a-strong-random-salt",
+                 allowed_origins="https://app.muddato.uz", rls_enabled=False)
+    assert any("RLS_ENABLED" in r.message for r in caplog.records)
+
+
+def test_production_quiet_when_rls_enabled(caplog) -> None:
+    import logging
+
+    from app.config import Settings
+
+    with caplog.at_level(logging.CRITICAL, logger="muddato.config"):
+        Settings(environment="production", secret_key="A" * 48,
+                 risk_hash_salt="a-strong-random-salt",
+                 allowed_origins="https://app.muddato.uz", rls_enabled=True)
+    assert not any("RLS_ENABLED" in r.message for r in caplog.records)

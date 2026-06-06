@@ -145,3 +145,59 @@ ALTER ROLE postgres SET lock_timeout = '10s';
 4. **Bad deploy:** roll back per §4.
 5. **Data corruption / loss:** restore per §3; freeze writes first if feasible.
 6. Capture a timeline; file a follow-up issue under the `audit` label.
+
+## 8. Row-Level Security (tenant isolation backstop) — #95 / #124
+
+RLS is the **database-enforced** second layer of tenant isolation behind the
+app-level `WHERE tenant_id = …` filters. Migration `r73` creates a restricted
+`NOLOGIN` role `muddato_app` and a `tenant_isolation` policy on every tenant
+table. At runtime the app connects as the table owner (`postgres`) and, for each
+tenant request, runs `SET LOCAL ROLE muddato_app` + `set_config('app.tenant_id',
+…)` (see `app/db.py:_apply_rls_scope`). Tables use `ENABLE` (not `FORCE`) RLS, so
+the owner-connected platform/scheduler/migration paths still see all tenants;
+only the role-switched tenant transactions are filtered.
+
+**Gate:** the whole mechanism is inert unless `RLS_ENABLED=true`. It is set in
+`fly.toml [env]` (shared by the `app` and `worker` processes). The production
+config validator logs **CRITICAL** at boot if `RLS_ENABLED` is false in
+production, so a missing var is visible in logs.
+
+### 8.1 Verify the role + policies are live (before/after cutover)
+
+```sql
+-- the restricted role exists and cannot log in
+SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname = 'muddato_app';   -- → muddato_app | f
+-- RLS is enabled on the tenant tables (sample)
+SELECT relname, relrowsecurity FROM pg_class
+ WHERE relname IN ('customers','installments','payments') AND relrowsecurity;  -- all true
+-- the isolation policy is present
+SELECT tablename, policyname FROM pg_policies WHERE policyname = 'tenant_isolation' LIMIT 5;
+```
+
+### 8.2 Prove isolation on the live DB (the cutover check)
+
+Run as the app would, against a DB that has ≥2 tenants' rows:
+
+```sql
+BEGIN;
+SET LOCAL ROLE muddato_app;
+SELECT set_config('app.tenant_id', '<TENANT_A_UUID>', true);
+SELECT count(*) FROM customers;                                   -- only A's customers
+SELECT count(*) FROM customers WHERE tenant_id <> '<TENANT_A_UUID>';  -- MUST be 0
+ROLLBACK;
+```
+
+A non-zero second count means RLS is **not** filtering — do not rely on it; keep
+investigating before trusting it as a backstop. The permanent regression guard
+for this is `backend/tests/test_rls_enforcement.py`
+(`test_apply_rls_scope_filters_via_the_real_app_path` exercises the exact
+`_apply_rls_scope` path with `RLS_ENABLED=true`).
+
+### 8.3 Enable / disable
+
+- **Enable:** already on via `fly.toml`. To toggle without a redeploy:
+  `fly secrets set RLS_ENABLED=true -a muddato-api` (and the worker app).
+- **Break-glass disable** (only if a missing policy is actively breaking a
+  legitimate query): `fly secrets set RLS_ENABLED=false`, then fix the policy and
+  re-enable. The app-level `WHERE tenant_id` filters remain the primary defense
+  while it's off.

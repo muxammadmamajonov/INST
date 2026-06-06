@@ -11,7 +11,7 @@ reachable test Postgres (the CI `integration` job provides one).
 """
 from __future__ import annotations
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 _FAKE = "00000000-0000-0000-0000-0000000000ff"
@@ -97,3 +97,25 @@ async def test_rls_permits_shared_global_rows_under_tenant_scope(migrated_db) ->
         migrated_db, a, "SELECT count(*) FROM receipt_blobs WHERE tenant_id IS NULL"
     )
     assert seen == 1, "global (tenant_id NULL) rows must remain visible under a tenant GUC"
+
+
+async def test_apply_rls_scope_filters_via_the_real_app_path(migrated_db, monkeypatch) -> None:
+    """#124 — exercise the ACTUAL application path: db._apply_rls_scope (what
+    resolve_tenant calls) with rls_enabled=True. A forgotten-WHERE query must
+    still be DB-filtered to the scoped tenant. Catches a regression that re-disables
+    RLS or breaks the SET LOCAL ROLE / set_config wiring."""
+    from app.config import settings
+    from app.db import _apply_rls_scope
+    from app.models import Customer
+
+    a, _b = await _seed_two_tenants(migrated_db)          # seed with RLS still OFF
+    monkeypatch.setattr(settings, "rls_enabled", True)    # now turn it on, like prod
+
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        await _apply_rls_scope(s, a)                      # the real app entrypoint
+        # A genuinely forgotten WHERE: no tenant_id filter anywhere.
+        rows = (await s.execute(select(Customer))).scalars().all()
+        tenant_ids = [str(r.tenant_id) for r in rows]    # read while still bound
+        await s.rollback()
+    assert tenant_ids == [a], "RLS must filter the forgotten-WHERE query to the scoped tenant only"
