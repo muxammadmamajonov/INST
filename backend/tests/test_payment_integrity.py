@@ -399,6 +399,179 @@ async def test_topup_rejects_short_captured_amount(migrated_db) -> None:
     assert tu.status == "pending"      # not flipped to paid
 
 
+# ── #173 webhook concurrency + branch coverage (real PG) ─────────────────────
+
+async def test_payme_concurrent_perform_applies_once(migrated_db) -> None:
+    """The core anti-double-credit invariant under TRUE concurrency: two
+    overlapping PerformTransaction deliveries apply the amount exactly once.
+    (If the with_for_update row lock were removed, this would credit twice.)"""
+    import asyncio
+
+    from app.api.webhooks.payme import _create_transaction, _perform_transaction
+    from app.models import Installment
+
+    _, inst_id = await _seed_payme(migrated_db, principal="1000000", monthly="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        ts = await _load_ts(s)
+        await _create_transaction(
+            s, ts, 1, {"account": {"installment_id": inst_id}, "id": "tx-c", "amount": 100000_00, "time": 1},
+        )
+
+    async def perform():
+        async with Session() as s:
+            ts = await _load_ts(s)
+            return await _perform_transaction(s, ts, 1, {"id": "tx-c"})
+
+    await asyncio.gather(perform(), perform(), return_exceptions=True)
+    async with Session() as s:
+        inst = await s.get(Installment, inst_id)
+    assert inst.paid_amount == Decimal("100000")  # applied once, not 200000
+
+
+class _FakeReq:
+    def __init__(self, body: dict) -> None:
+        self._body = body
+
+    async def json(self) -> dict:
+        return self._body
+
+
+async def test_payme_rpc_rejects_unauthenticated(migrated_db) -> None:
+    from app.api.webhooks.payme import payme_rpc
+
+    await _seed_payme(migrated_db, secret="sek")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        r = await payme_rpc(
+            _FakeReq({"id": 1, "method": "CheckPerformTransaction", "params": {}}), s, authorization=None,
+        )
+    assert r["error"]["code"] == -32504  # ERR_AUTH — dispatcher rejects no-auth
+
+
+async def test_payme_rpc_unknown_method(migrated_db) -> None:
+    import base64
+
+    from app.api.webhooks.payme import payme_rpc
+
+    await _seed_payme(migrated_db, secret="sek2")
+    auth = "Basic " + base64.b64encode(b"Paycom:sek2").decode()
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        r = await payme_rpc(_FakeReq({"id": 2, "method": "NoSuchMethod", "params": {}}), s, authorization=auth)
+    assert r["error"]["code"] == -32601  # ERR_METHOD_NOT_FOUND
+
+
+async def _seed_click(engine, *, secret="click-sec", service_id="svc1", amount="100000.00"):
+    from app.core.crypto import encrypt_secret
+    from app.models import Customer, Installment, Payment, Tenant, TenantSettings
+    from app.models.enums import PaymentMethod, PaymentStatus
+
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+    async with Session() as s:
+        t = Tenant(slug="cl-t", name="CL T")
+        s.add(t)
+        await s.flush()
+        c = Customer(tenant_id=t.id, full_name="CL Payer", phone="+998900000077")
+        s.add(c)
+        await s.flush()
+        inst = Installment(
+            tenant_id=t.id, customer_id=c.id, total_amount=Decimal(amount), principal=Decimal(amount),
+            months=10, monthly_amount=Decimal("100000"), start_date=date(2026, 1, 1),
+            status=InstallmentStatus.active,
+        )
+        s.add(inst)
+        await s.flush()
+        pay = Payment(
+            tenant_id=t.id, installment_id=inst.id, customer_id=c.id, amount=Decimal(amount),
+            method=PaymentMethod.click, status=PaymentStatus.pending,
+        )
+        s.add(pay)
+        await s.flush()
+        s.add(TenantSettings(
+            tenant_id=t.id, click_service_id=service_id, click_secret_key=encrypt_secret(secret),
+        ))
+        await s.commit()
+        return str(inst.id), str(pay.id)
+
+
+async def test_click_prepare_then_complete_applies_once(migrated_db) -> None:
+    from app.api.webhooks.click import _click_sign, complete, prepare
+    from app.models import Installment, Payment
+    from app.models.enums import PaymentStatus
+
+    secret, svc, amount, st = "click-sec", "svc1", "100000.00", "2026-06-06 12:00:00"
+    inst_id, pay_id = await _seed_click(migrated_db, secret=secret, service_id=svc, amount=amount)
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+
+    psign = _click_sign(click_trans_id="ct1", service_id=svc, secret_key=secret,
+                        merchant_trans_id=pay_id, amount=amount, action="0", sign_time=st)
+    async with Session() as s:
+        r = await prepare(click_trans_id="ct1", service_id=svc, click_paydoc_id="pd",
+                          merchant_trans_id=pay_id, amount=amount, action="0", sign_time=st,
+                          sign_string=psign, db=s)
+    assert r["error"] == 0
+    mpid = r["merchant_prepare_id"]
+
+    csign = _click_sign(click_trans_id="ct1", service_id=svc, secret_key=secret,
+                        merchant_trans_id=pay_id, merchant_prepare_id=mpid, amount=amount,
+                        action="1", sign_time=st)
+
+    async def do_complete():
+        async with Session() as s:
+            return await complete(click_trans_id="ct1", service_id=svc, merchant_trans_id=pay_id,
+                                  merchant_prepare_id=mpid, amount=amount, action="1", error="0",
+                                  error_note="OK", sign_time=st, sign_string=csign, db=s)
+
+    c1 = await do_complete()
+    c2 = await do_complete()  # idempotent retry
+    assert c1["error"] == 0 and c2["error"] == 0
+    async with Session() as s:
+        pay = await s.get(Payment, pay_id)
+        inst = await s.get(Installment, inst_id)
+    assert pay.status == PaymentStatus.approved
+    assert inst.paid_amount == Decimal("100000")  # applied once across the retry
+
+
+async def test_click_prepare_rejects_amount_mismatch(migrated_db) -> None:
+    from app.api.webhooks.click import _click_sign, prepare
+
+    secret, svc, st = "click-sec", "svc1", "2026-06-06 12:00:00"
+    _, pay_id = await _seed_click(migrated_db, secret=secret, service_id=svc, amount="100000.00")
+    bad = "999999.00"
+    psign = _click_sign(click_trans_id="ct2", service_id=svc, secret_key=secret,
+                        merchant_trans_id=pay_id, amount=bad, action="0", sign_time=st)
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        r = await prepare(click_trans_id="ct2", service_id=svc, click_paydoc_id="pd",
+                          merchant_trans_id=pay_id, amount=bad, action="0", sign_time=st,
+                          sign_string=psign, db=s)
+    assert r["error"] == -2  # ERR_BAD_AMOUNT — wrong amount can't prepare
+
+
+async def test_click_complete_user_cancel_refunds_without_applying(migrated_db) -> None:
+    from app.api.webhooks.click import _click_sign, complete
+    from app.models import Installment, Payment
+    from app.models.enums import PaymentStatus
+
+    secret, svc, amount, st = "click-sec", "svc1", "100000.00", "2026-06-06 12:00:00"
+    inst_id, pay_id = await _seed_click(migrated_db, secret=secret, service_id=svc, amount=amount)
+    csign = _click_sign(click_trans_id="ct3", service_id=svc, secret_key=secret,
+                        merchant_trans_id=pay_id, merchant_prepare_id=pay_id, amount=amount,
+                        action="1", sign_time=st)
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        r = await complete(click_trans_id="ct3", service_id=svc, merchant_trans_id=pay_id,
+                           merchant_prepare_id=pay_id, amount=amount, action="1", error="-1",
+                           error_note="cancelled", sign_time=st, sign_string=csign, db=s)
+    assert r["error"] == -9  # ERR_TRANSACTION_CANCELLED
+    async with Session() as s:
+        pay = await s.get(Payment, pay_id)
+        inst = await s.get(Installment, inst_id)
+    assert pay.status == PaymentStatus.refunded
+    assert inst.paid_amount == Decimal("0")  # cancel applies nothing
+
+
 async def _load_ts(session):
     from app.models import TenantSettings
 
