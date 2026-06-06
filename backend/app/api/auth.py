@@ -327,6 +327,14 @@ async def provision_trial(
     return ProvisionTrialResponse(tenant_slug=tenant.slug, created=True)
 
 
+# Upper bound on the per-tenant bot tokens checked per login. The fallback runs a
+# decrypt + HMAC per token on an UNAUTHENTICATED (rate-limited, but fail-open if
+# Redis is down) endpoint, so an attacker's garbage initData must not amplify into
+# an unbounded full-table scan. Generous for launch scale; beyond it, switch to a
+# tenant hint (start_param) → single-token lookup instead of iterating.
+_MAX_TENANT_BOT_TOKEN_CHECKS = 500
+
+
 async def _verify_webapp_initdata(db: AsyncSession, init_data: str) -> WebAppInitData | None:
     """Verify Mini-App initData against the platform bot token, then fall back to
     any configured per-tenant bot token (#59).
@@ -334,10 +342,10 @@ async def _verify_webapp_initdata(db: AsyncSession, init_data: str) -> WebAppIni
     A tenant's own @BotFather bot (tenant_settings.bot_token) opens the same WebApp
     but Telegram signs the initData HMAC with the TENANT's token. Checking only the
     platform token would 401 every tenant-bot user ('telegram_initdata_invalid' →
-    the 'something went wrong' card). The fallback is O(configured tenant bots) and
-    only reached when the platform token doesn't match (a genuine tenant-bot login);
-    if the tenant-bot count grows large, pass a tenant hint in the WebApp URL and
-    look the token up directly instead of iterating.
+    the 'something went wrong' card). The fallback is reached only when the platform
+    token doesn't match (a genuine tenant-bot login) and is bounded by
+    ``_MAX_TENANT_BOT_TOKEN_CHECKS`` so a forged initData can't cause an unbounded
+    crypto scan.
     """
     parsed = verify_init_data(init_data, bot_token=settings.telegram_bot_token)
     if parsed is not None:
@@ -345,6 +353,7 @@ async def _verify_webapp_initdata(db: AsyncSession, init_data: str) -> WebAppIni
     tokens = (await db.execute(
         select(TenantSettings.bot_token_ciphertext)
         .where(TenantSettings.bot_token_ciphertext.is_not(None))
+        .limit(_MAX_TENANT_BOT_TOKEN_CHECKS)
     )).scalars().all()
     for token in tokens:
         if token and (parsed := verify_init_data(init_data, bot_token=token)) is not None:
