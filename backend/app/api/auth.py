@@ -14,12 +14,13 @@ from app.core.ratelimit import login_limit, signup_limit
 from app.core.security import current_user, issue_token
 from app.core.telegram_auth import (
     TelegramLoginPayload,
+    WebAppInitData,
     verify_init_data,
     verify_login,
     verify_oauth_result,
 )
 from app.db import get_db
-from app.models import TenantUser, User
+from app.models import TenantSettings, TenantUser, User
 from app.schemas.auth import LoginResponse, MeResponse, MeTenant
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -326,13 +327,39 @@ async def provision_trial(
     return ProvisionTrialResponse(tenant_slug=tenant.slug, created=True)
 
 
+async def _verify_webapp_initdata(db: AsyncSession, init_data: str) -> WebAppInitData | None:
+    """Verify Mini-App initData against the platform bot token, then fall back to
+    any configured per-tenant bot token (#59).
+
+    A tenant's own @BotFather bot (tenant_settings.bot_token) opens the same WebApp
+    but Telegram signs the initData HMAC with the TENANT's token. Checking only the
+    platform token would 401 every tenant-bot user ('telegram_initdata_invalid' →
+    the 'something went wrong' card). The fallback is O(configured tenant bots) and
+    only reached when the platform token doesn't match (a genuine tenant-bot login);
+    if the tenant-bot count grows large, pass a tenant hint in the WebApp URL and
+    look the token up directly instead of iterating.
+    """
+    parsed = verify_init_data(init_data, bot_token=settings.telegram_bot_token)
+    if parsed is not None:
+        return parsed
+    tokens = (await db.execute(
+        select(TenantSettings.bot_token_ciphertext)
+        .where(TenantSettings.bot_token_ciphertext.is_not(None))
+    )).scalars().all()
+    for token in tokens:
+        if token and (parsed := verify_init_data(init_data, bot_token=token)) is not None:
+            return parsed
+    return None
+
+
 @router.post("/telegram/webapp", response_model=LoginResponse, dependencies=[login_limit()])
 async def telegram_webapp_login(
     body: WebAppLoginRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> LoginResponse:
-    """Mini-App initData — verifies the WebApp HMAC scheme."""
-    parsed = verify_init_data(body.init_data, bot_token=settings.telegram_bot_token)
+    """Mini-App initData — verifies the WebApp HMAC against the platform or the
+    originating tenant's bot token (#59)."""
+    parsed = await _verify_webapp_initdata(db, body.init_data)
     if parsed is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "telegram_initdata_invalid")
 
