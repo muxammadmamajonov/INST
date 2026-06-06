@@ -48,6 +48,7 @@ from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -424,7 +425,6 @@ async def apply_late_fees_job() -> dict[str, Any]:
     day. The query filters out installments that already got a fee today.
     """
     today = date.today()
-    today_start = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
     applied = 0
     skipped_zero = 0
     skipped_dup = 0
@@ -455,13 +455,13 @@ async def apply_late_fees_job() -> dict[str, Any]:
                 skipped_zero += 1
                 continue
 
-            # Dedup: skip if we already added a late_fee Payment today.
+            # Dedup fast-path: skip if a late fee was already accrued for today.
+            # The partial unique index uq_payments_late_fee_day is the hard guard.
             existing = (await db.execute(
-                select(Payment).where(
+                select(Payment.id).where(
                     Payment.installment_id == inst.id,
-                    Payment.method == PaymentMethod.cash,  # placeholder — we use notes to discriminate
-                    Payment.created_at >= today_start,
-                    Payment.notes.like("[late_fee]%"),
+                    Payment.method == PaymentMethod.late_fee,
+                    Payment.fee_date == today,
                 )
             )).scalar_one_or_none()
             if existing:
@@ -474,18 +474,23 @@ async def apply_late_fees_job() -> dict[str, Any]:
             if fee <= 0:
                 continue
 
-            db.add(Payment(
-                tenant_id=inst.tenant_id,
-                installment_id=inst.id,
-                customer_id=inst.customer_id,
-                amount=fee,
-                method=PaymentMethod.cash,  # stored on the principal owed side
-                status=PaymentStatus.approved,
-                notes=f"[late_fee] {days_overdue}d × {rate} × {remaining}",
-                paid_at=datetime.now(UTC),
-                approved_at=datetime.now(UTC),
-            ))
-            applied += 1
+            try:
+                async with db.begin_nested():  # savepoint: a dup hits the unique index
+                    db.add(Payment(
+                        tenant_id=inst.tenant_id,
+                        installment_id=inst.id,
+                        customer_id=inst.customer_id,
+                        amount=fee,
+                        method=PaymentMethod.late_fee,
+                        status=PaymentStatus.approved,
+                        fee_date=today,
+                        notes=f"late_fee {days_overdue}d × {rate} × {remaining}",
+                        paid_at=datetime.now(UTC),
+                        approved_at=datetime.now(UTC),
+                    ))
+                applied += 1
+            except IntegrityError:
+                skipped_dup += 1
         # Commit this batch and advance the keyset cursor.
         await db.commit()
         last_id = installments[-1].id
@@ -800,6 +805,7 @@ async def daily_owner_briefing_job() -> dict[str, Any]:
                 .where(
                     Payment.tenant_id == t.id,
                     Payment.status == PaymentStatus.approved,
+                    Payment.method != PaymentMethod.late_fee,  # (#121) accrual, not collected
                     func.date(func.coalesce(Payment.paid_at, Payment.approved_at, Payment.created_at)) == yesterday,
                 )
             )).scalar_one()

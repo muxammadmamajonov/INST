@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.models.enums import (
     InstallmentStatus,
+    PaymentMethod,
     PaymentStatus,
     PlatformRole,
     TenantStatus,
@@ -130,6 +131,7 @@ async def overview(
     approved_this_month = (await db.execute(
         select(func.coalesce(func.sum(Payment.amount), 0)).where(
             Payment.status == PaymentStatus.approved,
+            Payment.method != PaymentMethod.late_fee,  # (#121) exclude fee accruals from revenue
             Payment.approved_at.is_not(None),
             Payment.approved_at >= month_start,
         )
@@ -148,6 +150,7 @@ async def overview(
         select(month_col.label("m"), func.coalesce(func.sum(Payment.amount), 0))
         .where(
             Payment.status == PaymentStatus.approved,
+            Payment.method != PaymentMethod.late_fee,  # (#121) exclude fee accruals from GMV
             Payment.approved_at.is_not(None),
             Payment.approved_at >= window_start,
         )
@@ -202,6 +205,7 @@ async def platform_payments(
     collected = (await db.execute(
         select(func.coalesce(func.sum(Payment.amount), 0)).where(
             Payment.status == PaymentStatus.approved,
+            Payment.method != PaymentMethod.late_fee,  # (#121) exclude fee accruals from revenue
             Payment.approved_at.is_not(None),
             Payment.approved_at >= month_start,
         )

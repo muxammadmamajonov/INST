@@ -1,12 +1,14 @@
 """Payments (receipts) + per-tenant provider credentials."""
 from __future__ import annotations
 
+from datetime import date
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     ForeignKey,
     Index,
     LargeBinary,
@@ -65,6 +67,9 @@ class Payment(Base, TimestampMixin):
     )
     approved_at: Mapped[dt_aware]
     notes: Mapped[str | None] = mapped_column(String(500))
+    # (#121) Late-fee rows only: the day the fee is accrued for. Backs the partial
+    # unique index so a double cron-run can't charge two fees per installment/day.
+    fee_date: Mapped[date | None] = mapped_column(Date)
 
     tenant: Mapped[Tenant] = relationship()
     installment: Mapped[Installment] = relationship(back_populates="payments")
@@ -81,6 +86,12 @@ class Payment(Base, TimestampMixin):
         ),
         # Hot query: WHERE tenant_id=? [AND status=?] ORDER BY created_at DESC.
         Index("ix_payments_tenant_status_created", "tenant_id", "status", "created_at"),
+        # (#121) At most one late-fee accrual per installment per day — a double
+        # cron-run hits this and raises IntegrityError instead of double-charging.
+        Index(
+            "uq_payments_late_fee_day", "installment_id", "fee_date",
+            unique=True, postgresql_where=text("method = 'late_fee'"),
+        ),
         # Unindexed FKs → user delete would seq-scan payments; "my approvals" JOIN.
         Index("ix_payments_submitted_by", "submitted_by_user_id"),
         Index("ix_payments_approved_by", "approved_by_user_id"),

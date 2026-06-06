@@ -395,6 +395,7 @@ async def my_installment_detail(
             }
             for p in payments
             if p.status in (PaymentStatus.approved, PaymentStatus.pending)
+            and p.method != PaymentMethod.late_fee  # (#121) accrual, not a payment the customer made
         ],
     }
 

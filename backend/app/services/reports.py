@@ -33,7 +33,7 @@ from app.models import (
     TenantUser,
     User,
 )
-from app.models.enums import InstallmentStatus, PaymentStatus
+from app.models.enums import InstallmentStatus, PaymentMethod, PaymentStatus
 
 ZERO = Decimal("0")
 _ACTIVE = (InstallmentStatus.active, InstallmentStatus.overdue)
@@ -100,6 +100,7 @@ async def cashflow(
         .where(
             Payment.tenant_id == tenant_id,
             Payment.status == PaymentStatus.approved,
+            Payment.method != PaymentMethod.late_fee,  # (#121) accrual, not cash received
             when >= datetime.combine(date_from, datetime.min.time()),
             when < datetime.combine(date_to + timedelta(days=1), datetime.min.time()),
         )

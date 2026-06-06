@@ -285,6 +285,56 @@ async def test_payme_create_transaction_accepts_within_outstanding(migrated_db) 
         assert "result" in r and "error" not in r
 
 
+# ── #121 late-fee accrual is NOT collected cash ──────────────────────────────
+
+async def test_late_fee_payments_excluded_from_cashflow(migrated_db) -> None:
+    """A late-fee accrual row must not be summed into the cashflow report — it is
+    an accrual, not cash received."""
+    from app.models import Payment
+    from app.models.enums import PaymentMethod, PaymentStatus
+    from app.services.reports import cashflow
+
+    tid, cid, inst_id = await _seed_installment(migrated_db, principal="1000000", monthly="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        s.add(Payment(  # real collected cash
+            tenant_id=tid, installment_id=inst_id, customer_id=cid,
+            amount=Decimal("100000"), method=PaymentMethod.cash,
+            status=PaymentStatus.approved, approved_at=NOW,
+        ))
+        s.add(Payment(  # accrued late fee — must be excluded from collected cash
+            tenant_id=tid, installment_id=inst_id, customer_id=cid,
+            amount=Decimal("50000"), method=PaymentMethod.late_fee,
+            status=PaymentStatus.approved, approved_at=NOW, fee_date=NOW.date(),
+        ))
+        await s.commit()
+        cf = await cashflow(s, tid, date_from=NOW.date(), date_to=NOW.date())
+    assert cf["total"] == Decimal("100000")  # the 50,000 fee is NOT counted
+
+
+async def test_late_fee_unique_per_installment_per_day(migrated_db) -> None:
+    """A double cron-run can't charge two late fees for the same (installment, day)."""
+    from app.models import Payment
+    from app.models.enums import PaymentMethod, PaymentStatus
+
+    tid, cid, inst_id = await _seed_installment(migrated_db)
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    day = date(2026, 6, 6)
+
+    async def _add_fee(s) -> None:
+        s.add(Payment(
+            tenant_id=tid, installment_id=inst_id, customer_id=cid, amount=Decimal("10000"),
+            method=PaymentMethod.late_fee, status=PaymentStatus.approved, fee_date=day,
+        ))
+        await s.commit()
+
+    async with Session() as s:
+        await _add_fee(s)
+    with pytest.raises(IntegrityError):
+        async with Session() as s:
+            await _add_fee(s)
+
+
 async def _load_ts(session):
     from app.models import TenantSettings
 

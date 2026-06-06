@@ -91,6 +91,9 @@ class PaymentMethod(str, enum.Enum):
     click = "click"
     payme = "payme"
     transfer = "transfer"
+    # (#121) Accrued late-fee charge. Discriminates fee rows from real payments so
+    # they are excluded from every collected-cash / revenue / GMV aggregation.
+    late_fee = "late_fee"
 
 
 class PaymentProvider(str, enum.Enum):
