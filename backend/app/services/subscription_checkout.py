@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -96,19 +97,30 @@ def build_click_url(service_id: str, merchant_id: str, amount_soum: int, topup_i
 async def mark_topup_paid(
     db: AsyncSession, topup: TenantTopup, *,
     reviewed_by_user_id: UUID | None = None, provider_ref: str | None = None,
+    captured_amount: Decimal | None = None,
 ) -> bool:
     """Credit the tenant's balance for a top-up and mark it paid.
 
-    Idempotent: a top-up that's already ``paid`` is a no-op (so a webhook that
-    fires twice doesn't double-credit). Returns True when it actually credited.
-    The caller is responsible for committing.
+    Concurrency- and money-safe (#116): the top-up row is locked ``FOR UPDATE``
+    and its status re-checked under the lock — an in-process status check is not
+    enough when a provider retries the callback. The tenant row is also locked for
+    the balance mutation so concurrent top-ups don't lose an update. When the
+    provider reports a ``captured_amount`` we credit ONLY if it matches the amount
+    the tenant requested (a tenant must not request a large top-up and pay less).
+    Idempotent: an already-``paid`` top-up is a no-op. The caller commits.
     """
-    if topup.status == "paid":
-        return False
     from app.models import Tenant
 
+    # Lock this top-up row; concurrent provider deliveries serialize here and the
+    # second one sees status='paid' after the first commits.
+    await db.refresh(topup, with_for_update=True)
+    if topup.status == "paid":
+        return False
+    if captured_amount is not None and captured_amount != topup.amount:
+        return False
+
     tenant = (await db.execute(
-        select(Tenant).where(Tenant.id == topup.tenant_id)
+        select(Tenant).where(Tenant.id == topup.tenant_id).with_for_update()
     )).scalar_one_or_none()
     if tenant is None:
         return False

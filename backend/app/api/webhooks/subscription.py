@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import hmac
 import logging
+from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.webhooks.click import _click_sign
@@ -54,8 +56,32 @@ def _provider_secret(providers: dict[str, Any], name: str) -> str | None:
     return str(secret) if secret else None
 
 
+def _payme_captured_soum(raw: Any) -> Decimal | None:
+    """Payme reports the captured amount in tiyin (so'm × 100). Returns so'm, or
+    None when absent (nothing to validate), or a forced-mismatch sentinel when
+    present-but-unparseable so a garbage amount can never credit a balance."""
+    if raw is None:
+        return None
+    try:
+        return Decimal(str(raw)) / Decimal(100)
+    except (InvalidOperation, ValueError, TypeError):
+        return Decimal("-1")
+
+
+def _amount_or_mismatch(raw: Any) -> Decimal | None:
+    """Click reports the captured amount in so'm. Returns it, None when absent, or
+    a forced-mismatch sentinel when present-but-unparseable."""
+    if raw in (None, ""):
+        return None
+    try:
+        return Decimal(str(raw))
+    except (InvalidOperation, ValueError, TypeError):
+        return Decimal("-1")
+
+
 async def _credit_by_topup_id(
     db: AsyncSession, topup_id: str, *, provider_ref: str | None,
+    captured_amount: Decimal | None = None,
 ) -> bool:
     try:
         tid = UUID(topup_id)
@@ -66,14 +92,22 @@ async def _credit_by_topup_id(
     )).scalar_one_or_none()
     if topup is None:
         return False
-    credited = await sc.mark_topup_paid(db, topup, provider_ref=provider_ref)
+    credited = await sc.mark_topup_paid(
+        db, topup, provider_ref=provider_ref, captured_amount=captured_amount,
+    )
     if credited:
         await audit.record(
             db, action="subscription.payment", tenant_id=topup.tenant_id,
             entity_type="topup", entity_id=str(topup.id),
-            after={"amount": topup.amount, "method": topup.method, "ref": provider_ref},
+            after={"amount": int(topup.amount), "method": topup.method, "ref": provider_ref},
         )
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # (#116) Duplicate provider_ref the row lock didn't serialize → already
+        # credited by the winning delivery. Idempotent no-op, not an error.
+        await db.rollback()
+        return False
     return credited
 
 
@@ -114,7 +148,10 @@ async def payme_subscription(
     # Only a finalised payment should credit. PerformTransaction is Payme's
     # "money captured" signal; everything else is acknowledged without effect.
     if method == "PerformTransaction" and topup_id:
-        await _credit_by_topup_id(db, str(topup_id), provider_ref=params.get("id"))
+        await _credit_by_topup_id(
+            db, str(topup_id), provider_ref=params.get("id"),
+            captured_amount=_payme_captured_soum(params.get("amount")),
+        )
     return {"result": {"ok": True}}
 
 
@@ -157,7 +194,10 @@ async def click_subscription(
         return {"error": -1, "error_note": "SIGN CHECK FAILED"}
 
     if action == "1" and merchant_trans_id:   # Complete
-        await _credit_by_topup_id(db, merchant_trans_id, provider_ref=str(form.get("click_trans_id") or ""))
+        await _credit_by_topup_id(
+            db, merchant_trans_id, provider_ref=str(form.get("click_trans_id") or ""),
+            captured_amount=_amount_or_mismatch(form.get("amount")),
+        )
     # Click expects error/error_note; 0 = success.
     return {"error": 0, "error_note": "Success"}
 

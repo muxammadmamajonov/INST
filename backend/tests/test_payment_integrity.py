@@ -335,6 +335,70 @@ async def test_late_fee_unique_per_installment_per_day(migrated_db) -> None:
             await _add_fee(s)
 
 
+# ── #116 subscription top-up: no double-credit, amount-validated ──────────────
+
+async def _seed_topup(engine, *, amount="100000", method="payme", status="pending"):
+    from app.models import Tenant, TenantTopup
+
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+    async with Session() as s:
+        t = Tenant(slug="topup-t", name="Topup T", balance=Decimal("0"))
+        s.add(t)
+        await s.flush()
+        tu = TenantTopup(tenant_id=t.id, amount=Decimal(amount), method=method, status=status)
+        s.add(tu)
+        await s.commit()
+        return str(t.id), str(tu.id)
+
+
+async def test_topup_concurrent_delivery_credits_once(migrated_db) -> None:
+    """Two concurrent deliveries of the same provider callback must credit the
+    tenant's prepaid balance exactly once (the row lock + status re-check)."""
+    import asyncio
+
+    from app.api.webhooks.subscription import _credit_by_topup_id
+    from app.models import Tenant, TenantBalanceTxn
+
+    tid, topup_id = await _seed_topup(migrated_db, amount="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+
+    async def deliver():
+        async with Session() as s:
+            return await _credit_by_topup_id(
+                s, topup_id, provider_ref="px-1", captured_amount=Decimal("100000"),
+            )
+
+    await asyncio.gather(deliver(), deliver(), return_exceptions=True)
+
+    async with Session() as s:
+        t = await s.get(Tenant, tid)
+        n = (await s.execute(
+            select(func.count(TenantBalanceTxn.id)).where(TenantBalanceTxn.tenant_id == tid)
+        )).scalar_one()
+    assert t.balance == Decimal("100000")  # credited exactly once, not 200000
+    assert n == 1
+
+
+async def test_topup_rejects_short_captured_amount(migrated_db) -> None:
+    """A tenant who requests a large top-up but pays less must NOT be credited
+    the full requested amount."""
+    from app.api.webhooks.subscription import _credit_by_topup_id
+    from app.models import Tenant, TenantTopup
+
+    tid, topup_id = await _seed_topup(migrated_db, amount="100000")
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        credited = await _credit_by_topup_id(
+            s, topup_id, provider_ref="px-2", captured_amount=Decimal("50000"),
+        )
+    async with Session() as s:
+        t = await s.get(Tenant, tid)
+        tu = await s.get(TenantTopup, topup_id)
+    assert credited is False
+    assert t.balance == Decimal("0")   # nothing credited
+    assert tu.status == "pending"      # not flipped to paid
+
+
 async def _load_ts(session):
     from app.models import TenantSettings
 

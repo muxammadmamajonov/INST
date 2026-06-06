@@ -11,10 +11,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -242,4 +244,10 @@ class TenantTopup(Base, TimestampMixin):
 
     __table_args__ = (
         CheckConstraint("amount > 0", name="amount_positive"),
+        # (#116) A provider transaction credits a top-up at most once — a duplicate
+        # delivery with the same provider_ref fails as an idempotent IntegrityError.
+        Index(
+            "uq_tenant_topups_provider_ref", "provider_ref",
+            unique=True, postgresql_where=text("provider_ref IS NOT NULL"),
+        ),
     )
