@@ -593,6 +593,48 @@ async def delete_customer(
     await db.commit()
 
 
+@router.get("/customers/{cid}/export")
+async def export_customer_data(
+    cid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Owner — export everything linked to a customer as a JSON bundle, to fulfil a
+    data-subject access request (#167)."""
+    tenant, membership = ctx
+    _require_owner(membership)
+    c = (await db.execute(
+        select(Customer).where(Customer.id == cid, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    from app.services.privacy import export_customer
+    return await export_customer(db, c)
+
+
+@router.post("/customers/{cid}/erase")
+async def erase_customer_data(
+    cid: UUID,
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Owner — erase a customer's PII (right to erasure, #167). The customer is
+    anonymized in place: financial records (installments/payments) are kept but
+    every PII field is wiped, private KYC/receipt images are deleted, and
+    SMS/notification/invitation PII is purged. Irreversible."""
+    tenant, membership = ctx
+    _require_owner(membership)
+    c = (await db.execute(
+        select(Customer).where(Customer.id == cid, Customer.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "customer_not_found")
+    from app.services.privacy import erase_customer
+    counts = await erase_customer(db, c, actor_user_id=membership.user_id)
+    await db.commit()
+    return {"erased": True, "purged": counts}
+
+
 # ── guarantors (kafil) ───────────────────────────────────────────────────
 
 class GuarantorIn(BaseModel):
