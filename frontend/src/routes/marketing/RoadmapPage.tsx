@@ -171,6 +171,32 @@ const ROADMAP: Record<'uz' | 'ru', Milestone[]> = {
   ],
 };
 
+type OsStatus = 'live' | 'soon';
+type OsModule = { name: string; desc: string; status: OsStatus };
+
+const OS_MODULES: Record<'uz' | 'ru', OsModule[]> = {
+  uz: [
+    { name: 'HisobchiQarz', desc: "Qarz va bo'lib to'lashni boshqarish", status: 'live' },
+    { name: 'EslatBot', desc: 'Avtomatik eslatma — Telegram va SMS', status: 'live' },
+    { name: 'ClubPay', desc: "A'zolik / abonement — fitnes, kurs, coworking", status: 'soon' },
+    { name: 'IjaraBoshqar', desc: "Ijara to'lovlari — kvartira, ofis, do'kon", status: 'soon' },
+    { name: 'ObunaKanal', desc: 'Telegram premium kanal obunalari', status: 'soon' },
+    { name: 'Hisob-faktura', desc: 'Hisob-faktura va takroriy billing', status: 'soon' },
+    { name: 'CRM Lite', desc: 'Lidlar, eslatmalar, vazifalar', status: 'soon' },
+    { name: 'Analitika', desc: 'MRR, churn, LTV, cohort — bitta joyda', status: 'soon' },
+  ],
+  ru: [
+    { name: 'HisobchiQarz', desc: 'Управление долгами и рассрочкой', status: 'live' },
+    { name: 'EslatBot', desc: 'Автонапоминания — Telegram и SMS', status: 'live' },
+    { name: 'ClubPay', desc: 'Абонементы — фитнес, курсы, коворкинг', status: 'soon' },
+    { name: 'IjaraBoshqar', desc: 'Арендные платежи — квартира, офис, магазин', status: 'soon' },
+    { name: 'ObunaKanal', desc: 'Подписки на премиум Telegram-каналы', status: 'soon' },
+    { name: 'Счета', desc: 'Счета и повторяющийся биллинг', status: 'soon' },
+    { name: 'CRM Lite', desc: 'Лиды, заметки, задачи', status: 'soon' },
+    { name: 'Аналитика', desc: 'MRR, churn, LTV, cohort — в одном месте', status: 'soon' },
+  ],
+};
+
 export default function RoadmapPage() {
   const { locale } = useParams<{ locale?: string }>();
   const lng = (locale ?? 'uz') as 'uz' | 'ru';
@@ -183,6 +209,30 @@ export default function RoadmapPage() {
           <div className="kicker text-accent">{t.kicker}</div>
           <h1 className="mt-2 text-[40px] sm:text-[56px] font-semibold tracking-tight leading-[1.05]">{t.title}</h1>
           <p className="mt-4 max-w-2xl text-ink-soft text-[17px]">{t.sub}</p>
+        </Container>
+      </section>
+
+      <section className="border-b border-line bg-cream py-12">
+        <Container>
+          <div className="kicker text-accent">{t.osKicker}</div>
+          <h2 className="mt-2 text-[28px] sm:text-[36px] font-semibold tracking-tight leading-tight">{t.osTitle}</h2>
+          <p className="mt-3 max-w-2xl text-ink-soft text-[15px]">{t.osSub}</p>
+          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {OS_MODULES[lng].map((m) => (
+              <div key={m.name} className="rounded-2xl border border-line bg-white p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-semibold tracking-tight">{m.name}</h3>
+                  <span className={cn(
+                    'inline-flex shrink-0 items-center rounded-pill px-2 py-0.5 text-[10px] font-medium',
+                    m.status === 'live' ? 'bg-[color:var(--c-success-soft)] text-success' : 'bg-[color:var(--c-accent-soft)] text-accent',
+                  )}>
+                    {m.status === 'live' ? t.live : t.soon}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-[13px] text-ink-soft">{m.desc}</p>
+              </div>
+            ))}
+          </div>
         </Container>
       </section>
 
@@ -249,6 +299,18 @@ function StateBadge({ state, lng }: { state: Milestone['state']; lng: 'uz' | 'ru
 }
 
 const COPY = {
-  uz: { kicker: "YO'L XARITASI", title: "Hozir va keyingi qadamlar.",  sub: "Muddato ochiq jadvalda ishlaydi — nima qilingani, nima ustida va keyin nima keladi." },
-  ru: { kicker: 'ROADMAP',        title: 'Сейчас и следующие шаги.',  sub: 'Muddato работает по открытой дорожной карте — что сделано, что в работе и что дальше.' },
+  uz: {
+    kicker: "YO'L XARITASI", title: "Hozir va keyingi qadamlar.",
+    sub: "Muddato ochiq jadvalda ishlaydi — nima qilingani, nima ustida va keyin nima keladi.",
+    osKicker: 'MUDDATO OS', osTitle: "Bitta platforma, ko'p yo'nalish.",
+    osSub: "Muddato OS — qarz, a'zolik, ijara va Telegram obunalari uchun yagona to'lov-yig'ish tizimi. Bitta dvijok, bitta dashboard.",
+    live: 'Tayyor', soon: 'Tez orada',
+  },
+  ru: {
+    kicker: 'ROADMAP', title: 'Сейчас и следующие шаги.',
+    sub: 'Muddato работает по открытой дорожной карте — что сделано, что в работе и что дальше.',
+    osKicker: 'MUDDATO OS', osTitle: 'Одна платформа, много направлений.',
+    osSub: 'Muddato OS — единая система сбора платежей для долгов, абонементов, аренды и Telegram-подписок. Один движок, один дашборд.',
+    live: 'Готово', soon: 'Скоро',
+  },
 } as const;

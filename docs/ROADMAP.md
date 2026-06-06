@@ -2,9 +2,46 @@
 
 > **Source of truth.** Yangi chat boshlanganda shu faylni o'qib, keyingi `Round`'dan davom etiladi. Round'lar **ketma-ket** bajariladi (parallel emas), chunki har biri keyingisi uchun poydevor.
 
-**Last updated:** 2026-05-29
-**Current state:** Round 21.4 yakunlangan. Round 18-21.4 prod'da (Cloudflare Pages + Fly).
-**Next up:** Round 22 (Telefon-shop UX kit)
+**Last updated:** 2026-06-06
+**Current state:** Round 18–28 prod'da (Cloudflare Pages + Fly). 2026-06 stabilization re-audit yakunlandi → 68 issue (`docs/AUDIT-2026-06.md`, ~73/100, milestone "Stabilization Re-Audit (2026-06)").
+**Next up:** Audit P0/P1 fixlari → keyin **Muddato OS** platforma kengayishi (M3–M8, pastdagi bo'lim).
+
+---
+
+## 🧭 Muddato OS — Platform Vision (2026-06-06)
+
+**Repositioning:** Muddato → **Muddato OS** — O'zbekiston bizneslari uchun *Subscription · Debt-Collection · Recurring-Payments* operatsion tizimi. Yagona maqsad: **"Kelishi kerak bo'lgan pullarni vaqtida yig'ish."** (CRM **emas**, Accounting **emas**.)
+
+**Core Engine** (bitta dvijok, ko'p yo'nalish): `Organizations → Customers → Agreements → Payment Plans → Reminders → Payments → Analytics`. Hozir bu engine **installment'ga bog'langan**; OS uchun **vertical-agnostic** qilinadi (epic #181) — shundan keyin yangi yo'nalishlar (a'zolik/ijara/obuna) bitta to'lov+eslatma dvijogini qayta ishlatadi.
+
+### Modul holati (founder roadmap → reallik)
+
+| # | Modul | Maqsad | Holat | Qolgan ish | Epic |
+|---|-------|--------|:-----:|-----------|:----:|
+| 1 | HisobchiQarz | Qarz / bo'lib to'lash | ✅ Tayyor | = joriy mahsulot (Round 18–28) | — |
+| 2 | EslatBot | Avto-eslatma (TG + SMS) | ✅ Tayyor | reminder cron + Eskiz (R18, R25) | — |
+| — | **Core Engine** | Vertical-agnostic engine | ⚠️ Refactor | `Agreement.kind` + Payment-Plan cadence | **#181** |
+| 3 | ClubPay | A'zolik (fitnes / kurs / coworking) | ❌ Yangi | QR access, attendance, freeze/extend | **#182** |
+| 4 | IjaraBoshqar | Ijara | ❌ Yangi | properties, leases, utility, maintenance | **#183** |
+| 5 | ObunaKanal | Telegram premium obuna | ❌ Yangi | auto invite/remove, MRR/churn | **#184** |
+| 6 | Invoice & Billing | Mijozga hisob-faktura | ⚠️ Qisman | tenant-billing bor; customer-facing kerak | **#185** |
+| 7 | CRM Lite | Lid / eslatma / vazifa | ⚠️ Qisman | leads / notes / tasks / follow-ups | **#186** |
+| 8 | Financial Analytics | MRR / ARR / churn / LTV / cohort | ⚠️ Qisman | R24 reports bor; SaaS metrics kerak | **#187** |
+| — | Mobile App | Phase 4 native | ❌ Keyin | ClubPay → Ijara → HisobchiQarz birinchi | **#188** |
+| — | Monetization | Tiers + white-label | ⚠️ Qisman | premium-analytics gate, white-label | **#189** |
+
+**Legend:** ✅ live · ⚠️ partial (reuse + extend) · ❌ net-new vertical. **GH:** milestone "Muddato OS — Platform Expansion" (#181–#189).
+
+### Bosqichlar (remaining)
+- **Poydevor:** #181 Core Engine generalization — M3–M5 uchun shart.
+- **Wave A (recurring, engine'ga eng yaqin):** #182 ClubPay + #184 ObunaKanal.
+- **Wave B:** #183 IjaraBoshqar + #185 customer Invoicing.
+- **Wave C:** #186 CRM Lite + #187 advanced analytics.
+- **Keyin:** #188 Mobile (Phase 4) · #189 white-label / premium.
+
+> ⚠️ **Sequencing:** stabilization audit P0/P1 (private KYC media, subscription-top-up money-race, RLS'ni prod'da yoqish) yangi-vertical ishidan **oldin** yopilsin — `docs/AUDIT-2026-06.md`.
+
+---
 
 ### ✅ Rounds done since last update
 - **Round 17.5** — same-origin /api proxy (Cloudflare Pages Function), one-shot guards for login/callback → fixed Network Error + double-OAuth
