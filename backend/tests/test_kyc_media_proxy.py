@@ -14,10 +14,13 @@ def test_kyc_ref_roundtrips_and_rejects_tampering() -> None:
     from app.services.media import make_kyc_ref, read_kyc_ref
 
     url = "https://archive.org/download/muddato-img-abc123/image.webp"
-    ref = make_kyc_ref(url=url, tenant_id="tenant-123")
+    ref = make_kyc_ref(value=url, tenant_id="tenant-123")
     assert read_kyc_ref(ref) == ("tenant-123", url)
     assert read_kyc_ref("not-a-real-ref") is None       # legacy/plaintext → rejected
     assert read_kyc_ref(ref + "tamper") is None          # tampered token → rejected
+    # (#113) A private KycBlob id round-trips through the same ref.
+    bref = make_kyc_ref(value="0c1d2e3f-aaaa-bbbb-cccc-000011112222", tenant_id="t9")
+    assert read_kyc_ref(bref) == ("t9", "0c1d2e3f-aaaa-bbbb-cccc-000011112222")
 
 
 def test_serializer_wraps_raw_kyc_urls_idempotently() -> None:
@@ -30,6 +33,9 @@ def test_serializer_wraps_raw_kyc_urls_idempotently() -> None:
     # Idempotent: a proxied URL fed back in is not double-wrapped.
     assert _proxy_kyc(wrapped, "tenant-123") == wrapped
     assert _proxy_kyc(None, "tenant-123") == []
+    # (#113) A private KycBlob id (non-http, non-proxied) is now ALSO wrapped.
+    blob = _proxy_kyc(["0c1d2e3f-aaaa-bbbb-cccc-000011112222"], "tenant-123")
+    assert blob[0].startswith("/api/tenant/kyc-media?ref=")
 
 
 async def test_kyc_media_proxy_requires_auth(async_client) -> None:

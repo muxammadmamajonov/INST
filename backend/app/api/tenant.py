@@ -228,19 +228,20 @@ class CustomerPatch(BaseModel):
 
 
 def _proxy_kyc(urls: list[str] | None, tenant_id: object) -> list[str]:
-    """Rewrite raw (public) KYC photo URLs into authenticated app-proxy URLs so a
-    passport/ID scan is never returned to the client as a world-readable link
-    (#107). Idempotent: an already-proxied or non-http value passes through."""
+    """Rewrite stored KYC media values — a private ``KycBlob`` id (#113) or a
+    legacy public URL — into authenticated, tenant-bound app-proxy URLs so a
+    passport/ID scan is never returned to the client as a fetchable link
+    (#107/#113). Idempotent: an empty or already-proxied value passes through."""
     from urllib.parse import quote
 
     from app.services.media import make_kyc_ref
 
     out: list[str] = []
-    for u in urls or []:
-        if not u or not u.startswith(("http://", "https://")):
-            out.append(u)
+    for v in urls or []:
+        if not v or v.startswith("/api/"):
+            out.append(v)
             continue
-        ref = make_kyc_ref(url=u, tenant_id=str(tenant_id))
+        ref = make_kyc_ref(value=v, tenant_id=str(tenant_id))
         out.append(f"/api/tenant/kyc-media?ref={quote(ref, safe='')}")
     return out
 
@@ -249,13 +250,14 @@ def _proxy_kyc(urls: list[str] | None, tenant_id: object) -> list[str]:
 async def kyc_media(
     ref: str,
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> Response:
-    """Authenticated proxy for a KYC photo (#107).
+    """Authenticated, tenant-bound proxy for a KYC photo (#107/#113).
 
-    The raw storage URL is encrypted inside ``ref`` and bound to the owning
-    tenant, so an anonymous caller or a member of another tenant cannot fetch a
-    passport/ID scan. We stream the bytes server-side instead of ever exposing
-    the underlying public URL.
+    The media value is encrypted inside ``ref`` and bound to the owning tenant, so
+    an anonymous caller or another tenant's member cannot fetch a passport/ID scan.
+    New media is a PRIVATE ``KycBlob`` (Postgres or a private bucket); legacy
+    values are public archive.org URLs still streamed server-side until backfilled.
     """
     from app.services.media import read_kyc_ref
 
@@ -263,24 +265,55 @@ async def kyc_media(
     parsed = read_kyc_ref(ref)
     if parsed is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_ref")
-    tid, url = parsed
+    tid, value = parsed
     if tid != str(tenant.id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "wrong_tenant")
 
-    import httpx
+    headers = {"Cache-Control": "private, max-age=300"}
+
+    # Legacy public archive.org URL (pre-#113): stream server-side until backfilled.
+    if value.startswith(("http://", "https://")):
+        import httpx
+
+        try:
+            async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+                resp = await client.get(value)
+        except httpx.HTTPError:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "fetch_failed") from None
+        if resp.status_code != 200:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "media_not_found")
+        return Response(
+            content=resp.content,
+            media_type=resp.headers.get("content-type", "application/octet-stream"),
+            headers=headers,
+        )
+
+    # New private KycBlob: load by id, re-check tenant ownership, serve the bytes.
+    from uuid import UUID as _UUID
+
+    from app.models import KycBlob
 
     try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            resp = await client.get(url)
-    except httpx.HTTPError:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "fetch_failed") from None
-    if resp.status_code != 200:
+        blob_id = _UUID(value)
+    except (ValueError, TypeError):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_ref") from None
+    blob = (await db.execute(
+        select(KycBlob).where(KycBlob.id == blob_id, KycBlob.tenant_id == tenant.id)
+    )).scalar_one_or_none()
+    if blob is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "media_not_found")
-    return Response(
-        content=resp.content,
-        media_type=resp.headers.get("content-type", "application/octet-stream"),
-        headers={"Cache-Control": "private, max-age=300"},
-    )
+    if blob.object_key:
+        from app.services.receipt_storage import get_receipt_store
+        store = get_receipt_store()
+        if store is None:
+            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "kyc_store_unavailable")
+        got = await store.get(blob.object_key)
+        if got is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "media_not_found")
+        content, ct = got
+    else:
+        content, ct = (blob.data or b""), blob.content_type
+    return Response(content=content, media_type=ct, headers=headers)
 
 
 def _customer_dict(c: Customer) -> dict:
@@ -960,6 +993,29 @@ async def tenant_upload_image(
     data = await read_capped(file, MAX_UPLOAD_BYTES)  # (#88) cap before buffering
     url = await _store_image(data, file.content_type)
     return {"url": url}
+
+
+@router.post("/upload-kyc")
+async def tenant_upload_kyc(
+    ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    file: Annotated[UploadFile, File()],
+) -> dict:
+    """Any tenant member — store a KYC photo (passport / national-ID / employment
+    / guarantor) PRIVATELY and return its opaque key (#113).
+
+    Unlike /upload-image (public archive.org, fine for product photos), KYC bytes
+    never become world-readable — they go to a private KycBlob (Postgres or a
+    private bucket) served only via the tenant-bound /kyc-media proxy. The image
+    is sanitized (EXIF/GPS stripped + sniffed) on the way in (#114). Persist the
+    returned ``key`` in the customer/guarantor photo list."""
+    tenant, _ = ctx
+    from app.core.limits import MAX_UPLOAD_BYTES, read_capped
+    from app.services.media import store_kyc_image
+    data = await read_capped(file, MAX_UPLOAD_BYTES)  # (#88) cap before buffering
+    key = await store_kyc_image(db, data, file.content_type, tenant_id=tenant.id)
+    await db.commit()
+    return {"key": key}
 
 
 @router.delete("/products/{pid}", status_code=status.HTTP_204_NO_CONTENT)

@@ -146,3 +146,26 @@ class ReceiptBlob(Base, TimestampMixin):
     # is nullable so object-stored rows don't carry the image in the primary DB.
     object_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
     data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+
+
+class KycBlob(Base, TimestampMixin):
+    """Private store for customer/guarantor KYC images — passport / national-ID /
+    employment-record scans (#113).
+
+    Mirrors ``ReceiptBlob``, but a KYC blob is reachable ONLY through the
+    tenant-authenticated ``/tenant/kyc-media`` proxy — never via an HMAC
+    capability URL — so identity photos are never world-readable (the prior
+    archive.org path left the bytes public). The bytes live in a private
+    object-storage bucket (``object_key``) or, by default, in Postgres (``data``);
+    exactly one is set.
+    """
+
+    __tablename__ = "kyc_blobs"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_key: Mapped[str | None] = mapped_column(String(256))
+    data: Mapped[bytes | None] = mapped_column(LargeBinary)

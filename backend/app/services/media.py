@@ -9,9 +9,11 @@ from __future__ import annotations
 import json
 import secrets as pysecrets
 from io import BytesIO
+from uuid import UUID
 
 import httpx
 from fastapi import HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.crypto import decrypt_secret, encrypt_secret
@@ -56,6 +58,37 @@ def _optimize(data: bytes, ct: str) -> tuple[bytes, str, str]:
     return data, ct, _IMG_EXT[ct]
 
 
+def sanitize_image(data: bytes, content_type: str | None = None) -> tuple[bytes, str]:
+    """Validate + sanitize an uploaded identity image (#114).
+
+    Sniffs that the bytes are a real raster image (Pillow ``verify`` rejects a
+    spoofed content-type / non-image), then RE-ENCODES to WebP — which drops all
+    EXIF/GPS and other metadata (we never pass ``exif=``). KYC media must be a
+    raster photo, so SVG/PDF and anything Pillow can't decode are rejected.
+    Returns ``(clean_bytes, "image/webp")``; raises HTTPException on bad input.
+    """
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "empty_file")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "file_too_large")
+    try:
+        from PIL import Image, ImageOps
+    except ImportError:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "image_processing_unavailable") from None
+    try:
+        Image.open(BytesIO(data)).verify()   # magic-byte sniff; raises on non-image/corrupt
+    except Exception:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "unsupported_image_type") from None
+    # verify() consumes the image — reopen, bake in orientation, then re-encode.
+    img = ImageOps.exif_transpose(Image.open(BytesIO(data)))
+    has_alpha = img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
+    img = img.convert("RGBA" if has_alpha else "RGB")
+    img.thumbnail((MAX_DIM, MAX_DIM))
+    out = BytesIO()
+    img.save(out, format="WEBP", quality=WEBP_QUALITY, method=6)  # no exif= → metadata dropped
+    return out.getvalue(), "image/webp"
+
+
 async def upload_image(data: bytes, content_type: str | None) -> str:
     """Optimize, store on archive.org, and return the public URL.
 
@@ -97,23 +130,59 @@ async def upload_image(data: bytes, content_type: str | None) -> str:
     return f"https://archive.org/download/{ident}/{fname}"
 
 
-def make_kyc_ref(*, url: str, tenant_id: str) -> str:
-    """Opaque, tamper-proof, tenant-bound reference to a stored KYC media URL.
+def make_kyc_ref(*, value: str, tenant_id: str) -> str:
+    """Opaque, tamper-proof, tenant-bound reference to a private KYC media value.
 
-    Fernet-encrypts ``{t, u}`` (#107) so the raw — still public — storage URL is
-    never handed to the client, and the ref is usable only by the owning tenant
-    (the proxy checks ``t`` against the caller's tenant before it streams).
+    ``value`` is a ``KycBlob`` id (new, private) or a legacy public URL (during
+    the archive.org→private transition). Fernet-encrypts ``{t, v}`` (#107/#113) so
+    the underlying value is never handed to the client, and the ref is usable only
+    by the owning tenant (the proxy checks ``t`` before it streams the bytes).
     """
-    return encrypt_secret(json.dumps({"t": str(tenant_id), "u": url}, separators=(",", ":")))
+    return encrypt_secret(json.dumps({"t": str(tenant_id), "v": value}, separators=(",", ":")))
 
 
 def read_kyc_ref(ref: str) -> tuple[str, str] | None:
-    """Return ``(tenant_id, url)`` from a ref, or None if it's invalid/tampered."""
+    """Return ``(tenant_id, value)`` from a ref, or None if invalid/tampered.
+
+    ``value`` is a ``KycBlob`` id (new) or a legacy public URL (transition). Reads
+    both the new ``v`` key and the legacy ``u`` key for refs minted pre-#113."""
     raw = decrypt_secret(ref)
     if not raw or not raw.startswith("{"):
         return None
     try:
         data = json.loads(raw)
-        return str(data["t"]), str(data["u"])
+        value = data.get("v") or data.get("u")
+        if value is None:
+            return None
+        return str(data["t"]), str(value)
     except (ValueError, KeyError, TypeError):
         return None
+
+
+async def store_kyc_image(
+    db: AsyncSession, data: bytes, content_type: str | None, *, tenant_id: UUID,
+) -> str:
+    """Sanitize a KYC image (#114) and store it PRIVATELY (#113); return the
+    ``KycBlob`` id to persist in the customer/guarantor photo list.
+
+    Bytes go to the configured private object store (``kyc/<id>.webp``), else to
+    Postgres (``KycBlob.data``) — never to public archive.org. The id is only ever
+    exposed to clients wrapped in a tenant-bound kyc-media ref. Caller commits."""
+    from uuid import uuid4
+
+    from app.models import KycBlob
+    from app.services.receipt_storage import get_receipt_store
+
+    clean, ct = sanitize_image(data, content_type)
+    store = get_receipt_store()
+    blob_id = uuid4()
+    blob = KycBlob(id=blob_id, tenant_id=tenant_id, content_type=ct)
+    if store is not None:
+        key = f"kyc/{blob_id}.webp"
+        await store.put(key, clean, ct)
+        blob.object_key = key
+    else:
+        blob.data = clean
+    db.add(blob)
+    await db.flush()
+    return str(blob_id)
