@@ -1470,16 +1470,16 @@ async def reschedule_installment(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "installment_not_found")
     if ins.status in (InstallmentStatus.completed, InstallmentStatus.cancelled):
         raise HTTPException(status.HTTP_409_CONFLICT, "not_open")
-    if body.add_months:
-        ins.months = min(120, (ins.months or 0) + body.add_months)
-    if body.next_due_date is not None:
-        ins.next_due_date = body.next_due_date
-    remaining_months = max(1, (ins.months or 1) - (ins.paid_count or 0))
-    remaining_principal = (ins.principal or Decimal("0")) - (ins.paid_amount or Decimal("0"))
-    ins.monthly_amount = (remaining_principal / remaining_months).quantize(Decimal("1")) if remaining_principal > 0 else Decimal("0")
-    # Pushed the due date into the future → no longer overdue.
-    if ins.status == InstallmentStatus.overdue and ins.next_due_date and ins.next_due_date >= date.today():
-        ins.status = InstallmentStatus.active
+    # (#119) Delegate to the service so monthly/principal are re-derived AND the
+    # paid progress is re-anchored — recomputing schedule state from paid_amount
+    # without this corrupted paid_count on the next payment.
+    from app.services.installments import reschedule
+    reschedule(
+        ins,
+        add_months=body.add_months,
+        next_due_date=body.next_due_date,
+        now=datetime.now(UTC),
+    )
     from app.services import audit
     await audit.record(
         db, action="installment.reschedule", tenant_id=tenant.id, actor_user_id=user.id,

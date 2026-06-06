@@ -64,6 +64,13 @@ class Installment(Base, TimestampMixin):
     # getting dunned for the discount amount.
     payoff_discount_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
 
+    # (#119) Reschedule re-anchor. A reschedule changes ``monthly_amount`` mid-loan;
+    # ``recompute_state`` counts future progress from the amount/count settled at
+    # the reschedule so the already-paid installments aren't re-interpreted at the
+    # new monthly (which corrupted ``paid_count``). NULL = never rescheduled.
+    resched_base_paid: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    resched_base_count: Mapped[int | None] = mapped_column(Integer)
+
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     next_due_date: Mapped[date | None] = mapped_column(Date, index=True)
     closed_at: Mapped[dt_aware]

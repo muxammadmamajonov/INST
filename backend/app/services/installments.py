@@ -45,10 +45,22 @@ def recompute_state(inst: Installment, *, now: datetime) -> None:
 
     settled = principal > 0 and paid >= payoff_target
 
-    if monthly > 0:
-        months_paid = months if settled else int(paid // monthly)
+    # (#119) A reschedule changes ``monthly_amount`` mid-loan, so the already-paid
+    # installments cannot be recovered with ``floor(paid / monthly)`` (it would
+    # over-count them at the new, smaller monthly). When a reschedule baseline is
+    # recorded, count future progress from the amount/count settled at that point.
+    base_paid = getattr(inst, "resched_base_paid", None)
+    if settled:
+        months_paid = months
+    elif monthly > 0 and base_paid is not None:
+        extra = paid - base_paid
+        months_paid = (getattr(inst, "resched_base_count", 0) or 0) + (
+            int(extra // monthly) if extra > 0 else 0
+        )
+    elif monthly > 0:
+        months_paid = int(paid // monthly)
     else:
-        months_paid = months if settled else 0
+        months_paid = 0
     months_paid = max(0, min(months_paid, months))
     inst.paid_count = months_paid
 
@@ -79,3 +91,42 @@ def apply_payment(inst: Installment, amount: Decimal, *, now: datetime) -> None:
 def reverse_payment(inst: Installment, amount: Decimal, *, now: datetime) -> None:
     inst.paid_amount = max(Decimal("0"), (inst.paid_amount or Decimal("0")) - (amount or Decimal("0")))
     recompute_state(inst, now=now)
+
+
+def reschedule(
+    inst: Installment,
+    *,
+    add_months: int = 0,
+    next_due_date: date | None = None,
+    now: datetime,
+) -> None:
+    """Restructure an open loan: extend the term and/or push the next due date.
+
+    ``monthly_amount`` is re-derived over the remaining balance and remaining
+    months. Crucially this **re-anchors paid progress** (#119): it records the
+    amount/count already settled so ``recompute_state`` doesn't re-interpret the
+    already-paid installments at the new (smaller) monthly — which previously
+    jumped ``paid_count`` with no money paid. ``principal`` is re-derived so that
+    paying the new schedule settles to exactly zero (rounding absorbed in total).
+    """
+    if add_months:
+        inst.months = min(120, (inst.months or 0) + add_months)
+    paid = inst.paid_amount or Decimal("0")
+    paid_count = inst.paid_count or 0
+    remaining_months = max(1, (inst.months or 1) - paid_count)
+    remaining_principal = (inst.principal or Decimal("0")) - paid
+    new_monthly = (
+        (remaining_principal / remaining_months).quantize(Decimal("1"))
+        if remaining_principal > 0
+        else Decimal("0")
+    )
+    inst.monthly_amount = new_monthly
+    inst.resched_base_paid = paid
+    inst.resched_base_count = paid_count
+    inst.principal = paid + new_monthly * remaining_months
+    recompute_state(inst, now=now)
+    # A manual next-due override wins over the derived date.
+    if next_due_date is not None:
+        inst.next_due_date = next_due_date
+        if inst.status == InstallmentStatus.overdue and next_due_date >= now.date():
+            inst.status = InstallmentStatus.active
