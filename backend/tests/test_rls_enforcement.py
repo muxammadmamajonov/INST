@@ -119,3 +119,24 @@ async def test_apply_rls_scope_filters_via_the_real_app_path(migrated_db, monkey
         tenant_ids = [str(r.tenant_id) for r in rows]    # read while still bound
         await s.rollback()
     assert tenant_ids == [a], "RLS must filter the forgotten-WHERE query to the scoped tenant only"
+
+
+async def test_every_tenant_scoped_table_has_rls(migrated_db) -> None:
+    """#124/#95 — EVERY table with a tenant_id column must have RLS enabled, so a
+    newly added tenant table can't silently ship without the DB-level isolation
+    backstop (r73's TENANT_TABLES list is hand-maintained — this catches a miss)."""
+    async with migrated_db.connect() as conn:
+        rows = (await conn.execute(text(
+            """
+            SELECT c.relname, c.relrowsecurity
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind = 'r'
+              AND EXISTS (
+                SELECT 1 FROM information_schema.columns col
+                WHERE col.table_schema = 'public' AND col.table_name = c.relname
+                  AND col.column_name = 'tenant_id'
+              )
+            """
+        ))).all()
+    missing = sorted(name for name, rls in rows if not rls)
+    assert missing == [], f"tenant-scoped tables missing RLS (no isolation backstop): {missing}"
