@@ -184,7 +184,10 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 11
+          # Pinned: the latest pnpm 11.x now requires Node >= 22.13, but the
+          # project targets Node 20 (package.json engines). 11.5.1 is the version
+          # used locally + that generated the lockfile, and runs on Node 20.
+          version: 11.5.1
 
       - name: Set up Node 20 (pnpm cache)
         uses: actions/setup-node@v4
