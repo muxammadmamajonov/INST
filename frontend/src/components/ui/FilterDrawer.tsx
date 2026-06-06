@@ -1,3 +1,6 @@
+/* eslint-disable react-refresh/only-export-components -- UI-kit module: the
+   filter components are colocated with the shared matchesDatePreset() helper
+   used across route pages. The rule only guards dev-time Fast Refresh. */
 import { useTranslation } from 'react-i18next';
 import { Check, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';

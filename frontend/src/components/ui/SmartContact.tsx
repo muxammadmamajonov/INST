@@ -1,3 +1,6 @@
+/* eslint-disable react-refresh/only-export-components -- UI-kit module: the
+   SmartContact input is colocated with its phone/email validators. The rule
+   only guards dev-time Fast Refresh. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Bell, ChevronRight, FileText, Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bell, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
 import { useSession } from '@/store/session';
 import {
   useMyInstallments, useMySummary, useMyNotifications, type MyInstallmentRow, type NotificationRow,
@@ -298,6 +298,3 @@ function NotifItem({ n, onNav }: { n: NotificationRow; onNav: (link: string) => 
     </li>
   );
 }
-
-// Kept so further customer routes can re-use the FileText icon import.
-export const _InstallmentIcon = FileText;

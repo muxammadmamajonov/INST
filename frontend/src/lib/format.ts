@@ -2,7 +2,7 @@
 import i18n from '@/i18n';
 
 const groupSpace = (n: number): string =>
-  Math.trunc(n).toLocaleString('ru-RU').replace(/ /g, ' ');
+  Math.trunc(n).toLocaleString('ru-RU').replace(/\u00A0/g, ' ');
 
 /** "1 240 000" — what the design uses everywhere for UZS sums. */
 export function money(n: number | string | null | undefined): string {

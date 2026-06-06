@@ -25,7 +25,7 @@ type StatusFilter = 'all' | 'active' | 'overdue' | 'completed';
 export default function StaffSalesPage() {
   const { t } = useTranslation();
   const query = useTenantInstallments();
-  const rows = query.data?.items ?? [];
+  const rows = useMemo(() => query.data?.items ?? [], [query.data]);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [datePreset, setDatePreset] = useState<DatePreset>('all');

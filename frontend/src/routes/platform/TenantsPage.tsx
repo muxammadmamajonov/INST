@@ -35,7 +35,7 @@ export default function PlatformTenantsPage() {
   useEffect(() => { const id = setTimeout(() => setDebouncedQ(q.trim().toLowerCase()), 250); return () => clearTimeout(id); }, [q]);
 
   const query = usePlatformTenants({ status: tab === 'all' ? undefined : tab, limit: 200 });
-  const allRows = query.data?.items ?? [];
+  const allRows = useMemo(() => query.data?.items ?? [], [query.data]);
   const total = query.data?.total ?? 0;
 
   // Plan + date + search are refined client-side on top of the server status query.

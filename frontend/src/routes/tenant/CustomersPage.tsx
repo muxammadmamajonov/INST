@@ -45,7 +45,7 @@ export default function TenantCustomersPage() {
     ...(statusFilter ? { status_filter: statusFilter } : {}),
     ...(debouncedSearch ? { q: debouncedSearch } : {}),
   });
-  const serverRows = query.data?.items ?? [];
+  const serverRows = useMemo(() => query.data?.items ?? [], [query.data]);
   // Time is the only client-side refinement (backend has no date param yet).
   const rows = useMemo(
     () => serverRows.filter((c) => matchesDatePreset(c.created_at, datePreset)),

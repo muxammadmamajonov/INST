@@ -36,7 +36,7 @@ export default function TenantProductsPage() {
   const [filterOpen, setFilterOpen] = useState(false);
 
   const query = useTenantProducts(debouncedQ ? { q: debouncedQ } : undefined);
-  const serverRows = query.data?.items ?? [];
+  const serverRows = useMemo(() => query.data?.items ?? [], [query.data]);
   const rows = useMemo(() => serverRows.filter((p) => {
     if (active === 'active') return p.is_active;
     if (active === 'inactive') return !p.is_active;

@@ -1,3 +1,6 @@
+/* eslint-disable react-refresh/only-export-components -- UI-kit module: input
+   components colocated with their tightly-coupled formatters/validators (e.g.
+   MoneyInput + formatMoney). The rule only guards dev-time Fast Refresh. */
 import { useMemo, useRef, useState } from 'react';
 import { AtSign, Mail, Phone } from 'lucide-react';
 import { cn } from '@/lib/cn';

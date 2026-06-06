@@ -1,3 +1,6 @@
+/* eslint-disable react-refresh/only-export-components -- lib module: the
+   module-level toast/confirmDialog API is colocated with its <FeedbackHost/>.
+   The rule only guards dev-time Fast Refresh. */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';

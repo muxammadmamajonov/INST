@@ -35,7 +35,7 @@ export function Donut({
         </ResponsiveContainer>
         <div className="absolute inset-0 grid place-items-center text-center">
           <div>
-            <div className="text-2xl font-semibold tabular-nums leading-none">{sum.toLocaleString('ru-RU').replace(/ /g, ' ')}</div>
+            <div className="text-2xl font-semibold tabular-nums leading-none">{sum.toLocaleString('ru-RU').replace(/\u00A0/g, ' ')}</div>
             {totalLabel && <div className="mt-1 text-[11px] uppercase tracking-wider text-muted">{totalLabel}</div>}
           </div>
         </div>

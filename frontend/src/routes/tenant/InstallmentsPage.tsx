@@ -53,7 +53,7 @@ export default function TenantInstallmentsPage() {
     return () => clearTimeout(id);
   }, [search]);
   const query = useTenantInstallments(debouncedSearch ? { q: debouncedSearch } : undefined);
-  const rows = query.data?.items ?? [];
+  const rows = useMemo(() => query.data?.items ?? [], [query.data]);
   const [open, setOpen] = useState(false);
   const [searchParams] = useSearchParams();
   const initialFilter = (['all', 'active', 'overdue', 'completed'] as const)

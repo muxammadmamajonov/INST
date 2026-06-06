@@ -28,7 +28,7 @@ type StatusFilter = '' | 'pending' | 'approved' | 'rejected' | 'refunded';
 export default function TenantPaymentsPage() {
   const { t } = useTranslation();
   const query = useTenantPayments();
-  const allRows = query.data?.items ?? [];
+  const allRows = useMemo(() => query.data?.items ?? [], [query.data]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
   const [datePreset, setDatePreset] = useState<DatePreset>('all');
   const [filterOpen, setFilterOpen] = useState(false);

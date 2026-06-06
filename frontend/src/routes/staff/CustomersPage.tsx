@@ -34,7 +34,7 @@ export default function StaffCustomersPage() {
     ...(statusFilter ? { status_filter: statusFilter } : {}),
     ...(debouncedQ ? { q: debouncedQ } : {}),
   });
-  const serverRows = query.data?.items ?? [];
+  const serverRows = useMemo(() => query.data?.items ?? [], [query.data]);
   const rows = useMemo(() => serverRows.filter((c) => matchesDatePreset(c.created_at, datePreset)), [serverRows, datePreset]);
   const activeFilters = (statusFilter ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
   const passport = (c: CustomerRow) => [c.passport_series, c.passport_number].filter(Boolean).join(' ') || c.passport_id || null;
