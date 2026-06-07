@@ -424,7 +424,9 @@ async def tenant_detail(
 
 
 class BalanceTopupIn(BaseModel):
-    amount: int = Field(gt=0, le=1_000_000_000)   # so'm
+    # (#200) Sane single-credit cap (~$8k) so a fat-finger extra zero is rejected
+    # with 422 instead of silently crediting up to a billion so'm.
+    amount: int = Field(gt=0, le=100_000_000)   # so'm
     note: str | None = Field(default=None, max_length=300)
 
 

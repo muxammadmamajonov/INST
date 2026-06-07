@@ -2116,7 +2116,7 @@ async def tenant_create_topup(
 
     tenant, membership = ctx
     _require_owner(membership)
-    if amount <= 0 or amount > 1_000_000_000:
+    if amount <= 0 or amount > 100_000_000:   # (#200) sane single-top-up cap (~$8k)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_amount")
 
     receipt_url: str | None = None

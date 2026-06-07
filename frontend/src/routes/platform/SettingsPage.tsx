@@ -133,8 +133,11 @@ export default function PlatformSettingsPage() {
                   />
                 </Field>
                 <Field label={t('platformSettings.defaultTimezone')}>
-                  <input className={inputCls} value={defaults.default_timezone}
-                         onChange={(e) => setDefaults((p) => ({ ...p, default_timezone: e.target.value }))} />
+                  <Select
+                    value={defaults.default_timezone}
+                    onChange={(v) => setDefaults((p) => ({ ...p, default_timezone: v }))}
+                    options={['Asia/Tashkent', 'Asia/Samarkand', 'Asia/Almaty', 'Asia/Bishkek', 'Asia/Dushanbe', 'Asia/Ashgabat', 'Asia/Baku', 'Asia/Tbilisi', 'Asia/Yerevan', 'Asia/Dubai', 'Europe/Moscow', 'UTC'].map((z) => ({ value: z, label: z }))}
+                  />
                 </Field>
                 <Field label={t('platformSettings.trialDays')} hint="days">
                   <input type="number" min={0} max={90} className={inputCls} value={defaults.trial_days}
