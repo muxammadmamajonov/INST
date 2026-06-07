@@ -19,6 +19,7 @@ from app.core.telegram_auth import (
     verify_login,
     verify_oauth_result,
 )
+from app.core.validators import UzPhoneOpt
 from app.db import get_db
 from app.models import TenantSettings, TenantUser, User
 from app.schemas.auth import LoginResponse, MeResponse, MeTenant
@@ -263,7 +264,7 @@ class ProvisionTrialRequest(BaseModel):
     """
     business_name: str = Field(min_length=2, max_length=120)
     owner_name: str | None = Field(default=None, max_length=120)
-    phone: str | None = Field(default=None, max_length=32)
+    phone: UzPhoneOpt = Field(default=None, max_length=32)
     # The plan the owner is interested in (stored for sales follow-up). The
     # trial itself is always a 14-day trial regardless.
     # Stored as the owner's interested plan (real catalog code from /plans/public).
@@ -459,7 +460,7 @@ async def me(
 class ProfileUpdateIn(BaseModel):
     first_name: str | None = Field(default=None, max_length=64)
     last_name: str | None = Field(default=None, max_length=64)
-    phone: str | None = Field(default=None, max_length=32)
+    phone: UzPhoneOpt = Field(default=None, max_length=32)
     email: str | None = Field(default=None, max_length=255)
     birthdate: str | None = None  # ISO date "YYYY-MM-DD" or "" to clear
     gender: str | None = None     # "male" | "female" | "" to clear

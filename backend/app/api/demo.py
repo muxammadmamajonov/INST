@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.ratelimit import public_form_limit
 from app.core.redis import get_redis
+from app.core.validators import UzPhone
 from app.db import get_db
 from app.services.demo_plan import get_config as get_demo_config
 
@@ -37,7 +38,7 @@ def _make_slug(length: int = 8) -> str:
 class DemoIntentRequest(BaseModel):
     business_name: str = Field(min_length=2, max_length=120)
     owner_name: str = Field(min_length=2, max_length=80)
-    phone: str = Field(min_length=4, max_length=32)
+    phone: UzPhone = Field(min_length=4, max_length=32)
     # Any real plan code from the catalog (starter/business/pro/flex/…); the demo
     # form sends the code from GET /plans/public. Kept loose on purpose so it
     # never 422s when the catalog changes — provisioning falls back if unknown.
