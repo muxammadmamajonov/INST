@@ -119,7 +119,7 @@ export default function ClientReceiptUploadPage() {
 
   return (
     <div className="mx-auto w-full max-w-[420px]">
-      <button onClick={() => nav(-1)} className="mb-3 inline-flex items-center gap-1 text-[12px] text-muted">
+      <button onClick={() => nav(-1)} className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-2.5 text-[12px] text-muted hover:bg-ink/5">
         <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
       </button>
 

@@ -14,8 +14,8 @@ export function Donut({
 }: { slices: DonutSlice[]; total?: number; totalLabel?: string; className?: string }) {
   const sum = total ?? slices.reduce((a, s) => a + s.value, 0);
   return (
-    <div className={cn('flex items-center gap-6', className)}>
-      <div className="relative h-44 w-44 shrink-0">
+    <div className={cn('flex flex-col items-center gap-4 sm:flex-row sm:gap-6', className)}>
+      <div className="relative h-36 w-36 shrink-0 sm:h-44 sm:w-44">
         <ResponsiveContainer>
           <PieChart>
             <Pie
@@ -45,7 +45,7 @@ export function Donut({
         {slices.map((s) => (
           <li key={s.key} className="flex items-center gap-3">
             <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
-            <span className="min-w-[88px] text-ink-soft">{s.label}</span>
+            <span className="min-w-[88px] truncate text-ink-soft">{s.label}</span>
             <span className="ml-auto font-medium tabular-nums">{s.value}</span>
           </li>
         ))}

@@ -520,8 +520,8 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                     <span className="text-[12px] text-muted">#{idx + 1}</span>
                     {items.length > 1 && (
                       <button type="button" onClick={() => removeRow(it.key)}
-                              className="grid h-7 w-7 place-items-center rounded-lg text-danger hover:bg-[color:var(--c-danger-soft)]">
-                        <Trash2 size={12} />
+                              className="grid h-9 w-9 place-items-center rounded-lg text-danger hover:bg-[color:var(--c-danger-soft)]">
+                        <Trash2 size={16} />
                       </button>
                     )}
                   </div>

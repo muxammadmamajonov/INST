@@ -122,7 +122,7 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
           <p className="mb-3 text-[12px] text-muted">{t('platformPlans.limitHint', "Bo'sh limit = cheksiz. Soft = limitdan oshsa overage hisoblanadi; Hard = bloklanadi.")}</p>
           <div className="space-y-2">
             {LIMIT_KEYS.map((k) => (
-              <div key={k} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[1.3fr_1fr_1fr_1.1fr]">
+              <div key={k} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1.3fr_1fr_1fr_1.1fr]">
                 <span className="text-[13px] font-medium">{LIMIT_LABEL[k].uz}</span>
                 <input className={inputCls + ' h-9'} inputMode="numeric" value={limits[k]}
                        onChange={(e) => setLimit(k, e.target.value)} placeholder="∞" />

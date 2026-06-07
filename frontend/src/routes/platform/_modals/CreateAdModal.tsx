@@ -63,7 +63,7 @@ export function CreateAdModal({ open, onClose, editing }: Props) {
           <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)}
             className={inputCls} placeholder="Bahorgi Telegram kampaniyasi" />
         </Field>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Kanal" required>
             <Select value={channel} onChange={(v) => setChannel(v)}
               options={CHANNELS.map((c) => ({ value: c, label: c }))} />
@@ -73,7 +73,7 @@ export function CreateAdModal({ open, onClose, editing }: Props) {
               options={STATUSES.map((s) => ({ value: s, label: s }))} />
           </Field>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Byudjet" hint="UZS">
             <input type="number" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} className={inputCls} />
           </Field>

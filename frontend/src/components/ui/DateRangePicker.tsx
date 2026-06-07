@@ -102,7 +102,7 @@ export function DateRangePicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-40 mt-2 w-[20rem] rounded-card border border-line bg-surface p-3 shadow-pop">
+        <div className="absolute left-0 z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-card border border-line bg-surface p-3 shadow-pop">
           {/* Presets */}
           <div className="mb-2 flex flex-wrap gap-1.5">
             <Preset label={t('reports.preset7', '7 kun')}   onClick={() => applyPreset(7)} />

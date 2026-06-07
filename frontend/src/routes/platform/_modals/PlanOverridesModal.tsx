@@ -80,7 +80,7 @@ export function PlanOverridesModal({ tenant, onClose }: Props) {
           <div className="mb-2 text-sm font-semibold">{t('platformPlans.limitsOverage', 'Limitlar va overage')}</div>
           <div className="space-y-2">
             {LIMIT_KEYS.map((k) => (
-              <div key={k} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[1.3fr_1fr_1fr_1.1fr]">
+              <div key={k} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1.3fr_1fr_1fr_1.1fr]">
                 <span className="text-[13px] font-medium">{LIMIT_LABEL[k].uz}</span>
                 <input className={inputCls + ' h-9'} inputMode="numeric" value={limits[k]}
                        onChange={(e) => setLimits((p) => ({ ...p, [k]: e.target.value.replace(/\D/g, '') }))}

@@ -55,7 +55,7 @@ export default function ClientInstallmentDetailPage() {
       <header className="flex items-center gap-3">
         <button
           onClick={() => nav(-1)}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"
           aria-label={t('client.back', 'Orqaga')}
         >
           <ArrowLeft size={18} />
@@ -129,10 +129,10 @@ export default function ClientInstallmentDetailPage() {
               <div className="flex items-center gap-2"><Clock size={15} className="shrink-0 text-muted" /><span className="tabular-nums">{inst.tenant.hours?.start ?? '—'} – {inst.tenant.hours?.end ?? '—'}</span></div>
             )}
             {inst.tenant.phone && (
-              <a href={`tel:${inst.tenant.phone}`} className="flex items-center gap-2 text-accent"><Phone size={15} className="shrink-0" /><span className="tabular-nums">{inst.tenant.phone}</span></a>
+              <a href={`tel:${inst.tenant.phone}`} className="flex min-w-0 items-center gap-2 text-accent"><Phone size={15} className="shrink-0" /><span className="truncate tabular-nums">{inst.tenant.phone}</span></a>
             )}
             {inst.tenant.telegram && (
-              <a href={`https://t.me/${inst.tenant.telegram}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-accent"><Send size={15} className="shrink-0" />@{inst.tenant.telegram}</a>
+              <a href={`https://t.me/${inst.tenant.telegram}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2 text-accent"><Send size={15} className="shrink-0" /><span className="truncate">@{inst.tenant.telegram}</span></a>
             )}
           </div>
         </section>
@@ -156,11 +156,11 @@ export default function ClientInstallmentDetailPage() {
                 <div className="min-w-0 flex-1">
                   <div className="text-[12.5px] font-semibold">{row.due_date ?? '—'}</div>
                   {isNext && inst.headline && (
-                    <div className="mt-0.5 text-[10.5px] font-semibold text-accent">{headlineLine(inst.headline, t)}</div>
+                    <div className="mt-0.5 text-[12px] font-semibold text-accent">{headlineLine(inst.headline, t)}</div>
                   )}
                 </div>
                 <span className={cn('font-mono text-[12.5px] tabular-nums', isPaid ? 'text-muted' : 'text-ink')}>
-                  {money(row.amount)}<span className="ml-1 text-[9px] text-muted">{t('billing.currency')}</span>
+                  {money(row.amount)}<span className="ml-1 text-[11px] text-muted">{t('billing.currency')}</span>
                 </span>
               </li>
             );
@@ -187,8 +187,8 @@ export default function ClientInstallmentDetailPage() {
                   {p.status === 'approved' && (
                     <button onClick={() => openPaymentReceiptPdf(p.id)}
                             title={t('client.receiptPdf', 'Chek (PDF)')}
-                            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line text-ink-soft hover:bg-cream">
-                      <Receipt size={14} />
+                            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line text-ink-soft hover:bg-cream">
+                      <Receipt size={16} />
                     </button>
                   )}
                 </div>
@@ -239,9 +239,9 @@ function headlineLine(
 
 function HeroStat({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div>
+    <div className="min-w-0">
       <div className="text-[10px] uppercase tracking-wider text-white/50">{label}</div>
-      <div className={cn('mt-1 text-[13.5px] font-semibold', mono && 'font-mono tabular-nums')}>{value}</div>
+      <div className={cn('mt-1 truncate text-[13.5px] font-semibold', mono && 'font-mono tabular-nums')}>{value}</div>
     </div>
   );
 }

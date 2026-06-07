@@ -83,7 +83,7 @@ export function DatePicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-40 mt-2 w-[19rem] rounded-card border border-line bg-surface p-3 shadow-pop">
+        <div className="absolute left-0 z-40 mt-2 w-[min(19rem,calc(100vw-2rem))] rounded-card border border-line bg-surface p-3 shadow-pop">
           {/* Header */}
           <div className="mb-2 flex items-center justify-between">
             <button type="button" onClick={() => setCursor(new Date(y, m - 1, 1))}
