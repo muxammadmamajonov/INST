@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import current_user
 from app.db import get_db
 from app.models import (
+    Broadcast,
     Customer,
     Installment,
     Invitation,
@@ -27,6 +28,8 @@ from app.models import (
     User,
 )
 from app.models.enums import (
+    BroadcastStatus,
+    BroadcastTarget,
     InstallmentStatus,
     PaymentMethod,
     PaymentStatus,
@@ -53,6 +56,72 @@ def _owner_invite_url(token: str) -> str:
     from app.config import settings
     bot = settings.telegram_bot_username
     return f"https://t.me/{bot}?startapp=inv_{token}"
+
+
+# ── platform-wide broadcasts (#203) ──────────────────────────────────────────
+class PlatformBroadcastIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    body_uz: str = Field(min_length=1, max_length=4000)
+    body_ru: str | None = Field(default=None, max_length=4000)
+    button_label: str | None = Field(default=None, max_length=64)
+    button_url: str | None = Field(default=None, max_length=500)
+
+
+def _platform_broadcast_dict(b: Broadcast) -> dict:
+    return {
+        "id": str(b.id),
+        "title": b.title,
+        "body_uz": b.body_uz,
+        "status": b.status.value,
+        "sent_count": b.sent_count,
+        "failed_count": b.failed_count,
+        "created_at": b.created_at.isoformat() if b.created_at else None,
+    }
+
+
+@router.get("/broadcasts")
+async def list_platform_broadcasts(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Recent HQ broadcasts (tenant_id NULL = platform-wide)."""
+    _require_platform(user)
+    rows = (await db.execute(
+        select(Broadcast).where(Broadcast.tenant_id.is_(None))
+        .order_by(Broadcast.created_at.desc()).limit(100)
+    )).scalars().all()
+    return {"items": [_platform_broadcast_dict(b) for b in rows], "total": len(rows)}
+
+
+@router.post("/broadcasts", status_code=status.HTTP_201_CREATED)
+async def create_platform_broadcast(
+    payload: PlatformBroadcastIn,
+    background: BackgroundTasks,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """(#203) Compose an HQ announcement to every active tenant owner; delivered
+    off the request path via the bot (notifications.deliver_platform_broadcast_bg)."""
+    _require_platform(user)
+    b = Broadcast(
+        tenant_id=None,
+        title=payload.title.strip(),
+        body_uz=payload.body_uz.strip(),
+        body_ru=(payload.body_ru or None),
+        button_label=payload.button_label or None,
+        button_url=payload.button_url or None,
+        target=BroadcastTarget.all,
+        status=BroadcastStatus.sending,
+        created_by_user_id=user.id,
+        started_at=datetime.now(UTC),
+    )
+    db.add(b)
+    await db.flush()
+    await db.commit()
+    await db.refresh(b)
+    from app.services.notifications import deliver_platform_broadcast_bg
+    background.add_task(deliver_platform_broadcast_bg, broadcast_id=b.id)
+    return _platform_broadcast_dict(b)
 
 
 async def _mint_owner_invite(db: AsyncSession, *, tenant_id, actor_user_id) -> str:

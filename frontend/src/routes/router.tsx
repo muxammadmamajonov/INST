@@ -48,6 +48,7 @@ const PlatformAdsPage       = lazy(() => import('./platform/AdsPage'));
 const PlatformReferralsPage = lazy(() => import('./platform/ReferralsPage'));
 const PlatformSettingsPage  = lazy(() => import('./platform/SettingsPage'));
 const PlatformCatalogPage   = lazy(() => import('./platform/CatalogPage'));
+const PlatformBroadcastsPage = lazy(() => import('./platform/BroadcastsPage'));
 const TenantOverviewPage    = lazy(() => import('./tenant/OverviewPage'));
 const TenantCustomersPage   = lazy(() => import('./tenant/CustomersPage'));
 const TenantInstallmentsPage= lazy(() => import('./tenant/InstallmentsPage'));
@@ -167,6 +168,7 @@ function PlatformShell() {
           <Route path="overview"  element={<PlatformOverviewPage />} />
           <Route path="tenants"   element={<PlatformTenantsPage />} />
           <Route path="payments"  element={<PlatformPaymentsPage />} />
+          <Route path="broadcasts" element={<PlatformBroadcastsPage />} />
           <Route path="catalog"   element={<PlatformCatalogPage />} />
           <Route path="plans"     element={<PlatformPlansPage />} />
           <Route path="ads"       element={<PlatformAdsPage />} />

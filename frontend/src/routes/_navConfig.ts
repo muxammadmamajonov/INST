@@ -1,7 +1,7 @@
 /** Sidebar + bottom-nav definitions per persona. */
 import {
   Activity, BarChart3, BookText, Boxes, Building2, CircleUser, ClipboardList,
-  CreditCard, Gift, Home, LayoutGrid, Megaphone, Receipt, Settings, ShieldCheck,
+  CreditCard, Gift, Home, LayoutGrid, Megaphone, Receipt, Send, Settings, ShieldCheck,
   Upload, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { SidebarItem } from '@/components/layout/Sidebar';
@@ -16,6 +16,7 @@ const PLATFORM: Item[] = [
   { key: 'overview',  label: 'nav.overview',  icon: LayoutGrid,    slug: 'overview',  section: 'nav.secOperate' },
   { key: 'tenants',   label: 'nav.tenants',   icon: Building2,     slug: 'tenants',   section: 'nav.secOperate' },
   { key: 'payments',  label: 'nav.payments',  icon: Wallet,        slug: 'payments',  section: 'nav.secOperate' },
+  { key: 'broadcasts', label: 'nav.broadcasts', icon: Send,        slug: 'broadcasts', section: 'nav.secGrow'   },
   { key: 'ads',       label: 'nav.ads',       icon: Megaphone,     slug: 'ads',       section: 'nav.secGrow'    },
   { key: 'referrals', label: 'nav.referrals', icon: Gift,          slug: 'referrals', section: 'nav.secGrow'    },
   { key: 'catalog',   label: 'nav.catalog',   icon: Boxes,         slug: 'catalog',   section: 'nav.secManage'  },

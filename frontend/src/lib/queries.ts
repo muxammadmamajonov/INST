@@ -1087,6 +1087,24 @@ export async function sendReportToTelegram(
   return res.data.sent;
 }
 
+export interface PlatformBroadcastRow {
+  id: string;
+  title: string;
+  body_uz: string;
+  status: string;
+  sent_count: number;
+  failed_count: number;
+  created_at: string | null;
+}
+
+/** (#203) Recent platform-wide (HQ) broadcasts. */
+export function usePlatformBroadcasts() {
+  return useQuery({
+    queryKey: ['platform', 'broadcasts'],
+    queryFn: async () => (await api.get<{ items: PlatformBroadcastRow[]; total: number }>('/platform/broadcasts')).data,
+  });
+}
+
 // ── billing (Round 27) ───────────────────────────────────────────────────────
 
 export interface InvoiceRow {
