@@ -1,12 +1,13 @@
 /* eslint-disable react-refresh/only-export-components -- lib module: the
    module-level toast/confirmDialog API is colocated with its <FeedbackHost/>.
    The rule only guards dev-time Fast Refresh. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import i18n from '@/i18n';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 /**
  * App-wide branded feedback: toasts + confirm dialog. Module-level stores so
@@ -83,6 +84,9 @@ export function FeedbackHost() {
   };
 
   const req = confirmReq;
+  const confirmPanelRef = useRef<HTMLDivElement>(null);
+  // (#161) Esc-to-cancel + focus-trap + focus-return on the confirm dialog.
+  useFocusTrap(confirmPanelRef, !!req, () => settle(false));
 
   return createPortal(
     <>
@@ -117,7 +121,7 @@ export function FeedbackHost() {
       {req && (
         <div className="fixed inset-0 z-[130] grid place-items-center px-4" role="dialog" aria-modal="true">
           <button type="button" aria-label={req.cancelLabel ?? i18n.t('common.cancel')} onClick={() => settle(false)} className="absolute inset-0 bg-ink/55 backdrop-blur-sm" />
-          <div className="relative w-full max-w-sm rounded-card border border-line bg-surface p-6 shadow-pop">
+          <div ref={confirmPanelRef} className="relative w-full max-w-sm rounded-card border border-line bg-surface p-6 shadow-pop">
             {req.title && <h2 className="text-lg font-semibold leading-tight">{req.title}</h2>}
             <p className={cn('text-sm text-ink-soft', req.title && 'mt-2')}>{req.message}</p>
             <div className="mt-5 flex justify-end gap-2">

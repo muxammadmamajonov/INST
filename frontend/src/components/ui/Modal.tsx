@@ -37,6 +37,7 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
 
   useEffect(() => {
     if (!open) return;
+    const restoreTo = document.activeElement as HTMLElement | null;  // (#161) for focus-return
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
@@ -60,6 +61,7 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
       window.clearTimeout(id);
+      restoreTo?.focus?.();  // (#161) return focus to whatever opened the dialog
     };
   }, [open]);
 
