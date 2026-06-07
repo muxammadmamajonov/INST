@@ -195,6 +195,54 @@ async def notify_tenant_target(
     return ok
 
 
+async def send_tenant_document(
+    db: AsyncSession,
+    *,
+    tenant_id: UUID,
+    data: bytes,
+    filename: str,
+    caption: str = "",
+) -> int:
+    """(#206) Send a report file to the tenant's active owners on Telegram.
+
+    Returns the number of successful sends (0 if no owner has started the bot).
+    Used so the owner can tap CSV/XLSX/PDF in the dashboard and receive the file
+    in their Telegram chat instead of a browser download.
+    """
+    from aiogram.types import BufferedInputFile
+
+    from app.models import TenantUser
+    from app.models.enums import TenantRole
+
+    rows = (await db.execute(
+        select(User.telegram_id)
+        .join(TenantUser, TenantUser.user_id == User.id)
+        .where(
+            TenantUser.tenant_id == tenant_id,
+            TenantUser.role == TenantRole.owner,
+            TenantUser.is_active.is_(True),
+        )
+    )).all()
+    chats = [r[0] for r in rows if r[0]]
+    if not chats:
+        return 0
+
+    bot = get_bot()
+    ok = 0
+    for chat in chats:
+        try:
+            async with asyncio.timeout(15):
+                # Fresh InputFile per send — the stream is consumed on upload.
+                await bot.send_document(
+                    chat, document=BufferedInputFile(data, filename=filename),
+                    caption=caption or None,
+                )
+            ok += 1
+        except (TimeoutError, TelegramAPIError) as e:
+            log.warning("notifications.send_document_failed chat=%s err=%s", chat, e)
+    return ok
+
+
 async def notify_tenant_target_bg(
     *, tenant_id: UUID, kind: str, title: str, body: str, photo_url: str | None = None,
 ) -> None:
@@ -272,3 +320,63 @@ async def deliver_broadcast_bg(*, broadcast_id: UUID, tenant_id: UUID) -> None:
             await db.commit()
     except Exception:  # background best-effort; never crash the worker
         log.exception("notifications.broadcast_bg_failed broadcast=%s", broadcast_id)
+
+
+async def deliver_platform_broadcast_bg(*, broadcast_id: UUID) -> None:
+    """(#203) Deliver a platform-wide (Muddato HQ) broadcast to every active
+    tenant owner. Recipients are owners across ALL tenants (deduped by chat), not
+    one tenant's customers — so this is a sibling of deliver_broadcast_bg with a
+    different recipient query. Best-effort, off the request path.
+    """
+    from datetime import UTC, datetime
+
+    from app.db import SessionLocal
+    from app.models import Broadcast, BroadcastRecipient, TenantUser, User
+    from app.models.enums import BroadcastStatus, TenantRole
+
+    try:
+        async with SessionLocal() as db:
+            b = (await db.execute(
+                select(Broadcast).where(Broadcast.id == broadcast_id)
+            )).scalar_one_or_none()
+            if b is None:
+                return
+            rows = (await db.execute(
+                select(User.telegram_id)
+                .join(TenantUser, TenantUser.user_id == User.id)
+                .where(
+                    TenantUser.role == TenantRole.owner,
+                    TenantUser.is_active.is_(True),
+                    User.telegram_id.is_not(None),
+                )
+            )).all()
+            # One message per chat even if an owner runs several tenants.
+            chats = list({r[0] for r in rows if r[0]})
+
+            button = (
+                (b.button_label, b.button_url)
+                if b.button_label and b.button_url else None
+            )
+            text = f"<b>{b.title}</b>\n\n{b.body_uz}"
+            sent = failed = 0
+            for tg in chats:
+                ok = await send_to_telegram(tg, text, photo_url=b.media_url, button=button)
+                db.add(BroadcastRecipient(
+                    broadcast_id=b.id, customer_id=None, telegram_id=tg,
+                    status="sent" if ok else "failed",
+                    delivered_at=datetime.now(UTC) if ok else None,
+                    error=None if ok else "send_failed",
+                ))
+                if ok:
+                    sent += 1
+                    await asyncio.sleep(0.03)  # stay under Telegram's ~30 msg/s cap
+                else:
+                    failed += 1
+
+            b.sent_count = sent
+            b.failed_count = failed
+            b.finished_at = datetime.now(UTC)
+            b.status = BroadcastStatus.sent if (sent > 0 or failed == 0) else BroadcastStatus.failed
+            await db.commit()
+    except Exception:  # background best-effort; never crash the worker
+        log.exception("notifications.platform_broadcast_bg_failed broadcast=%s", broadcast_id)

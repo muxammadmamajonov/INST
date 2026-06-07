@@ -33,7 +33,7 @@ export function TrialBanner() {
           {t('trial.suspended', "Sinov muddati tugadi. Hisob faqat o'qish rejimida — davom etish uchun tarif tanlang.")}
         </span>
         <Link
-          to={`/${locale}/tenant/settings`}
+          to={`/${locale}/tenant/billing`}
           className="inline-flex shrink-0 items-center justify-center rounded-lg bg-danger px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110"
         >
           {t('trial.choosePlan', 'Tarif tanlash')}
@@ -62,7 +62,7 @@ export function TrialBanner() {
             : t('trial.endsToday', 'Sinov muddati bugun tugaydi')}
         </span>
         <Link
-          to={`/${locale}/tenant/settings`}
+          to={`/${locale}/tenant/billing`}
           className="inline-flex shrink-0 items-center justify-center rounded-lg bg-ink px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110"
         >
           {t('trial.upgrade', 'Tarifni faollashtirish')}

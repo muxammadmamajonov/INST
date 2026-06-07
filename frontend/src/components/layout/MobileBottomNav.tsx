@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, Lock, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
+import { isSubpagePath } from '@/lib/nav';
 import { isInsideTelegramClient } from '@/lib/telegram';
 import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
 import type { SidebarItem } from './Sidebar';
@@ -31,10 +32,16 @@ interface Props {
  */
 export function MobileBottomNav({ items, allItems, alwaysShow }: Props) {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   // While the soft keyboard is up, the fixed bar floats over the content on iOS
   // and crowds the input on Android — hide it until typing finishes.
   const keyboardOpen = useKeyboardOpen();
+
+  // (#33) The tab bar belongs on top-level pages only. On drill-down subpages
+  // (e.g. /me/installments/:id) hide it — the page's own Back is the nav — so we
+  // stop carrying a persistent bar + "More" sheet onto every screen.
+  const isSubpage = isSubpagePath(pathname, [...items, ...(allItems ?? [])].map((i) => i.to));
 
   const quick = items.slice(0, 4);
   const quickKeys = new Set(quick.map((i) => i.key));
@@ -42,6 +49,9 @@ export function MobileBottomNav({ items, allItems, alwaysShow }: Props) {
   const moreItems = (allItems ?? []).filter((i) => !quickKeys.has(i.key));
   const hasMore = moreItems.length > 0;
   const cols = quick.length + (hasMore ? 1 : 0);
+
+  // Hidden on subpages (see above) — render nothing so the drill-down is full-height.
+  if (isSubpage) return null;
 
   return (
     <>

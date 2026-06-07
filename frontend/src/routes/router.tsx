@@ -27,7 +27,6 @@ import ProfilePage from './shared/ProfilePage';
 const LandingPage          = lazy(() => import('./marketing/LandingPage'));
 const PricingPage          = lazy(() => import('./marketing/PricingPage'));
 const FeaturesPage         = lazy(() => import('./marketing/FeaturesPage'));
-const ProductPage          = lazy(() => import('./marketing/ProductPage'));
 const DemoPage             = lazy(() => import('./marketing/DemoPage'));
 const ContactPage          = lazy(() => import('./marketing/ContactPage'));
 const CareersPage          = lazy(() => import('./marketing/CareersPage'));
@@ -49,6 +48,7 @@ const PlatformAdsPage       = lazy(() => import('./platform/AdsPage'));
 const PlatformReferralsPage = lazy(() => import('./platform/ReferralsPage'));
 const PlatformSettingsPage  = lazy(() => import('./platform/SettingsPage'));
 const PlatformCatalogPage   = lazy(() => import('./platform/CatalogPage'));
+const PlatformBroadcastsPage = lazy(() => import('./platform/BroadcastsPage'));
 const TenantOverviewPage    = lazy(() => import('./tenant/OverviewPage'));
 const TenantCustomersPage   = lazy(() => import('./tenant/CustomersPage'));
 const TenantInstallmentsPage= lazy(() => import('./tenant/InstallmentsPage'));
@@ -168,6 +168,7 @@ function PlatformShell() {
           <Route path="overview"  element={<PlatformOverviewPage />} />
           <Route path="tenants"   element={<PlatformTenantsPage />} />
           <Route path="payments"  element={<PlatformPaymentsPage />} />
+          <Route path="broadcasts" element={<PlatformBroadcastsPage />} />
           <Route path="catalog"   element={<PlatformCatalogPage />} />
           <Route path="plans"     element={<PlatformPlansPage />} />
           <Route path="ads"       element={<PlatformAdsPage />} />
@@ -285,7 +286,6 @@ export function AppRouter() {
         {/* Per-locale marketing extras (English slugs) */}
         <Route path="/:locale/pricing"  element={<PricingPage />} />
         <Route path="/:locale/features" element={<FeaturesPage />} />
-        <Route path="/:locale/product"  element={<ProductPage />} />
         <Route path="/:locale/demo"     element={<DemoPage />} />
         <Route path="/:locale/contact"  element={<ContactPage />} />
         <Route path="/:locale/careers"  element={<CareersPage />} />
@@ -297,7 +297,7 @@ export function AppRouter() {
         {/* Backwards-compat for the old Uzbek slugs */}
         <Route path="/:locale/tariflar"              element={<Navigate to="../pricing"  replace />} />
         <Route path="/:locale/imkoniyatlar"          element={<Navigate to="../features" replace />} />
-        <Route path="/:locale/mahsulot"              element={<Navigate to="../product"  replace />} />
+        <Route path="/:locale/mahsulot"              element={<Navigate to="../features" replace />} />
         <Route path="/:locale/bog-lanish"            element={<Navigate to="../contact" replace />} />
         <Route path="/:locale/vakansiyalar"          element={<Navigate to="../careers" replace />} />
         <Route path="/:locale/yo-l-xaritasi"         element={<Navigate to="../roadmap" replace />} />

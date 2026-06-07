@@ -468,16 +468,9 @@ export function useCatalogColors() {
 export function useAllCatalogBrands() {
   return useQuery({
     queryKey: ['catalog', 'all-brands'],
-    queryFn: async () => {
-      const cats = (await api.get<CatalogCategoryRow[]>('/catalog/categories')).data;
-      const lists = await Promise.all(
-        cats.map((c) => api.get<CatalogBrandRow[]>(`/catalog/categories/${c.slug}/brands`).then((r) => r.data)),
-      );
-      // De-dupe brands shared across categories.
-      const seen = new Map<string, CatalogBrandRow>();
-      for (const list of lists) for (const b of list) if (!seen.has(b.id)) seen.set(b.id, b);
-      return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-    },
+    // (#199) One request to the batched /catalog/brands endpoint — replaces the old
+    // 1 + N per-category fan-out (13+ round-trips) that made the brands page slow.
+    queryFn: async () => (await api.get<CatalogBrandRow[]>('/catalog/brands')).data,
     staleTime: 2 * 60_000,
   });
 }
@@ -648,6 +641,7 @@ export interface TenantSettingsBundle {
     bot_mode: 'shared' | 'tenant';
     bot_username: string | null;
     bot_activated_at: string | null;
+    plan_allows_bot: boolean;
   };
   customer_form?: {
     fields: CustomFieldDef[];
@@ -1080,6 +1074,35 @@ export async function downloadReport(
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click();
   a.remove(); URL.revokeObjectURL(url);
+}
+
+/** (#206) Deliver a report export to the tenant owner's Telegram via the bot
+ *  instead of a browser download. Returns how many owner chats it reached. */
+export async function sendReportToTelegram(
+  path: string, format: 'csv' | 'xlsx' | 'pdf', params?: Record<string, unknown>,
+): Promise<number> {
+  const res = await api.get<{ sent: number; filename: string }>(
+    path, { params: { ...params, format, deliver: 'telegram' } },
+  );
+  return res.data.sent;
+}
+
+export interface PlatformBroadcastRow {
+  id: string;
+  title: string;
+  body_uz: string;
+  status: string;
+  sent_count: number;
+  failed_count: number;
+  created_at: string | null;
+}
+
+/** (#203) Recent platform-wide (HQ) broadcasts. */
+export function usePlatformBroadcasts() {
+  return useQuery({
+    queryKey: ['platform', 'broadcasts'],
+    queryFn: async () => (await api.get<{ items: PlatformBroadcastRow[]; total: number }>('/platform/broadcasts')).data,
+  });
 }
 
 // ── billing (Round 27) ───────────────────────────────────────────────────────

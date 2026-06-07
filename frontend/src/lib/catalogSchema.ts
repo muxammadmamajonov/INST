@@ -79,7 +79,16 @@ export const FIELD_TYPES: FieldType[] = ['color', 'enum', 'number', 'decimal', '
 // ── Field presets (one-click "global product behaviours") ─────────────────────
 export const ATTR_PRESETS: Record<string, AttrField> = {
   color:   { key: 'color',   label_uz: 'Rang',    label_ru: 'Цвет',    type: 'color',  variant: true, required: false },
-  storage: { key: 'storage', label_uz: 'Xotira',  label_ru: 'Память',  type: 'number', variant: true, required: false, unit: 'GB', max_len: 4 },
+  // (#198) Capacity ladder as an enum so 1 TB / 2 TB are first-class, labelled
+  // options — the old free "Memory (GB)" number gave no clear way to enter TB.
+  storage: { key: 'storage', label_uz: 'Xotira', label_ru: 'Память', type: 'enum', variant: true, required: false, values: [
+    { value: '64',   label_uz: '64 GB',  label_ru: '64 ГБ' },
+    { value: '128',  label_uz: '128 GB', label_ru: '128 ГБ' },
+    { value: '256',  label_uz: '256 GB', label_ru: '256 ГБ' },
+    { value: '512',  label_uz: '512 GB', label_ru: '512 ГБ' },
+    { value: '1024', label_uz: '1 TB',   label_ru: '1 ТБ' },
+    { value: '2048', label_uz: '2 TB',   label_ru: '2 ТБ' },
+  ] },
   ram:     { key: 'ram',     label_uz: 'RAM',     label_ru: 'ОЗУ',     type: 'number', variant: true, required: false, unit: 'GB', max_len: 3 },
   size:    { key: 'size',    label_uz: "O'lcham", label_ru: 'Размер',  type: 'enum',   variant: true, required: false, values: [] },
 };

@@ -148,7 +148,7 @@ class BotConfigIn(BaseModel):
     bot_token: str | None = None
 
 
-def _serialize(s: TenantSettings, tenant: Tenant | None = None) -> dict:
+def _serialize(s: TenantSettings, tenant: Tenant | None = None, *, plan_allows_bot: bool = False) -> dict:
     return {
         "profile": {
             "business_name":    s.business_name,
@@ -196,6 +196,10 @@ def _serialize(s: TenantSettings, tenant: Tenant | None = None) -> dict:
             "bot_activated_at": s.bot_activated_at.isoformat() if s.bot_activated_at else None,
             # Don't echo the token back, only show "is set" hint
             "bot_token_set":    bool(s.bot_token_ciphertext),
+            # (#39) Whether the tenant's PLAN permits a dedicated bot, so the UI can
+            # mark the feature plan-locked UPFRONT instead of 403-ing after the
+            # owner walks the wizard and pastes a token.
+            "plan_allows_bot":  plan_allows_bot,
         },
         "customer_form": {
             "fields":       s.customer_form_fields or [],
@@ -224,6 +228,12 @@ def _mask(secret: str | None) -> str | None:
 
 # ── endpoints ───────────────────────────────────────────────────────────
 
+async def _plan_allows_bot(db: AsyncSession, tenant: Tenant) -> bool:
+    """(#39) True if the tenant's plan permits a dedicated Telegram bot (bot_mode='tenant')."""
+    plan = (await db.execute(select(Plan).where(Plan.code == tenant.plan_code))).scalar_one_or_none()
+    return bool(plan and plan.bot_mode == "tenant")
+
+
 @router.get("/settings")
 async def get_settings(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
@@ -231,7 +241,7 @@ async def get_settings(
 ) -> dict:
     tenant, _ = ctx
     s = await _get_or_create_settings(db, tenant)
-    return _serialize(s, tenant)
+    return _serialize(s, tenant, plan_allows_bot=await _plan_allows_bot(db, tenant))
 
 
 @router.patch("/settings")
@@ -314,7 +324,7 @@ async def patch_settings(
     await db.commit()
     await db.refresh(s)
     await db.refresh(tenant)
-    return _serialize(s, tenant)
+    return _serialize(s, tenant, plan_allows_bot=await _plan_allows_bot(db, tenant))
 
 
 # ── tenant bot activation (Pro+ plans only) ────────────────────────────

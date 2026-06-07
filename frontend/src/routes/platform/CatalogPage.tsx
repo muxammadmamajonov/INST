@@ -22,7 +22,7 @@ import {
   useCreateBrand, useCreateCatalogModel, useUpdateBrand, useUpdateCatalogModel,
   useDeleteCatalogCategory, useDeleteCatalogBrand, useDeleteCatalogModel,
 } from '@/lib/mutations';
-import { colorHex, slugify, type AttrField } from '@/lib/catalogSchema';
+import { slugify, type AttrField } from '@/lib/catalogSchema';
 import { CategorySchemaModal, type CategoryFull } from './_modals/CategorySchemaModal';
 
 /**
@@ -217,14 +217,21 @@ function BrandsTab({ cats, lng, catName }: {
   const [editing, setEditing] = useState<CatalogBrandRow | null>(null);
   const [detail, setDetail] = useState<CatalogBrandRow | null>(null);
   const [q, setQ] = useState('');
+  const [sort, setSort] = useState<'az' | 'za'>('az');
   const del = useDeleteCatalogBrand();
 
-  const filtered = (brands.data ?? []).filter((b) => b.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const filtered = (brands.data ?? [])
+    .filter((b) => b.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => (sort === 'za' ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name)));
 
   return (
     <>
       <SubHeader onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')} />
-      <SearchInput value={q} onChange={setQ} className="mb-3" placeholder={t('platformCatalog.searchBrands', 'Brend qidirish…') ?? ''} />
+      <div className="mb-3 flex gap-2">
+        <SearchInput value={q} onChange={setQ} className="flex-1" placeholder={t('platformCatalog.searchBrands', 'Brend qidirish…') ?? ''} />
+        <Select value={sort} onChange={(v) => setSort(v as 'az' | 'za')} className="w-32 shrink-0"
+                options={[{ value: 'az', label: 'A–Z' }, { value: 'za', label: 'Z–A' }]} />
+      </div>
       <ItemList loading={brands.isLoading} error={brands.isError} onRetry={() => brands.refetch()} empty={filtered.length === 0} emptyText={t('platformCatalog.noBrands')}>
         {filtered.map((b) => (
           <Row key={b.id}
@@ -417,7 +424,6 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
   const [catId, setCatId] = useState('');
   const [brandId, setBrandId] = useState('');
   const [name, setName] = useState('');
-  const [image, setImage] = useState('');
   const [variants, setVariants] = useState<Record<string, string[]>>({});
   const [err, setErr] = useState<string | null>(null);
 
@@ -426,12 +432,12 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
     setErr(null);
     if (editing) {
       setCatId(editing.category_id ?? ''); setBrandId(editing.brand_id);
-      setName(editing.name); setImage(editing.image_url ?? '');
+      setName(editing.name);
       api.get(`/catalog/models/${editing.id}`)
         .then((r) => setVariants((r.data as { attributes_template?: Record<string, string[]> }).attributes_template ?? {}))
         .catch(() => setVariants({}));
     } else {
-      setCatId(''); setBrandId(''); setName(''); setImage(''); setVariants({});
+      setCatId(''); setBrandId(''); setName(''); setVariants({});
     }
   }, [open, editing]);
 
@@ -459,7 +465,7 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
     try {
       const body = {
         brand_id: brandId, category_id: catId, slug, name: name.trim(),
-        image_url: image.trim() || null, attributes_template: tpl,
+        image_url: editing?.image_url ?? null, attributes_template: tpl,
       };
       if (editing) await update.mutateAsync({ id: editing.id, body });
       else await create.mutateAsync(body);
@@ -491,11 +497,6 @@ function ModelModal({ open, onClose, editing, cats, allBrands, lng }: {
         <Field label={t('platformCatalog.modelName')} required>
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="iPhone 15 Pro" />
         </Field>
-        <div className="md:col-span-2">
-          <Field label={t('platformCatalog.imageUrl', 'Rasm (havola)')}>
-            <input className={inputCls} value={image} onChange={(e) => setImage(e.target.value)} placeholder="https://…/iphone-15-pro.png" />
-          </Field>
-        </div>
 
         {catId && (
           <div className="md:col-span-2">
@@ -536,19 +537,14 @@ function VariantAxis({ axis, lng, colors, selected, onToggle, onSetValues }: {
         {axis.max ? <span className="text-[10px] normal-case text-muted">max {axis.max}</span> : null}
       </div>
       {axis.type === 'color' ? (
-        <div className="flex flex-wrap gap-1.5">
-          {colors.map((c) => {
-            const sel = selected.includes(c.slug);
-            return (
-              <button key={c.slug} type="button" onClick={() => onToggle(c.slug)}
-                      className={cn('inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-[12px] transition',
-                        sel ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:border-ink/30')}>
-                <span className="h-3.5 w-3.5 rounded-full border border-black/10" style={{ background: c.hex ?? colorHex(c.slug) }} />
-                {lng === 'ru' ? c.name_ru : c.name_uz}
-              </button>
-            );
-          })}
-        </div>
+        // (#197) Searchable multi-select instead of a wall of ~150 color pills.
+        <MultiSelect
+          value={selected}
+          onChange={(vals) => onSetValues(axis.max ? vals.slice(0, axis.max) : vals)}
+          searchable
+          placeholder={t('platformCatalog.pickColors', 'Ranglar — qidiring va tanlang') ?? ''}
+          options={colors.map((c) => ({ value: c.slug, label: lng === 'ru' ? c.name_ru : c.name_uz, hint: c.slug }))}
+        />
       ) : axis.type === 'enum' && (axis.values?.length ?? 0) > 0 ? (
         <div className="flex flex-wrap gap-1.5">
           {(axis.values ?? []).map((v) => {

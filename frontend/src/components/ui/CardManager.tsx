@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, CreditCard, Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Field, inputCls } from '@/components/ui/Modal';
+import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
+import { luhn, mask, groups, onlyDigits } from '@/lib/card';
 import humoLogo from '@/assets/card-schemes/humo.png';
 import uzcardLogo from '@/assets/card-schemes/uzcard.png';
 import visaLogo from '@/assets/card-schemes/visa.png';
@@ -20,8 +21,6 @@ export interface PayoutCard {
   bank?: string;           // issuing bank name (Aloqabank, TBC, …)
 }
 
-const onlyDigits = (s: string) => s.replace(/\D/g, '');
-const groups = (digits: string) => digits.replace(/(.{4})/g, '$1 ').trim();
 const rid = () => Math.random().toString(36).slice(2, 10);
 
 /** Drop cards with a duplicate full PAN (keep the first). (#45) */
@@ -150,8 +149,9 @@ export function BankCard({ card, onDelete }: { card: PayoutCard; onDelete?: () =
               : null}
           </div>
 
-          {/* Middle: card number */}
-          <div className="font-mono text-[clamp(15px,5.2vw,21px)] tabular-nums tracking-[0.16em]">
+          {/* Middle: card number — whitespace-nowrap + a tighter clamp so the
+              last group never wraps to a 2nd line on narrow phones (#204). */}
+          <div className="font-mono text-[clamp(13px,4.4vw,20px)] tabular-nums tracking-[0.08em] whitespace-nowrap">
             {groups(card.number) || '•••• •••• •••• ••••'}
           </div>
 
@@ -196,16 +196,17 @@ export function CardManager({ cards, onChange, title }: Props) {
   const [bank, setBank] = useState<string | undefined>();   // auto from binlist only
   const [scheme, setScheme] = useState<string | undefined>();
   const [looking, setLooking] = useState(false);
+  const [detail, setDetail] = useState<PayoutCard | null>(null);
 
   const digits = onlyDigits(num);
   // Reject a card whose full PAN is already saved (no duplicate cards).
   const isDup = digits.length >= 16 && cards.some((c) => onlyDigits(c.number) === digits);
   const panOk = digits.length >= 16 && digits.length <= 19;
+  const luhnOk = luhn(digits);                 // (#204) reject mistyped/invalid PANs
   const holderOk = !!holder.trim();
-  const bankOk = !!(bank ?? '').trim();
-  // Holder + bank are REQUIRED so the card tile always shows the bank name and
-  // the owner's full name (never a blank card).
-  const canAdd = panOk && !isDup && holderOk && bankOk;
+  // (#204) Ask for ONLY the number + holder; bank + scheme are auto-detected.
+  // Reject the card if it fails the Luhn check.
+  const canAdd = panOk && luhnOk && !isDup && holderOk;
 
   const onNum = async (v: string) => {
     const d = onlyDigits(v).slice(0, 19);
@@ -250,10 +251,52 @@ export function CardManager({ cards, onChange, title }: Props) {
     <div className="space-y-4">
       {title && <div className="text-[11px] uppercase tracking-wider text-muted">{title}</div>}
 
+      {/* (#204) Compact masked list (9860****4455 + holder) — tap a row for the
+          full detail. Replaces the wall of full-size card tiles. */}
       {shown.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {shown.map((c) => <BankCard key={c.id} card={c} onDelete={() => remove(c.id)} />)}
-        </div>
+        <ul className="space-y-2">
+          {shown.map((c) => {
+            const s = SCHEMES[c.scheme ?? ''] ?? SCHEMES.default;
+            return (
+              <li key={c.id} className="flex items-center gap-3 rounded-xl border border-line bg-surface p-2.5">
+                <button type="button" onClick={() => setDetail(c)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                  <span className="grid h-9 w-12 shrink-0 place-items-center overflow-hidden rounded-md" style={{ background: s.bg }}>
+                    {s.logo
+                      ? <img src={s.logo} alt={c.scheme ?? ''} className="max-h-4 max-w-[40px] object-contain" draggable={false} />
+                      : <CreditCard size={16} className="text-white/80" />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-mono text-[14px] tabular-nums tracking-wide">{mask(onlyDigits(c.number))}</span>
+                    <span className="block truncate text-[12px] text-muted">{c.holder || c.bank || t('cards.tapDetail', 'Tafsilotlar')}</span>
+                  </span>
+                  <ChevronRight size={16} className="ml-auto shrink-0 text-muted" />
+                </button>
+                <button type="button" onClick={() => remove(c.id)} title={t('common.delete', "O'chirish")}
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-danger hover:bg-[color:var(--c-danger-soft)]">
+                  <Trash2 size={14} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {/* Card detail — the full card tile (copyable) + the data we collect.
+          No expiry / linked phone (never collected). */}
+      {detail && (
+        <Modal open onClose={() => setDetail(null)} size="sm" title={t('cards.detailTitle', 'Karta tafsilotlari')}>
+          <div className="space-y-4">
+            <BankCard card={detail} />
+            <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
+              <dt className="text-muted">{t('cards.holder', 'Karta egasi')}</dt>
+              <dd className="col-span-2 font-medium">{detail.holder || '—'}</dd>
+              <dt className="text-muted">{t('cards.bank', 'Bank')}</dt>
+              <dd className="col-span-2 font-medium">{detail.bank || '—'}</dd>
+              <dt className="text-muted">{t('cards.network', 'Tarmoq')}</dt>
+              <dd className="col-span-2 font-medium uppercase">{detail.scheme || '—'}</dd>
+            </dl>
+          </div>
+        </Modal>
       )}
 
       {/* Add new card — live preview + inputs */}
@@ -274,19 +317,23 @@ export function CardManager({ cards, onChange, title }: Props) {
             <input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())}
                    className={inputCls} placeholder="ALISHER VALIYEV" autoComplete="off" />
           </Field>
-          {/* Bank is auto-filled from the BIN lookup when known, but always
-              editable + required — binlist often has no Uzbek-bank record. */}
-          <Field label={t('cards.bank', 'Bank nomi')} required hint={t('cards.bankHint', "Avtomatik aniqlanadi yoki o'zingiz yozing")}>
-            <input value={bank ?? ''} onChange={(e) => setBank(e.target.value)}
-                   className={inputCls} placeholder="Aloqabank" autoComplete="off" />
-          </Field>
+          {/* Bank + network are auto-detected (binlist / local prefix) — shown
+              read-only while typing, never asked for (#204). */}
+          {(bank || scheme) && (
+            <p className="text-[12px] text-muted">
+              {t('cards.detected', 'Aniqlandi')}: <span className="font-medium text-ink">{[bank, scheme?.toUpperCase()].filter(Boolean).join(' · ')}</span>
+            </p>
+          )}
           {isDup && (
             <p className="text-[12px] font-medium text-danger">
               {t('cards.duplicate', 'Bu karta allaqachon qo‘shilgan')}
             </p>
           )}
-          {panOk && !isDup && (!holderOk || !bankOk) && (
-            <p className="text-[12px] text-muted">{t('cards.fillAll', "Karta egasi va bank nomini ham to'ldiring")}</p>
+          {panOk && !luhnOk && (
+            <p className="text-[12px] font-medium text-danger">{t('cards.invalid', "Karta raqami noto'g'ri")}</p>
+          )}
+          {panOk && luhnOk && !isDup && !holderOk && (
+            <p className="text-[12px] text-muted">{t('cards.fillHolder', "Karta egasining F.I.Sh ni kiriting")}</p>
           )}
           <Button variant="outline" size="md" className="w-full" type="button" disabled={!canAdd} onClick={add}>
             <Plus size={14} /> {t('cards.add', "Karta qo'shish")}

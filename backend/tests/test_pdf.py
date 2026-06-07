@@ -71,3 +71,45 @@ def test_default_templates_load() -> None:
     """Both bundled templates parse without Jinja syntax errors."""
     _env.get_template("contracts/default_uz.html")
     _env.get_template("receipts/default.html")
+
+
+def test_default_contract_template_renders_with_full_context() -> None:
+    """The default contract template must RENDER (not just parse) against the
+    context shape that ``_load_installment_context`` / ``render_contract_preview``
+    produce. Guards against template↔context drift under StrictUndefined — e.g.
+    the template referenced ``installment.late_fee_pct_per_day`` which the context
+    never provided, so every contract PDF raised UndefinedError → 500. The
+    parse-only ``test_default_templates_load`` could not catch this.
+    """
+    from datetime import date, timedelta
+    from decimal import Decimal
+
+    today = date.today()
+    months = 6
+    monthly = Decimal("500000")
+    total = monthly * months
+    ctx = {
+        "tenant": {"name": "Namuna Do'kon", "slug": "namuna", "logo_url": None,
+                   "address": "Toshkent", "phone": "+998901234567", "email": None},
+        "customer": {"full_name": "Aliyev Vali", "phone": "+998901234567",
+                     "passport_id": "AA1234567", "passport_series": "AA",
+                     "passport_number": "1234567", "jshshir": "30112900010001",
+                     "birthdate": "1990-01-01", "address": "Toshkent"},
+        "installment": {"id": "x", "reference": "NAMUNA-1", "contract_number": "MDD-NAMUNA",
+                        "start_date": today.isoformat(), "months": months, "interest_rate": None,
+                        "monthly_amount": str(monthly), "total_amount": str(total),
+                        "down_payment": "0", "principal": str(total), "calc_formula": None,
+                        "late_fee_pct_per_day": None},
+        "items": [{"name": "Namuna", "variant": None, "serial": None, "qty": 1,
+                   "unit_price": str(total), "line_total": str(total)}],
+        "schedule": [{"n": i, "due_date": (today + timedelta(days=30 * i)).isoformat(),
+                      "amount": str(monthly)} for i in range(1, months + 1)],
+        # Exercise the guarantor loop (references g.full_name/passport_id/phone).
+        "guarantors": [{"full_name": "Kafil Aka", "passport_id": "BB7654321", "phone": "+998900000000"}],
+        "today": today.isoformat(),
+        "totals": {"principal": str(total), "down_payment": "0", "total_amount": str(total),
+                   "monthly": str(monthly), "months": months},
+        "settings_block": {"business_name": "Namuna Do'kon", "receipt_footer": None, "currency": "UZS"},
+    }
+    html = _env.get_template("contracts/default_uz.html").render(**ctx)
+    assert "Namuna" in html and len(html) > 500

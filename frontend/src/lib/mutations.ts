@@ -41,6 +41,16 @@ export function useCreateTenant() {
   });
 }
 
+/** (#203) Send a platform-wide (HQ) broadcast to all active tenant owners. */
+export function useSendPlatformBroadcast() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { title: string; body_uz: string; body_ru?: string; button_label?: string; button_url?: string }) =>
+      api.post('/platform/broadcasts', body).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['platform', 'broadcasts'] }),
+  });
+}
+
 export function useSetTenantStatus() {
   const qc = useQueryClient();
   return useMutation({

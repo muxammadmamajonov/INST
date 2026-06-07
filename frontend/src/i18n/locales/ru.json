@@ -291,6 +291,7 @@
     "customers": "Клиенты",
     "products": "Товары",
     "installments": "Рассрочки",
+    "installmentsShort": "Рассрочка",
     "payments": "Платежи",
     "catalog": "Каталог",
     "plans": "Тарифы",

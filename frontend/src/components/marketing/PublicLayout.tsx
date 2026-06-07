@@ -1,25 +1,54 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { ChevronDown, Menu, X } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
 import { LocaleToggle } from '@/components/layout/LocaleToggle';
 import { Container } from '@/components/ui/Container';
 import { BOT_USERNAME, CHANNEL_USERNAME, SUPPORT_USERNAME } from '@/lib/telegram';
 import { cn } from '@/lib/cn';
 
-const NAV = [
-  { key: 'product',  href: '/uz/product'  },
-  { key: 'pricing',  href: '/uz/pricing'  },
-  { key: 'audience', href: '/uz#audience' },
-  { key: 'faq',      href: '/uz#faq'      },
-  { key: 'contact',  href: '/uz/contact' },
-] as const;
+type FooterGroup = { title: string; items: Array<{ label: string; href: string; external?: boolean }> };
 
-const NAV_LABEL: Record<'uz' | 'ru', Record<string, string>> = {
-  uz: { product: 'Mahsulot', audience: 'Kim foydalanadi', pricing: 'Tariflar', faq: 'FAQ', contact: "Bog'lanish" },
-  ru: { product: 'Продукт',  audience: 'Кому подходит',   pricing: 'Тарифы',    faq: 'FAQ', contact: 'Контакты' },
-};
+/** Header nav dropdown mirroring a footer link group (#62): Mahsulot / Kompaniya
+ *  / Yuridik. Click to toggle; closes on outside-click or item selection. */
+function NavDropdown({ group }: { group: FooterGroup }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [open]);
+  const itemCls = 'block rounded-lg px-3 py-2 text-sm text-ink-soft transition hover:bg-ink/5 hover:text-ink';
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="inline-flex items-center gap-1 text-sm text-ink-soft transition hover:text-ink"
+      >
+        {group.title}
+        <ChevronDown size={14} className={cn('transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-50 mt-2 min-w-[210px] rounded-card border border-line bg-surface p-1.5 shadow-pop">
+          {group.items.map((it) => (
+            it.external ? (
+              <a key={it.label} href={it.href} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={itemCls}>{it.label}</a>
+            ) : (
+              <Link key={it.label} to={it.href} onClick={() => setOpen(false)} className={itemCls}>{it.label}</Link>
+            )
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
   const [open, setOpen] = useState(false);
@@ -43,11 +72,9 @@ export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
     >
       <Container className="flex h-16 items-center gap-3 sm:gap-6">
         <Link to={`/${lng}`} className="shrink-0" aria-label="Asosiy sahifa"><Logo /></Link>
-        <nav className="hidden lg:flex items-center gap-6 text-sm text-ink-soft">
-          {NAV.map((n) => (
-            <a key={n.key} href={n.href.replace('/uz/', `/${lng}/`).replace('/uz#', `/${lng}#`)} className="hover:text-ink transition">
-              {NAV_LABEL[lng][n.key]}
-            </a>
+        <nav className="hidden lg:flex items-center gap-7">
+          {FOOTER_GROUPS[lng].map((group) => (
+            <NavDropdown key={group.title} group={group} />
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
@@ -97,36 +124,36 @@ function MobileDrawer({ lng, onClose }: { lng: 'uz' | 'ru'; onClose: () => void 
         onClick={onClose}
         className="absolute inset-0 bg-ink/75 backdrop-blur-sm"
       />
-      <div className="absolute right-0 top-0 h-full w-[84%] max-w-[360px] bg-surface shadow-pop animate-in slide-in-from-right">
-        <div className="flex h-16 items-center justify-between border-b border-line px-5">
+      <div className="absolute right-0 top-0 flex h-full w-[84%] max-w-[360px] flex-col bg-surface shadow-pop animate-in slide-in-from-right">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-line px-5">
           <Logo />
           <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"><X size={18} /></button>
         </div>
-        <nav className="flex flex-col gap-1 p-3">
-          {NAV.map((n) => (
-            <a
-              key={n.key}
-              href={n.href.replace('/uz/', `/${lng}/`).replace('/uz#', `/${lng}#`)}
-              onClick={onClose}
-              className="rounded-xl px-3 py-3 text-base font-medium text-ink hover:bg-ink/5"
-            >
-              {NAV_LABEL[lng][n.key]}
-            </a>
+        <nav className="flex-1 overflow-y-auto p-4">
+          {FOOTER_GROUPS[lng].map((group) => (
+            <div key={group.title} className="mb-4">
+              <div className="kicker mb-1.5 px-3">{group.title}</div>
+              {group.items.map((it) => (
+                it.external ? (
+                  <a key={it.label} href={it.href} target="_blank" rel="noreferrer" onClick={onClose}
+                     className="block rounded-xl px-3 py-2.5 text-[15px] text-ink hover:bg-ink/5">{it.label}</a>
+                ) : (
+                  <Link key={it.label} to={it.href} onClick={onClose}
+                        className="block rounded-xl px-3 py-2.5 text-[15px] text-ink hover:bg-ink/5">{it.label}</Link>
+                )
+              ))}
+            </div>
           ))}
-          <Link
-            to="/auth/login"
-            onClick={onClose}
-            className="rounded-xl px-3 py-3 text-base font-medium text-ink-soft hover:bg-ink/5"
-          >
-            {lng === 'ru' ? 'Войти' : 'Kirish'}
-          </Link>
-          <Link
-            to={`/${lng}/demo`}
-            onClick={onClose}
-            className="mt-2 inline-flex items-center justify-center rounded-pill bg-ink px-4 py-3 text-base font-semibold text-white"
-          >
-            {lng === 'ru' ? 'Запустить демо' : 'Demo boshlash'}
-          </Link>
+          <div className="border-t border-line pt-3">
+            <Link to="/auth/login" onClick={onClose}
+                  className="block rounded-xl px-3 py-3 text-base font-medium text-ink-soft hover:bg-ink/5">
+              {lng === 'ru' ? 'Войти' : 'Kirish'}
+            </Link>
+            <Link to={`/${lng}/demo`} onClick={onClose}
+                  className="mt-2 flex items-center justify-center rounded-pill bg-ink px-4 py-3 text-base font-semibold text-white">
+              {lng === 'ru' ? 'Запустить демо' : 'Demo boshlash'}
+            </Link>
+          </div>
         </nav>
       </div>
     </div>,
@@ -134,7 +161,7 @@ function MobileDrawer({ lng, onClose }: { lng: 'uz' | 'ru'; onClose: () => void 
   );
 }
 
-const FOOTER_GROUPS: Record<'uz' | 'ru', Array<{ title: string; items: Array<{ label: string; href: string; external?: boolean }> }>> = {
+const FOOTER_GROUPS: Record<'uz' | 'ru', FooterGroup[]> = {
   uz: [
     {
       title: 'MAHSULOT',

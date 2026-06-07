@@ -1,13 +1,13 @@
 /** Sidebar + bottom-nav definitions per persona. */
 import {
   Activity, BarChart3, BookText, Boxes, Building2, CircleUser, ClipboardList,
-  CreditCard, Gift, Home, LayoutGrid, Megaphone, Receipt, Settings, ShieldCheck,
+  CreditCard, Gift, Home, LayoutGrid, Megaphone, Receipt, Send, Settings, ShieldCheck,
   Upload, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { SidebarItem } from '@/components/layout/Sidebar';
 import type { BottomNavItem } from '@/components/layout/MobileBottomNav';
 
-type Item = { key: string; label: string; icon: LucideIcon; slug: string; locked?: boolean; section?: string };
+type Item = { key: string; label: string; icon: LucideIcon; slug: string; locked?: boolean; section?: string; shortLabel?: string };
 
 // Grouped into sections (rendered as headers in the sidebar). Order is kept
 // contiguous per section; the mobile bottom-nav picks items by key, so this
@@ -16,6 +16,7 @@ const PLATFORM: Item[] = [
   { key: 'overview',  label: 'nav.overview',  icon: LayoutGrid,    slug: 'overview',  section: 'nav.secOperate' },
   { key: 'tenants',   label: 'nav.tenants',   icon: Building2,     slug: 'tenants',   section: 'nav.secOperate' },
   { key: 'payments',  label: 'nav.payments',  icon: Wallet,        slug: 'payments',  section: 'nav.secOperate' },
+  { key: 'broadcasts', label: 'nav.broadcasts', icon: Send,        slug: 'broadcasts', section: 'nav.secGrow'   },
   { key: 'ads',       label: 'nav.ads',       icon: Megaphone,     slug: 'ads',       section: 'nav.secGrow'    },
   { key: 'referrals', label: 'nav.referrals', icon: Gift,          slug: 'referrals', section: 'nav.secGrow'    },
   { key: 'catalog',   label: 'nav.catalog',   icon: Boxes,         slug: 'catalog',   section: 'nav.secManage'  },
@@ -33,7 +34,7 @@ const PLATFORM: Item[] = [
 const TENANT: Item[] = [
   { key: 'overview',     label: 'nav.overview',         icon: LayoutGrid, slug: 'overview',     section: 'nav.secOperate' },
   { key: 'customers',    label: 'nav.customers',        icon: Users,      slug: 'customers',    section: 'nav.secOperate' },
-  { key: 'installments', label: 'nav.installments',     icon: CreditCard, slug: 'installments', section: 'nav.secOperate' },
+  { key: 'installments', label: 'nav.installments',     icon: CreditCard, slug: 'installments', section: 'nav.secOperate', shortLabel: 'nav.installmentsShort' },
   { key: 'payments',     label: 'nav.payments',         icon: Wallet,     slug: 'payments',     section: 'nav.secOperate' },
   { key: 'broadcasts',   label: 'nav.broadcasts',       icon: Megaphone,  slug: 'broadcasts',   section: 'nav.secGrow'    },
   { key: 'reports',      label: 'nav.reports',          icon: BarChart3,  slug: 'reports',      section: 'nav.secGrow'    },
@@ -79,7 +80,7 @@ function buildBottom(locale: string, persona: string, items: Item[], t: (k: stri
     .slice(0, 4)
     .map((it) => ({
       key: it.key,
-      label: t(it.label),
+      label: t(it.shortLabel ?? it.label),   // (#33) short bottom-nav label to avoid overflow
       icon: it.icon,
       to: `/${locale}/${persona}/${it.slug}`,
     }));
