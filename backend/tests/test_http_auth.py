@@ -45,3 +45,16 @@ async def test_garbage_bearer_token_rejected(async_client) -> None:
 async def test_health_is_public(async_client) -> None:
     r = await async_client.get("/health")
     assert r.status_code == 200
+
+
+async def test_auth_debug_disabled_in_production(async_client, monkeypatch) -> None:
+    """(#131) /api/auth/debug echoes decoded JWT claims + user PII and is
+    unauthenticated — it must 404 in production (works only in local/staging)."""
+    from app.config import settings
+    # Non-prod (test env): the endpoint responds (no-bearer → {"ok": false}, 200).
+    r = await async_client.get("/api/auth/debug")
+    assert r.status_code == 200
+    # Simulate production: the info-leak surface disappears.
+    monkeypatch.setattr(type(settings), "is_production", property(lambda self: True))
+    r = await async_client.get("/api/auth/debug")
+    assert r.status_code == 404

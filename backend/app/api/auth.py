@@ -392,7 +392,14 @@ async def auth_debug(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Inspect what the bearer token decodes to — for diagnosing 401 storms."""
+    """Inspect what the bearer token decodes to — for diagnosing 401 storms.
+
+    (#131) Disabled in production: it's unauthenticated and echoes decoded JWT
+    claims + user PII (telegram_id, platform_role, token prefix), a recon/info-leak
+    surface. Available only in local/staging.
+    """
+    if settings.is_production:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
     from app.core.security import decode_token
     auth = request.headers.get("authorization", "")
     if not auth.lower().startswith("bearer "):
