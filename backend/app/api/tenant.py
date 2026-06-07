@@ -350,7 +350,7 @@ async def list_customers(
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
     status_filter: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     base = select(Customer).where(Customer.tenant_id == tenant.id)
@@ -682,7 +682,7 @@ async def list_guarantors(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     base = select(Guarantor).where(Guarantor.tenant_id == tenant.id)
@@ -934,7 +934,7 @@ async def list_products(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     base = select(Product).where(Product.tenant_id == tenant.id)
@@ -1169,7 +1169,7 @@ async def list_installments(
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
     q: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     stmt = select(Installment).where(Installment.tenant_id == tenant.id).order_by(Installment.created_at.desc())
@@ -1191,8 +1191,10 @@ async def list_installments(
             Installment.customer_id.in_(cust_sub),
         ))
     rows = (await db.execute(stmt.offset(offset).limit(min(limit, 200)))).scalars().all()
+    # (#139) Count the FILTERED query so the total matches what's shown (was a
+    # tenant-wide count that ignored status_filter/q).
     total = (await db.execute(
-        select(func.count(Installment.id)).where(Installment.tenant_id == tenant.id)
+        select(func.count()).select_from(stmt.order_by(None).subquery())
     )).scalar_one()
     names: dict = {}
     phones: dict = {}
@@ -1737,7 +1739,7 @@ async def list_payments(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     q = select(Payment).where(Payment.tenant_id == tenant.id).order_by(Payment.created_at.desc())
@@ -1747,8 +1749,9 @@ async def list_payments(
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
     rows = (await db.execute(q.offset(offset).limit(min(limit, 200)))).scalars().all()
+    # (#139) Count the FILTERED query so the total matches the status filter.
     total = (await db.execute(
-        select(func.count(Payment.id)).where(Payment.tenant_id == tenant.id)
+        select(func.count()).select_from(q.order_by(None).subquery())
     )).scalar_one()
     # Resolve customer names so the UI shows who paid, not a UUID.
     names: dict = {}

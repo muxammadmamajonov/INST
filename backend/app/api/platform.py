@@ -262,7 +262,7 @@ async def platform_payments(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
-    limit: int = 50,
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> dict:
     """Cross-tenant payment oversight (read-only). Receipt approval stays with
     the tenant; this is the platform's monitoring view + the Overview CTA."""
@@ -985,8 +985,8 @@ async def list_tenants(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
-    limit: int = 50,
-    offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     _require_platform(user)
     q = select(Tenant).order_by(Tenant.created_at.desc())
@@ -996,7 +996,10 @@ async def list_tenants(
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
     rows = (await db.execute(q.offset(offset).limit(min(limit, 200)))).scalars().all()
-    total = (await db.execute(select(func.count(Tenant.id)))).scalar_one()
+    # (#139) Count the FILTERED query so the total matches the status filter.
+    total = (await db.execute(
+        select(func.count()).select_from(q.order_by(None).subquery())
+    )).scalar_one()
     return {
         "items": [
             {
@@ -1165,7 +1168,7 @@ from app.models import AuditLog
 async def list_audit(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
     action: str | None = None,        # exact action OR a "tenant." category prefix
     tenant_id: str | None = None,
     date_from: str | None = None,     # ISO date (inclusive)
