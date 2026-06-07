@@ -167,7 +167,21 @@ def _record_job_event(event: Any) -> None:
     registered job is covered without instrumenting each job body; a stalled job
     surfaces as a stale ``muddato_cron_last_success_timestamp_seconds`` gauge."""
     from app.core.metrics import record_cron_run
-    record_cron_run(getattr(event, "job_id", "unknown"), "error" if event.exception else "ok")
+    job_id = getattr(event, "job_id", "unknown")
+    if event.exception:
+        record_cron_run(job_id, "error")
+        return
+    # (#141) A single_instance lock-skip returns {"skipped": "locked"} with no
+    # exception. Recording it as "ok" would stamp the last-success gauge and mask a
+    # stalled lock-holder (the skipping instances all look healthy). Record it as
+    # "skipped" so the staleness gauge only advances on a REAL run. A job's own
+    # no-op (e.g. the holiday-skip {"skipped": True}) still counts as "ok" — that
+    # instance genuinely executed.
+    retval = getattr(event, "retval", None)
+    if isinstance(retval, dict) and retval.get("skipped") == "locked":
+        record_cron_run(job_id, "skipped")
+        return
+    record_cron_run(job_id, "ok")
 
 
 async def setup_scheduler() -> AsyncIOScheduler:
