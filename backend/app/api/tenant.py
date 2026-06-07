@@ -110,13 +110,25 @@ async def resolve_tenant(
             # then mark the synthesized membership so downstream handlers can
             # flag impersonated mutations.
             from app.services import audit
-            await audit.record(
-                db, action="tenant.super_admin_enter",
-                tenant_id=tenant.id, actor_user_id=user.id,
-                entity_type="tenant", entity_id=str(tenant.id),
-                after={"impersonating": True},
-            )
-            await db.commit()
+            # (#128) Dedup: audit the ENTER once per ~hour per (admin, tenant), not
+            # on every request — it previously wrote a row + committed each request.
+            # Redis SET NX EX is truthy only when newly set; a Redis outage fails
+            # OPEN (still audit) so the impersonation trace is never lost.
+            should_audit = True
+            try:
+                from app.core.redis import get_redis
+                key = f"superadmin_enter:{user.id}:{tenant.id}"
+                should_audit = bool(await get_redis().set(key, "1", nx=True, ex=3600))
+            except Exception:
+                should_audit = True
+            if should_audit:
+                await audit.record(
+                    db, action="tenant.super_admin_enter",
+                    tenant_id=tenant.id, actor_user_id=user.id,
+                    entity_type="tenant", entity_id=str(tenant.id),
+                    after={"impersonating": True},
+                )
+                await db.commit()
             membership = TenantUser(
                 tenant_id=tenant.id, user_id=user.id, role=TenantRole.owner, is_active=True,
             )
