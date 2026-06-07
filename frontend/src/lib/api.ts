@@ -27,7 +27,7 @@ api.interceptors.request.use((config) => {
   } else if (token) {
     // Garbage value (e.g. legacy Zustand state object) — purge it so we stop
     // sending an unparseable Bearer that triggers /me 401 storms.
-    localStorage.removeItem('muddato.session');
+    dropStoredSession();
   }
   // Active tenant context (X-Tenant-Id) — lets owners with multiple shops, and
   // platform super-admins entering a tenant's dashboard, target the right one.
@@ -71,11 +71,21 @@ function revalidateSession(): Promise<boolean> {
   return revalidating;
 }
 
-/** Hard sign-out from the interceptor. Mirrors lib/auth#logout but kept local to
- *  avoid an import cycle (auth.ts already imports from api.ts). Clears the JWT
- *  and bounces to login — unless we're already on an /auth/ page. */
-function forceLogout(): void {
+/** Drop every stored trace of the session — the JWT AND the persisted
+ *  tenant/impersonation state (`muddato.persist`) — so an expired session never
+ *  leaks impersonation/active-tenant into the next login on a shared device (#158).
+ *  Explicit logout already does this via the store reset(); this covers the
+ *  EXPIRY paths (forceLogout, /auth/me 401, useMe's setSessionToken(null)). */
+function dropStoredSession(): void {
   localStorage.removeItem('muddato.session');
+  localStorage.removeItem('muddato.persist');
+}
+
+/** Hard sign-out from the interceptor. Mirrors lib/auth#logout but kept local to
+ *  avoid an import cycle (auth.ts already imports from api.ts). Clears the JWT +
+ *  persisted state and bounces to login — unless we're already on an /auth/ page. */
+function forceLogout(): void {
+  dropStoredSession();
   if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth/')) {
     window.location.assign('/auth/login');
   }
@@ -91,7 +101,7 @@ api.interceptors.response.use(
     // A 401 from /auth/me itself is conclusive: the token is invalid, drop it.
     // (We never re-validate the re-validation request — that would loop.)
     if (is401 && url.includes('/auth/me')) {
-      localStorage.removeItem('muddato.session');
+      dropStoredSession();
       return Promise.reject(err);
     }
 
@@ -112,12 +122,12 @@ api.interceptors.response.use(
 
 export function setSessionToken(token: string | null): void {
   if (token) localStorage.setItem('muddato.session', token);
-  else localStorage.removeItem('muddato.session');
+  else dropStoredSession();
 }
 
 export function getSessionToken(): string | null {
   const t = localStorage.getItem('muddato.session');
   if (looksLikeJwt(t)) return t;
-  if (t) localStorage.removeItem('muddato.session');
+  if (t) dropStoredSession();
   return null;
 }
