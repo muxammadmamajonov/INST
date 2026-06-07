@@ -65,6 +65,17 @@ router = APIRouter(prefix="/tenant", tags=["tenant"])
 
 # ── tenant resolution ──────────────────────────────────────────────────────
 
+def _bind_tenant_log(tenant_id: UUID) -> None:
+    """(#145) Bind tenant_id into the structlog request context so every log line
+    during a tenant-scoped request is attributable to the tenant (the request
+    middleware binds only request_id/path/method). Defensive — never raises."""
+    try:
+        import structlog
+        structlog.contextvars.bind_contextvars(tenant_id=str(tenant_id))
+    except Exception:
+        pass
+
+
 async def resolve_tenant(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -113,12 +124,14 @@ async def resolve_tenant(
             # (#95) Scope DB work to the impersonated tenant under RLS too — a
             # super-admin entering one tenant should see only that tenant's rows.
             await _apply_rls_scope(db, tenant.id)
+            _bind_tenant_log(tenant.id)
             return tenant, membership
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no_tenant_membership")
     tenant = (await db.execute(select(Tenant).where(Tenant.id == membership.tenant_id))).scalar_one()
     # (#95) Pin the RLS scope for the rest of the request now that the tenant is
     # known: every subsequent query runs as muddato_app with app.tenant_id set.
     await _apply_rls_scope(db, tenant.id)
+    _bind_tenant_log(tenant.id)
     return tenant, membership
 
 
