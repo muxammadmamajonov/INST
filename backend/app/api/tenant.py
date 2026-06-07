@@ -895,9 +895,9 @@ class ProductIn(BaseModel):
     category:       str | None = Field(default=None, max_length=64)
     brand:          str | None = Field(default=None, max_length=64)
     catalog_model_id: UUID | None = None
-    base_price:     Decimal
-    cost_price:     Decimal | None = None
-    stock:          int | None = None
+    base_price:     Decimal = Field(ge=0)
+    cost_price:     Decimal | None = Field(default=None, ge=0)
+    stock:          int | None = Field(default=None, ge=0)
     description_uz: str | None = Field(default=None, max_length=1500)
     description_ru: str | None = Field(default=None, max_length=1500)
     attributes:     dict | None = None
@@ -912,9 +912,9 @@ class ProductPatch(BaseModel):
     category:       str | None = None
     brand:          str | None = None
     catalog_model_id: UUID | None = None
-    base_price:     Decimal | None = None
-    cost_price:     Decimal | None = None
-    stock:          int | None = None
+    base_price:     Decimal | None = Field(default=None, ge=0)
+    cost_price:     Decimal | None = Field(default=None, ge=0)
+    stock:          int | None = Field(default=None, ge=0)
     description_uz: str | None = None
     description_ru: str | None = None
     attributes:     dict | None = None
