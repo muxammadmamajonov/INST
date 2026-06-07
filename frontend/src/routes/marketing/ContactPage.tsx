@@ -8,6 +8,7 @@ import { Container } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
 import { PublicShell } from '@/components/marketing/PublicLayout';
 import { SmartContact, isValidEmail, isValidPhone } from '@/components/ui/SmartContact';
+import { linkifySupport } from '@/lib/linkify';
 import { api } from '@/lib/api';
 import { CHANNEL_USERNAME, SUPPORT_USERNAME } from '@/lib/telegram';
 
@@ -79,7 +80,7 @@ function ContactForm({ lng }: { lng: 'uz' | 'ru' }) {
           <CheckCircle2 size={28} />
         </div>
         <h2 className="text-2xl font-semibold tracking-tight">{t.thanksTitle}</h2>
-        <p className="max-w-md text-sm text-ink-soft">{t.thanksBody}</p>
+        <p className="max-w-md text-sm text-ink-soft">{linkifySupport(t.thanksBody)}</p>
         <button onClick={() => setStatus('idle')} className="mt-3 text-sm text-accent hover:underline">
           {t.sendAgain}
         </button>

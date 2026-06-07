@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { Container } from '@/components/ui/Container';
 import { PublicShell } from '@/components/marketing/PublicLayout';
+import { linkifySupport } from '@/lib/linkify';
 
 interface Props {
   uz: { kicker: string; title: string; intro: string; sections: Array<{ heading: string; body: string }> };
@@ -46,7 +47,7 @@ export function LegalPage({ uz, ru, updated = DEFAULT_UPDATED }: Props): ReactNo
             {data.sections.map((s) => (
               <article key={s.heading}>
                 <h2 className="text-2xl font-semibold tracking-tight">{s.heading}</h2>
-                <p className="mt-3 text-ink-soft leading-relaxed whitespace-pre-line">{s.body}</p>
+                <p className="mt-3 text-ink-soft leading-relaxed whitespace-pre-line">{linkifySupport(s.body)}</p>
               </article>
             ))}
           </div>

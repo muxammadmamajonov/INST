@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { PublicHeader, PublicFooter } from '@/components/marketing/PublicLayout';
 import { cn } from '@/lib/cn';
 import { usePublicPlans, type PublicPlan } from '@/lib/queries';
+import { linkifySupport } from '@/lib/linkify';
 import { money } from '@/lib/format';
 
 // Nav lives in <PublicHeader />.
@@ -499,7 +500,7 @@ function Faq({ lng }: { lng: 'uz' | 'ru' }) {
         <h2 className="mt-2 text-[36px] sm:text-[44px] font-semibold tracking-tight">
           {tCopy(lng, 'faq.title')}
         </h2>
-        <p className="mt-3 text-ink-soft">{tCopy(lng, 'faq.sub')}</p>
+        <p className="mt-3 text-ink-soft">{linkifySupport(tCopy(lng, 'faq.sub'))}</p>
 
         <ul className="mt-10 divide-y divide-line border-y border-line">
           {qs.map((i) => {
