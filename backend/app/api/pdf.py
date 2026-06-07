@@ -227,7 +227,7 @@ async def preview_contract_template(
     """Render the current saved template against the most recent active
     installment for this tenant. Lets owners check formatting after an
     edit without dragging out a real customer record."""
-    from app.services.pdf import render_contract_pdf
+    from app.services.pdf import render_contract_pdf, render_contract_preview
     tenant, membership = ctx
     _require_owner_or_manager(membership)
 
@@ -238,11 +238,11 @@ async def preview_contract_template(
         .limit(1)
     )).scalar_one_or_none()
     if inst is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            "no_installment_to_preview — yarating birinchi installment'ni",
-        )
-    pdf_bytes = await render_contract_pdf(db, inst.id)
+        # (#54) Fresh tenant with no installment yet → render the template against
+        # sample data so the owner can still preview formatting (was a hard 404).
+        pdf_bytes = await render_contract_preview(db, tenant.id)
+    else:
+        pdf_bytes = await render_contract_pdf(db, inst.id)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

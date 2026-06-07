@@ -184,6 +184,10 @@ async def _load_installment_context(db: AsyncSession, installment_id: UUID) -> d
             "down_payment":    str(inst.down_payment or 0),
             "principal":       str(inst.principal or 0),
             "calc_formula":    inst.calc_formula,
+            # The default contract template references this optional per-day late-fee
+            # rate; None renders the "tenant-default stavka" fallback. Missing it made
+            # the template raise StrictUndefined → 500 on EVERY contract render.
+            "late_fee_pct_per_day": getattr(inst, "late_fee_pct_per_day", None),
         },
         "items": [
             {
@@ -263,6 +267,98 @@ async def render_contract_pdf(db: AsyncSession, installment_id: UUID) -> bytes:
 
     html = tpl.render(**ctx)
     return HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf()
+
+
+async def render_contract_preview(db: AsyncSession, tenant_id: UUID) -> bytes:
+    """(#54) Render the contract template against SAMPLE data so an owner can
+    preview the formatting before any real installment exists.
+
+    Uses the tenant's real branding + the saved custom template (or the bundled
+    default) with a placeholder customer/installment, so a fresh tenant gets a
+    preview instead of a 404. The context mirrors ``_load_installment_context``
+    exactly so the template's ``StrictUndefined`` never trips.
+    """
+    from datetime import date as _date
+    from datetime import timedelta
+
+    from weasyprint import HTML
+
+    tenant = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one()
+    settings_row = (await db.execute(
+        select(TenantSettings).where(TenantSettings.tenant_id == tenant_id)
+    )).scalar_one_or_none()
+
+    today = _date.today()
+    months = 6
+    monthly = Decimal("500000")
+    total = monthly * months
+    schedule = []
+    cur = today
+    for i in range(1, months + 1):
+        cur = cur + timedelta(days=30)
+        schedule.append({"n": i, "due_date": cur.isoformat(), "amount": str(monthly)})
+
+    ctx = {
+        "tenant": {
+            "name": tenant.name,
+            "slug": tenant.slug,
+            "logo_url": settings_row.logo_url if settings_row else (tenant.logo_url or None),
+            "address": settings_row.address if settings_row else None,
+            "phone":   settings_row.contact_phone if settings_row else None,
+            "email":   settings_row.contact_email if settings_row else None,
+        },
+        "customer": {
+            "full_name": "Aliyev Vali Salimovich",
+            "phone": "+998 90 123 45 67",
+            "passport_id": "AA1234567",
+            "passport_series": "AA",
+            "passport_number": "1234567",
+            "jshshir": "30112900010001",
+            "birthdate": "1990-01-01",
+            "address": "Toshkent sh., Chilonzor tumani",
+        },
+        "installment": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "reference": "NAMUNA-0001",
+            "contract_number": f"MDD-{today.year}-NAMUNA",
+            "start_date": today.isoformat(),
+            "months": months,
+            "interest_rate": None,
+            "monthly_amount": str(monthly),
+            "total_amount": str(total),
+            "down_payment": "0",
+            "principal": str(total),
+            "calc_formula": None,
+            "late_fee_pct_per_day": None,
+        },
+        "items": [{
+            "name": "Namuna mahsulot",
+            "variant": None,
+            "serial": None,
+            "qty": 1,
+            "unit_price": str(total),
+            "line_total": str(total),
+        }],
+        "schedule": schedule,
+        "guarantors": [],
+        "today": today.isoformat(),
+        "totals": {
+            "principal": str(total),
+            "down_payment": "0",
+            "total_amount": str(total),
+            "monthly": str(monthly),
+            "months": months,
+        },
+        "settings_block": {
+            "business_name":  settings_row.business_name if settings_row else None,
+            "receipt_footer": settings_row.receipt_footer if settings_row else None,
+            "currency":       (settings_row.currency if settings_row else "UZS"),
+        },
+    }
+
+    custom_html = getattr(settings_row, "contract_template_html", None) if settings_row else None
+    tpl = _env.from_string(custom_html) if custom_html else _env.get_template("contracts/default_uz.html")
+    return HTML(string=tpl.render(**ctx), base_url=str(TEMPLATES_DIR)).write_pdf()
 
 
 async def render_receipt_pdf(db: AsyncSession, payment_id: UUID) -> bytes:
