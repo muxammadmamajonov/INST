@@ -18,44 +18,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.crypto import decrypt_secret, encrypt_secret
 
-_IMG_EXT = {
-    "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg",
-    "image/webp": "webp", "image/svg+xml": "svg", "image/gif": "gif",
-    "application/pdf": "pdf",
-}
 MAX_IMAGE_BYTES = 8 * 1024 * 1024     # accept up to 8MB; we compress it down
 # Longest-side cap. Raster images are downscaled to fit this box (aspect ratio
 # preserved — never upscaled, never cropped) so logos/photos stay sharp.
 MAX_DIM = 512
 WEBP_QUALITY = 82
-# Vector / animated formats are stored as-is (Pillow can't usefully re-encode them).
-_PASSTHROUGH = {"image/svg+xml", "image/gif", "application/pdf"}
-
-
-def _optimize(data: bytes, ct: str) -> tuple[bytes, str, str]:
-    """Downscale + convert a raster image to WebP. Returns (bytes, content_type, ext).
-    Vector/animated images and any failure fall back to the original bytes."""
-    if ct in _PASSTHROUGH:
-        return data, ct, _IMG_EXT[ct]
-    try:
-        from PIL import Image, ImageOps
-    except ImportError:
-        return data, ct, _IMG_EXT[ct]
-    try:
-        img: Image.Image = Image.open(BytesIO(data))
-        img = ImageOps.exif_transpose(img)            # honor camera rotation
-        has_alpha = img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
-        img = img.convert("RGBA" if has_alpha else "RGB")
-        img.thumbnail((MAX_DIM, MAX_DIM))              # shrink-only, keep aspect ratio
-        out = BytesIO()
-        img.save(out, format="WEBP", quality=WEBP_QUALITY, method=6)
-        optimized = out.getvalue()
-        # Only keep the WebP if it actually saved space.
-        if optimized and len(optimized) < len(data):
-            return optimized, "image/webp", "webp"
-    except Exception:
-        pass
-    return data, ct, _IMG_EXT[ct]
 
 
 def sanitize_image(data: bytes, content_type: str | None = None) -> tuple[bytes, str]:
@@ -99,15 +66,11 @@ async def upload_image(data: bytes, content_type: str | None) -> str:
     if not access or not secret:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "media_upload_not_configured")
 
-    ct = (content_type or "").lower()
-    if ct not in _IMG_EXT:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "unsupported_image_type")
-    if not data:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "empty_file")
-    if len(data) > MAX_IMAGE_BYTES:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "file_too_large")
-
-    data, ct, ext = _optimize(data, ct)
+    # (#171) Magic-byte sniff + re-encode to WebP: rejects a spoofed content-type
+    # and SVG/PDF (XSS vectors when served inline) and strips EXIF — replaces the
+    # old client-MIME trust + format passthrough.
+    data, ct = sanitize_image(data, content_type)
+    ext = "webp"
 
     ident = f"muddato-img-{pysecrets.token_hex(6)}"
     fname = f"image.{ext}"
