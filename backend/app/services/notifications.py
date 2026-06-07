@@ -195,6 +195,54 @@ async def notify_tenant_target(
     return ok
 
 
+async def send_tenant_document(
+    db: AsyncSession,
+    *,
+    tenant_id: UUID,
+    data: bytes,
+    filename: str,
+    caption: str = "",
+) -> int:
+    """(#206) Send a report file to the tenant's active owners on Telegram.
+
+    Returns the number of successful sends (0 if no owner has started the bot).
+    Used so the owner can tap CSV/XLSX/PDF in the dashboard and receive the file
+    in their Telegram chat instead of a browser download.
+    """
+    from aiogram.types import BufferedInputFile
+
+    from app.models import TenantUser
+    from app.models.enums import TenantRole
+
+    rows = (await db.execute(
+        select(User.telegram_id)
+        .join(TenantUser, TenantUser.user_id == User.id)
+        .where(
+            TenantUser.tenant_id == tenant_id,
+            TenantUser.role == TenantRole.owner,
+            TenantUser.is_active.is_(True),
+        )
+    )).all()
+    chats = [r[0] for r in rows if r[0]]
+    if not chats:
+        return 0
+
+    bot = get_bot()
+    ok = 0
+    for chat in chats:
+        try:
+            async with asyncio.timeout(15):
+                # Fresh InputFile per send — the stream is consumed on upload.
+                await bot.send_document(
+                    chat, document=BufferedInputFile(data, filename=filename),
+                    caption=caption or None,
+                )
+            ok += 1
+        except (TimeoutError, TelegramAPIError) as e:
+            log.warning("notifications.send_document_failed chat=%s err=%s", chat, e)
+    return ok
+
+
 async def notify_tenant_target_bg(
     *, tenant_id: UUID, kind: str, title: str, body: str, photo_url: str | None = None,
 ) -> None:

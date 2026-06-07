@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Send } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { KpiCard } from '@/components/ui/KpiCard';
@@ -11,11 +11,13 @@ import { Select } from '@/components/ui/Select';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { money, pct, shortDate } from '@/lib/format';
 import {
-  downloadReport,
+  downloadReport, sendReportToTelegram,
   useReportAging, useReportCashflow, useReportLtv,
   useReportMargin, useReportProducts, useReportStaff,
   type Granularity,
 } from '@/lib/queries';
+import { toast } from '@/lib/feedback';
+import { apiErrorMessage } from '@/lib/errors';
 
 function ExportRow({ path, params }: { path: string; params?: Record<string, unknown> }) {
   const { t } = useTranslation();
@@ -25,8 +27,19 @@ function ExportRow({ path, params }: { path: string; params?: Record<string, unk
     try { await downloadReport(path, fmt, params); }
     finally { setBusy(null); }
   };
+  // (#206) Deliver the report to the owner's Telegram via the bot (XLSX — the
+  // richest "download everything" format).
+  const toTelegram = async () => {
+    setBusy('tg');
+    try {
+      await sendReportToTelegram(path, 'xlsx', params);
+      toast.success(t('reports.sentToTelegram', 'Hisobot Telegramga yuborildi'));
+    } catch (e) {
+      toast.error(apiErrorMessage(e));
+    } finally { setBusy(null); }
+  };
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => go('csv')}>
         <Download size={14} /> CSV
       </Button>
@@ -36,7 +49,10 @@ function ExportRow({ path, params }: { path: string; params?: Record<string, unk
       <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => go('pdf')}>
         <FileText size={14} /> PDF
       </Button>
-      {busy && <span className="text-[11px] text-muted">{t('reports.exporting', 'Yuklanmoqda…')}</span>}
+      <Button variant="ghost" size="sm" disabled={!!busy} onClick={toTelegram}>
+        <Send size={14} /> Telegram
+      </Button>
+      {busy && <span className="text-[11px] text-muted">{busy === 'tg' ? t('reports.sending', 'Yuborilmoqda…') : t('reports.exporting', 'Yuklanmoqda…')}</span>}
     </div>
   );
 }

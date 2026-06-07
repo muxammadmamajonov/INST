@@ -1076,6 +1076,17 @@ export async function downloadReport(
   a.remove(); URL.revokeObjectURL(url);
 }
 
+/** (#206) Deliver a report export to the tenant owner's Telegram via the bot
+ *  instead of a browser download. Returns how many owner chats it reached. */
+export async function sendReportToTelegram(
+  path: string, format: 'csv' | 'xlsx' | 'pdf', params?: Record<string, unknown>,
+): Promise<number> {
+  const res = await api.get<{ sent: number; filename: string }>(
+    path, { params: { ...params, format, deliver: 'telegram' } },
+  );
+  return res.data.sent;
+}
+
 // ── billing (Round 27) ───────────────────────────────────────────────────────
 
 export interface InvoiceRow {

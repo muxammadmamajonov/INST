@@ -20,7 +20,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import orjson
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +29,7 @@ from app.core.redis import get_redis
 from app.db import get_db
 from app.models import Tenant, TenantUser
 from app.services import reports as svc
+from app.services.notifications import send_tenant_document
 
 from .tenant import _require_owner_or_manager, resolve_tenant
 
@@ -105,8 +106,9 @@ def _pdf_bytes(title: str, columns: list[tuple[str, str]], rows: list[dict]) -> 
     return HTML(string=html).write_pdf()
 
 
-def _export(fmt: Fmt, name: str, title: str,
-            columns: list[tuple[str, str]], rows: list[dict]) -> StreamingResponse:
+def _report_bytes(fmt: Fmt, name: str, title: str,
+                  columns: list[tuple[str, str]], rows: list[dict]) -> tuple[bytes, str, str]:
+    """Build the export file → (data, filename, media-type)."""
     if fmt == "csv":
         data, media, ext = _csv_bytes(columns, rows), "text/csv", "csv"
     elif fmt == "xlsx":
@@ -115,11 +117,34 @@ def _export(fmt: Fmt, name: str, title: str,
         ext = "xlsx"
     else:  # pdf
         data, media, ext = _pdf_bytes(title, columns, rows), "application/pdf", "pdf"
-    fname = f"{name}-{date.today().isoformat()}.{ext}"
+    return data, f"{name}-{date.today().isoformat()}.{ext}", media
+
+
+def _export(fmt: Fmt, name: str, title: str,
+            columns: list[tuple[str, str]], rows: list[dict]) -> StreamingResponse:
+    data, fname, media = _report_bytes(fmt, name, title, columns, rows)
     return StreamingResponse(
         io.BytesIO(data), media_type=media,
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
+
+
+async def _respond(deliver: str, db: AsyncSession, tenant_id: UUID, fmt: Fmt, name: str,
+                   title: str, columns: list[tuple[str, str]], rows: list[dict]):
+    """(#206) Stream the file as a download (default) OR deliver it to the tenant
+    owner's Telegram (deliver='telegram')."""
+    if deliver == "telegram":
+        data, fname, _media = _report_bytes(fmt, name, title, columns, rows)
+        n = await send_tenant_document(
+            db, tenant_id=tenant_id, data=data, filename=fname, caption=f"{title} · {fname}",
+        )
+        if not n:
+            raise HTTPException(
+                status.HTTP_502_BAD_GATEWAY,
+                "telegram_send_failed — botni /start qiling, keyin qayta urinib ko'ring",
+            )
+        return {"sent": n, "filename": fname}
+    return _export(fmt, name, title, columns, rows)
 
 
 # ── endpoints ────────────────────────────────────────────────────────────────
@@ -129,6 +154,7 @@ async def report_aging(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     format: Fmt = "json",
+    deliver: str = "download",
 ):
     tenant, membership = ctx
     _require_owner_or_manager(membership)
@@ -140,7 +166,7 @@ async def report_aging(
     labels = {"b0_30": "0–30", "b31_60": "31–60", "b61_90": "61–90", "b90_plus": "90+"}
     rows = [{"bucket": labels[k], "count": b[k]["count"], "outstanding": b[k]["outstanding"]}
             for k in ("b0_30", "b31_60", "b61_90", "b90_plus")]
-    return _export(format, "aging", "Aging report",
+    return await _respond(deliver, db, tenant.id, format, "aging", "Aging report",
                    [("bucket", "Kun"), ("count", "Soni"), ("outstanding", "Qarz")], rows)
 
 
@@ -152,6 +178,7 @@ async def report_cashflow(
     date_to: date | None = Query(default=None, alias="to"),
     granularity: Literal["day", "week", "month"] = "day",
     format: Fmt = "json",
+    deliver: str = "download",
 ):
     tenant, membership = ctx
     _require_owner_or_manager(membership)
@@ -163,7 +190,7 @@ async def report_cashflow(
                                               granularity=granularity))
     if format == "json":
         return data
-    return _export(format, "cashflow", "Cashflow report",
+    return await _respond(deliver, db, tenant.id, format, "cashflow", "Cashflow report",
                    [("period", "Sana"), ("count", "To'lovlar"), ("amount", "Summa")],
                    data["series"])
 
@@ -173,6 +200,7 @@ async def report_staff(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     format: Fmt = "json",
+    deliver: str = "download",
 ):
     tenant, membership = ctx
     _require_owner_or_manager(membership)
@@ -180,7 +208,7 @@ async def report_staff(
                          lambda: svc.staff_performance(db, tenant.id))
     if format == "json":
         return data
-    return _export(format, "staff-performance", "Sotuvchilar samaradorligi",
+    return await _respond(deliver, db, tenant.id, format, "staff-performance", "Sotuvchilar samaradorligi",
                    [("name", "Sotuvchi"), ("sales_count", "Sotuvlar"),
                     ("volume", "Hajm"), ("commission_rate_pct", "Stavka %"),
                     ("commission", "Komissiya")],
@@ -192,6 +220,7 @@ async def report_products(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     format: Fmt = "json",
+    deliver: str = "download",
 ):
     tenant, membership = ctx
     _require_owner_or_manager(membership)
@@ -199,7 +228,7 @@ async def report_products(
                          lambda: svc.products(db, tenant.id))
     if format == "json":
         return data
-    return _export(format, "products", "Mahsulotlar bo'yicha",
+    return await _respond(deliver, db, tenant.id, format, "products", "Mahsulotlar bo'yicha",
                    [("brand", "Brend"), ("category", "Kategoriya"),
                     ("qty", "Soni"), ("revenue", "Tushum")],
                    data["rows"])
@@ -211,6 +240,7 @@ async def report_ltv(
     db: Annotated[AsyncSession, Depends(get_db)],
     limit: int = Query(default=20, ge=1, le=200),
     format: Fmt = "json",
+    deliver: str = "download",
 ):
     tenant, membership = ctx
     _require_owner_or_manager(membership)
@@ -218,7 +248,7 @@ async def report_ltv(
                          lambda: svc.ltv(db, tenant.id, limit=limit))
     if format == "json":
         return data
-    return _export(format, "ltv", "Mijoz LTV",
+    return await _respond(deliver, db, tenant.id, format, "ltv", "Mijoz LTV",
                    [("name", "Mijoz"), ("phone", "Telefon"), ("contracts", "Shartnomalar"),
                     ("lifetime_value", "LTV"), ("paid", "To'langan")],
                    data["customers"])
@@ -229,6 +259,7 @@ async def report_margin(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     format: Fmt = "json",
+    deliver: str = "download",
 ):
     tenant, membership = ctx
     _require_owner_or_manager(membership)
@@ -237,5 +268,5 @@ async def report_margin(
     if format == "json":
         return data
     rows = [{"metric": k, "value": v} for k, v in data.items()]
-    return _export(format, "margin", "Margina (foyda)",
+    return await _respond(deliver, db, tenant.id, format, "margin", "Margina (foyda)",
                    [("metric", "Ko'rsatkich"), ("value", "Qiymat")], rows)
