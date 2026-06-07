@@ -92,8 +92,13 @@ export function EmojiPicker({ value, onChange }: Props) {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };  // (#164) Esc closes
     document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   const term = q.trim().toLowerCase();
@@ -117,8 +122,8 @@ export function EmojiPicker({ value, onChange }: Props) {
                  placeholder={t('emoji.search', 'Qidirish (masalan: phone, car…)') ?? ''}
                  className={cn(inputCls, 'mb-2 h-9')} />
           <div className="grid max-h-56 grid-cols-8 gap-1 overflow-y-auto">
-            {shown.map(([e]) => (
-              <button key={e} type="button"
+            {shown.map(([e, kw]) => (
+              <button key={e} type="button" aria-label={kw}
                       onMouseDown={(ev) => { ev.preventDefault(); onChange(e); setOpen(false); setQ(''); }}
                       className="grid h-9 place-items-center rounded-lg text-xl hover:bg-ink/5">
                 {e}

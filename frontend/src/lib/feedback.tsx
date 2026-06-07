@@ -90,7 +90,7 @@ export function FeedbackHost() {
         {toasts.map((t) => (
           <div
             key={t.id}
-            role="status"
+            role={t.kind === 'error' ? 'alert' : 'status'}
             className={cn(
               'pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-pop animate-in slide-in-from-top',
               t.kind === 'success' && 'border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)] text-success',

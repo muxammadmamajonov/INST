@@ -44,8 +44,13 @@ export function DateRangePicker({
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };  // (#164) Esc closes
     document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   const y = cursor.getFullYear();
@@ -129,7 +134,7 @@ export function DateRangePicker({
               const edge = isEdge(d);
               const within = inRange(d);
               return (
-                <button key={iso(y, m, d)} type="button" disabled={dis} onClick={() => pick(d)}
+                <button key={iso(y, m, d)} type="button" disabled={dis} aria-label={`${d} ${MONTHS[lng][m]} ${y}`} onClick={() => pick(d)}
                         className={cn(
                           'grid h-9 place-items-center rounded-lg text-sm',
                           dis && 'cursor-not-allowed text-muted/40',
