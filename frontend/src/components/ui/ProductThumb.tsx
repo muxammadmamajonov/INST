@@ -23,7 +23,7 @@ export function ProductThumb({
       style={{ width: size, height: size }}
     >
       {show ? (
-        <img src={photo!} alt="" className="h-full w-full object-cover" onError={() => setBroken(true)} />
+        <img src={photo!} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setBroken(true)} />
       ) : (
         <span style={{ fontSize: Math.round(size * 0.5) }} aria-hidden>{categoryEmoji(category, brand)}</span>
       )}

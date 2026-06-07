@@ -375,7 +375,7 @@ function ModelsTab({ cats, lng, catName }: {
         {shown.map((m) => (
           <Row key={m.id}
                media={m.image_url
-                 ? <img src={m.image_url} alt="" className="h-10 w-10 rounded-xl object-contain" />
+                 ? <img src={m.image_url} alt="" loading="lazy" className="h-10 w-10 rounded-xl object-contain" />
                  : <span className="grid h-10 w-10 place-items-center rounded-xl bg-cream text-muted"><ImageIcon size={16} /></span>}
                title={m.name}
                subtitle={`${brandName(m.brand_id)} · ${catName(m.category_id)}`}
