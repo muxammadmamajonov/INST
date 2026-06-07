@@ -31,10 +31,10 @@ jobs:
       TELEGRAM_BOT_TOKEN: "0000000000:dummy-ci-token"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up uv (with Python 3.12)
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v7
         with:
           version: "0.5.11"
           python-version: "3.12"
@@ -96,10 +96,10 @@ jobs:
       TELEGRAM_BOT_TOKEN: "0000000000:dummy-ci-token"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up uv (with Python 3.12)
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v7
         with:
           version: "0.5.11"
           python-version: "3.12"
@@ -147,10 +147,10 @@ jobs:
       TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/postgres
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up uv (with Python 3.12)
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v7
         with:
           version: "0.5.11"
           python-version: "3.12"
@@ -179,18 +179,17 @@ jobs:
         working-directory: frontend
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v5
         with:
-          # Pinned: the latest pnpm 11.x now requires Node >= 22.13, but the
-          # project targets Node 20 (package.json engines). 11.5.1 is the version
-          # used locally + that generated the lockfile, and runs on Node 20.
+          # Pinned to the version used locally + that generated the lockfile.
+          # (pnpm 11.x needs Node >= 22.13 — see the Node 22 setup below.)
           version: 11.5.1
 
       - name: Set up Node 22 (pnpm cache)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           # pnpm 11.x needs Node >= 22.13 (11.x bundles 22+ builtins; Node 20
           # fails with ERR_UNKNOWN_BUILTIN_MODULE). 22 is the current LTS.
