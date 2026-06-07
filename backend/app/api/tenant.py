@@ -298,10 +298,20 @@ async def kyc_media(
 
     # Legacy public archive.org URL (pre-#113): stream server-side until backfilled.
     if value.startswith(("http://", "https://")):
+        from urllib.parse import urlparse
+
         import httpx
 
+        # (#170) SSRF guard: the ref value is tenant-writable, so restrict fetches
+        # to the archive.org family (where legacy KYC media lives) — an arbitrary or
+        # internal host must never be reachable. archive.org redirects to its own
+        # CDN (*.archive.org), so redirects stay in-family and are capped.
+        host = (urlparse(value).hostname or "").lower()
+        if host != "archive.org" and not host.endswith(".archive.org"):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "media_host_not_allowed")
+
         try:
-            async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=20, follow_redirects=True, max_redirects=3) as client:
                 resp = await client.get(value)
         except httpx.HTTPError:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "fetch_failed") from None
