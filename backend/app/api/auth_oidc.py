@@ -183,15 +183,20 @@ async def telegram_callback(
         "redirect_uri":  redirect_uri,
         "code_verifier": verifier,
     }
-    async with httpx.AsyncClient(timeout=15.0) as http:
-        r = await http.post(
-            TOKEN_URL,
-            data=form,
-            headers={
-                "Authorization": f"Basic {basic}",
-                "Accept":        "application/json",
-            },
-        )
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as http:
+            r = await http.post(
+                TOKEN_URL,
+                data=form,
+                headers={
+                    "Authorization": f"Basic {basic}",
+                    "Accept":        "application/json",
+                },
+            )
+    except httpx.HTTPError as e:
+        # (#147) Network failure reaching the IdP token endpoint → 502, not a 500.
+        log.warning("oidc.token_exchange_unreachable err=%s", type(e).__name__)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "token_exchange_unreachable") from e
     if r.status_code >= 400:
         log.warning("oidc.token_exchange_failed status=%s body=%s", r.status_code, r.text[:500])
         raise HTTPException(

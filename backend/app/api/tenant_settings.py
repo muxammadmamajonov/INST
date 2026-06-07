@@ -349,8 +349,13 @@ async def activate_tenant_bot(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "plan_does_not_allow_tenant_bot")
 
     # 1) Validate the token: getMe must succeed and return a bot.
-    async with httpx.AsyncClient(timeout=10.0) as http:
-        r = await http.get(f"https://api.telegram.org/bot{body.bot_token}/getMe")
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as http:
+            r = await http.get(f"https://api.telegram.org/bot{body.bot_token}/getMe")
+    except httpx.HTTPError as e:
+        # (#147) Can't reach Telegram → 502, not an unhandled 500.
+        log.warning("tenant_bot_getMe_unreachable tenant=%s err=%s", tenant.id, type(e).__name__)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "telegram_unreachable") from e
     if r.status_code != 200:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"bot_invalid: {r.text[:200]}")
     data = r.json()
@@ -365,19 +370,23 @@ async def activate_tenant_bot(
     from app.api.bot import _tenant_secret  # local import to dodge a circle
     webhook_url = f"{app_settings.backend_url.rstrip('/')}/api/bot/t/{tenant.id}/webhook"
     secret_token = _tenant_secret(tenant.id)
-    async with httpx.AsyncClient(timeout=10.0) as http:
-        r = await http.post(
-            f"https://api.telegram.org/bot{body.bot_token}/setWebhook",
-            data={
-                "url": webhook_url,
-                "secret_token": secret_token,
-                "drop_pending_updates": "true",
-                "allowed_updates": '["message","callback_query","my_chat_member"]',
-            },
-        )
-    if r.status_code != 200 or not r.json().get("ok"):
-        log.warning("tenant_bot_setWebhook_failed tenant=%s body=%s", tenant.id, r.text[:300])
-        # Don't fail the whole activation — they can retry; the token is still saved.
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as http:
+            r = await http.post(
+                f"https://api.telegram.org/bot{body.bot_token}/setWebhook",
+                data={
+                    "url": webhook_url,
+                    "secret_token": secret_token,
+                    "drop_pending_updates": "true",
+                    "allowed_updates": '["message","callback_query","my_chat_member"]',
+                },
+            )
+        if r.status_code != 200 or not r.json().get("ok"):
+            log.warning("tenant_bot_setWebhook_failed tenant=%s body=%s", tenant.id, r.text[:300])
+            # Don't fail the whole activation — they can retry; the token is still saved.
+    except httpx.HTTPError as e:
+        # (#147) Network error reaching Telegram — non-fatal too (token saved; retry later).
+        log.warning("tenant_bot_setWebhook_unreachable tenant=%s err=%s", tenant.id, type(e).__name__)
 
     # 3a) Register slash commands + chat menu so the new bot looks
     #     like @MuddatoBot from day one. Errors here are non-fatal
