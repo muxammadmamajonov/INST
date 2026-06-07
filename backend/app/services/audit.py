@@ -38,6 +38,15 @@ AUDITED_ACTIONS: frozenset[str] = frozenset({
     "staff.revoke", "installment.cancel",
     # data-subject erasure (#167) — irreversible PII removal must always leave a trace
     "customer.erased",
+    # (#129) These all had audit.record() calls but were missing from the allowlist,
+    # so the rows were silently dropped. Now persisted:
+    "customer.approve", "customer.reject",                           # KYC decisions
+    "payment.approve", "payment.reject", "payment.record_approved",  # payment lifecycle
+    "installment.edit", "installment.reschedule",                    # contract edits
+    "staff.invite", "invitation.create", "invitation.claim",        # access grants
+    "tenant.bot_activate",                                           # tenant config
+    "broadcast.send", "broadcast.delete",                           # mass comms
+    "risk.manual_report",                                            # risk network
 })
 
 
