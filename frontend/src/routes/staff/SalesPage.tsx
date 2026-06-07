@@ -7,6 +7,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ListError } from '@/components/ui/ListError';
 import { SearchInput } from '@/components/ui/SearchInput';
 import {
   FilterButton, FilterDrawer, RadioGroup, DateRangeGroup,
@@ -94,6 +95,8 @@ export default function StaffSalesPage() {
 
       {query.isLoading ? (
         <SkeletonList rows={6} />
+      ) : query.isError ? (
+        <ListError onRetry={() => query.refetch()} />
       ) : shown.length === 0 ? (
         <div className="card px-6 py-12 text-center text-sm text-muted">{debouncedQ || activeFilters ? t('common.noResults', 'Topilmadi') : t('installments.emptyTitle')}</div>
       ) : (

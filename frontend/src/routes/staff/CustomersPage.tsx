@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ListError } from '@/components/ui/ListError';
 import {
   FilterButton, FilterDrawer, RadioGroup, DateRangeGroup,
   matchesDatePreset, type DatePreset,
@@ -77,6 +78,8 @@ export default function StaffCustomersPage() {
 
       {query.isLoading ? (
         <SkeletonList rows={6} />
+      ) : query.isError ? (
+        <ListError onRetry={() => query.refetch()} />
       ) : rows.length === 0 ? (
         <div className="card px-6 py-12 text-center text-sm text-muted">{debouncedQ || activeFilters ? t('common.noResults', 'Topilmadi') : t('customers.emptyTitle')}</div>
       ) : (
