@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, CreditCard,
-  ExternalLink, FileText, Loader2, MessageSquare, Package, Plus, ShieldCheck, Trash2, UserPlus,
+  ExternalLink, FileText, Loader2, MessageSquare, Plus, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
 import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
 import { Switch } from '@/components/ui/Switch';
@@ -24,7 +24,7 @@ import {
   usePatchTenantSettings, useActivateTenantBot, useDeactivateTenantBot,
 } from '@/lib/mutations';
 
-type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm' | 'productForm' | 'contract' | 'risk' | 'sms';
+type TabKey = 'profile' | 'calc' | 'payments' | 'reminders' | 'bot' | 'customerForm' | 'contract' | 'risk' | 'sms';
 
 /**
  * Tenant Settings — sub-pages addressed via the `?tab=` query param (see
@@ -44,7 +44,6 @@ export default function TenantSettingsPage() {
     { key: 'profile',      label: t('tenantSettings.tabProfile'),      sub: t('tenantSettings.subProfile', 'Nom, logo, aloqa'), icon: Building2 },
     { key: 'bot',          label: t('tenantSettings.tabBot'),          sub: t('tenantSettings.subBot', 'Telegram bot'), icon: Bot },
     { key: 'customerForm', label: t('tenantSettings.tabCustomerForm'), sub: t('tenantSettings.subCustomerForm', 'Mijoz formasi maydonlari'), icon: UserPlus },
-    { key: 'productForm',  label: t('tenantSettings.tabProductForm', 'Katalog maydonlari'), sub: t('tenantSettings.subProductForm', 'Mahsulot maydonlari'), icon: Package },
     { key: 'calc',         label: t('tenantSettings.tabCalc'),         sub: t('tenantSettings.subCalc', "Bo'lib to'lash sozlamalari"), icon: Calculator },
     { key: 'payments',     label: t('tenantSettings.tabPayments'),     sub: t('tenantSettings.subPayments', "To'lov usullari"), icon: CreditCard },
     { key: 'reminders',    label: t('tenantSettings.tabReminders'),    sub: t('tenantSettings.subReminders', 'Eslatma jadvali'), icon: Bell },
@@ -62,7 +61,6 @@ export default function TenantSettingsPage() {
           case 'profile':      return <ProfileTab data={data} />;
           case 'bot':          return <BotTab data={data} />;
           case 'customerForm': return <CustomerFormTab data={data} />;
-          case 'productForm':  return <ProductFormTab data={data} />;
           case 'calc':         return <CalcTab data={data} />;
           case 'payments':     return <PaymentsTab data={data} />;
           case 'reminders':    return <RemindersTab data={data} />;
@@ -463,143 +461,6 @@ function CustomerFormTab({ data }: { data: TenantSettingsBundle }) {
             </li>
           ))}
         </ul>
-      )}
-
-      <SaveBar onSave={save} pending={patch.isPending} ok={ok} />
-    </SectionLayout>
-  );
-}
-
-// ── ProductFormTab ────────────────────────────────────────────────────
-// Named, typed catalog attributes (brand, model, storage, colour, IMEI 1/2…)
-// with per-field rules. Stored on TenantSettings.product_form_fields and
-// rendered as inputs in the product create/edit modal.
-
-function ProductFormTab({ data }: { data: TenantSettingsBundle }) {
-  const { t } = useTranslation();
-  const patch = usePatchTenantSettings();
-  const [fields, setFields] = useState<CustomFieldDef[]>(data.product_form?.fields ?? []);
-  const [ok, setOk]   = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const save = async () => {
-    setOk(false); setErr(null);
-    // Drop fields with an empty key/label so we never persist junk rows.
-    const clean = fields
-      .filter((f) => f.key.trim() && f.label.trim())
-      .map((f, i) => ({ ...f, order: i }));
-    try {
-      await patch.mutateAsync({ product_form: { fields: clean } });
-      setFields(clean);
-      setOk(true); setTimeout(() => setOk(false), 2500);
-    } catch (ex) {
-      const e = ex as { response?: { data?: { detail?: string } }; message?: string };
-      const detail = e.response?.data?.detail ?? e.message ?? 'failed';
-      // 402 plan_custom_fields_limit:<cap>
-      if (detail.startsWith('plan_custom_fields_limit:')) {
-        const cap = detail.split(':')[1];
-        setErr(t('tenantSettings.pf_planLimit', { cap, defaultValue: `Tarifingiz {{cap}} ta maydonga ruxsat beradi. Ko'proq uchun tarifni yangilang.` }));
-      } else {
-        setErr(detail);
-      }
-    }
-  };
-
-  const addField = () => {
-    const idx = fields.length + 1;
-    setFields([...fields, {
-      key: `attr_${idx}`,
-      label: t('tenantSettings.pf_defaultLabel', { n: idx, defaultValue: `Maydon ${idx}` }),
-      type: 'text',
-      required: false,
-      order: idx,
-    }]);
-  };
-
-  const update = (i: number, p: Partial<CustomFieldDef>) =>
-    setFields(fields.map((f, idx) => idx === i ? { ...f, ...p } : f));
-
-  const remove = (i: number) => setFields(fields.filter((_, idx) => idx !== i));
-
-  return (
-    <SectionLayout
-      title={t('tenantSettings.pfTitle', 'Katalog maydonlari')}
-      hint={t('tenantSettings.pfHint', 'Mahsulot kartochkasidagi maydonlar — brend, model, xotira, rang, IMEI. Har bir maydonni majburiy yoki ixtiyoriy qilib belgilang.')}
-    >
-      <div className="flex items-center justify-between">
-        <div className="text-[11px] uppercase tracking-wider text-muted">
-          {t('tenantSettings.pf_customTitle', 'Maydonlar')}
-        </div>
-        <Button variant="outline" size="sm" onClick={addField}>
-          <Plus size={14} /> {t('tenantSettings.pf_addField', 'Maydon qo\'shish')}
-        </Button>
-      </div>
-
-      {fields.length === 0 ? (
-        <div className="mt-3 rounded-xl border border-dashed border-line bg-cream p-6 text-center text-sm text-muted">
-          {t('tenantSettings.pf_noFields', 'Hali maydon yo\'q. Standart maydonlardan boshlang yoki o\'zingiznikini qo\'shing.')}
-        </div>
-      ) : (
-        <ul className="mt-3 space-y-2">
-          {fields.map((f, i) => (
-            <li key={i} className="rounded-xl border border-line bg-cream p-3">
-              <div className="grid gap-2 md:grid-cols-[1.5fr_120px_1fr_auto] md:items-end">
-                <Field label={t('tenantSettings.cf_label')}>
-                  <input className={inputCls} value={f.label}
-                         onChange={(e) => update(i, { label: e.target.value })} />
-                </Field>
-                <Field label={t('tenantSettings.cf_type')}>
-                  <Select
-                    value={f.type}
-                    onChange={(v) => update(i, { type: v as CustomFieldDef['type'] })}
-                    options={[
-                      { value: 'text', label: 'Matn' },
-                      { value: 'number', label: 'Raqam' },
-                      { value: 'imei', label: 'IMEI' },
-                      { value: 'date', label: 'Sana' },
-                      { value: 'select', label: 'Tanlov' },
-                    ]}
-                  />
-                </Field>
-                {f.type === 'select' ? (
-                  <Field label={t('tenantSettings.cf_options')}>
-                    <input className={inputCls} placeholder={t('tenantSettings.cf_optionsPh', 'vergul bilan')}
-                           value={(f.options ?? []).join(', ')}
-                           onChange={(e) => update(i, {
-                             options: e.target.value.split(/,\s*/).filter(Boolean),
-                           })} />
-                  </Field>
-                ) : (
-                  <Field label={t('tenantSettings.cf_key')}>
-                    <input className={inputCls + ' font-mono'} value={f.key} placeholder="snake_case"
-                           onChange={(e) => update(i, { key: e.target.value.replace(/\s+/g, '_') })} />
-                  </Field>
-                )}
-                <button type="button" onClick={() => remove(i)}
-                        className="grid h-11 w-11 place-items-center rounded-xl border border-line text-danger hover:bg-[color:var(--c-danger-soft)]">
-                  <Trash2 size={14} />
-                </button>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-4">
-                <label className="inline-flex items-center gap-2 text-[12px]">
-                  <Switch size="sm" checked={f.required} onChange={(v) => update(i, { required: v })} />
-                  {t('tenantSettings.cf_required')}
-                </label>
-                {f.type === 'imei' && (
-                  <span className="text-[11px] text-muted">
-                    {t('tenantSettings.pf_imeiHint', 'Faqat raqam, maksimal 14 ta belgi')}
-                  </span>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {err && (
-        <div className="mt-3 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
-          {err}
-        </div>
       )}
 
       <SaveBar onSave={save} pending={patch.isPending} ok={ok} />
