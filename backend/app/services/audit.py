@@ -27,7 +27,7 @@ AUDITED_ACTIONS: frozenset[str] = frozenset({
     # platform / HQ
     "tenant.create", "tenant.delete", "tenant.balance_topup", "tenant.set_plan",
     "tenant.status_change", "tenant.plan_change",
-    "admin_invitation.create", "admin.update", "admin.revoke",
+    "admin_invitation.create", "admin_invitation.claim", "admin.update", "admin.revoke",
     "plan.create", "plan.update", "plan.delete",
     # privileged impersonation: a platform super-admin entering a tenant's
     # dashboard they are not a member of (#109) — must always leave a trace.

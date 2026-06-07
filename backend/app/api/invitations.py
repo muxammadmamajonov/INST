@@ -513,6 +513,18 @@ async def claim_invitation(
         entity_id=str(inv.id),
         after={"kind": inv.kind, "telegram_id": u.id},
     )
+    if inv.kind == "platform_admin":
+        # (#130) The privilege grant itself — a distinct, filterable security event
+        # (a platform super_admin/support role was just granted), recorded with the
+        # role so it isn't buried among generic customer/staff claims.
+        await audit.record(
+            db, action="admin_invitation.claim", tenant_id=None,
+            actor_user_id=user.id, entity_type="user", entity_id=str(user.id),
+            after={
+                "platform_role": user.platform_role.value if user.platform_role else None,
+                "invitation_id": str(inv.id),
+            },
+        )
     await db.commit()
 
     # TODO Round 18: notify_tenant_target so the tenant's bot pings the owner
