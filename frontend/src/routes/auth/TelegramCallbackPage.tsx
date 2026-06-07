@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { LoadingSplash } from '@/components/ui/LoadingSplash';
 import { Logo } from '@/components/layout/Logo';
 import { api, setSessionToken } from '@/lib/api';
+import { safeInternalPath } from '@/lib/url';
 
 /**
  * OIDC callback handler.
@@ -47,7 +48,7 @@ export default function TelegramCallbackPage() {
 
       const code  = params.get('code');
       const state = params.get('state');
-      const next  = sessionStorage.getItem('muddato.oidcNext') ?? '/app';
+      const next  = safeInternalPath(sessionStorage.getItem('muddato.oidcNext'));
 
       // ── Modern OIDC path: ?code=…&state=… ────────────────────────────
       if (code && state) {
