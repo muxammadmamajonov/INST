@@ -65,8 +65,11 @@ export function FilterMenu<T extends string>({
  * and an optional accent "+" action (or any custom action node).
  */
 export function MobileHeader({
-  title, subtitle, onAdd, onBack, action, addLabel,
+  title, onAdd, onBack, action, addLabel,
 }: {
+  // (#205) `subtitle` is accepted for caller-compat but no longer rendered — the
+  // stat strings (Demo tenant · Nta mijoz · …) were noise above the title, and the
+  // desktop PageHeader already drops them.
   title: string; subtitle?: string; onAdd?: () => void; onBack?: () => void;
   action?: ReactNode; addLabel?: string;
 }) {
@@ -79,7 +82,6 @@ export function MobileHeader({
           </button>
         )}
         <div className="min-w-0">
-          {subtitle && <div className="truncate text-[12px] text-muted">{subtitle}</div>}
           <div className="truncate text-2xl font-semibold tracking-tight">{title}</div>
         </div>
       </div>
