@@ -648,6 +648,7 @@ export interface TenantSettingsBundle {
     bot_mode: 'shared' | 'tenant';
     bot_username: string | null;
     bot_activated_at: string | null;
+    plan_allows_bot: boolean;
   };
   customer_form?: {
     fields: CustomFieldDef[];

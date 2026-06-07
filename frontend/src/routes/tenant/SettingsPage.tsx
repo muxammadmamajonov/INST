@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell, Bot, Building2, Calculator, CalendarDays, CheckCircle2, CreditCard,
-  ExternalLink, FileText, Loader2, MessageSquare, Plus, ShieldCheck, Trash2, UserPlus,
+  ExternalLink, FileText, Loader2, Lock, MessageSquare, Plus, ShieldCheck, Trash2, UserPlus,
 } from 'lucide-react';
 import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
 import { Switch } from '@/components/ui/Switch';
@@ -218,6 +219,7 @@ function ContractTab({ data }: { data: TenantSettingsBundle }) {
 
 function BotTab({ data }: { data: TenantSettingsBundle }) {
   const { t } = useTranslation();
+  const locale = useParams<{ locale: string }>().locale ?? 'uz';
   const activate   = useActivateTenantBot();
   const deactivate = useDeactivateTenantBot();
   const [token, setToken] = useState('');
@@ -226,6 +228,7 @@ function BotTab({ data }: { data: TenantSettingsBundle }) {
 
   const isActivated = !!data.bot?.bot_activated_at;
   const mode = data.bot?.bot_mode ?? 'shared';
+  const planAllowsBot = data.bot?.plan_allows_bot ?? false;
 
   const activateClick = async () => {
     setErr(null); setOk(null);
@@ -239,7 +242,11 @@ function BotTab({ data }: { data: TenantSettingsBundle }) {
       setToken('');
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } } };
-      setErr(e.response?.data?.detail ?? 'failed');
+      const detail = e.response?.data?.detail ?? 'failed';
+      // (#39) Friendly fallback if the plan was downgraded mid-flow.
+      setErr(detail === 'plan_does_not_allow_tenant_bot'
+        ? t('tenantSettings.bot_planLockedBody', "Bu funksiya joriy tarifingizda mavjud emas. O'z Telegram botingizni ulash uchun tarifni yangilang.")
+        : detail);
     }
   };
 
@@ -282,7 +289,9 @@ function BotTab({ data }: { data: TenantSettingsBundle }) {
         )}
       </div>
 
-      {/* 3-step wizard for activating own bot */}
+      {/* Own-bot wizard, gated on the plan (#39): plan-locked tenants see an
+          upsell instead of the wizard — marked upfront, no 403 after pasting a token. */}
+      {planAllowsBot ? (
       <div className="space-y-5">
         <WizardStep n={1} title={t('tenantSettings.bot_step1Title')} body={t('tenantSettings.bot_step1Body')}>
           <a href="https://t.me/BotFather" target="_blank" rel="noreferrer"
@@ -312,6 +321,20 @@ function BotTab({ data }: { data: TenantSettingsBundle }) {
           </div>
         </WizardStep>
       </div>
+      ) : (
+        <div className="rounded-xl border border-warn/40 bg-[color:var(--c-warn-soft)] p-5">
+          <div className="flex items-center gap-2 font-medium text-ink">
+            <Lock size={16} /> {t('tenantSettings.bot_planLockedTitle', "O'z botingiz — yuqori tariflarda")}
+          </div>
+          <p className="mt-1.5 text-[13px] text-ink-soft">
+            {t('tenantSettings.bot_planLockedBody', "Bu funksiya joriy tarifingizda mavjud emas. O'z Telegram botingizni ulash uchun tarifni yangilang.")}
+          </p>
+          <Link to={`/${locale}/tenant/billing`}
+                className="mt-3 inline-flex h-9 items-center rounded-pill bg-ink px-4 text-[13px] font-semibold text-white hover:brightness-110">
+            {t('tenantSettings.bot_planLockedCta', "Tariflarni ko'rish")}
+          </Link>
+        </div>
+      )}
 
       {ok && (
         <div className="mt-5 inline-flex items-center gap-2 rounded-xl border border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)] px-4 py-3 text-sm text-success">
