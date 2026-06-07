@@ -55,6 +55,7 @@ export function SearchInput({
       <Search size={16} className="text-muted shrink-0" />
       <input
         className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
+        aria-label={placeholder ?? 'Search…'}
         placeholder={placeholder ?? 'Search…'}
         value={value}
         onChange={(e) => onChange?.(e.target.value)}

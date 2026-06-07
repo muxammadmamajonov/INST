@@ -183,15 +183,20 @@ async def telegram_callback(
         "redirect_uri":  redirect_uri,
         "code_verifier": verifier,
     }
-    async with httpx.AsyncClient(timeout=15.0) as http:
-        r = await http.post(
-            TOKEN_URL,
-            data=form,
-            headers={
-                "Authorization": f"Basic {basic}",
-                "Accept":        "application/json",
-            },
-        )
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as http:
+            r = await http.post(
+                TOKEN_URL,
+                data=form,
+                headers={
+                    "Authorization": f"Basic {basic}",
+                    "Accept":        "application/json",
+                },
+            )
+    except httpx.HTTPError as e:
+        # (#147) Network failure reaching the IdP token endpoint → 502, not a 500.
+        log.warning("oidc.token_exchange_unreachable err=%s", type(e).__name__)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "token_exchange_unreachable") from e
     if r.status_code >= 400:
         log.warning("oidc.token_exchange_failed status=%s body=%s", r.status_code, r.text[:500])
         raise HTTPException(
@@ -221,7 +226,8 @@ async def telegram_callback(
             log.info("oidc.using_userinfo_body keys=%s", list(tokens.keys()))
             return await _login_from_userinfo(db, tokens, expected_nonce)
         else:
-            log.warning("oidc.id_token_missing body=%s", str(tokens)[:500])
+            # (#144) Log only the response KEYS — str(tokens) leaks access_token/id_token.
+            log.warning("oidc.id_token_missing keys=%s", list(tokens.keys()))
             raise HTTPException(
                 status.HTTP_401_UNAUTHORIZED,
                 f"id_token_missing: telegram returned {list(tokens.keys())}",

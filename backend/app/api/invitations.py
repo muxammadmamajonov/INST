@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.tenant import _require_owner_or_manager, resolve_tenant
 from app.config import settings
 from app.core.ratelimit import public_form_limit
+from app.core.validators import UzPhone
 from app.db import get_db
 from app.models import (
     Customer,
@@ -272,7 +273,7 @@ class ClaimCustomerIn(BaseModel):
     ``relationship`` label."""
     init_data: str                      # Telegram Mini-App initData
     full_name: str = Field(min_length=2, max_length=120)
-    phone:     str = Field(min_length=4, max_length=32)
+    phone:     UzPhone = Field(min_length=4, max_length=32)
     passport_series: str | None = Field(default=None, max_length=8)
     passport_number: str | None = Field(default=None, max_length=16)
     jshshir:   str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^\d{14}$")
@@ -299,7 +300,7 @@ class ClaimStaffIn(BaseModel):
     init_data:  str
     first_name: str = Field(min_length=1, max_length=64)
     last_name:  str | None = Field(default=None, max_length=64)
-    phone:      str = Field(min_length=4, max_length=32)
+    phone:      UzPhone = Field(min_length=4, max_length=32)
     locale:     Literal["uz", "ru"] = "uz"
 
 
@@ -513,6 +514,18 @@ async def claim_invitation(
         entity_id=str(inv.id),
         after={"kind": inv.kind, "telegram_id": u.id},
     )
+    if inv.kind == "platform_admin":
+        # (#130) The privilege grant itself — a distinct, filterable security event
+        # (a platform super_admin/support role was just granted), recorded with the
+        # role so it isn't buried among generic customer/staff claims.
+        await audit.record(
+            db, action="admin_invitation.claim", tenant_id=None,
+            actor_user_id=user.id, entity_type="user", entity_id=str(user.id),
+            after={
+                "platform_role": user.platform_role.value if user.platform_role else None,
+                "invitation_id": str(inv.id),
+            },
+        )
     await db.commit()
 
     # TODO Round 18: notify_tenant_target so the tenant's bot pings the owner

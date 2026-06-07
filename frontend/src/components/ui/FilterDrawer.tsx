@@ -1,11 +1,13 @@
 /* eslint-disable react-refresh/only-export-components -- UI-kit module: the
    filter components are colocated with the shared matchesDatePreset() helper
    used across route pages. The rule only guards dev-time Fast Refresh. */
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { isInsideTelegramClient } from '@/lib/telegram';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 /** A "Filtr" trigger button with an active-count badge. */
 export function FilterButton({ count, onClick, label }: { count: number; onClick: () => void; label?: string }) {
@@ -28,13 +30,15 @@ export function FilterDrawer({ open, onClose, onClear, children, title }: {
   open: boolean; onClose: () => void; onClear?: () => void; children: React.ReactNode; title?: string;
 }) {
   const { t } = useTranslation();
+  const panelRef = useRef<HTMLElement>(null);
+  useFocusTrap(panelRef, open, onClose);  // (#161) Esc + focus-trap + return + scroll-lock
   if (!open) return null;
   // Clear Telegram's floating controls at the very top.
   const topPad = isInsideTelegramClient() ? 'calc(env(safe-area-inset-top) + 3.75rem)' : '0px';
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
       <button className="absolute inset-0 bg-ink/30 backdrop-blur-sm" aria-label={t('common.close', 'Yopish')} onClick={onClose} />
-      <aside className="relative flex h-full w-[min(22rem,92vw)] flex-col border-l border-line bg-cream shadow-pop"
+      <aside ref={panelRef} className="relative flex h-full w-[min(22rem,92vw)] flex-col border-l border-line bg-cream shadow-pop"
              style={{ paddingTop: topPad }}>
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="text-base font-semibold">{title ?? t('common.filter', 'Filtr')}</h2>

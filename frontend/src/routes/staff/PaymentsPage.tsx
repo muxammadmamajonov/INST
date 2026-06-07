@@ -8,6 +8,7 @@ import { DesktopActionBar } from '@/components/layout/TopBar';
 import { StatusBadge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { ListError } from '@/components/ui/ListError';
 import { Modal, Field } from '@/components/ui/Modal';
 import { ImageUploadField } from '@/components/ui/ImageUploadField';
 import { MoneyInput } from '@/components/ui/FormFields';
@@ -88,6 +89,8 @@ export default function StaffPaymentsPage() {
 
       {query.isLoading ? (
         <SkeletonList rows={6} />
+      ) : query.isError ? (
+        <ListError onRetry={() => query.refetch()} />
       ) : rows.length === 0 ? (
         <div className="card px-6 py-12 text-center text-sm text-muted">{activeFilters ? t('common.noResults', 'Topilmadi') : t('staffPayments.empty', "Hali to'lov yo'q.")}</div>
       ) : (

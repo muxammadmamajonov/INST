@@ -26,4 +26,14 @@ i18n
     },
   });
 
+// (#160) Keep <html lang> in sync with the active language. It was hardcoded
+// "uz" in index.html and never updated on locale switch — wrong for screen
+// readers, browser hyphenation, and "translate this page" prompts.
+function applyHtmlLang(lng: string): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = lng?.startsWith('ru') ? 'ru' : 'uz';
+}
+i18n.on('languageChanged', applyHtmlLang);
+applyHtmlLang(i18n.language);
+
 export default i18n;

@@ -43,8 +43,13 @@ export function DatePicker({
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setYearGrid(false); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); setYearGrid(false); } };  // (#164) Esc closes
     document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   const y = cursor.getFullYear();
@@ -127,6 +132,7 @@ export function DatePicker({
                       key={iso}
                       type="button"
                       disabled={dis}
+                      aria-label={`${d} ${MONTHS[lng][m]} ${y}`}
                       onClick={() => { onChange(iso); setOpen(false); }}
                       className={cn(
                         'grid h-9 place-items-center rounded-lg text-sm',

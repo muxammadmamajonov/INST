@@ -21,7 +21,6 @@ dependencies = [
     "redis[hiredis]>=5.1",
     # auth
     "python-jose[cryptography]>=3.3",
-    "passlib[bcrypt]>=1.7.4",
     # bot
     "aiogram>=3.13",
     # http

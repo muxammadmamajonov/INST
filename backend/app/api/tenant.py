@@ -65,6 +65,17 @@ router = APIRouter(prefix="/tenant", tags=["tenant"])
 
 # ── tenant resolution ──────────────────────────────────────────────────────
 
+def _bind_tenant_log(tenant_id: UUID) -> None:
+    """(#145) Bind tenant_id into the structlog request context so every log line
+    during a tenant-scoped request is attributable to the tenant (the request
+    middleware binds only request_id/path/method). Defensive — never raises."""
+    try:
+        import structlog
+        structlog.contextvars.bind_contextvars(tenant_id=str(tenant_id))
+    except Exception:
+        pass
+
+
 async def resolve_tenant(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -99,13 +110,25 @@ async def resolve_tenant(
             # then mark the synthesized membership so downstream handlers can
             # flag impersonated mutations.
             from app.services import audit
-            await audit.record(
-                db, action="tenant.super_admin_enter",
-                tenant_id=tenant.id, actor_user_id=user.id,
-                entity_type="tenant", entity_id=str(tenant.id),
-                after={"impersonating": True},
-            )
-            await db.commit()
+            # (#128) Dedup: audit the ENTER once per ~hour per (admin, tenant), not
+            # on every request — it previously wrote a row + committed each request.
+            # Redis SET NX EX is truthy only when newly set; a Redis outage fails
+            # OPEN (still audit) so the impersonation trace is never lost.
+            should_audit = True
+            try:
+                from app.core.redis import get_redis
+                key = f"superadmin_enter:{user.id}:{tenant.id}"
+                should_audit = bool(await get_redis().set(key, "1", nx=True, ex=3600))
+            except Exception:
+                should_audit = True
+            if should_audit:
+                await audit.record(
+                    db, action="tenant.super_admin_enter",
+                    tenant_id=tenant.id, actor_user_id=user.id,
+                    entity_type="tenant", entity_id=str(tenant.id),
+                    after={"impersonating": True},
+                )
+                await db.commit()
             membership = TenantUser(
                 tenant_id=tenant.id, user_id=user.id, role=TenantRole.owner, is_active=True,
             )
@@ -113,12 +136,14 @@ async def resolve_tenant(
             # (#95) Scope DB work to the impersonated tenant under RLS too — a
             # super-admin entering one tenant should see only that tenant's rows.
             await _apply_rls_scope(db, tenant.id)
+            _bind_tenant_log(tenant.id)
             return tenant, membership
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no_tenant_membership")
     tenant = (await db.execute(select(Tenant).where(Tenant.id == membership.tenant_id))).scalar_one()
     # (#95) Pin the RLS scope for the rest of the request now that the tenant is
     # known: every subsequent query runs as muddato_app with app.tenant_id set.
     await _apply_rls_scope(db, tenant.id)
+    _bind_tenant_log(tenant.id)
     return tenant, membership
 
 
@@ -273,10 +298,20 @@ async def kyc_media(
 
     # Legacy public archive.org URL (pre-#113): stream server-side until backfilled.
     if value.startswith(("http://", "https://")):
+        from urllib.parse import urlparse
+
         import httpx
 
+        # (#170) SSRF guard: the ref value is tenant-writable, so restrict fetches
+        # to the archive.org family (where legacy KYC media lives) — an arbitrary or
+        # internal host must never be reachable. archive.org redirects to its own
+        # CDN (*.archive.org), so redirects stay in-family and are capped.
+        host = (urlparse(value).hostname or "").lower()
+        if host != "archive.org" and not host.endswith(".archive.org"):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "media_host_not_allowed")
+
         try:
-            async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=20, follow_redirects=True, max_redirects=3) as client:
                 resp = await client.get(value)
         except httpx.HTTPError:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "fetch_failed") from None
@@ -350,7 +385,7 @@ async def list_customers(
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
     status_filter: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     base = select(Customer).where(Customer.tenant_id == tenant.id)
@@ -682,7 +717,7 @@ async def list_guarantors(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     base = select(Guarantor).where(Guarantor.tenant_id == tenant.id)
@@ -882,9 +917,9 @@ class ProductIn(BaseModel):
     category:       str | None = Field(default=None, max_length=64)
     brand:          str | None = Field(default=None, max_length=64)
     catalog_model_id: UUID | None = None
-    base_price:     Decimal
-    cost_price:     Decimal | None = None
-    stock:          int | None = None
+    base_price:     Decimal = Field(ge=0)
+    cost_price:     Decimal | None = Field(default=None, ge=0)
+    stock:          int | None = Field(default=None, ge=0)
     description_uz: str | None = Field(default=None, max_length=1500)
     description_ru: str | None = Field(default=None, max_length=1500)
     attributes:     dict | None = None
@@ -899,9 +934,9 @@ class ProductPatch(BaseModel):
     category:       str | None = None
     brand:          str | None = None
     catalog_model_id: UUID | None = None
-    base_price:     Decimal | None = None
-    cost_price:     Decimal | None = None
-    stock:          int | None = None
+    base_price:     Decimal | None = Field(default=None, ge=0)
+    cost_price:     Decimal | None = Field(default=None, ge=0)
+    stock:          int | None = Field(default=None, ge=0)
     description_uz: str | None = None
     description_ru: str | None = None
     attributes:     dict | None = None
@@ -934,7 +969,7 @@ async def list_products(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     base = select(Product).where(Product.tenant_id == tenant.id)
@@ -1169,7 +1204,7 @@ async def list_installments(
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
     q: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     stmt = select(Installment).where(Installment.tenant_id == tenant.id).order_by(Installment.created_at.desc())
@@ -1191,8 +1226,10 @@ async def list_installments(
             Installment.customer_id.in_(cust_sub),
         ))
     rows = (await db.execute(stmt.offset(offset).limit(min(limit, 200)))).scalars().all()
+    # (#139) Count the FILTERED query so the total matches what's shown (was a
+    # tenant-wide count that ignored status_filter/q).
     total = (await db.execute(
-        select(func.count(Installment.id)).where(Installment.tenant_id == tenant.id)
+        select(func.count()).select_from(stmt.order_by(None).subquery())
     )).scalar_one()
     names: dict = {}
     phones: dict = {}
@@ -1737,7 +1774,7 @@ async def list_payments(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
-    limit: int = 50, offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
 ) -> dict:
     tenant, _ = ctx
     q = select(Payment).where(Payment.tenant_id == tenant.id).order_by(Payment.created_at.desc())
@@ -1747,8 +1784,9 @@ async def list_payments(
         except ValueError:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_status") from None
     rows = (await db.execute(q.offset(offset).limit(min(limit, 200)))).scalars().all()
+    # (#139) Count the FILTERED query so the total matches the status filter.
     total = (await db.execute(
-        select(func.count(Payment.id)).where(Payment.tenant_id == tenant.id)
+        select(func.count()).select_from(q.order_by(None).subquery())
     )).scalar_one()
     # Resolve customer names so the UI shows who paid, not a UUID.
     names: dict = {}

@@ -223,7 +223,7 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
                 className="flex flex-col items-start gap-2 rounded-xl border border-line bg-cream p-4 text-left transition hover:border-ink/30 hover:bg-white"
               >
                 {c.icon_url
-                  ? <img src={c.icon_url} alt="" className="h-8 w-8 object-contain" />
+                  ? <img src={c.icon_url} alt="" loading="lazy" className="h-8 w-8 object-contain" />
                   : <span className="text-2xl leading-none">{c.icon_emoji || '📦'}</span>}
                 <span className="text-[11px] uppercase tracking-wider text-muted">{c.brand_count} {t('common.brands')}</span>
                 <span className="text-[15px] font-semibold">{lng === 'ru' ? c.name_ru : c.name_uz}</span>
@@ -246,7 +246,7 @@ export function ProductPickerModal({ open, onClose, onPick }: Props) {
                 className="flex flex-col items-start gap-2 rounded-xl border border-line bg-cream p-4 text-left transition hover:border-ink/30 hover:bg-white"
               >
                 {b.logo_url
-                  ? <img src={b.logo_url} alt="" className="h-8 w-8 object-contain" />
+                  ? <img src={b.logo_url} alt="" loading="lazy" className="h-8 w-8 object-contain" />
                   : <span className="grid h-8 w-8 place-items-center rounded-lg bg-surface text-sm font-bold text-muted">{b.name.charAt(0)}</span>}
                 <span className="text-[11px] uppercase tracking-wider text-muted">{b.model_count} {t('common.models')}</span>
                 <span className="text-[15px] font-semibold">{b.name}</span>

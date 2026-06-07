@@ -19,6 +19,7 @@ from app.core.telegram_auth import (
     verify_login,
     verify_oauth_result,
 )
+from app.core.validators import UzPhoneOpt
 from app.db import get_db
 from app.models import TenantSettings, TenantUser, User
 from app.schemas.auth import LoginResponse, MeResponse, MeTenant
@@ -263,7 +264,7 @@ class ProvisionTrialRequest(BaseModel):
     """
     business_name: str = Field(min_length=2, max_length=120)
     owner_name: str | None = Field(default=None, max_length=120)
-    phone: str | None = Field(default=None, max_length=32)
+    phone: UzPhoneOpt = Field(default=None, max_length=32)
     # The plan the owner is interested in (stored for sales follow-up). The
     # trial itself is always a 14-day trial regardless.
     # Stored as the owner's interested plan (real catalog code from /plans/public).
@@ -391,7 +392,14 @@ async def auth_debug(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Inspect what the bearer token decodes to — for diagnosing 401 storms."""
+    """Inspect what the bearer token decodes to — for diagnosing 401 storms.
+
+    (#131) Disabled in production: it's unauthenticated and echoes decoded JWT
+    claims + user PII (telegram_id, platform_role, token prefix), a recon/info-leak
+    surface. Available only in local/staging.
+    """
+    if settings.is_production:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
     from app.core.security import decode_token
     auth = request.headers.get("authorization", "")
     if not auth.lower().startswith("bearer "):
@@ -459,7 +467,7 @@ async def me(
 class ProfileUpdateIn(BaseModel):
     first_name: str | None = Field(default=None, max_length=64)
     last_name: str | None = Field(default=None, max_length=64)
-    phone: str | None = Field(default=None, max_length=32)
+    phone: UzPhoneOpt = Field(default=None, max_length=32)
     email: str | None = Field(default=None, max_length=255)
     birthdate: str | None = None  # ISO date "YYYY-MM-DD" or "" to clear
     gender: str | None = None     # "male" | "female" | "" to clear

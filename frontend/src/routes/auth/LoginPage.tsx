@@ -10,6 +10,7 @@ import {
 } from '@/lib/telegram';
 import { loginViaWebAppInitData } from '@/hooks/useMe';
 import { api } from '@/lib/api';
+import { safeInternalPath } from '@/lib/url';
 import { apiErrorMessage } from '@/lib/errors';
 
 /**
@@ -35,7 +36,7 @@ import { apiErrorMessage } from '@/lib/errors';
 export default function LoginPage() {
   const { t } = useTranslation();
   const [params] = useSearchParams();
-  const next = params.get('next') ?? '/app';
+  const next = safeInternalPath(params.get('next'));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const insideTg = isInsideTelegramClient();
