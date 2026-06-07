@@ -25,7 +25,7 @@ export default function LandingPage() {
       <Hero lng={lng} />
       <HowItWorks lng={lng} />
       <Features lng={lng} variant="teaser" />
-      <ProductTour lng={lng} variant="teaser" />
+      <ProductTour lng={lng} />
       <Stats lng={lng} />
       <Pricing lng={lng} variant="teaser" />
       <Faq lng={lng} />
@@ -172,25 +172,8 @@ export function Features({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?
   );
 }
 
-// ── Product tour — single dashboard snapshot (no tabs) ─────────────────────
-export function ProductTour({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?: 'full' | 'teaser' }) {
-  if (variant === 'teaser') {
-    return (
-      <section id="product" className="border-b border-line bg-surface py-20">
-        <Container>
-          <div className="kicker text-accent">{tCopy(lng, 'tour.kicker')}</div>
-          <h2 className="mt-2 max-w-2xl text-[36px] sm:text-[44px] font-semibold tracking-tight">
-            {tCopy(lng, 'tour.title')}
-          </h2>
-          <p className="mt-4 max-w-2xl text-ink-soft">{tCopy(lng, 'tour.overview.body')}</p>
-          <Link to={`/${lng}/product`}
-                className="mt-8 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:gap-2.5 transition-all">
-            {tCopy(lng, 'more.product')} <ArrowRight size={15} />
-          </Link>
-        </Container>
-      </section>
-    );
-  }
+// ── Product tour — full tabbed dashboard tour (shown inline on the landing) ──
+export function ProductTour({ lng }: { lng: 'uz' | 'ru' }) {
   return <ProductTourFull lng={lng} />;
 }
 
