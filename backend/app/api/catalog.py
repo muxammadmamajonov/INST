@@ -206,6 +206,39 @@ async def list_brands_for_category(
     return [_brand_dict(b, model_count=int(counts.get(b.id, 0))) for b in brands]
 
 
+@router.get("/brands")
+async def list_brands(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    category_id: UUID | None = None,
+    sort: str = Query(default="name_asc"),
+) -> list[dict]:
+    """(#199) All active brands in ONE query with batched model counts — replaces
+    the per-category fan-out (1 + N round-trips) the brands page used to make.
+    Optional category_id filter + name asc/desc sort for the platform brands list."""
+    q = select(CatalogBrand).where(CatalogBrand.is_active.is_(True))
+    if sort == "name_desc":
+        q = q.order_by(CatalogBrand.name.desc())
+    else:
+        q = q.order_by(CatalogBrand.sort_order, CatalogBrand.name)
+    brands = (await db.execute(q)).scalars().all()
+    if category_id is not None:
+        cid = str(category_id)
+        brands = [
+            b for b in brands
+            if cid in [str(x) for x in (b.category_ids or [])]
+            or (b.category_id and str(b.category_id) == cid)
+        ]
+    # One GROUP BY for every brand's model count — no per-brand query (was N+1).
+    counts: dict[UUID, int] = {
+        bid: int(n)
+        for bid, n in (await db.execute(
+            select(CatalogModel.brand_id, func.count(CatalogModel.id))
+            .group_by(CatalogModel.brand_id)
+        )).all()
+    }
+    return [_brand_dict(b, model_count=counts.get(b.id, 0)) for b in brands]
+
+
 @router.get("/brands/{brand_id}/models")
 async def list_models_for_brand(
     brand_id: UUID,

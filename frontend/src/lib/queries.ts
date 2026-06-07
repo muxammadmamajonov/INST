@@ -468,16 +468,9 @@ export function useCatalogColors() {
 export function useAllCatalogBrands() {
   return useQuery({
     queryKey: ['catalog', 'all-brands'],
-    queryFn: async () => {
-      const cats = (await api.get<CatalogCategoryRow[]>('/catalog/categories')).data;
-      const lists = await Promise.all(
-        cats.map((c) => api.get<CatalogBrandRow[]>(`/catalog/categories/${c.slug}/brands`).then((r) => r.data)),
-      );
-      // De-dupe brands shared across categories.
-      const seen = new Map<string, CatalogBrandRow>();
-      for (const list of lists) for (const b of list) if (!seen.has(b.id)) seen.set(b.id, b);
-      return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-    },
+    // (#199) One request to the batched /catalog/brands endpoint — replaces the old
+    // 1 + N per-category fan-out (13+ round-trips) that made the brands page slow.
+    queryFn: async () => (await api.get<CatalogBrandRow[]>('/catalog/brands')).data,
     staleTime: 2 * 60_000,
   });
 }

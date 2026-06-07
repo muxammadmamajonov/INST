@@ -217,14 +217,21 @@ function BrandsTab({ cats, lng, catName }: {
   const [editing, setEditing] = useState<CatalogBrandRow | null>(null);
   const [detail, setDetail] = useState<CatalogBrandRow | null>(null);
   const [q, setQ] = useState('');
+  const [sort, setSort] = useState<'az' | 'za'>('az');
   const del = useDeleteCatalogBrand();
 
-  const filtered = (brands.data ?? []).filter((b) => b.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const filtered = (brands.data ?? [])
+    .filter((b) => b.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => (sort === 'za' ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name)));
 
   return (
     <>
       <SubHeader onAdd={() => setCreating(true)} addLabel={t('platformCatalog.newBrand')} />
-      <SearchInput value={q} onChange={setQ} className="mb-3" placeholder={t('platformCatalog.searchBrands', 'Brend qidirish…') ?? ''} />
+      <div className="mb-3 flex gap-2">
+        <SearchInput value={q} onChange={setQ} className="flex-1" placeholder={t('platformCatalog.searchBrands', 'Brend qidirish…') ?? ''} />
+        <Select value={sort} onChange={(v) => setSort(v as 'az' | 'za')} className="w-32 shrink-0"
+                options={[{ value: 'az', label: 'A–Z' }, { value: 'za', label: 'Z–A' }]} />
+      </div>
       <ItemList loading={brands.isLoading} error={brands.isError} onRetry={() => brands.refetch()} empty={filtered.length === 0} emptyText={t('platformCatalog.noBrands')}>
         {filtered.map((b) => (
           <Row key={b.id}
