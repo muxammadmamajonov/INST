@@ -236,6 +236,9 @@ async def signup(
         )
 
     from app.services.onboarding import provision_tenant_from_intent
+    # (#209) A platform operator must not self-provision a customer tenant.
+    if user.platform_role is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "platform_admin_cannot_create_tenant")
     tenant = await provision_tenant_from_intent(
         db, user=user,
         intent={
@@ -307,6 +310,9 @@ async def provision_trial(
         return ProvisionTrialResponse(tenant_slug=tenant.slug, created=False)
 
     from app.services.onboarding import provision_tenant_from_intent
+    # (#209) A platform operator must not self-provision a customer tenant.
+    if user.platform_role is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "platform_admin_cannot_create_tenant")
     tenant = await provision_tenant_from_intent(
         db, user=user,
         intent={

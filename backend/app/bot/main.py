@@ -100,7 +100,15 @@ async def cmd_start(message: Message, command: CommandObject | None = None) -> N
             # (#195) One source of truth for trial length — the demo_plan config; the
             # message + provisioning use the same value (was a hardcoded "7 kunlik").
             trial_days = int((await get_demo_config(db)).get("trial_days") or 14)
-            tenant = await provision_tenant_from_intent(db, user=db_user, intent=intent, trial_days=trial_days)
+            try:
+                tenant = await provision_tenant_from_intent(db, user=db_user, intent=intent, trial_days=trial_days)
+            except ValueError:
+                # (#209) Platform operators can't open a demo shop on their own account.
+                await message.answer(
+                    "Siz platforma administratorisiz — demo do'kon platforma hisobida ochilmaydi.\n"
+                    "Demo sinab ko'rish uchun administrator bo'lmagan alohida Telegram hisobidan oching."
+                )
+                return
         await message.answer(
             f"<b>{html.escape(tenant.name)}</b> tayyor! 🎉\n\n"
             f"{trial_days} kunlik demo ishga tushdi. Tariflar va xodimlarni keyin sozlaysiz.\n\n"

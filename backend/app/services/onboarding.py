@@ -41,6 +41,10 @@ async def provision_tenant_from_intent(
 
     ``trial_days`` defaults to the platform's ``demo_plan`` config when not given.
     """
+    # (#209) A platform operator (super_admin/support) must not self-provision a
+    # customer tenant — that mixes the operator identity with a shop-owner one.
+    if user.platform_role is not None:
+        raise ValueError("platform_admin_cannot_provision_tenant")
     if trial_days is None:
         from app.services.demo_plan import get_config
         trial_days = int((await get_config(db)).get("trial_days") or 14)
