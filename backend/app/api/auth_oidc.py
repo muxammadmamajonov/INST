@@ -221,7 +221,8 @@ async def telegram_callback(
             log.info("oidc.using_userinfo_body keys=%s", list(tokens.keys()))
             return await _login_from_userinfo(db, tokens, expected_nonce)
         else:
-            log.warning("oidc.id_token_missing body=%s", str(tokens)[:500])
+            # (#144) Log only the response KEYS — str(tokens) leaks access_token/id_token.
+            log.warning("oidc.id_token_missing keys=%s", list(tokens.keys()))
             raise HTTPException(
                 status.HTTP_401_UNAUTHORIZED,
                 f"id_token_missing: telegram returned {list(tokens.keys())}",

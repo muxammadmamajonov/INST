@@ -170,7 +170,8 @@ async def send_sms(phone: str, text: str, *, sender: str | None = None) -> SmsRe
                 return SmsResult(ok=False, parts=parts, cost_uzs=0, error="auth_failed")
             r = await _attempt(token)
     except Exception as e:
-        log.warning("sms.send_error phone=%s err=%s", mobile, e)
+        # (#144) Don't log the full phone (PII) — last 4 digits are enough to correlate.
+        log.warning("sms.send_error phone=***%s err=%s", (mobile or "")[-4:], e)
         return SmsResult(ok=False, parts=parts, cost_uzs=0, error=str(e)[:200])
 
     if r.status_code not in (200, 201):
