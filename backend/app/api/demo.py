@@ -12,19 +12,21 @@ import string
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.ratelimit import public_form_limit
 from app.core.redis import get_redis
+from app.db import get_db
+from app.services.demo_plan import get_config as get_demo_config
 
 router = APIRouter(prefix="/demo", tags=["demo"])
 
 # Redis key namespace for pending demo intents.
 _INTENT_PREFIX = "muddato:demo_intent:"
 INTENT_TTL_SECONDS = 24 * 60 * 60   # 24 h
-TRIAL_DAYS = 7
 
 
 def _make_slug(length: int = 8) -> str:
@@ -48,18 +50,26 @@ class DemoIntentResponse(BaseModel):
     slug: str
     telegram_url: str
     expires_in_seconds: int = INTENT_TTL_SECONDS
-    trial_days: int = TRIAL_DAYS
+    trial_days: int = 14
 
 
 @router.post("/intent", response_model=DemoIntentResponse, dependencies=[public_form_limit()])
-async def create_intent(body: DemoIntentRequest, request: Request) -> DemoIntentResponse:
+async def create_intent(
+    body: DemoIntentRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> DemoIntentResponse:
     redis = get_redis()
     slug = _make_slug()
+    # (#195) Trial length comes from the demo_plan config — the single source of
+    # truth — so the landing form, the intent, the bot message and provisioning all
+    # agree (was a hardcoded 7 here vs 14 in config + marketing copy).
+    trial_days = int((await get_demo_config(db)).get("trial_days") or 14)
 
     payload = {
         **body.model_dump(),
         "created_at": int(time.time()),
-        "trial_days": TRIAL_DAYS,
+        "trial_days": trial_days,
         "ip": request.client.host if request.client else None,
         "user_agent": request.headers.get("user-agent"),
     }
@@ -73,6 +83,7 @@ async def create_intent(body: DemoIntentRequest, request: Request) -> DemoIntent
     return DemoIntentResponse(
         slug=slug,
         telegram_url=f"https://t.me/{bot_username}?start=demo_{slug}",
+        trial_days=trial_days,
     )
 
 
@@ -94,8 +105,4 @@ async def consume_intent(slug: str) -> dict | None:
     return json.loads(raw) if raw else None
 
 
-__all__ = ("INTENT_TTL_SECONDS", "TRIAL_DAYS", "consume_intent", "router")
-
-
-# ---- placeholder import to satisfy linters that flag empty Depends use ------
-_ = Annotated
+__all__ = ("INTENT_TTL_SECONDS", "consume_intent", "router")
