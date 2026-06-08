@@ -62,12 +62,18 @@ kill_timeout = "10s"
   hard_limit = 400
   soft_limit = 200
 
+# (#146) Routing/drain check uses /ready (DB+Redis-aware) so a machine with a wedged
+# pool or dead Redis is drained from the LB instead of staying in rotation serving
+# 5xx. Machine LIVENESS stays on /health (Dockerfile HEALTHCHECK) — a shared-dependency
+# outage must not restart-loop every machine. A transient blip drains a machine for
+# ~one interval (recoverable, traffic shifts to healthy machines); tune interval/
+# timeout if real traffic shows flapping.
 [[http_service.checks]]
   interval = "20s"
   timeout = "5s"
   grace_period = "15s"
   method = "GET"
-  path = "/health"
+  path = "/ready"
 
 [[vm]]
   # Bumped from shared-cpu-1x/512mb: WeasyPrint PDF rendering + concurrent
