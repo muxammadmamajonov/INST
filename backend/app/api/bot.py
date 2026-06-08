@@ -61,8 +61,16 @@ SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token"
 
 
 def _shared_secret() -> str:
-    """Shared platform-bot webhook secret — first 32 chars of the app secret."""
-    return settings.secret_key[:32]
+    """Shared platform-bot webhook secret. Telegram's secret_token must be 1-256
+    chars of [A-Za-z0-9_-] (#155); raw secret_key[:32] has no such guarantee, so
+    derive it as an hmac-sha256 hexdigest (always hex-safe), mirroring
+    _tenant_secret. NB: this rotates the secret — re-run POST /api/bot/set-webhook
+    after deploy to re-register the platform webhook with the new token."""
+    return hmac.new(
+        settings.secret_key.encode(),
+        b"bot-webhook:shared",
+        sha256,
+    ).hexdigest()[:32]
 
 
 def _tenant_secret(tenant_id: UUID) -> str:
