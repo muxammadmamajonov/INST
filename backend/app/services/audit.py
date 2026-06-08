@@ -11,6 +11,7 @@ applications and reminder sends.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
 from typing import Any
 from uuid import UUID
 
@@ -50,6 +51,18 @@ AUDITED_ACTIONS: frozenset[str] = frozenset({
 })
 
 
+# (#127) Request-scoped impersonator. When a platform super-admin enters a tenant,
+# resolve_tenant stamps their id here so every audit row written during the request
+# is attributed to the impersonating admin — not just the super_admin_enter row.
+# Task-local (set per request), mirroring the tenant log binding.
+_impersonator: ContextVar[UUID | None] = ContextVar("audit_impersonator", default=None)
+
+
+def set_impersonator(user_id: UUID | None) -> None:
+    """Stamp (or clear) the impersonating super-admin for the current request."""
+    _impersonator.set(user_id)
+
+
 async def record(
     db: AsyncSession,
     *,
@@ -71,6 +84,11 @@ async def record(
     """
     if action not in AUDITED_ACTIONS:
         return
+    # (#127) Stamp the impersonating super-admin (if any) into the after-state, so
+    # the mutation is traceable to them — not just the super_admin_enter row.
+    imp = _impersonator.get()
+    if imp is not None:
+        after = {**(after or {}), "_impersonated_by": str(imp)}
     db.add(AuditLog(
         tenant_id=tenant_id,
         actor_user_id=actor_user_id,
@@ -84,4 +102,4 @@ async def record(
     ))
 
 
-__all__ = ("record",)
+__all__ = ("record", "set_impersonator")
