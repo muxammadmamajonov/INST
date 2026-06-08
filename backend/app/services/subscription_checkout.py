@@ -136,6 +136,10 @@ async def mark_topup_paid(
     topup.reviewed_at = datetime.now(UTC)
     if provider_ref:
         topup.provider_ref = provider_ref
+    # (#246) Apply the freshly-credited balance to the tenant's open invoices so paying
+    # online actually clears them (and stops dunning). Idempotent — no-op once covered.
+    from app.services.billing import settle_invoices_from_balance
+    await settle_invoices_from_balance(db, tenant)
     return True
 
 
