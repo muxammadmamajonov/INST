@@ -25,6 +25,7 @@ a Click secret. Jinja's autoescape is on by default.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from decimal import Decimal
@@ -266,7 +267,7 @@ async def render_contract_pdf(db: AsyncSession, installment_id: UUID) -> bytes:
         tpl = _env.get_template("contracts/default_uz.html")
 
     html = tpl.render(**ctx)
-    return HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf()
+    return await asyncio.to_thread(lambda: HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf())  # (#122) off event loop
 
 
 async def render_contract_preview(db: AsyncSession, tenant_id: UUID) -> bytes:
@@ -358,7 +359,7 @@ async def render_contract_preview(db: AsyncSession, tenant_id: UUID) -> bytes:
 
     custom_html = getattr(settings_row, "contract_template_html", None) if settings_row else None
     tpl = _env.from_string(custom_html) if custom_html else _env.get_template("contracts/default_uz.html")
-    return HTML(string=tpl.render(**ctx), base_url=str(TEMPLATES_DIR)).write_pdf()
+    return await asyncio.to_thread(lambda: HTML(string=tpl.render(**ctx), base_url=str(TEMPLATES_DIR)).write_pdf())  # (#122) off event loop
 
 
 async def render_receipt_pdf(db: AsyncSession, payment_id: UUID) -> bytes:
@@ -367,7 +368,7 @@ async def render_receipt_pdf(db: AsyncSession, payment_id: UUID) -> bytes:
     ctx = await _load_payment_context(db, payment_id)
     tpl = _env.get_template("receipts/default.html")
     html = tpl.render(**ctx)
-    return HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf()
+    return await asyncio.to_thread(lambda: HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf())  # (#122) off event loop
 
 
 _INVOICE_STATUS_LABELS = {
@@ -412,4 +413,4 @@ async def render_invoice_pdf(db: AsyncSession, invoice_id: UUID) -> bytes:
     }
     tpl = _env.get_template("invoices/default.html")
     html = tpl.render(**ctx)
-    return HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf()
+    return await asyncio.to_thread(lambda: HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf())  # (#122) off event loop

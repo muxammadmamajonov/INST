@@ -6,6 +6,7 @@ catalog (brand logos / category & model images) and tenant product photos.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import secrets as pysecrets
 from io import BytesIO
@@ -69,7 +70,7 @@ async def upload_image(data: bytes, content_type: str | None) -> str:
     # (#171) Magic-byte sniff + re-encode to WebP: rejects a spoofed content-type
     # and SVG/PDF (XSS vectors when served inline) and strips EXIF — replaces the
     # old client-MIME trust + format passthrough.
-    data, ct = sanitize_image(data, content_type)
+    data, ct = await asyncio.to_thread(sanitize_image, data, content_type)  # (#122) Pillow off event loop
     ext = "webp"
 
     ident = f"muddato-img-{pysecrets.token_hex(6)}"
@@ -136,7 +137,7 @@ async def store_kyc_image(
     from app.models import KycBlob
     from app.services.receipt_storage import get_receipt_store
 
-    clean, ct = sanitize_image(data, content_type)
+    clean, ct = await asyncio.to_thread(sanitize_image, data, content_type)  # (#122) Pillow off event loop
     store = get_receipt_store()
     blob_id = uuid4()
     blob = KycBlob(id=blob_id, tenant_id=tenant_id, content_type=ct)
@@ -177,7 +178,7 @@ async def store_receipt(
     from app.models import ReceiptBlob
     from app.services.receipt_storage import get_receipt_store, receipt_object_key
 
-    clean, ct = sanitize_receipt(content, content_type)
+    clean, ct = await asyncio.to_thread(sanitize_receipt, content, content_type)  # (#122) Pillow off event loop
     store = get_receipt_store()
     blob_id = uuid4()
     blob = ReceiptBlob(id=blob_id, tenant_id=tenant_id, content_type=ct)

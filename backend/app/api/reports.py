@@ -11,6 +11,7 @@ Owner/manager only: sales staff don't see margin / commission data.
 """
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 from collections.abc import Callable
@@ -134,7 +135,7 @@ async def _respond(deliver: str, db: AsyncSession, tenant_id: UUID, fmt: Fmt, na
     """(#206) Stream the file as a download (default) OR deliver it to the tenant
     owner's Telegram (deliver='telegram')."""
     if deliver == "telegram":
-        data, fname, _media = _report_bytes(fmt, name, title, columns, rows)
+        data, fname, _media = await asyncio.to_thread(_report_bytes, fmt, name, title, columns, rows)  # (#122) render off loop
         n = await send_tenant_document(
             db, tenant_id=tenant_id, data=data, filename=fname, caption=f"{title} · {fname}",
         )
@@ -144,7 +145,7 @@ async def _respond(deliver: str, db: AsyncSession, tenant_id: UUID, fmt: Fmt, na
                 "telegram_send_failed — botni /start qiling, keyin qayta urinib ko'ring",
             )
         return {"sent": n, "filename": fname}
-    return _export(fmt, name, title, columns, rows)
+    return await asyncio.to_thread(_export, fmt, name, title, columns, rows)  # (#122) render off loop
 
 
 # ── endpoints ────────────────────────────────────────────────────────────────
