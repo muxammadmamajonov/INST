@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.crypto import decrypt_secret, encrypt_secret
+from app.core.retry import retry_http
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024     # accept up to 8MB; we compress it down
 # Longest-side cap. Raster images are downscaled to fit this box (aspect ratio
@@ -84,9 +85,13 @@ async def upload_image(data: bytes, content_type: str | None) -> str:
         "x-archive-meta-title": ident,
         "content-type": ct,
     }
-    try:
+    async def _put() -> httpx.Response:
         async with httpx.AsyncClient(timeout=90) as client:
-            r = await client.put(put_url, content=data, headers=headers)
+            return await client.put(put_url, content=data, headers=headers)
+    try:
+        # (#149) archive.org uploads are flaky; retry with backoff. Idempotent —
+        # the object key (ident) is fixed above, so each attempt re-PUTs the same blob.
+        r = await retry_http(_put, label="archive_upload")
     except httpx.HTTPError:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "upload_transport_error") from None
     if r.status_code not in (200, 201):
