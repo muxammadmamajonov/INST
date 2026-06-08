@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v6
 
       # pg_dump must be >= the server's major version. Install the PGDG client 16
       # explicitly (don't rely on the runner's default, which can lag).
