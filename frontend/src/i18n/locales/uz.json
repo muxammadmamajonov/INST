@@ -46,7 +46,23 @@
     "hour": "soat",
     "minute": "daqiqa",
     "open": "Ochish",
-    "sort": "Saralash"
+    "sort": "Saralash",
+    "retry": "Qayta urinish",
+    "loadError": "Ma'lumotlarni yuklab bo'lmadi",
+    "clear": "Tozalash",
+    "apply": "Qo‘llash",
+    "copied": "Nusxalandi",
+    "viewAll": "Hammasi",
+    "copy": "Nusxalash",
+    "share": "Ulashish",
+    "next": "Keyingisi",
+    "understood": "Tushundim",
+    "discardClose": "Yopish",
+    "keepEditing": "Davom ettirish",
+    "saved": "Saqlandi",
+    "yes": "Ha",
+    "no": "Yo'q",
+    "create": "Yaratish"
   },
   "time": {
     "justNow": "hozir",
@@ -83,7 +99,8 @@
     "helpPrompt": "Yordam kerakmi?",
     "welcomeTitle": "Xush kelibsiz!",
     "redirecting": "Panelingizga yo'naltirilmoqda…",
-    "retry": "Qaytadan urinish"
+    "retry": "Qaytadan urinish",
+    "errDetails": "Texnik tafsilotlar"
   },
   "home": {
     "welcome": "Muddato",
@@ -118,10 +135,36 @@
       "title": "👥 Biror biznesga xodim sifatida ulanmoqchiman",
       "body": "Biznes egasi sizga ID yoki havola yuborgan bo'lishi kerak. Bo'lmasa — qo'llab-quvvatlashga yozing.",
       "cta": "Yordam"
+    },
+    "wiz": {
+      "typeGeneral": "Umumiy (hammasi)",
+      "typeOther": "Boshqa",
+      "typeOtherPh": "Soha nomini yozing",
+      "nameTitle": "Biznesingiz nomi nima?",
+      "nameHint": "14 kunlik bepul demo. Karta shart emas.",
+      "typeTitle": "Qaysi sohada ishlaysiz?",
+      "typeHint": "Shu asosda katalogni sizga moslab beramiz.",
+      "planTitle": "Qaysi tarif sizni qiziqtiradi?",
+      "planHint": "Hozir tanlash shart emas — demo baribir bepul.",
+      "foundTitle": "Bizni qanday topdingiz?",
+      "foundHint": "Bu bizga yaxshilanishga yordam beradi.",
+      "foundOther": "Boshqa",
+      "foundOtherPh": "Qayerdan?"
     }
   },
   "cards": {
-    "duplicate": "Bu karta allaqachon qo‘shilgan"
+    "duplicate": "Bu karta allaqachon qo‘shilgan",
+    "tapCopy": "Nusxalash uchun bosing",
+    "tapDetail": "Tafsilotlar",
+    "detailTitle": "Karta tafsilotlari",
+    "holder": "Karta egasi",
+    "bank": "Bank",
+    "network": "Tarmoq",
+    "number": "Karta raqami",
+    "detected": "Aniqlandi",
+    "invalid": "Karta raqami noto'g'ri",
+    "fillHolder": "Karta egasining F.I.Sh ni kiriting",
+    "add": "Karta qo'shish"
   },
   "client": {
     "greeting": "Salom, {{name}}",
@@ -136,7 +179,54 @@
     "noInstallmentsYet": "Hozircha bo'lib to'lash yo'q.",
     "receiptTooLarge": "Rasm {{mb}} MB dan kichik bo'lishi kerak",
     "receiptNotImage": "Faqat rasm yoki PDF yuborish mumkin",
-    "receiptPreparing": "Tayyorlanmoqda…"
+    "receiptPreparing": "Tayyorlanmoqda…",
+    "notFound": "Topilmadi",
+    "back": "Orqaga",
+    "payingTitle": "To'lov amalga oshmoqda…",
+    "payingBody": "Wallet ilovasida to'lovni tasdiqlang. So'ng shu sahifa avtomatik yangilanadi.",
+    "refresh": "Yangilash",
+    "paidTitle": "To'lov qabul qilindi",
+    "paidBody": "Qarz qoldiq yangilandi. Chek yuklab olish uchun installment sahifasiga qayting.",
+    "paymentFailed": "To'lov amalga oshmadi",
+    "tryAgain": "Qaytadan urinish",
+    "amount": "Summa",
+    "monthlyAmountHint": "Oylik to'lov:",
+    "remaining": "Qarz qoldiq",
+    "amountMonthly": "Oylik",
+    "amountFull": "To‘liq",
+    "method": "To'lov turini tanlang",
+    "methodOnlineHint": "Wallet ilovasida avtomatik",
+    "methodCashHint": "Chek foto yuborish kerak",
+    "payNow": "Hozir to'lash",
+    "receiptSent": "Chek yuborildi",
+    "receiptPendingApproval": "Do'kon egasi chekni tekshirib tasdiqlaydi. Tasdiqlangach, qarz qoldiq yangilanadi.",
+    "uploadReceiptTitle": "Chek foto yuborish",
+    "uploadReceiptHint": "Do'konda naqd to'laganingizda olingan chek rasmini yuboring. Do'kon egasi tasdiqlagach, qarz qoldiq yangilanadi.",
+    "tapToCapture": "Chek rasmini olish",
+    "installment": "Bo'lib to'lash",
+    "paid": "To'langan",
+    "monthly": "Oylik",
+    "endsOn": "Tugaydi",
+    "items": "Mahsulotlar",
+    "shopContact": "Do'kon ma'lumotlari",
+    "schedule": "To'lov jadvali",
+    "paymentsHistory": "To'lov tarixi",
+    "receiptPdf": "Chek (PDF)",
+    "payoffShort": "Hammasini yopish",
+    "openContract": "Shartnomani ko'rish (PDF)",
+    "dueTodayMsg": "Bugun to'lash kerak",
+    "payoffTitle": "Hammasini hozir yopish",
+    "youSave": "Siz tejaysiz",
+    "vsSchedule": "jadval bo'yicha to'lashga nisbatan",
+    "remainingPrincipal": "Qarz qoldiq",
+    "discount": "Chegirma",
+    "totalToPay": "Hozir to'lash",
+    "monthsLeft": "{n} oy qoldi",
+    "payoffNow": "Hammasini hozir to'lash",
+    "notifications": "Bildirishnomalar",
+    "remainingShort": "Qolgan",
+    "completed": "Yopilgan kreditlar",
+    "noNotifications": "Hozircha bildirishnoma yo‘q"
   },
   "customers": {
     "channelsTitle": "Aloqa kanallari",
@@ -176,7 +266,23 @@
     "rejected": "Rad etildi",
     "passport": "Passport",
     "employmentPlace": "Ish joyi",
-    "monthlyIncome": "Oylik daromad"
+    "monthlyIncome": "Oylik daromad",
+    "reject": "Rad etish",
+    "colName": "Mijoz",
+    "tgLinkedShort": "Ulangan",
+    "tgUnlinkedShort": "Ulanmagan",
+    "searchPh": "Ism, telefon, passport yoki JSHSHIR…",
+    "approve": "Tasdiqlash",
+    "tgLinked": "Telegram ✓",
+    "tgUnlinked": "Telegram ulanmagan",
+    "secPersonal": "Shaxsiy",
+    "secContact": "Aloqa",
+    "secWork": "Ish / daromad",
+    "inviteLinkNote": "Bu havolani mijozga yuboring — u ochgach Telegram orqali ulanadi.",
+    "inviteShareText": "Muddato — bo‘lib to‘lashga qo‘shiling",
+    "resendInvite": "Qo‘shilish havolasini qayta yuborish",
+    "employmentPlaceHint": "Tashkilot nomi",
+    "inviteLinkTitle": "Qo‘shilish havolasi"
   },
   "products": {
     "create": "Yangi mahsulot",
@@ -203,7 +309,13 @@
     "errNameRequired": "Mahsulot nomini kiriting",
     "errPriceRequired": "Narx noldan katta bo'lishi kerak",
     "deleted": "Mahsulot o'chirildi",
-    "alreadyDeleted": "Mahsulot allaqachon o'chirilgan"
+    "alreadyDeleted": "Mahsulot allaqachon o'chirilgan",
+    "minStockLevel": "Minimal qoldiq",
+    "searchPh": "Nomi, brend yoki SKU…",
+    "minStockHint": "Ogohlantirish chegarasi",
+    "attrsTitle": "Xususiyatlar",
+    "imeiHint": "Faqat raqam, 14 tagacha",
+    "errPickCatalog": "Katalogdan mahsulot tanlang"
   },
   "installments": {
     "create": "Yangi bo'lib to'lash",
@@ -250,7 +362,47 @@
     "emptyBody": "Mahsulot va mijozni tanlang, oy sonini belgilang — Muddato avtomatik grafik tuzadi.",
     "errCustomerRequired": "Avval mijozni tanlang",
     "errItemRequired": "Hech bo'lmasa bitta mahsulot kerak",
-    "errPrincipalTooLow": "Boshlang'ich to'lov umumiy summadan kichik bo'lishi kerak"
+    "errPrincipalTooLow": "Boshlang'ich to'lov umumiy summadan kichik bo'lishi kerak",
+    "remindSent": "Eslatma Telegram orqali yuborildi",
+    "remindNoTg": "Telegram ulanmagan — qo‘ng‘iroq qiling",
+    "remainingShort": "qoldi",
+    "sortNew": "Eng yangi",
+    "sortDue": "To‘lov muddati",
+    "sortOverdue": "Kechikkanlar",
+    "sortRemaining": "Qoldiq (katta)",
+    "remind": "Eslatish",
+    "contractPdf": "Shartnoma PDF",
+    "guarantors": "Kafillar",
+    "rescheduled": "Jadval yangilandi",
+    "cancelConfirm": "Bu shartnomani bekor qilasizmi?",
+    "cancel": "Bekor qilish",
+    "cancelled": "Bekor qilindi",
+    "reschedule": "Qayta rejalashtirish",
+    "addMonths": "Muddatga oy qo‘shish",
+    "newNextDue": "Yangi to‘lov sanasi (ixtiyoriy)",
+    "cancelReason": "Bekor qilish sababi",
+    "cancelReasonPh": "Masalan: mijoz qaytarib berdi",
+    "recordApprove": "Qayd etish va tasdiqlash",
+    "paymentRecorded": "To'lov qayd etildi",
+    "paymentSubmitted": "To'lov tasdiqlashga yuborildi",
+    "recordPayment": "To'lov qayd etish",
+    "recordPendingNote": "Bu to'lov egasi tasdig'iga yuboriladi.",
+    "colCustomer": "Mijoz",
+    "colDue": "Muddat",
+    "searchPh": "Shartnoma yoki mijoz bo‘yicha qidirish…",
+    "scanImeiPrompt": "IMEI / shtrix-kodni skanerlang",
+    "edit": "Shartnomani tahrirlash",
+    "addCustomer": "Yangi mijoz",
+    "createAndSelect": "Qo‘shish va tanlash",
+    "scan": "Skanerlash",
+    "imeiDupHere": "Bu IMEI sizda allaqachon sotilgan",
+    "addGuarantor": "Yangi kafil",
+    "relationship": "Kim bo'ladi (aka, ota...)",
+    "guarantorSearchPh": "Kafil qidirish...",
+    "noGuarantors": "Kafillar yo'q — yangi qo'shing yoki tashlab keting",
+    "imeiWarnTitle": "IMEI ogohlantirishi",
+    "imeiDupHereLong": "Bu IMEI sizning do'koningizda allaqachon sotilgan. Takror sotishdan oldin tekshiring.",
+    "errInterestRequired": "Bu hisoblash usuli uchun oylik foizni kiriting"
   },
   "tenantOverview": {
     "kpiDebt": "Qarzdorlik (jami)",
@@ -264,7 +416,9 @@
     "byStatus": "Bo'lib to'lashlar holati",
     "recentPayments": "So'nggi to'lovlar",
     "recentPaymentsHint": "tasdiqlash kutmoqda",
-    "noRecentPayments": "Hozircha to'lov yo'q. Bot orqali chek kelganda shu yerda ko'rinadi."
+    "noRecentPayments": "Hozircha to'lov yo'q. Bot orqali chek kelganda shu yerda ko'rinadi.",
+    "today": "Bugun",
+    "kpiPendingHint": "tekshirilmoqda"
   },
   "catalog": {
     "addModelCta": "«{{brand}}» modelini topmadingizmi? Qo'shing",
@@ -291,7 +445,11 @@
     "axisCapacity": "Sig'im",
     "axisTransmission": "Uzatma qutisi",
     "axisEngine": "Dvigatel",
-    "axisMaterial": "Material"
+    "axisMaterial": "Material",
+    "showSegment": "Faqat mening sohamni ko‘rsatish",
+    "showAll": "Barcha toifalarni ko‘rsatish",
+    "modelName": "Model nomi",
+    "pickerEmpty": "Hech narsa topilmadi"
   },
   "platformCatalog": {
     "subtitle": "Global mahsulotlar shabloni — barcha tenantlar uchun.",
@@ -319,7 +477,46 @@
     "attrValuePlaceholder": "Qiymat — Enter bilan qo'shing",
     "addAttribute": "Xususiyat qo'shish",
     "deleteConfirm": "Rostdan ham o'chirilsinmi? Bunda ichidagi narsalar ham yo'qoladi.",
-    "badJson": "JSON noto'g'ri formatlangan"
+    "badJson": "JSON noto'g'ri formatlangan",
+    "categoriesSub": "Maydonlar va variantlar sxemasi",
+    "brandsSub": "Brendlar va ularning kategoriyalari",
+    "modelsSub": "Modellar — kategoriya va brend bo‘yicha",
+    "searchCategories": "Kategoriya qidirish…",
+    "fieldsShort": "maydon",
+    "bizTypes": "Biznes turlari",
+    "allSegments": "Barchaga",
+    "fields": "Maydonlar",
+    "required": "majburiy",
+    "byPlatform": "platforma",
+    "byTenant": "tenant",
+    "searchBrands": "Brend qidirish…",
+    "inCategories": "Kategoriyalar",
+    "pickCategory": "Kamida bitta kategoriya tanlang",
+    "brandCategories": "Kategoriyalar",
+    "brandCategoriesHint": "Bu brend qaysi kategoriyalarda ishlatiladi (bir nechta)",
+    "pickCategories": "Kategoriyalarni tanlang",
+    "searchModels": "Model nomi…",
+    "pickBrand": "Brend tanlang",
+    "noVariantAxes": "Bu kategoriyada variant maydonlari yo‘q.",
+    "pickColors": "Ranglar — qidiring va tanlang",
+    "addValue": "Qiymat — Enter",
+    "editCategory": "Kategoriyani tahrirlash",
+    "schemaSub": "Bu kategoriyaning maydonlari va variantlarini belgilang",
+    "icon": "Belgi (emoji)",
+    "bizTypesHintShort": "bo‘sh = barchaga",
+    "fieldsHint": "Variant — model menyusida qiymat tanlanadigan o‘q (rang, xotira). Qiymatlarni model ichida belgilaysiz.",
+    "customField": "Boshqa maydon",
+    "identifiers": "Noyob identifikatorlar",
+    "identifiersHint": "Sotuvchi sotuv paytida to‘ldiradi — masalan IMEI, VIN. Har bir dona uchun noyob.",
+    "fieldNameUz": "Maydon (UZ)",
+    "fieldNameRu": "Maydon (RU)",
+    "variant": "Variant",
+    "maxSelect": "Maks. son",
+    "unit": "Birlik",
+    "maxLen": "Maks. uzunlik",
+    "colorPoolNote": "Global rang palitrasidan:",
+    "type_text": "Matn",
+    "type_number": "Raqam"
   },
   "nav": {
     "overview": "Bosh sahifa",
@@ -427,7 +624,8 @@
     "toApprove": "Tasdiqlash",
     "recent": "So'nggi to'lovlar",
     "pendingHint": "tasdiqlash kutmoqda",
-    "empty": "Bugun hali to'lov yo'q. Birinchi to'lov qabul qilinganda shu yerda ko'rinadi."
+    "empty": "Bugun hali to'lov yo'q. Birinchi to'lov qabul qilinganda shu yerda ko'rinadi.",
+    "worklistHint": "Muddati bugun yoki kechikkan"
   },
   "staffPayments": {
     "subtitle": "{{count}} ta to'lov",
@@ -438,7 +636,9 @@
     "needFields": "Shartnoma va summani tanlang.",
     "contract": "Shartnoma",
     "amount": "Summa",
-    "method": "To'lov usuli"
+    "method": "To'lov usuli",
+    "receipt": "Chek surati (ixtiyoriy)",
+    "receiptHint": "Naqd/karta to‘lov uchun chek rasmini biriktiring — ega ko‘r-ko‘rona tasdiqlamasin"
   },
   "tenantPayments": {
     "subtitle": "{{count}} ta to'lov",
@@ -459,7 +659,9 @@
     "rejectConfirm": "Bu to'lovni rad etasizmi?",
     "emptyTitle": "Hali to'lov yo'q",
     "emptyBody": "Xodimlar qabul qilgan to'lovlar shu yerda tasdiqlash uchun ko'rinadi.",
-    "paidAt": "To'langan sana"
+    "paidAt": "To'langan sana",
+    "historyTitle": "To'lovlar tarixi",
+    "noPayments": "Hali to'lov yo'q"
   },
   "broadcasts": {
     "subtitle": "{{count}} ta xabarnoma",
@@ -489,7 +691,8 @@
       "sent": "Yuborildi",
       "failed": "Xatolik"
     },
-    "failedLabel": "Yetmadi"
+    "failedLabel": "Yetmadi",
+    "confirmTitle": "Xabarnomani yuborish?"
   },
   "reports": {
     "kicker": "BUSINESS · HISOBOTLAR",
@@ -538,7 +741,17 @@
       "contracts": "Shartnoma",
       "ltv": "LTV",
       "paid": "To'langan"
-    }
+    },
+    "pickRange": "Sanani tanlang",
+    "preset7": "7 kun",
+    "preset30": "30 kun",
+    "presetMonth": "Shu oy",
+    "preset90": "90 kun",
+    "pickEnd": "Tugash sanasini tanlang",
+    "pickStart": "Boshlanish sanasini tanlang",
+    "sentToTelegram": "Hisobot Telegramga yuborildi",
+    "sending": "Yuborilmoqda…",
+    "period": "Davr (dan – gacha)"
   },
   "status": {
     "active": "Faol",
@@ -589,7 +802,11 @@
     "confirmBody": "Tarif darhol o'zgaradi. Keyingi hisob-faktura yangi tarif bo'yicha shakllantiriladi.",
     "willCharge": "Balansdan yechiladi",
     "insufficient": "Balans yetarli emas. Hozir: {{balance}} so'm, kerak: {{required}} so'm. Balansni to'ldirish uchun @MuddatoSupport bilan bog'laning.",
-    "confirm": "Tasdiqlash"
+    "confirm": "Tasdiqlash",
+    "balance": "Balans",
+    "estimate": "Joriy oy taxminiy hisobi",
+    "overContracts": "qoʻshimcha shartnoma",
+    "suggestCompare": "Hozirgi taxмин: {{cur}} → {{plan}}: {{price}}"
   },
   "months": {
     "jan": "yan",
@@ -625,7 +842,10 @@
     "review": "Ko'rib chiqish",
     "adReach": "Reklama qamrovi",
     "adSupportedTenants": "Reklama bilan ishlovchi tenantlar",
-    "endClientsReached": "Yetib borgan mijozlar"
+    "endClientsReached": "Yetib borgan mijozlar",
+    "reachTitle": "Qamrov",
+    "activeTenants": "Faol do‘konlar",
+    "endClients": "Yakuniy mijozlar"
   },
   "platformPayments": {
     "subtitle": "Har bir do'konning oylik to'lovi",
@@ -635,7 +855,10 @@
     "pendingHint": "{{count}} ta hisob-faktura",
     "pastDue": "Muddati o'tgan",
     "pastDueHint": "{{count}} ta do'kon",
-    "empty": "Hozircha to'lov yo'q. Birinchi do'kon trialdan o'tib to'lov qilganida shu yerda ko'rinadi."
+    "empty": "Hozircha to'lov yo'q. Birinchi do'kon trialdan o'tib to'lov qilganida shu yerda ko'rinadi.",
+    "statusFilter": "Holat",
+    "openTenant": "Do‘kon",
+    "viewReceipt": "Chek"
   },
   "platformPlans": {
     "subtitle": "Tariflar · Trial / Lite / Pro / Custom",
@@ -644,7 +867,39 @@
     "colPrice": "Narx",
     "colLimit": "Faol limit",
     "emptyTitle": "Hali tarif yo'q",
-    "emptyBody": "Yuqoridagi tugma orqali tarif qo'shing."
+    "emptyBody": "Yuqoridagi tugma orqali tarif qo'shing.",
+    "add": "Yangi tarif",
+    "tariffs": "tarif",
+    "contactPrice": "Kelishiladi",
+    "limitReached": "Eng ko'pi 5 ta tarif yaratish mumkin.",
+    "limitsOverage": "Limitlar va overage",
+    "editTitle": "Tarif",
+    "editSub": "Narx, limitlar, overage va imkoniyatlar",
+    "nameUz": "Nomi (uz)",
+    "nameRu": "Nomi (ru)",
+    "priceMonthly": "Oylik narx",
+    "overagePrice": "overage so‘m",
+    "overageEnabled": "Overage yoqilgan",
+    "features": "Imkoniyatlar",
+    "popular": "Eng ommabop",
+    "public": "Landingda ko‘rsatish",
+    "contactSales": "Kelishiladi (narx yashirin)",
+    "limitHint": "Bo'sh limit = cheksiz. Soft = limitdan oshsa overage hisoblanadi; Hard = bloklanadi.",
+    "perMonthShort": "oy",
+    "broadcasts": "Broadcast / oy",
+    "botMode": "Bot rejimi",
+    "customDomain": "Custom domen",
+    "reportsAdv": "Kengaytirilgan hisobot",
+    "deleteConfirm": "Bu tarifni o'chirishni istaysizmi?",
+    "inUse": "Bu tarifdan foydalanayotgan bizneslar bor — avval ularni boshqa tarifga o'tkazing.",
+    "multiBranch": "Ko'p filial",
+    "exists": "Bunday kod bilan tarif allaqachon mavjud.",
+    "reserved": "\"trial\" — tizim kodi, uni yaratib bo‘lmaydi.",
+    "newTitle": "Yangi tarif",
+    "newSub": "Kod, nom va oylik narx",
+    "code": "Kod",
+    "codeHint": "masalan: lite, pro, biznes — kichik harf/raqam/chiziqcha",
+    "editLater": "Limitlar, imkoniyatlar va marketing belgisini yaratilgandan keyin tahrirlashingiz mumkin."
   },
   "platformAdmins": {
     "subtitle": "{{count}} ta platforma admini",
@@ -659,7 +914,8 @@
     "removeConfirm": "{{name}} adminini olib tashlashni istaysizmi?",
     "profileTitle": "Admin profili",
     "activeToggle": "Faol holati",
-    "remove": "Adminni olib tashlash"
+    "remove": "Adminni olib tashlash",
+    "selfNote": "Bu sizning hisobingiz — o‘zingizning rolingizni o‘zgartirib yoki o‘chirib bo‘lmaydi."
   },
   "platformAds": {
     "subtitle": "{{count}} ta kampaniya",
@@ -707,7 +963,8 @@
     "status": {
       "pending": "Kutilmoqda",
       "converted": "Tasdiqlandi"
-    }
+    },
+    "confirmDelete": "Bu referalni o'chirilsinmi?"
   },
   "risk": {
     "clean": "Tarix toza",
@@ -716,7 +973,13 @@
     "high": "Yuqori xavf",
     "highShops": "Yuqori xavf — {{count}} ta do'konda muammo",
     "installmentWarnTitle": "Diqqat: bu mijozda xavf belgisi bor",
-    "installmentWarnHint": "Bu faqat ogohlantirish — qaror sizniki. Davom etishingiz mumkin."
+    "installmentWarnHint": "Bu faqat ogohlantirish — qaror sizniki. Davom etishingiz mumkin.",
+    "privacy1Title": "Maxfiylik",
+    "privacy1": "JSHSHIR hech qachon ochiq ko'rinishda chiqmaydi — faqat shifrlangan hash.",
+    "privacy2Title": "Anonimlik",
+    "privacy2": "Siz faqat belgilar soni va darajasini ko'rasiz — qaysi do'kon ekanini emas.",
+    "privacy3Title": "Adolat",
+    "privacy3": "Qarzni to'lagan mijozning belgisi avtomatik olib tashlanadi."
   },
   "platformRisk": {
     "title": "Risk tarmog'i",
@@ -761,7 +1024,14 @@
     "statStaff": "Xodimlar",
     "statFinanced": "Moliyalashtirilgan",
     "statReceived": "Qabul qilingan",
-    "statCreated": "Yaratilgan"
+    "statCreated": "Yaratilgan",
+    "searchPh": "Nomi, slug yoki telefon…",
+    "customPlan": "Maxsus shartlar (narx / limit / overage)",
+    "deleteConfirm": "Bu biznesni butunlay o'chirishni istaysizmi? Bu amalni qaytarib bo'lmaydi.",
+    "delete": "Biznesni o'chirish",
+    "customPrice": "Maxsus oylik narx",
+    "blankInherit": "Bo‘sh = tarif narxi",
+    "inherit": "tarif"
   },
   "impersonation": {
     "viewing": "Ko'rilmoqda: {{name}}",
@@ -801,7 +1071,19 @@
     "noCustomKv": "Hozircha custom sozlamalar yo'q.",
     "kvKey": "Kalit",
     "kvValue": "Qiymat",
-    "kvValueHint": "JSON yoki oddiy matn"
+    "kvValueHint": "JSON yoki oddiy matn",
+    "onboardingTitle": "Onboarding",
+    "onboardingHint": "Biznes turlari va manbalar",
+    "cardsTitle": "Qabul qiluvchi kartalar",
+    "cardsHint": "Bizneslar obuna to‘lovini shu kartalarga o‘tkazadi.",
+    "secretKey": "Maxfiy kalit",
+    "secretMasked": "Yashirilgan",
+    "providersTitle": "Onlayn to‘lov (Payme / Click)",
+    "providersHint": "Merchant ma‘lumotlarini kiriting. Yoqilmaguncha bizneslarga ko‘rinmaydi.",
+    "bizTypesTitle": "Biznes turlari",
+    "bizTypesHint": "Onboarding sehrgarida ko‘rsatiladi. Emoji + ikki tildagi nom.",
+    "howFoundTitle": "Bizni qanday topdingiz?",
+    "howFoundHint": "Onboardingdagi javob variantlari."
   },
   "tenantSettings": {
     "subtitle": "Biznes profili, formulalar, to'lov usullari va eslatmalarni shu yerda boshqaring.",
@@ -926,7 +1208,36 @@
     "tpl_before_due": "To'lov oldidan (mijoz uchun)",
     "tpl_due_today": "Bugun to'lov sanasi (mijoz uchun)",
     "tpl_overdue": "Muddat o'tdi (mijoz uchun)",
-    "tpl_owner_alert": "Egaga eslatma (mijoz kechikdi)"
+    "tpl_owner_alert": "Egaga eslatma (mijoz kechikdi)",
+    "subProfile": "Nom, logo, aloqa",
+    "subBot": "Telegram bot",
+    "subCustomerForm": "Mijoz formasi maydonlari",
+    "subReminders": "Eslatma jadvali",
+    "subSms": "SMS byudjeti",
+    "tabContract": "Shartnoma",
+    "subContract": "Shartnoma shabloni",
+    "tabRisk": "Risk tarmog'i",
+    "subRisk": "Risk tarmog'i",
+    "riskTitle": "Risk tarmog'i",
+    "riskHint": "Boshqa do'konlar bilan birgalikda firibgar va kechikuvchi mijozlardan himoyalaning.",
+    "riskOptInLabel": "Risk tarmog'iga qo'shilish",
+    "riskOptInHint": "Yoqilganda: 60+ kun kechikkan mijozlaringiz (14 kunlik apellatsiyadan keyin) tarmoqqa qo'shiladi va siz boshqa do'konlardagi belgilarni ko'rasiz. O'chirilganda hech narsa baham ko'rilmaydi.",
+    "smsSoonTitle": "Tez orada",
+    "cf_optionsPh": "vergul bilan",
+    "fldBusinessType": "Biznes turi",
+    "fldBusinessTypeHint": "Katalog shu turga moslab ko‘rsatiladi",
+    "fldEarlyPayoffPct": "Erta yopish chegirmasi (%)",
+    "fldEarlyPayoffPctHint": "Mijoz qoldiqni hozir to'lashga rozi bo'lsa, qarz qoldig'idan necha %, chegirma berasiz. 0 = chegirma yo'q.",
+    "payoutCards": "Qabul qiluvchi kartalar",
+    "holidaysTitle": "Bayram kunlari (eslatma yuborilmaydi)",
+    "subCalc": "Bo'lib to'lash sozlamalari",
+    "subPayments": "To'lov usullari",
+    "smsSoonHint": "Telegram'i yo'q mijozlarga SMS orqali eslatma — tez orada.",
+    "smsSoonBody": "SMS integratsiyasi hozircha ulanmagan. Tayyor bo'lgach, byudjet va sozlamalar shu yerda paydo bo'ladi.",
+    "bot_planLockedBody": "Bu funksiya joriy tarifingizda mavjud emas. O'z Telegram botingizni ulash uchun tarifni yangilang.",
+    "bot_planLockedTitle": "O'z botingiz — yuqori tariflarda",
+    "bot_planLockedCta": "Tariflarni ko'rish",
+    "templatesBuiltin": "Eslatma matnlari tayyor (o'zbek + rus) — avtomatik tarjima qilinadi. Alohida yozish shart emas."
   },
   "invite": {
     "customerTitle": "Mijozni taklif qilish",
@@ -939,7 +1250,8 @@
     "webLinkHint": "Telegram'siz ham ochish uchun (fallback)",
     "openTg": "Ochish",
     "copy": "Nusxalash",
-    "expiresAt": "Amal qilish muddati"
+    "expiresAt": "Amal qilish muddati",
+    "share": "Ulashish"
   },
   "join": {
     "loading": "Tayyorlanmoqda…",
@@ -960,7 +1272,12 @@
     "jshshir": "JSHSHIR",
     "birthdate": "Tug'ilgan sana",
     "address": "Manzil",
-    "submit": "Saqlash"
+    "submit": "Saqlash",
+    "doneAdmin": "Siz platforma admini sifatida qo‘shildingiz.",
+    "redirecting": "Panelga yo‘naltirilmoqda…",
+    "kindAdmin": "Platforma admini",
+    "passport": "Pasport (AA1234567)",
+    "moreDetails": "Qo'shimcha ma'lumotlar (ixtiyoriy)"
   },
   "tenantStaff": {
     "subtitle": "{{count}} ta xodim. Telegram ID orqali taklif qiling.",
@@ -980,7 +1297,12 @@
     "revokeConfirm": "{{name}} ni xodimlardan olib tashlaymizmi?",
     "emptyTitle": "Hali xodim yo'q",
     "emptyBody": "Birinchi xodimni taklif qiling — ular Telegram ID orqali kirishi mumkin bo'ladi.",
-    "revoke": "Olib tashlash"
+    "revoke": "Olib tashlash",
+    "pending": "Havola yuborildi",
+    "pickRoleTitle": "Qaysi rol uchun havola?",
+    "pickRoleSub": "Rolni tanlang — keyin bir martalik havola yaratiladi.",
+    "roleSalesHint": "Faqat o'z mijozlari va sotuvlari",
+    "roleManagerHint": "Hammasi, lekin rollarni o'zgartirolmaydi"
   },
   "profile": {
     "kicker": "PROFIL",
@@ -1016,7 +1338,8 @@
     "gender": "Jins",
     "genderUnset": "Tanlanmagan",
     "male": "Erkak",
-    "female": "Ayol"
+    "female": "Ayol",
+    "detailsNote": "Ism, familiya va rasm Telegram’dan ham yangilanishi mumkin. Eslatmalar Telegram bot orqali keladi."
   },
   "trial": {
     "daysLeft": "Sinov muddati: {{count}} kun qoldi",
@@ -1065,5 +1388,80 @@
     "last7": "7 kun",
     "last30": "30 kun",
     "last90": "90 kun"
+  },
+  "emoji": {
+    "change": "Belgini almashtirish",
+    "pick": "Belgi tanlash",
+    "search": "Qidirish (masalan: phone, car…)",
+    "none": "Topilmadi"
+  },
+  "topup": {
+    "title": "Balansni to‘ldirish",
+    "receiptNotImage": "Faqat rasm yuborish mumkin",
+    "card": "Karta o‘tkazmasi",
+    "enterAmount": "Summani kiriting",
+    "receiptRequired": "Chek rasmini yuklang",
+    "cardRequired": "Kartani tanlang",
+    "redirecting": "To‘lov sahifasi ochildi",
+    "submitted": "So‘rov yuborildi — tasdiqlanishini kuting",
+    "providerOff": "Bu to‘lov usuli hali sozlanmagan.",
+    "current": "Joriy balans",
+    "send": "Yuborish",
+    "pay": "To‘lash",
+    "amount": "Summa",
+    "method": "To‘lov usuli",
+    "transferTo": "Quyidagi kartaga o‘tkazing",
+    "noCards": "Hali qabul qiluvchi karta sozlanmagan. @MuddatoSupport bilan bog‘laning.",
+    "receipt": "Chek rasmi",
+    "receiptHint": "O‘tkazma tasdig‘i",
+    "choose": "Rasm tanlash",
+    "onlineNote": "Tugmani bossangiz to‘lov sahifasi ochiladi. To‘lov tasdiqlangach balans avtomatik to‘ldiriladi.",
+    "terms": "To‘lov shartlari"
+  },
+  "platformBroadcasts": {
+    "sent": "Eʼlon yuborildi",
+    "composeTitle": "Yangi eʼlon",
+    "titleLabel": "Sarlavha",
+    "bodyLabel": "Matn",
+    "bodyPlaceholder": "Eʼlon matni…",
+    "send": "Yuborish",
+    "subtitle": "Barcha faol doʻkon egalariga eʼlon",
+    "hint": "Xabar barcha faol doʻkon egalarining Telegramiga yuboriladi.",
+    "recent": "Soʻnggi eʼlonlar",
+    "empty": "Hali eʼlon yoʻq"
+  },
+  "audit": {
+    "category": "kategoriya",
+    "colAction": "Amal",
+    "tenant": "Tenant",
+    "period": "Davr",
+    "detailTitle": "Audit yozuvi",
+    "colTime": "Vaqt",
+    "colEntity": "Obyekt",
+    "entityId": "Obyekt ID",
+    "colActor": "Aktor",
+    "emptyTitle": "Audit jurnali bo'sh",
+    "emptyBody": "Foydalanuvchilar harakatlari shu yerda qayd etiladi (login, sotuv yaratish, to'lov tasdiqlash, va h.k.)."
+  },
+  "platformTopups": {
+    "title": "Balans to‘ldirish so‘rovlari"
+  },
+  "demoPlan": {
+    "badge": "Demo / sinov",
+    "title": "Demo (sinov) tarifi",
+    "cardHint": "Sinov muddati, cheklovlar va tugash xatti-harakatini boshqaring",
+    "sub": "Sinov muddati, cheklovlar va tugaganidan keyingi xatti-harakat",
+    "trialDays": "Sinov muddati (kun)",
+    "maxInst": "Maks. faol shartnoma",
+    "blankUnlimited": "Bo‘sh = cheksiz",
+    "maxStaff": "Maks. xodim",
+    "maxCust": "Maks. mijoz",
+    "onExpiry": "Sinov tugaganda",
+    "suspend": "To‘xtatish (faqat ko‘rish)",
+    "block": "Bloklash (darhol)",
+    "keep": "Davom ettirish"
+  },
+  "platform": {
+    "supportReadOnly": "Support rejimida — ko‘rish mumkin, o‘zgartirish faqat super-admin uchun."
   }
 }
