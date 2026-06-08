@@ -35,7 +35,15 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import PlatformSetting, User
+from app.models import (
+    PlatformSetting,
+    Referral,
+    Tenant,
+    TenantBalanceTxn,
+    TenantUser,
+    User,
+)
+from app.models.enums import TenantRole
 
 REFERRAL_KEY = "referral"
 
@@ -126,3 +134,74 @@ async def record_referral_intent(db: AsyncSession, referee: User, ref_code: str)
         return False                       # unknown code or self-referral
     referee.referred_by_user_id = referrer.id
     return True
+
+
+async def _owner_of(db: AsyncSession, tenant_id) -> User | None:
+    return (await db.execute(
+        select(User).join(TenantUser, TenantUser.user_id == User.id).where(
+            TenantUser.tenant_id == tenant_id, TenantUser.role == TenantRole.owner,
+        ).limit(1)
+    )).scalar_one_or_none()
+
+
+async def maybe_award_referral_conversion(db: AsyncSession, referee_tenant: Tenant) -> Referral | None:
+    """(#196 conversion) Credit the referrer when a referred tenant becomes paying.
+
+    IDEMPOTENT — at most one Referral per referee tenant, so a retried/duplicated
+    billing run can never double-pay. GATED on referral.is_active, so it's a cheap
+    early-return (and moves no money) until the owner enables the programme and sets a
+    payout. Returns the Referral if recorded, else None. The caller commits.
+
+    Reward goes to the referrer's primary (oldest) owned tenant's balance via the
+    ledger (mirrors api.platform._apply_balance — inlined to avoid an api<-service
+    import cycle). A non-balance reward_kind, or a referrer with no creditable tenant,
+    is recorded as ``no_payout`` so it's auditable and never retried.
+    """
+    # Already converted for this referee tenant? -> idempotent no-op.
+    if (await db.execute(
+        select(Referral.id).where(Referral.referee_tenant_id == referee_tenant.id)
+    )).first() is not None:
+        return None
+
+    owner = await _owner_of(db, referee_tenant.id)
+    if owner is None or owner.referred_by_user_id is None or owner.referred_by_user_id == owner.id:
+        return None                                    # not referred (or self)
+
+    cfg = await get_config(db)
+    if not is_active(cfg):
+        return None                                    # programme dormant
+    reward = reward_amount(cfg)
+
+    referrer_tenant = (await db.execute(
+        select(Tenant).join(TenantUser, TenantUser.tenant_id == Tenant.id).where(
+            TenantUser.user_id == owner.referred_by_user_id,
+            TenantUser.role == TenantRole.owner,
+        ).order_by(Tenant.created_at.asc()).limit(1)
+    )).scalar_one_or_none()
+
+    if referrer_tenant is None or cfg.get("reward_kind") != "balance_credit":
+        ref = Referral(
+            referrer_user_id=owner.referred_by_user_id,
+            referee_tenant_id=referee_tenant.id,
+            status="no_payout", credit_amount=Decimal("0"),
+            notes=("referrer has no tenant" if referrer_tenant is None
+                   else f"reward_kind={cfg.get('reward_kind')} not auto-credited"),
+        )
+        db.add(ref)
+        return ref
+
+    # Pay the bonus into the referrer tenant's balance (mirrors _apply_balance).
+    referrer_tenant.balance = (referrer_tenant.balance or Decimal(0)) + reward
+    db.add(TenantBalanceTxn(
+        tenant_id=referrer_tenant.id, amount=reward, kind="referral_bonus",
+        note=f"Referral bonus — referee tenant {referee_tenant.id}",
+        balance_after=referrer_tenant.balance,
+        created_by_user_id=owner.referred_by_user_id,
+    ))
+    ref = Referral(
+        referrer_user_id=owner.referred_by_user_id,
+        referee_tenant_id=referee_tenant.id,
+        status="converted", credit_amount=reward,
+    )
+    db.add(ref)
+    return ref

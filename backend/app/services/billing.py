@@ -201,6 +201,12 @@ async def generate_invoice(
         due_at=issued + timedelta(days=DUE_NET_DAYS),
     )
     db.add(inv)
+    # (#196) The tenant now has a billed (paid) subscription — award any pending
+    # referral to whoever referred this owner. Idempotent + gated (dormant unless the
+    # referral programme is enabled), so it's a cheap early-return that moves no money
+    # otherwise, and never double-pays (at most one Referral per referee tenant).
+    from app.services.referral import maybe_award_referral_conversion
+    await maybe_award_referral_conversion(db, tenant)
     return inv
 
 
