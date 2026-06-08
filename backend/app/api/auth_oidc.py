@@ -221,11 +221,12 @@ async def telegram_callback(
         if candidate and isinstance(candidate, str) and candidate.count(".") == 2:
             id_token = candidate
             log.info("oidc.using_access_token_as_id_token")
-        elif "user" in tokens or "id" in tokens or "sub" in tokens:
-            # Userinfo-ish body — synthesize a fake claims dict and skip JWT verify.
-            log.info("oidc.using_userinfo_body keys=%s", list(tokens.keys()))
-            return await _login_from_userinfo(db, tokens, expected_nonce)
         else:
+            # (#125) FAIL CLOSED: no id_token and no JWT access_token. The old
+            # userinfo-body fallback minted a session from UNSIGNED, nonce-unchecked
+            # claims — a forge-identity hole if the token-endpoint response is
+            # influenced (MITM/spoofed). A real Telegram OIDC response carries a
+            # verifiable id_token; anything else is rejected.
             # (#144) Log only the response KEYS — str(tokens) leaks access_token/id_token.
             log.warning("oidc.id_token_missing keys=%s", list(tokens.keys()))
             raise HTTPException(
@@ -272,25 +273,5 @@ async def telegram_callback(
         last_name=claims.get("family_name"),
         photo_url=claims.get("picture"),
         language_code=claims.get("locale"),
-    )
-    return LoginResponse(token=issue_token(user_id=str(user.id)))
-
-
-async def _login_from_userinfo(
-    db: AsyncSession, body: dict, expected_nonce: str,
-) -> LoginResponse:
-    """Token endpoint returned a userinfo-shaped JSON instead of an id_token."""
-    maybe_user = body.get("user")
-    u = maybe_user if isinstance(maybe_user, dict) else body
-    log.info("oidc.userinfo keys=%s id=%r sub=%r", list(u.keys()), u.get("id"), u.get("sub"))
-    tg_id = _telegram_id_from_claims(u)
-    user = await _upsert_user(
-        db,
-        telegram_id=tg_id,
-        username=u.get("username") or u.get("preferred_username"),
-        first_name=u.get("first_name") or u.get("given_name") or u.get("name"),
-        last_name=u.get("last_name") or u.get("family_name"),
-        photo_url=u.get("photo_url") or u.get("picture"),
-        language_code=u.get("language_code") or u.get("locale"),
     )
     return LoginResponse(token=issue_token(user_id=str(user.id)))
