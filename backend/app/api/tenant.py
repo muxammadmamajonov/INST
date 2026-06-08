@@ -82,6 +82,8 @@ async def resolve_tenant(
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
 ) -> tuple[Tenant, TenantUser]:
     """Return ``(tenant, membership)`` for the user; 404 if no access."""
+    from app.services import audit
+    audit.set_impersonator(None)  # (#127) default; only an impersonated request stamps it
     q = select(TenantUser).where(TenantUser.user_id == user.id, TenantUser.is_active.is_(True))
     if x_tenant_id:
         try:
@@ -109,7 +111,6 @@ async def resolve_tenant(
             # dependency, so a read-only handler would otherwise roll it back),
             # then mark the synthesized membership so downstream handlers can
             # flag impersonated mutations.
-            from app.services import audit
             # (#128) Dedup: audit the ENTER once per ~hour per (admin, tenant), not
             # on every request — it previously wrote a row + committed each request.
             # Redis SET NX EX is truthy only when newly set; a Redis outage fails
@@ -129,6 +130,9 @@ async def resolve_tenant(
                     after={"impersonating": True},
                 )
                 await db.commit()
+            # (#127) Stamp the impersonator for the rest of the request so every
+            # mutation's audit row is attributed to the entering super-admin.
+            audit.set_impersonator(user.id)
             membership = TenantUser(
                 tenant_id=tenant.id, user_id=user.id, role=TenantRole.owner, is_active=True,
             )
