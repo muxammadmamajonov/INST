@@ -52,6 +52,13 @@ class User(Base, TimestampMixin):
     # Short, stable referral code used in the shareable invite deep link
     # (?startapp=ref_<code>). Backfilled for existing users; minted lazily.
     ref_code: Mapped[str | None] = mapped_column(String(16), unique=True, index=True)
+    # (#196) Who referred this user — captured from ?startapp=ref_<code> at /start.
+    # Stamp-then-materialize: the Referral row is created later (at the referee's
+    # first paid subscription) when their tenant exists. SET NULL so deleting the
+    # referrer never cascade-deletes the referee.
+    referred_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
 
     # Global (platform-wide) role. NULL = regular tenant user.
     platform_role: Mapped[PlatformRole | None] = mapped_column(

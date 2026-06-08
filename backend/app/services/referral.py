@@ -35,7 +35,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import PlatformSetting
+from app.models import PlatformSetting, User
 
 REFERRAL_KEY = "referral"
 
@@ -107,3 +107,22 @@ def validate_overrides(patch: dict[str, Any]) -> dict[str, str]:
         if not isinstance(v, int) or isinstance(v, bool) or v < 1:
             errs["max_per_referrer"] = "must be a positive integer or null"
     return errs
+
+
+async def record_referral_intent(db: AsyncSession, referee: User, ref_code: str) -> bool:
+    """(#196 capture) Stamp who referred ``referee``, from a ?startapp=ref_<code> link.
+
+    Idempotent + guarded — ignores a blank/unknown code, self-referral, and a referee
+    who is already attributed (first referrer wins, so a later link can't hijack the
+    credit). Returns True iff it stamped. The caller commits. No money moves here; the
+    reward is decided later, at conversion, against the (possibly-changed) config."""
+    code = (ref_code or "").strip()
+    if not code or referee.referred_by_user_id is not None:
+        return False
+    referrer = (await db.execute(
+        select(User).where(User.ref_code == code)
+    )).scalar_one_or_none()
+    if referrer is None or referrer.id == referee.id:
+        return False                       # unknown code or self-referral
+    referee.referred_by_user_id = referrer.id
+    return True
