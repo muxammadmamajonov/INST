@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -649,11 +649,52 @@ async def set_tenant_plan(
     return {"plan_code": t.plan_code, "status": t.status.value}
 
 
+def _reject_negative_overage(v: dict | None) -> dict | None:
+    """(#134) Reject negative per-unit prices in an overage map {key: {price, ...}};
+    a negative overage price flows into compute_amount and yields a negative line."""
+    if v:
+        for key, spec in v.items():
+            if not isinstance(spec, dict) or spec.get("price") is None:
+                continue
+            try:
+                price = float(spec["price"])
+            except (TypeError, ValueError) as e:
+                raise ValueError(f"overage.{key}.price must be a number") from e
+            if price < 0:
+                raise ValueError(f"overage.{key}.price must be >= 0")
+    return v
+
+
+def _reject_negative_limits(v: dict | None) -> dict | None:
+    """(#134) Reject negative caps in a limits map {key: int|null}."""
+    if v:
+        for key, val in v.items():
+            if val is None:
+                continue
+            try:
+                n = int(val)
+            except (TypeError, ValueError) as e:
+                raise ValueError(f"limit.{key} must be an integer") from e
+            if n < 0:
+                raise ValueError(f"limit.{key} must be >= 0")
+    return v
+
+
 class PlanOverridesIn(BaseModel):
     # Any subset; null clears that override.
-    price_monthly: int | None = None
+    price_monthly: int | None = Field(default=None, ge=0)
     limits:        dict | None = None     # {limit_key: int|null}
     overage:       dict | None = None     # {limit_key: {price, enabled, mode}}
+
+    @field_validator("overage")
+    @classmethod
+    def _ck_overage(cls, v: dict | None) -> dict | None:
+        return _reject_negative_overage(v)
+
+    @field_validator("limits")
+    @classmethod
+    def _ck_limits(cls, v: dict | None) -> dict | None:
+        return _reject_negative_limits(v)
 
 
 @router.put("/tenants/{tenant_id}/plan-overrides")
@@ -811,8 +852,8 @@ from decimal import Decimal as _Decimal
 
 
 class PlanPatchIn(BaseModel):
-    price_monthly:           _Decimal | None = None
-    max_active_installments: int | None = None
+    price_monthly:           _Decimal | None = Field(default=None, ge=0)
+    max_active_installments: int | None = Field(default=None, ge=0)
     is_active:               bool | None = None
     name_uz:                 str | None = None
     name_ru:                 str | None = None
@@ -821,28 +862,33 @@ class PlanPatchIn(BaseModel):
     # New plan capability flags (admin can rebalance plans without code change)
     bot_mode:                Literal["shared", "tenant"] | None = None
     allow_custom_domain:     bool | None = None
-    max_custom_fields:       int | None = None
-    max_staff:               int | None = None
-    broadcasts_per_month:    int | None = None
+    max_custom_fields:       int | None = Field(default=None, ge=0)
+    max_staff:               int | None = Field(default=None, ge=0)
+    broadcasts_per_month:    int | None = Field(default=None, ge=0)
     # Round 26 capability flags + marketing badge + custom-plan unit price
     allow_pdf_template_upload: bool | None = None
     allow_api_keys:            bool | None = None
     allow_outbound_webhooks:   bool | None = None
-    sms_included_per_month:    int | None = None
+    sms_included_per_month:    int | None = Field(default=None, ge=0)
     commission_management:     bool | None = None
     multi_branch:              bool | None = None
     risk_network_access:       bool | None = None
     reports_advanced:          bool | None = None
     badge:                     Literal["limited", "most_popular", "full", "custom"] | None = None
-    price_per_installment:     _Decimal | None = None
-    sort_order:                int | None = None
+    price_per_installment:     _Decimal | None = Field(default=None, ge=0)
+    sort_order:                int | None = Field(default=None, ge=0)
     # Round 39 — subscription + overage model
-    max_branches:              int | None = None
+    max_branches:              int | None = Field(default=None, ge=0)
     overage:                   dict | None = None
     features:                  dict | None = None
     is_popular:                bool | None = None
     is_public:                 bool | None = None
     is_contact_sales:          bool | None = None
+
+    @field_validator("overage")
+    @classmethod
+    def _ck_overage(cls, v: dict | None) -> dict | None:
+        return _reject_negative_overage(v)
 
 
 @router.patch("/plans/{code}")
@@ -879,8 +925,8 @@ class PlanCreateIn(BaseModel):
     code: str = Field(pattern="^[a-z0-9][a-z0-9-]{0,31}$")
     name_uz: str = Field(min_length=1, max_length=80)
     name_ru: str = Field(min_length=1, max_length=80)
-    price_monthly: _Decimal = _Decimal("0")
-    max_active_installments: int | None = None
+    price_monthly: _Decimal = Field(default=_Decimal("0"), ge=0)
+    max_active_installments: int | None = Field(default=None, ge=0)
     description_uz: str | None = None
     description_ru: str | None = None
     is_active: bool = True
