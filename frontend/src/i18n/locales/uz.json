@@ -1525,6 +1525,19 @@
       "expires": "Amal qiladi:",
       "copy": "Nusxa olish"
     },
+    "createAd": {
+      "editTitle": "Kampaniyani tahrirlash",
+      "newTitle": "Yangi reklama kampaniyasi",
+      "subtitle": "Marketing chiqimini va kelgan lead/konversiyani kuzatish uchun",
+      "saving": "Saqlanmoqda…",
+      "create": "Yaratish",
+      "name": "Nomi",
+      "channel": "Kanal",
+      "status": "Status",
+      "budget": "Byudjet",
+      "spent": "Sarflangan",
+      "notes": "Izoh"
+    },
     "createTenant": {
       "newTitle": "Yangi tenant",
       "newSubtitle": "Manual ravishda biznes qo'shish · status demo bo'lib boshlanadi",
