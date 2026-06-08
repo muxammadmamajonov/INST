@@ -28,6 +28,7 @@ from app.db import SessionLocal
 from app.models import User
 from app.services.demo_plan import get_config as get_demo_config
 from app.services.onboarding import provision_tenant_from_intent
+from app.services.referral import record_referral_intent
 
 logger = logging.getLogger("muddato.bot")
 
@@ -131,6 +132,18 @@ async def cmd_start(message: Message, command: CommandObject | None = None) -> N
             ]]),
         )
         return
+
+    # 3) Referral capture: /start ref_<code> → stamp who referred this user (#196).
+    #    No tenant exists yet, so the Referral row + any reward are materialised
+    #    later (at the referee's first paid subscription). NO early return — the
+    #    referred user still falls through to the standard welcome + WebApp button.
+    if user and start_arg and start_arg.startswith("ref_"):
+        async with SessionLocal() as db:
+            db_user = (await db.execute(
+                select(User).where(User.telegram_id == user.telegram_id)
+            )).scalar_one()
+            if await record_referral_intent(db, db_user, start_arg.removeprefix("ref_")):
+                await db.commit()
 
     text = (
         f"Assalomu alaykum, <b>{name}</b>!\n\n"
