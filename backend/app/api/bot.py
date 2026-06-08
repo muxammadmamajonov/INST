@@ -20,6 +20,7 @@ Two flavours of webhook live here:
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 from hashlib import sha256
@@ -112,6 +113,24 @@ def _invalidate_tenant_bot(tenant_id: UUID) -> None:
     _tenant_bots.pop(tenant_id, None)
 
 
+# ── webhook update dedup + timeout (#148) ──────────────────────────────────
+
+_WEBHOOK_TIMEOUT = 30.0  # bound inline processing so a slow handler can't hold the request ~60s
+
+
+async def _claim_update(scope: str, update_id: int | None) -> bool:
+    """(#148) Dedup Telegram's at-least-once webhook retries: claim each update_id
+    once per bot via Redis SET NX. Returns True to process, False if it's a
+    duplicate. Fails OPEN (process) when Redis is unavailable — never drop updates."""
+    if update_id is None:
+        return True
+    try:
+        from app.core.redis import get_redis
+        return bool(await get_redis().set(f"tg:upd:{scope}:{update_id}", "1", nx=True, ex=3600))
+    except Exception:
+        return True
+
+
 # ── shared platform bot webhook ────────────────────────────────────────────
 
 @router.post("/webhook", status_code=status.HTTP_200_OK)
@@ -124,7 +143,12 @@ async def telegram_webhook(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad_secret")
     payload = await request.json()
     update = Update.model_validate(payload)
-    await _dp.feed_update(_bot, update)
+    if not await _claim_update("platform", update.update_id):
+        return {"ok": True}  # (#148) duplicate Telegram retry — already processed
+    try:
+        await asyncio.wait_for(_dp.feed_update(_bot, update), _WEBHOOK_TIMEOUT)
+    except TimeoutError:
+        logger.warning("tg.webhook.timeout scope=platform update_id=%s", update.update_id)
     return {"ok": True}
 
 
@@ -221,6 +245,11 @@ async def tenant_telegram_webhook(
 
     payload = await request.json()
     update = Update.model_validate(payload)
+    if not await _claim_update(str(tenant_id), update.update_id):
+        return {"ok": True}  # (#148) duplicate Telegram retry — already processed
     dp = _get_tenant_dispatcher(tenant_id)
-    await dp.feed_update(bot, update)
+    try:
+        await asyncio.wait_for(dp.feed_update(bot, update), _WEBHOOK_TIMEOUT)
+    except TimeoutError:
+        logger.warning("tg.webhook.timeout tenant=%s update_id=%s", tenant_id, update.update_id)
     return {"ok": True}
