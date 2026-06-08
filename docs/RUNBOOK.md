@@ -93,8 +93,23 @@ and in-flight logins must restart.
 - **Migration safety:** large-table index builds use `CREATE INDEX CONCURRENTLY`
   (see migration policy in the CI). A migration that fails the release command
   **aborts the deploy** without swapping traffic — the old machines keep serving.
+- **⚠️ Schema/code coupling (#179):** the release command runs `alembic upgrade
+  head` **before** new code swaps in, so a *successful* migration followed by a
+  failed/aborted machine update — or any later **code rollback** — leaves the
+  **new schema running under the old code**. (During the deploy window the
+  still-serving old machines also briefly run against the already-migrated schema.)
+  Both are only safe if migrations are **backward-compatible** — old code must keep
+  working on the new schema — so that is a hard rule:
+  - Additive only per release: new **nullable** columns / new tables / new indexes.
+  - Destructive changes (drop/rename a column, narrow a type, add `NOT NULL`
+    without a default) MUST be split across releases — *expand* (add the new),
+    ship code that writes both, *backfill*, then *contract* (drop the old) in a
+    **later** release. Never expand+contract in one migration.
 - **Rollback (app):** `fly releases -a muddato-api` to list, then
   `fly deploy --image <previous-image-ref> -a muddato-api` (or `fly releases revert`).
+  ⚠️ This rolls back **code only** — the DB stays on the migrated schema. Safe when
+  the migration was backward-compatible (rule above); if it was **not**, also run
+  the DB rollback below so the schema matches the restored code.
 - **Rollback (DB):** if a migration shipped a bad schema, run
   `cd backend && alembic downgrade -1` against `DATABASE_URL_SYNC`. Every
   migration in this repo implements `downgrade()`; verify the target with
