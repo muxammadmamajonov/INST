@@ -1120,8 +1120,8 @@ class InstallmentItemIn(BaseModel):
     product_name_snapshot: str = Field(min_length=1, max_length=160)
     variant_label:         str | None = Field(default=None, max_length=120)
     serial_number:         str | None = None
-    qty:                   int = 1
-    unit_price:            Decimal
+    qty:                   int = Field(default=1, gt=0)        # DB CHECK qty > 0
+    unit_price:            Decimal = Field(ge=0)                # DB CHECK unit_price >= 0
 
 
 class InstallmentIn(BaseModel):
@@ -1129,7 +1129,7 @@ class InstallmentIn(BaseModel):
     # Upper bound matches TenantSettings.default_max_months (le=120) and the
     # reschedule ceiling — a tenant configured for >60 months must not 422 here.
     months:        int = Field(ge=1, le=120)
-    down_payment:  Decimal = Decimal("0")
+    down_payment:  Decimal = Field(default=Decimal("0"), ge=0)  # zero valid; negative trips amounts_nonneg
     interest_rate: Decimal | None = None
     # Financing model. When omitted, the tenant's default_calc_formula /
     # default_markup_pct (TenantSettings) apply.
@@ -1745,7 +1745,7 @@ async def delete_installment(
 
 class PaymentIn(BaseModel):
     installment_id:    UUID
-    amount:            Decimal
+    amount:            Decimal = Field(gt=0, le=Decimal("1000000000000"))  # >0; sane UZS upper cap
     method:            PaymentMethod
     receipt_image_url: str | None = None
     notes:             str | None = None
