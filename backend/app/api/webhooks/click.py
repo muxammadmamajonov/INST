@@ -40,7 +40,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import decrypt_secret
-from app.core.metrics import record_webhook
+from app.core.metrics import record_payment, record_webhook
 from app.core.ratelimit import webhook_limit
 from app.db import get_db
 from app.models import Installment, Payment, TenantSettings
@@ -246,6 +246,7 @@ async def complete(
     if str(error) != "0":
         payment.status = PaymentStatus.refunded
         await db.commit()
+        record_payment("click", "refunded")  # (#143) user-cancelled mid-flow
         return {
             "click_trans_id": click_trans_id,
             "merchant_trans_id": merchant_trans_id,
@@ -271,7 +272,9 @@ async def complete(
             from app.services.installments import apply_payment
             apply_payment(inst, payment.amount or Decimal("0"), now=now)
         await db.commit()
+        record_payment("click", "approved")  # (#143) counted once — idempotent retries skip this block
 
+    record_webhook("click", "ok")  # (#143) successful complete webhook
     return {
         "click_trans_id": click_trans_id,
         "merchant_trans_id": merchant_trans_id,
