@@ -152,7 +152,7 @@ async def prepare(
         record_webhook("click", "auth_failed")  # bad signature — forgery/credential signal
         return _err(click_trans_id, merchant_trans_id, None, ERR_SIGN_CHECK_FAILED, "sign_failed")
 
-    payment = await _load_payment(db, merchant_trans_id)
+    payment = await _load_payment(db, merchant_trans_id, for_update=True)  # (#118) lock like /complete
     if payment is None:
         return _err(click_trans_id, merchant_trans_id, None, ERR_TRANSACTION_NOT_FOUND, "payment_not_found")
     # Tenant isolation: the signature only proves *a* tenant's secret signed
