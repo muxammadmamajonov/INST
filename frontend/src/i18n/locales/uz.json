@@ -1507,6 +1507,24 @@
       "roleSuperAdmin": "Super admin",
       "roleSupport": "Support"
     },
+    "adminInviteLink": {
+      "title": "Havola orqali admin qo'shish",
+      "subtitle": "Bir martalik, rolga bog'langan taklif havolasi. Ochgan kishi Telegram orqali kiradi va tanlangan rolda qo'shiladi.",
+      "done": "Tayyor",
+      "generate": "Havola yaratish",
+      "role": "Rol",
+      "roleSuperAdmin": "Super admin",
+      "roleSupport": "Support",
+      "superAdminWarn": "Super admin to'liq huquqqa ega. Havolani faqat ishonchli odamga yuboring — u bir marta ishlaydi.",
+      "claimNote": "Havolani yuboring. Ochgan kishi Telegram'da formani to'ldiradi va <b>{{role}}</b> sifatida qo'shiladi.",
+      "tgLink": "Telegram havola",
+      "tgLinkHint": "Afzal — Mini-App'ni to'g'ridan-to'g'ri ochadi",
+      "open": "Ochish",
+      "webLink": "Veb havola",
+      "webLinkHint": "Telegram'dan tashqarida ham ochiladi",
+      "expires": "Amal qiladi:",
+      "copy": "Nusxa olish"
+    },
     "createTenant": {
       "newTitle": "Yangi tenant",
       "newSubtitle": "Manual ravishda biznes qo'shish · status demo bo'lib boshlanadi",
