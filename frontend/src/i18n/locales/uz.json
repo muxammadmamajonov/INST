@@ -226,7 +226,13 @@
     "notifications": "Bildirishnomalar",
     "remainingShort": "Qolgan",
     "completed": "Yopilgan kreditlar",
-    "noNotifications": "Hozircha bildirishnoma yo‘q"
+    "noNotifications": "Hozircha bildirishnoma yo‘q",
+    "dueInDays": "{{n}} kundan keyin",
+    "monthsTerm": "{{n}} oylik",
+    "nextDueDateMsg": "Keyingi to'lov: {{date}}",
+    "overdueCount": "{{n}} ta o'tgan",
+    "overdueDays": "{{n}} kun kechikdi",
+    "sendReceiptAmount": "To'lov chekini yuborish · {{amount}}"
   },
   "customers": {
     "channelsTitle": "Aloqa kanallari",
@@ -282,7 +288,8 @@
     "inviteShareText": "Muddato — bo‘lib to‘lashga qo‘shiling",
     "resendInvite": "Qo‘shilish havolasini qayta yuborish",
     "employmentPlaceHint": "Tashkilot nomi",
-    "inviteLinkTitle": "Qo‘shilish havolasi"
+    "inviteLinkTitle": "Qo‘shilish havolasi",
+    "rejectConfirm": "{{name}}ni rad etasizmi?"
   },
   "products": {
     "create": "Yangi mahsulot",
@@ -315,7 +322,10 @@
     "minStockHint": "Ogohlantirish chegarasi",
     "attrsTitle": "Xususiyatlar",
     "imeiHint": "Faqat raqam, 14 tagacha",
-    "errPickCatalog": "Katalogdan mahsulot tanlang"
+    "errPickCatalog": "Katalogdan mahsulot tanlang",
+    "errFieldRequired": "\"{{label}}\" majburiy",
+    "errImeiDigits": "\"{{label}}\" faqat raqamlardan iborat bo'lishi kerak",
+    "errImeiLen": "\"{{label}}\" maksimal {{max}} ta raqam"
   },
   "installments": {
     "create": "Yangi bo'lib to'lash",
@@ -402,7 +412,15 @@
     "noGuarantors": "Kafillar yo'q — yangi qo'shing yoki tashlab keting",
     "imeiWarnTitle": "IMEI ogohlantirishi",
     "imeiDupHereLong": "Bu IMEI sizning do'koningizda allaqachon sotilgan. Takror sotishdan oldin tekshiring.",
-    "errInterestRequired": "Bu hisoblash usuli uchun oylik foizni kiriting"
+    "errInterestRequired": "Bu hisoblash usuli uchun oylik foizni kiriting",
+    "mobileSub": "{{active}} faol · {{overdue}} o'tgan",
+    "overdueDays": "{{n}} kun kechikkan",
+    "colProgress": "To'lov",
+    "customerNotJoined": "Telegram orqali ulanmagan — bo'lib to'lash ochib bo'lmaydi",
+    "discardMsg": "Kiritilgan ma'lumotlar saqlanmaydi. Yopilsinmi?",
+    "discardTitle": "Saqlanmagan o'zgarishlar",
+    "errDownTooHigh": "Boshlang'ich to'lov tovar narxidan kam bo'lishi kerak",
+    "imeiDupCross": "Bu IMEI boshqa do'kon(lar)da sotilgan"
   },
   "tenantOverview": {
     "kpiDebt": "Qarzdorlik (jami)",
@@ -418,7 +436,9 @@
     "recentPaymentsHint": "tasdiqlash kutmoqda",
     "noRecentPayments": "Hozircha to'lov yo'q. Bot orqali chek kelganda shu yerda ko'rinadi.",
     "today": "Bugun",
-    "kpiPendingHint": "tekshirilmoqda"
+    "kpiPendingHint": "tekshirilmoqda",
+    "needsAttention": "E'tibor talab qiladi",
+    "allClear": "Bugun muddati o'tgan to'lov yo'q"
   },
   "catalog": {
     "addModelCta": "«{{brand}}» modelini topmadingizmi? Qo'shing",
@@ -625,7 +645,10 @@
     "recent": "So'nggi to'lovlar",
     "pendingHint": "tasdiqlash kutmoqda",
     "empty": "Bugun hali to'lov yo'q. Birinchi to'lov qabul qilinganda shu yerda ko'rinadi.",
-    "worklistHint": "Muddati bugun yoki kechikkan"
+    "worklistHint": "Muddati bugun yoki kechikkan",
+    "worklistSub": "{{count}} ta yig'ish kerak",
+    "worklistEmpty": "Bugun yig'ish kerak shartnoma yo'q",
+    "worklistTitle": "Bugun yig'ish kerak"
   },
   "staffPayments": {
     "subtitle": "{{count}} ta to'lov",
@@ -661,7 +684,10 @@
     "emptyBody": "Xodimlar qabul qilgan to'lovlar shu yerda tasdiqlash uchun ko'rinadi.",
     "paidAt": "To'langan sana",
     "historyTitle": "To'lovlar tarixi",
-    "noPayments": "Hali to'lov yo'q"
+    "noPayments": "Hali to'lov yo'q",
+    "approveAll": "Hammasini tasdiqlash ({{count}})",
+    "approveAllConfirm": "{{count}} ta to'lovni tasdiqlaysizmi?",
+    "approvedN": "{{count}} ta tasdiqlandi"
   },
   "broadcasts": {
     "subtitle": "{{count}} ta xabarnoma",
@@ -692,7 +718,10 @@
       "failed": "Xatolik"
     },
     "failedLabel": "Yetmadi",
-    "confirmTitle": "Xabarnomani yuborish?"
+    "confirmTitle": "Xabarnomani yuborish?",
+    "badUrl": "Tugma havolasi http(s):// bilan boshlanishi kerak.",
+    "deleteConfirm": "Bu xabarnomani o'chirasizmi?",
+    "deleted": "Xabarnoma o'chirildi"
   },
   "reports": {
     "kicker": "BUSINESS · HISOBOTLAR",
@@ -1031,7 +1060,8 @@
     "delete": "Biznesni o'chirish",
     "customPrice": "Maxsus oylik narx",
     "blankInherit": "Bo‘sh = tarif narxi",
-    "inherit": "tarif"
+    "inherit": "tarif",
+    "truncatedNote": "Faqat {{total}} dan {{shown}} tasi yuklandi — filtr/qidiruv yuklangan ro'yxatga ta'sir qiladi."
   },
   "impersonation": {
     "viewing": "Ko'rilmoqda: {{name}}",
@@ -1416,7 +1446,8 @@
     "receiptHint": "O‘tkazma tasdig‘i",
     "choose": "Rasm tanlash",
     "onlineNote": "Tugmani bossangiz to‘lov sahifasi ochiladi. To‘lov tasdiqlangach balans avtomatik to‘ldiriladi.",
-    "terms": "To‘lov shartlari"
+    "terms": "To‘lov shartlari",
+    "receiptTooLarge": "Rasm {{mb}} MB dan kichik bo'lsin"
   },
   "platformBroadcasts": {
     "sent": "Eʼlon yuborildi",
@@ -1441,7 +1472,8 @@
     "entityId": "Obyekt ID",
     "colActor": "Aktor",
     "emptyTitle": "Audit jurnali bo'sh",
-    "emptyBody": "Foydalanuvchilar harakatlari shu yerda qayd etiladi (login, sotuv yaratish, to'lov tasdiqlash, va h.k.)."
+    "emptyBody": "Foydalanuvchilar harakatlari shu yerda qayd etiladi (login, sotuv yaratish, to'lov tasdiqlash, va h.k.).",
+    "showing": "{{total}} ta yozuv · {{shown}} tasi ko'rsatildi"
   },
   "platformTopups": {
     "title": "Balans to‘ldirish so‘rovlari"
@@ -1463,5 +1495,8 @@
   },
   "platform": {
     "supportReadOnly": "Support rejimida — ko‘rish mumkin, o‘zgartirish faqat super-admin uchun."
+  },
+  "table": {
+    "sortBy": "{{col}} bo'yicha saralash"
   }
 }
