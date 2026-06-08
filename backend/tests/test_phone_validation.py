@@ -31,3 +31,39 @@ def test_optional_allows_empty_or_missing() -> None:
     assert _Optional().phone is None
     assert _Optional(phone=None).phone is None
     assert _Optional(phone="").phone == ""
+
+
+# (#262) The validator is now wired into the tenant-dashboard Customer/Guarantor
+# schemas too — previously these were length-checked only and accepted garbage.
+from app.api.tenant import CustomerIn, CustomerPatch, GuarantorIn, GuarantorPatch
+
+
+def test_customer_in_rejects_garbage_phone() -> None:
+    for bad in ("abc", "+1 555 0100", "99890"):
+        with pytest.raises(ValidationError):
+            CustomerIn(full_name="Ali Valiyev", phone=bad)
+
+
+def test_customer_in_accepts_valid_uz_phone_and_optional_secondary() -> None:
+    c = CustomerIn(full_name="Ali Valiyev", phone="+998 90 123 45 67")
+    assert c.phone == "+998 90 123 45 67"  # validate-only: format preserved
+    assert c.secondary_phone is None
+    # a present-but-garbage secondary phone is rejected too
+    with pytest.raises(ValidationError):
+        CustomerIn(full_name="Ali Valiyev", phone="998901234567", secondary_phone="nope")
+
+
+def test_guarantor_in_validates_phone() -> None:
+    assert GuarantorIn(full_name="Kafil Aka", phone="901234567").phone == "901234567"
+    with pytest.raises(ValidationError):
+        GuarantorIn(full_name="Kafil Aka", phone="12345")
+
+
+def test_patches_allow_missing_but_reject_garbage() -> None:
+    # an omitted phone is fine on a PATCH; a present garbage phone is not
+    assert CustomerPatch().phone is None
+    assert GuarantorPatch().phone is None
+    with pytest.raises(ValidationError):
+        CustomerPatch(phone="abc")
+    with pytest.raises(ValidationError):
+        GuarantorPatch(phone="+1 555 0100")

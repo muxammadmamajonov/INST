@@ -31,6 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import current_user
+from app.core.validators import UzPhone, UzPhoneOpt
 from app.db import _apply_rls_scope, get_db
 from app.models import (
     Broadcast,
@@ -220,8 +221,8 @@ async def tenant_overview(
 
 class CustomerIn(BaseModel):
     full_name:       str = Field(min_length=2, max_length=120)
-    phone:           str = Field(min_length=4, max_length=32)
-    secondary_phone: str | None = Field(default=None, max_length=32)
+    phone:           UzPhone = Field(min_length=4, max_length=32)
+    secondary_phone: UzPhoneOpt = Field(default=None, max_length=32)
     # Modern split fields — legacy `passport_id` still accepted for back-compat.
     passport_series: str | None = Field(default=None, max_length=8)
     passport_number: str | None = Field(default=None, max_length=16)
@@ -238,8 +239,8 @@ class CustomerIn(BaseModel):
 
 class CustomerPatch(BaseModel):
     full_name:       str | None = Field(default=None, min_length=2, max_length=120)
-    phone:           str | None = Field(default=None, min_length=4, max_length=32)
-    secondary_phone: str | None = None
+    phone:           UzPhoneOpt = Field(default=None, min_length=4, max_length=32)
+    secondary_phone: UzPhoneOpt = None
     passport_series: str | None = None
     passport_number: str | None = None
     passport_id:     str | None = None
@@ -690,7 +691,7 @@ async def erase_customer_data(
 
 class GuarantorIn(BaseModel):
     full_name:       str = Field(min_length=2, max_length=120)
-    phone:           str = Field(min_length=4, max_length=32)
+    phone:           UzPhone = Field(min_length=4, max_length=32)
     passport_series: str | None = Field(default=None, max_length=8)
     passport_number: str | None = Field(default=None, max_length=16)
     jshshir:         str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^\d{14}$")
@@ -702,7 +703,7 @@ class GuarantorIn(BaseModel):
 
 class GuarantorPatch(BaseModel):
     full_name:       str | None = Field(default=None, min_length=2, max_length=120)
-    phone:           str | None = Field(default=None, min_length=4, max_length=32)
+    phone:           UzPhoneOpt = Field(default=None, min_length=4, max_length=32)
     passport_series: str | None = None
     passport_number: str | None = None
     jshshir:         str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^\d{14}$")
