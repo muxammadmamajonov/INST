@@ -1,0 +1,27 @@
+# (#150) Dependabot — weekly dependency + security updates. Runs on GitHub's own
+# infrastructure independent of the Actions-workflow toggle, so security PRs/alerts
+# surface even while CI workflows are paused. Grouped + capped to keep PR noise low.
+version: 2
+updates:
+  - package-ecosystem: "pip"          # backend/pyproject.toml (uv)
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    groups:
+      backend-dependencies:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "npm"          # frontend/package.json (pnpm)
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+    groups:
+      frontend-dependencies:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "github-actions"   # .github/workflows/*.yml action pins
+    directory: "/"
+    schedule:
+      interval: "weekly"
