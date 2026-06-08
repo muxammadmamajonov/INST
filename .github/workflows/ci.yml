@@ -184,7 +184,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@v6
         with:
           # Pinned to the version used locally + that generated the lockfile.
           # (pnpm 11.x needs Node >= 22.13 — see the Node 22 setup below.)
@@ -240,7 +240,7 @@ jobs:
         run: uv run --with pip-audit pip-audit --ignore-vuln CVE-2026-34993 --ignore-vuln CVE-2026-47265
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@v6
         with:
           version: 11.5.1
 
