@@ -7,7 +7,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.models import Customer, Guarantor, KycBlob, Tenant
+from app.models import Customer, Guarantor, KycBlob, ReceiptBlob, Tenant
 from app.services import privacy
 
 
@@ -68,3 +68,24 @@ async def test_purge_guarantor_media_deletes_kyc(migrated_db, monkeypatch) -> No
 
         assert fake.deleted == ["kyc/g.webp"]
         assert (await s.execute(select(KycBlob).where(KycBlob.id == blob.id))).scalar_one_or_none() is None
+
+
+async def test_purge_tenant_media_deletes_all_objects(migrated_db, monkeypatch) -> None:
+    """(#172 c2) Deleting a tenant purges ALL its KYC + receipt object-store objects."""
+    fake = _FakeStore()
+    monkeypatch.setattr("app.services.receipt_storage.get_receipt_store", lambda: fake)
+    Session = async_sessionmaker(migrated_db, expire_on_commit=False)
+    async with Session() as s:
+        t = Tenant(slug="tpurgeco", name="T Purge Co")
+        s.add(t)
+        await s.flush()
+        s.add_all([
+            KycBlob(id=uuid4(), tenant_id=t.id, content_type="image/webp", object_key="kyc/a.webp"),
+            ReceiptBlob(id=uuid4(), tenant_id=t.id, content_type="image/webp", object_key="receipts/b.webp"),
+            KycBlob(id=uuid4(), tenant_id=t.id, content_type="image/webp", object_key=None),  # postgres-mode, no object
+        ])
+        await s.commit()
+
+        n = await privacy.purge_tenant_media(s, t.id)
+        assert n == 2                                                   # only the 2 with an object_key
+        assert sorted(fake.deleted) == ["kyc/a.webp", "receipts/b.webp"]

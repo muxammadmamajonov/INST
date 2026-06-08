@@ -280,3 +280,28 @@ async def purge_guarantor_media(db: AsyncSession, guarantor: Any) -> None:
         db, KycBlob,
         [_maybe_uuid(v) for v in (guarantor.photo_urls or [])], guarantor.tenant_id,
     )
+
+
+async def purge_tenant_media(db: AsyncSession, tenant_id: UUID) -> int:
+    """(#172) Delete ALL of a tenant's KYC + receipt OBJECTS from object storage before
+    the tenant (and its blob rows) are cascade-deleted. The FK cascade frees the DB rows
+    but would orphan the bucket objects forever. Returns the count deleted; a no-op when
+    no object store is configured (postgres-mode keeps the bytes in the DB)."""
+    from app.models import KycBlob, ReceiptBlob
+    from app.services.receipt_storage import get_receipt_store
+
+    store = get_receipt_store()
+    if store is None:
+        return 0
+    deleted = 0
+    for model in (KycBlob, ReceiptBlob):
+        keys = (await db.execute(
+            select(model.object_key).where(
+                model.tenant_id == tenant_id, model.object_key.is_not(None),
+            )
+        )).scalars().all()
+        for key in keys:
+            if key:
+                await store.delete(key)
+                deleted += 1
+    return deleted
