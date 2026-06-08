@@ -162,8 +162,10 @@ jobs:
       # lint-test, and every DB-backed test (tenant isolation, RLS, payment
       # integrity, KYC media, retention, privacy erasure, webapp auth) actually
       # runs instead of skipping — no hand-maintained file list to fall out of date.
-      - name: Integration tests (full suite against a real Postgres)
-        run: uv run pytest -q
+      # (#176) Coverage floor: gate app/ line coverage on the full-suite run so it
+      # can't silently regress (current ~51%; raise the bar as coverage improves).
+      - name: Integration tests (full suite, real Postgres) + coverage floor
+        run: uv run pytest --cov=app --cov-fail-under=50 -q
 
   # ---------------------------------------------------------------------------
   # Frontend — lint + type-check + unit tests + build. The frontend was entirely
