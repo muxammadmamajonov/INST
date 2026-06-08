@@ -420,7 +420,8 @@
     "discardMsg": "Kiritilgan ma'lumotlar saqlanmaydi. Yopilsinmi?",
     "discardTitle": "Saqlanmagan o'zgarishlar",
     "errDownTooHigh": "Boshlang'ich to'lov tovar narxidan kam bo'lishi kerak",
-    "imeiDupCross": "Bu IMEI boshqa do'kon(lar)da sotilgan"
+    "imeiDupCross": "Bu IMEI boshqa do'kon(lar)da sotilgan",
+    "imeiDupCrossLong": "Bu IMEI boshqa do'kon(lar)da sotilgan. Qurilma qayta sotilayotgan bo'lishi mumkin."
   },
   "tenantOverview": {
     "kpiDebt": "Qarzdorlik (jami)",
@@ -719,6 +720,8 @@
     },
     "failedLabel": "Yetmadi",
     "confirmTitle": "Xabarnomani yuborish?",
+    "confirmBodyAll": "Xabar barcha mijozlarga darhol yuboriladi. Buni ortga qaytarib bo'lmaydi.",
+    "confirmBodyActive": "Xabar faol mijozlarga darhol yuboriladi. Buni ortga qaytarib bo'lmaydi.",
     "badUrl": "Tugma havolasi http(s):// bilan boshlanishi kerak.",
     "deleteConfirm": "Bu xabarnomani o'chirasizmi?",
     "deleted": "Xabarnoma o'chirildi"
@@ -1494,6 +1497,87 @@
     "keep": "Davom ettirish"
   },
   "platform": {
+    "inviteAdmin": {
+      "title": "Admin qo'shish",
+      "subtitle": "Telegram ID orqali platforma rolini berish (super_admin yoki support)",
+      "adding": "Qo'shilmoqda…",
+      "add": "Qo'shish",
+      "telegramId": "Telegram ID",
+      "telegramIdHint": "Foydalanuvchining raqamli Telegram ID'si (masalan: 6780402470)",
+      "name": "Ism",
+      "nameHint": "Ixtiyoriy — agar foydalanuvchi mavjud bo'lmasa",
+      "role": "Rol",
+      "roleSuperAdmin": "Super admin",
+      "roleSupport": "Support"
+    },
+    "adminInviteLink": {
+      "title": "Havola orqali admin qo'shish",
+      "subtitle": "Bir martalik, rolga bog'langan taklif havolasi. Ochgan kishi Telegram orqali kiradi va tanlangan rolda qo'shiladi.",
+      "done": "Tayyor",
+      "generate": "Havola yaratish",
+      "role": "Rol",
+      "roleSuperAdmin": "Super admin",
+      "roleSupport": "Support",
+      "superAdminWarn": "Super admin to'liq huquqqa ega. Havolani faqat ishonchli odamga yuboring — u bir marta ishlaydi.",
+      "claimNote": "Havolani yuboring. Ochgan kishi Telegram'da formani to'ldiradi va <b>{{role}}</b> sifatida qo'shiladi.",
+      "tgLink": "Telegram havola",
+      "tgLinkHint": "Afzal — Mini-App'ni to'g'ridan-to'g'ri ochadi",
+      "open": "Ochish",
+      "webLink": "Veb havola",
+      "webLinkHint": "Telegram'dan tashqarida ham ochiladi",
+      "expires": "Amal qiladi:",
+      "copy": "Nusxa olish"
+    },
+    "createAd": {
+      "editTitle": "Kampaniyani tahrirlash",
+      "newTitle": "Yangi reklama kampaniyasi",
+      "subtitle": "Marketing chiqimini va kelgan lead/konversiyani kuzatish uchun",
+      "saving": "Saqlanmoqda…",
+      "create": "Yaratish",
+      "name": "Nomi",
+      "channel": "Kanal",
+      "status": "Status",
+      "budget": "Byudjet",
+      "spent": "Sarflangan",
+      "notes": "Izoh"
+    },
+    "createPromo": {
+      "editTitle": "Promo kodni tahrirlash",
+      "newTitle": "Yangi promo kod",
+      "subtitle": "Chegirma kodi — chiqim foiz yoki UZS miqdori",
+      "saving": "Saqlanmoqda…",
+      "create": "Yaratish",
+      "code": "Kod",
+      "kind": "Turi",
+      "percent": "Foiz (%)",
+      "fixed": "Aniq miqdor (UZS)",
+      "discountPercent": "Chegirma %",
+      "discountFixed": "Chegirma UZS",
+      "rangeError": "0–100 oralig'ida bo'lsin",
+      "maxUses": "Maksimal ishlatishlar",
+      "maxUsesHint": "Bo'sh = cheksiz",
+      "description": "Tavsif",
+      "activeLabel": "Faol (foydalanuvchilarga ko'rinadi)"
+    },
+    "createTenant": {
+      "newTitle": "Yangi tenant",
+      "newSubtitle": "Manual ravishda biznes qo'shish · status demo bo'lib boshlanadi",
+      "name": "Biznes nomi",
+      "plan": "Tarif",
+      "phone": "Telefon",
+      "billingEmail": "Billing e-pochta",
+      "optional": "Ixtiyoriy",
+      "create": "Yaratish",
+      "creating": "Yaratilmoqda…",
+      "createFailed": "Yaratib bo'lmadi",
+      "createdTitle": "Tenant yaratildi",
+      "createdSubtitle": "{{name}} · egasiga havolani yuboring",
+      "done": "Tayyor",
+      "businessCreated": "Biznes yaratildi (status: demo).",
+      "ownerLink": "Egasi uchun havola",
+      "ownerLinkHint": "Birinchi ochgan odam egasi bo'ladi · bir martalik",
+      "share": "Ulashish"
+    },
     "supportReadOnly": "Support rejimida — ko‘rish mumkin, o‘zgartirish faqat super-admin uchun."
   },
   "table": {

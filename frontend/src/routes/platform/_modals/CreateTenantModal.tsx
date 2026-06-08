@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CheckCircle2, Copy, Loader2, Share2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -12,6 +13,7 @@ import { usePlatformPlans } from '@/lib/queries';
 interface Props { open: boolean; onClose: () => void; onCreated?: (id: string) => void }
 
 export function CreateTenantModal({ open, onClose, onCreated }: Props) {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [plan, setPlan] = useState<string>('lite');
   const plans = usePlatformPlans();
@@ -56,21 +58,21 @@ export function CreateTenantModal({ open, onClose, onCreated }: Props) {
   // ── Success: show the owner invite link ───────────────────────────────────
   if (created) {
     return (
-      <Modal open={open} onClose={close} title="Tenant yaratildi"
-             subtitle={`${created.name} · egasiga havolani yuboring`}
-             footer={<Button variant="primary" onClick={close}>Tayyor</Button>}>
+      <Modal open={open} onClose={close} title={t('platform.createTenant.createdTitle')}
+             subtitle={t('platform.createTenant.createdSubtitle', { name: created.name })}
+             footer={<Button variant="primary" onClick={close}>{t('platform.createTenant.done')}</Button>}>
         <div className="space-y-4">
           <div className="flex items-center gap-2 rounded-xl border border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)] px-4 py-3 text-sm text-success">
-            <CheckCircle2 size={16} /> Biznes yaratildi (status: demo).
+            <CheckCircle2 size={16} /> {t('platform.createTenant.businessCreated')}
           </div>
-          <Field label="Egasi uchun havola" hint="Birinchi ochgan odam egasi bo'ladi · bir martalik">
+          <Field label={t('platform.createTenant.ownerLink')} hint={t('platform.createTenant.ownerLinkHint')}>
             <div className="flex gap-2">
               <input value={created.link} readOnly className={inputCls + ' font-mono text-[12px]'} />
               <button type="button" onClick={copy}
                       className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-cream hover:border-ink/30">
                 {copied ? <CheckCircle2 size={16} className="text-success" /> : <Copy size={16} />}
               </button>
-              <Button variant="primary" size="md" onClick={share}><Share2 size={14} /> Ulashish</Button>
+              <Button variant="primary" size="md" onClick={share}><Share2 size={14} /> {t('platform.createTenant.share')}</Button>
             </div>
           </Field>
         </div>
@@ -82,24 +84,24 @@ export function CreateTenantModal({ open, onClose, onCreated }: Props) {
     <Modal
       open={open}
       onClose={close}
-      title="Yangi tenant"
-      subtitle="Manual ravishda biznes qo'shish · status demo bo'lib boshlanadi"
+      title={t('platform.createTenant.newTitle')}
+      subtitle={t('platform.createTenant.newSubtitle')}
       footer={
         <>
-          <Button variant="ghost" onClick={close} type="button">Bekor qilish</Button>
+          <Button variant="ghost" onClick={close} type="button">{t('common.cancel')}</Button>
           <Button
             variant="primary"
             type="submit"
             form="create-tenant-form"
             disabled={m.isPending || name.length < 2}
           >
-            {m.isPending ? (<><Loader2 size={16} className="animate-spin" /> Yaratilmoqda…</>) : 'Yaratish'}
+            {m.isPending ? (<><Loader2 size={16} className="animate-spin" /> {t('platform.createTenant.creating')}</>) : t('platform.createTenant.create')}
           </Button>
         </>
       }
     >
       <form id="create-tenant-form" onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="Biznes nomi" required>
+        <Field label={t('platform.createTenant.name')} required>
           <input
             required minLength={2} maxLength={120}
             value={name} onChange={(e) => setName(e.target.value)}
@@ -107,21 +109,21 @@ export function CreateTenantModal({ open, onClose, onCreated }: Props) {
           />
         </Field>
 
-        <Field label="Tarif" required>
+        <Field label={t('platform.createTenant.plan')} required>
           <Select value={plan} onChange={setPlan} options={planOptions} />
         </Field>
 
-        <Field label="Telefon" hint="Ixtiyoriy">
+        <Field label={t('platform.createTenant.phone')} hint={t('platform.createTenant.optional')}>
           <PhoneInput value={phone} onChange={setPhone} />
         </Field>
 
-        <Field label="Billing e-pochta" hint="Ixtiyoriy">
+        <Field label={t('platform.createTenant.billingEmail')} hint={t('platform.createTenant.optional')}>
           <EmailInput value={email} onChange={setEmail} placeholder="billing@gmail.com" />
         </Field>
 
         {m.isError && (
           <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
-            Yaratib bo'lmadi · {(m.error as Error)?.message}
+            {t('platform.createTenant.createFailed')} · {(m.error as Error)?.message}
           </div>
         )}
       </form>
