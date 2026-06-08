@@ -2,9 +2,9 @@
 
 > **Source of truth.** Yangi chat boshlanganda shu faylni o'qib, keyingi `Round`'dan davom etiladi. Round'lar **ketma-ket** bajariladi (parallel emas), chunki har biri keyingisi uchun poydevor.
 
-**Last updated:** 2026-06-06
-**Current state:** Round 18–28 prod'da (Cloudflare Pages + Fly). 2026-06 stabilization re-audit yakunlandi → 68 issue (`docs/AUDIT-2026-06.md`, ~73/100, milestone "Stabilization Re-Audit (2026-06)").
-**Next up:** Audit P0/P1 fixlari → keyin **Muddato OS** platforma kengayishi (M3–M8, pastdagi bo'lim).
+**Last updated:** 2026-06-08
+**Current state:** Round 18–28 + 2026-06 stabilization audit prod'da (Cloudflare Pages + Fly). 68-issue audit'ning katta qismi yopildi — R1–R7 hardening + #196 referral deploy qilindi (2026-06-08). 372 backend + 40 frontend test yashil; qolgan 7 issue user-action (legal/infra/provisioning/Actions).
+**Next up:** qolgan audit items (user-action) → keyin **Muddato OS** platforma kengayishi (#181–#189, M3–M8, pastdagi bo'lim).
 
 ---
 
@@ -39,7 +39,7 @@
 - **Wave C:** #186 CRM Lite + #187 advanced analytics.
 - **Keyin:** #188 Mobile (Phase 4) · #189 white-label / premium.
 
-> ⚠️ **Sequencing:** stabilization audit P0/P1 (private KYC media, subscription-top-up money-race, RLS'ni prod'da yoqish) yangi-vertical ishidan **oldin** yopilsin — `docs/AUDIT-2026-06.md`.
+> ✅ **Sequencing:** stabilization audit P0/P1 asosan yopildi + deploy qilindi — private KYC media (#172), subscription-top-up / invite money-race (#180, #135). (RLS prod holatini bir tekshiring.) Muddato OS vertical ishiga o'tish mumkin — `docs/AUDIT-2026-06.md`.
 
 ---
 
@@ -104,35 +104,35 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 18 — Avtomatlashtirish poydevori 🟢
-**Status:** planned
+### Round 18 — Avtomatlashtirish poydevori ✅
+**Status:** done — prod ✅
 **Why first:** Click/Payme webhook'i ham, Mini-App'dagi countdown ham, reminder ham — bularning hammasi background job infra'ga muhtoj.
 
 **Backend:**
-- [ ] APScheduler yoki Celery beat (Redis backend bilan) ulanish
-- [ ] `app/services/scheduler.py` — central job registry
-- [ ] Job: `mark_overdue_installments` (har 03:00 Asia/Tashkent)
+- [x] APScheduler yoki Celery beat (Redis backend bilan) ulanish
+- [x] `app/services/scheduler.py` — central job registry
+- [x] Job: `mark_overdue_installments` (har 03:00 Asia/Tashkent)
   - aktiv installment, `next_due_date < today`, `paid_amount < principal` → `status = overdue`
   - audit log entry
-- [ ] Job: `apply_late_fees` (har 03:15)
+- [x] Job: `apply_late_fees` (har 03:15)
   - overdue installment'larga `late_fee_pct_per_day * days_overdue * remaining_principal` qo'shish
   - `payments` jadvalida `method=late_fee`, `status=approved` row
-- [ ] Job: `send_reminders` (har 09:00)
+- [x] Job: `send_reminders` (har 09:00)
   - `reminder_offsets_days = [3, 1, 0]` asosida har installment uchun keyingi due'ni tekshirish
   - Holiday calendar check (skip qilish)
   - Template render → Telegram notification (`services/notifications.py` mavjud)
   - `notification_prefs` per-customer hurmat qilish
-- [ ] `holidays` jadval (UZ rasmiy bayramlar: Mustaqillik, Konstitutsiya, Ramazon, Qurbon Hayit, Nowruz)
+- [x] `holidays` jadval (UZ rasmiy bayramlar: Mustaqillik, Konstitutsiya, Ramazon, Qurbon Hayit, Nowruz)
   - seed migration
-- [ ] `reminder_templates` JSON default seed (UZ + RU)
+- [x] `reminder_templates` JSON default seed (UZ + RU)
   - `before_due_3d`, `before_due_1d`, `due_today`, `overdue`, `owner_overdue_alert`
 
 **Frontend:**
-- [ ] Tenant Settings → Reminders tab'da:
+- [x] Tenant Settings → Reminders tab'da:
   - Template editor (variables hint chip'lari: `{customer_name}`, `{amount}`, `{due_date}`, `{contract_number}`)
   - "Test send to my Telegram" tugmasi
   - Holiday list (read-only)
-- [ ] Audit page'da cron execution log
+- [x] Audit page'da cron execution log
 
 **Tests:** unit (overdue logic), integration (full cron run on fixture data)
 
@@ -140,59 +140,59 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 19 — Shartnoma PDF + Receipt 🟢
+### Round 19 — Shartnoma PDF + Receipt ✅
 **Why next:** Real do'konda shartnoma'siz sotuv yo'q. Round 21 (Mini-App)'da ham PDF download tugmasi kerak.
 
 **Backend:**
-- [ ] WeasyPrint ulanish (`uv add weasyprint` + system deps)
-- [ ] `app/services/pdf.py` — render service
-- [ ] `templates/contracts/default_uz.html` — UZ huquqiy formatda
+- [x] WeasyPrint ulanish (`uv add weasyprint` + system deps)
+- [x] `app/services/pdf.py` — render service
+- [x] `templates/contracts/default_uz.html` — UZ huquqiy formatda
   - Header: tenant logo + rekvizit (Settings'dan)
   - Mijoz ma'lumotlari + JSHSHIR + passport
   - Bo'lib to'lash sharti (jami summa, boshlang'ich, oylik, muddat)
   - Schedule jadvali (har oy due_date + amount)
   - Imzo blogi (mijoz + sotuvchi + kafil[lar])
   - Yuridik matn (yurist tasdiqlashi kerak)
-- [ ] `templates/receipts/default.html` — chek (80mm thermal + A4 ikkala variant)
-- [ ] `GET /tenant/installments/{id}/contract.pdf` (auth: tenant member yoki customer)
-- [ ] `GET /tenant/payments/{id}/receipt.pdf`
-- [ ] Custom template upload (Pro+):
+- [x] `templates/receipts/default.html` — chek (80mm thermal + A4 ikkala variant)
+- [x] `GET /tenant/installments/{id}/contract.pdf` (auth: tenant member yoki customer)
+- [x] `GET /tenant/payments/{id}/receipt.pdf`
+- [x] Custom template upload (Pro+):
   - `tenant_settings.contract_template_html` field qo'shish (migration)
   - Placeholder whitelist + validator (`{{customer_name}}`, etc.)
   - Preview endpoint
-- [ ] Signed URL TTL (1 soat) — Supabase Storage'ga upload qilib link berish (optional, hozircha streaming response)
+- [x] Signed URL TTL (1 soat) — Supabase Storage'ga upload qilib link berish (optional, hozircha streaming response)
 
 **Frontend:**
-- [ ] Installment detail page'da "📄 Shartnoma PDF" + "🖨 Print" tugmalar
-- [ ] Payment row'da "🧾 Chek" tugma
-- [ ] Tenant Settings → "Shartnoma" yangi tab (Pro+ uchun: HTML editor + preview)
+- [x] Installment detail page'da "📄 Shartnoma PDF" + "🖨 Print" tugmalar
+- [x] Payment row'da "🧾 Chek" tugma
+- [x] Tenant Settings → "Shartnoma" yangi tab (Pro+ uchun: HTML editor + preview)
 
 **Acceptance:** Lite plan tenant default template'da PDF chiqaradi; Pro plan tenant o'z HTML'ini yuklab, PDF'da unisi ko'rinadi.
 
 ---
 
-### Round 20 — Click + Payme real implementation 🟢
+### Round 20 — Click + Payme real implementation ✅
 **Status:** stub bor (`app/api/webhooks/click.py`, `payme.py`)
 
 **Backend:**
-- [ ] **Click**:
+- [x] **Click**:
   - Sign verification (`md5(click_trans_id + service_id + secret_key + ...)`)
   - Stage 1 (`prepare`): tenant lookup by `service_id`, candidate Payment yaratish (status=`pending`, external_ref=`click_trans_id`)
   - Stage 2 (`complete`): existing Payment'ni approve, installment update, idempotent
   - Error codes (-1 sign, -2 amount, -5 trans not found)
-- [ ] **Payme** (JSON-RPC):
+- [x] **Payme** (JSON-RPC):
   - `CheckPerformTransaction` — installment + amount validate
   - `CreateTransaction` — pending Payment yaratish
   - `PerformTransaction` — approve
   - `CancelTransaction` — refund flow
   - `CheckTransaction`, `GetStatement` — read-only
   - Auth: Basic (Paycom:secret_key)
-- [ ] Idempotency: `external_ref` unique per provider
-- [ ] Retry queue (Redis) — agar approval'da installment update fail bo'lsa
-- [ ] Sandbox mode flag per tenant (test_mode)
+- [x] Idempotency: `external_ref` unique per provider
+- [x] Retry queue (Redis) — agar approval'da installment update fail bo'lsa
+- [x] Sandbox mode flag per tenant (test_mode)
 
 **Frontend:**
-- [ ] Tenant Settings → Payments tab'ga:
+- [x] Tenant Settings → Payments tab'ga:
   - "Sandbox / Production" toggle
   - "Webhook URL'larini ko'rsatish" (copy tugma) — Click/Payme dashboard'ga yopishtirish uchun
   - "Test webhook" tugma (mock POST)
@@ -202,59 +202,59 @@ Round 1-17.3 audit'idan kelib chiqqan "done deb belgilangan, ammo chala" ishlar 
 
 ---
 
-### Round 21 — Mijoz Mini-App (asosiy fokus) 🟢🟢
+### Round 21 — Mijoz Mini-App (asosiy fokus) ✅✅
 **Bu roadmap'ning markaziy round'i.** 4 sub-round'ga bo'lib bajariladi, har biri alohida deploy.
 
 #### 21.1 — Customer Home + My Installments
 **Backend:**
-- [ ] `GET /me/installments` — Telegram initData auth, customer'ning aktiv installment'lari
-- [ ] `GET /me/installments/{id}` — detail + schedule + payment history
-- [ ] `GET /me/summary` — total qarz, bu oy due, overdue count
+- [x] `GET /me/installments` — Telegram initData auth, customer'ning aktiv installment'lari
+- [x] `GET /me/installments/{id}` — detail + schedule + payment history
+- [x] `GET /me/summary` — total qarz, bu oy due, overdue count
 
 **Frontend:**
-- [ ] `/me` route — Customer Mini-App home
-- [ ] Installment kartochka: customer-friendly (no jargon): "Sizning telefoningiz", "Keyingi to'lov: 3 kundan keyin · 850,000 so'm"
-- [ ] Total qarz summary widget
-- [ ] Empty state (yangi mijoz)
-- [ ] i18n UZ + RU + (preview UZ kiril?)
+- [x] `/me` route — Customer Mini-App home
+- [x] Installment kartochka: customer-friendly (no jargon): "Sizning telefoningiz", "Keyingi to'lov: 3 kundan keyin · 850,000 so'm"
+- [x] Total qarz summary widget
+- [x] Empty state (yangi mijoz)
+- [x] i18n UZ + RU + (preview UZ kiril?)
 
 #### 21.2 — Hozir to'lash flow
 **Backend:**
-- [ ] `POST /me/payments/initiate` — body: `{installment_id, amount, method}`
+- [x] `POST /me/payments/initiate` — body: `{installment_id, amount, method}`
   - `click`/`payme`: deep-link URL qaytaradi + pending payment yaratadi
   - `humo`/`uzcard`: tenant'ning provider'iga qarab (Atmos/Apelsin/Click-pass QR)
   - `cash`: chek foto yuborish flow (21.3)
-- [ ] `GET /me/payments/{id}/status` — polling endpoint (transaction holatini bilish)
+- [x] `GET /me/payments/{id}/status` — polling endpoint (transaction holatini bilish)
 
 **Frontend:**
-- [ ] Installment detail → "💳 To'lash" CTA
-- [ ] Method selector sahifa (Click logo / Payme logo / Humo / Uzcard / Naqd)
-- [ ] Deep-link redirect (Telegram'ga qaytib kelganda status check)
-- [ ] Success/failure screen + "Chek olish" tugma
+- [x] Installment detail → "💳 To'lash" CTA
+- [x] Method selector sahifa (Click logo / Payme logo / Humo / Uzcard / Naqd)
+- [x] Deep-link redirect (Telegram'ga qaytib kelganda status check)
+- [x] Success/failure screen + "Chek olish" tugma
 
 #### 21.3 — Chek foto yuborish (offline naqd uchun)
 **Backend:**
-- [ ] `POST /me/payments/upload-receipt` — Supabase Storage signed upload
-- [ ] Payment row `pending`, `receipt_image_url` set
-- [ ] Tenant owner'ga real-time Telegram: "Yangi chek tasdiqlash: <amount> dan <customer_name>" + WebApp tugma (approve sahifaga)
-- [ ] Tenant approve → mavjud `/tenant/payments/{id}/approve` ishlatiladi → mijozga "Chek tasdiqlandi" notification
+- [x] `POST /me/payments/upload-receipt` — Supabase Storage signed upload
+- [x] Payment row `pending`, `receipt_image_url` set
+- [x] Tenant owner'ga real-time Telegram: "Yangi chek tasdiqlash: <amount> dan <customer_name>" + WebApp tugma (approve sahifaga)
+- [x] Tenant approve → mavjud `/tenant/payments/{id}/approve` ishlatiladi → mijozga "Chek tasdiqlandi" notification
 
 **Frontend:**
-- [ ] Method selector'da "💵 Naqd" → photo upload sahifa (Telegram Camera API: `tg.showPopup` / file input)
-- [ ] Upload progress + retry
-- [ ] "Tasdiqlanmoqda…" status (polling)
+- [x] Method selector'da "💵 Naqd" → photo upload sahifa (Telegram Camera API: `tg.showPopup` / file input)
+- [x] Upload progress + retry
+- [x] "Tasdiqlanmoqda…" status (polling)
 
 #### 21.4 — Early payoff + PDF download
 **Backend:**
-- [ ] `GET /me/installments/{id}/payoff-quote` — qoldiq principal (tenant agar early_payoff_discount sozlagan bo'lsa, applied)
-- [ ] `POST /me/installments/{id}/payoff` — early payoff payment initiate
-- [ ] `GET /me/installments/{id}/contract.pdf` — Round 19'dan customer access
+- [x] `GET /me/installments/{id}/payoff-quote` — qoldiq principal (tenant agar early_payoff_discount sozlagan bo'lsa, applied)
+- [x] `POST /me/installments/{id}/payoff` — early payoff payment initiate
+- [x] `GET /me/installments/{id}/contract.pdf` — Round 19'dan customer access
 
 **Frontend:**
-- [ ] Installment detail'da "🎯 Hozir hammasini yopish" sahifa
-- [ ] Qancha tejaysiz hisob (agar discount bor bo'lsa)
-- [ ] "Shartnoma PDF" yuklab olish
-- [ ] Notification preferences (per installment: Telegram/SMS toggle)
+- [x] Installment detail'da "🎯 Hozir hammasini yopish" sahifa
+- [x] Qancha tejaysiz hisob (agar discount bor bo'lsa)
+- [x] "Shartnoma PDF" yuklab olish
+- [x] Notification preferences (per installment: Telegram/SMS toggle)
 
 **Acceptance:** Telefon do'koni mijozi Mini-App'da o'z qarzini ko'radi, Click orqali to'laydi, chek download qiladi — sotuvchini bezovta qilmasdan.
 
