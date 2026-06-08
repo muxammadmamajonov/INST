@@ -465,14 +465,21 @@ async def apply_late_fees_job() -> dict[str, Any]:
         )).scalars().all()
         if not installments:
             break
+        # (#142) Batch-load tenant default late-fee rates for this page instead of a
+        # per-installment SELECT — was an N+1 across the overdue set.
+        _rate_ids = {inst.tenant_id for inst in installments}
+        _default_rate = {
+            tid: rate
+            for tid, rate in (await db.execute(
+                select(TenantSettings.tenant_id, TenantSettings.default_late_fee_pct_per_day)
+                .where(TenantSettings.tenant_id.in_(_rate_ids))
+            )).all()
+        }
         for inst in installments:
             # Effective rate: per-installment override OR tenant default.
             rate = inst.late_fee_pct_per_day
             if rate is None:
-                s = (await db.execute(
-                    select(TenantSettings).where(TenantSettings.tenant_id == inst.tenant_id)
-                )).scalar_one_or_none()
-                rate = s.default_late_fee_pct_per_day if s else Decimal("0")
+                rate = _default_rate.get(inst.tenant_id) or Decimal("0")
             if rate is None or rate <= 0:
                 skipped_zero += 1
                 continue
