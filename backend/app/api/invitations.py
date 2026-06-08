@@ -332,8 +332,11 @@ async def claim_invitation(
     an injection surface."""
     from app.core.telegram_auth import verify_init_data
 
+    # (#180) Lock the token row so two concurrent claims serialize: the second
+    # blocks until the first commits used_at, then sees it and is rejected. Without
+    # the lock both read used_at=None and both materialize a Customer/TenantUser.
     inv = (await db.execute(
-        select(Invitation).where(Invitation.token == token)
+        select(Invitation).where(Invitation.token == token).with_for_update()
     )).scalar_one_or_none()
     if inv is None or inv.used_at:
         raise HTTPException(status.HTTP_410_GONE, "invitation_invalid_or_used")
