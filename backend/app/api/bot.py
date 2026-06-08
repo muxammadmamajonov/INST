@@ -139,7 +139,7 @@ async def telegram_webhook(
     secret: str | None = Header(default=None, alias=SECRET_HEADER),
 ):
     """Receives Telegram updates for @MuddatoBot. Configure with /api/bot/set-webhook."""
-    if secret != _shared_secret():
+    if secret is None or not hmac.compare_digest(secret.encode(), _shared_secret().encode()):  # (#132) constant-time
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad_secret")
     payload = await request.json()
     update = Update.model_validate(payload)
@@ -233,7 +233,7 @@ async def tenant_telegram_webhook(
     no extra storage is required. Anyone hitting this URL without the
     right secret gets 401.
     """
-    if secret != _tenant_secret(tenant_id):
+    if secret is None or not hmac.compare_digest(secret.encode(), _tenant_secret(tenant_id).encode()):  # (#132) constant-time
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad_secret")
 
     bot = await _get_tenant_bot(db, tenant_id)
