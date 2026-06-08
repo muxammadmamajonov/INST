@@ -420,7 +420,8 @@
     "discardMsg": "Kiritilgan ma'lumotlar saqlanmaydi. Yopilsinmi?",
     "discardTitle": "Saqlanmagan o'zgarishlar",
     "errDownTooHigh": "Boshlang'ich to'lov tovar narxidan kam bo'lishi kerak",
-    "imeiDupCross": "Bu IMEI boshqa do'kon(lar)da sotilgan"
+    "imeiDupCross": "Bu IMEI boshqa do'kon(lar)da sotilgan",
+    "imeiDupCrossLong": "Bu IMEI boshqa do'kon(lar)da sotilgan. Qurilma qayta sotilayotgan bo'lishi mumkin."
   },
   "tenantOverview": {
     "kpiDebt": "Qarzdorlik (jami)",
@@ -719,6 +720,8 @@
     },
     "failedLabel": "Yetmadi",
     "confirmTitle": "Xabarnomani yuborish?",
+    "confirmBodyAll": "Xabar barcha mijozlarga darhol yuboriladi. Buni ortga qaytarib bo'lmaydi.",
+    "confirmBodyActive": "Xabar faol mijozlarga darhol yuboriladi. Buni ortga qaytarib bo'lmaydi.",
     "badUrl": "Tugma havolasi http(s):// bilan boshlanishi kerak.",
     "deleteConfirm": "Bu xabarnomani o'chirasizmi?",
     "deleted": "Xabarnoma o'chirildi"

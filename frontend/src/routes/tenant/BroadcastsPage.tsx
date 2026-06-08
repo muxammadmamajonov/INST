@@ -148,11 +148,9 @@ function ComposeModal({ open, onClose }: { open: boolean; onClose: () => void })
     // Irreversible mass-send — confirm first.
     const ok = await confirmDialog({
       title: t('broadcasts.confirmTitle', { defaultValue: 'Xabarnomani yuborish?' }),
-      message: t('broadcasts.confirmBody', {
-        defaultValue: target === 'all'
-          ? 'Xabar barcha mijozlarga darhol yuboriladi. Buni ortga qaytarib bo\'lmaydi.'
-          : 'Xabar faol mijozlarga darhol yuboriladi. Buni ortga qaytarib bo\'lmaydi.',
-      }),
+      message: target === 'all'
+        ? t('broadcasts.confirmBodyAll')
+        : t('broadcasts.confirmBodyActive'),
       confirmLabel: t('broadcasts.send', { defaultValue: 'Yuborish' }),
     });
     if (!ok) return;
