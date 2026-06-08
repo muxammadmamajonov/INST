@@ -1091,6 +1091,11 @@ export interface PlatformBroadcastRow {
   id: string;
   title: string;
   body_uz: string;
+  body_ru?: string | null;
+  media_url?: string | null;
+  button_label?: string | null;
+  button_url?: string | null;
+  segment?: string;
   status: string;
   sent_count: number;
   failed_count: number;
@@ -1102,6 +1107,43 @@ export function usePlatformBroadcasts() {
   return useQuery({
     queryKey: ['platform', 'broadcasts'],
     queryFn: async () => (await api.get<{ items: PlatformBroadcastRow[]; total: number }>('/platform/broadcasts')).data,
+  });
+}
+
+export interface SegmentRow { key: string; label_uz: string; label_ru: string; count: number }
+
+/** Recipient counts per user segment — powers the broadcast reach preview. */
+export function usePlatformSegments() {
+  return useQuery({
+    queryKey: ['platform', 'segments'],
+    queryFn: async () => (await api.get<{ segments: SegmentRow[] }>('/platform/users/segments')).data.segments,
+  });
+}
+
+export interface PlatformUserRow {
+  id: string;
+  telegram_id: number | null;
+  telegram_username: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  phone: string | null;
+  locale: string | null;
+  platform_role: string | null;
+  is_client: boolean;
+  memberships: { tenant: string; role: string; status: string }[];
+  created_at: string | null;
+  last_seen_at: string | null;
+}
+
+/** All Muddato users (Telegram recipients), filterable by segment + search. */
+export function usePlatformUsers(params: { segment: string; q: string; limit: number; offset: number }) {
+  return useQuery({
+    queryKey: ['platform', 'users', params],
+    queryFn: async () => (await api.get<{ items: PlatformUserRow[]; total: number; limit: number; offset: number }>(
+      '/platform/users',
+      { params: { segment: params.segment, q: params.q || undefined, limit: params.limit, offset: params.offset } },
+    )).data,
+    placeholderData: (prev) => prev,
   });
 }
 

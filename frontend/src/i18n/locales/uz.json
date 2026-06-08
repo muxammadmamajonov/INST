@@ -554,6 +554,7 @@
   "nav": {
     "overview": "Bosh sahifa",
     "tenants": "Tenantlar",
+    "users": "Foydalanuvchilar",
     "customers": "Mijozlar",
     "products": "Mahsulotlar",
     "installments": "Bo'lib to'lashlar",
@@ -1467,14 +1468,30 @@
   "platformBroadcasts": {
     "sent": "Eʼlon yuborildi",
     "composeTitle": "Yangi eʼlon",
+    "audience": "Auditoriya",
     "titleLabel": "Sarlavha",
-    "bodyLabel": "Matn",
+    "bodyLabel": "Matn (UZ)",
     "bodyPlaceholder": "Eʼlon matni…",
+    "bodyRuLabel": "Matn (RU) — ixtiyoriy",
+    "bodyRuHint": "RU foydalanuvchilarga shu matn yuboriladi",
+    "media": "Rasm havolasi (ixtiyoriy)",
+    "btnLabel": "Tugma matni",
+    "btnLabelPh": "Batafsil",
+    "btnUrl": "Tugma havolasi",
+    "reach": "~{{count}} oluvchi",
+    "confirm": "Xabar {{count}} foydalanuvchiga yuborilsinmi?",
     "send": "Yuborish",
-    "subtitle": "Barcha faol doʻkon egalariga eʼlon",
-    "hint": "Xabar barcha faol doʻkon egalarining Telegramiga yuboriladi.",
+    "subtitle": "Tanlangan auditoriyaga eʼlon",
+    "hint": "Xabar tanlangan segmentdagi foydalanuvchilarga yuboriladi.",
     "recent": "Soʻnggi eʼlonlar",
     "empty": "Hali eʼlon yoʻq"
+  },
+  "platformUsers": {
+    "subtitle": "Barcha Muddato foydalanuvchilari",
+    "search": "Ism, telefon yoki username…",
+    "count": "foydalanuvchi",
+    "client": "Mijoz",
+    "empty": "Topilmadi"
   },
   "audit": {
     "category": "kategoriya",

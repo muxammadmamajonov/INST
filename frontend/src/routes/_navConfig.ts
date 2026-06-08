@@ -15,6 +15,7 @@ type Item = { key: string; label: string; icon: LucideIcon; slug: string; locked
 const PLATFORM: Item[] = [
   { key: 'overview',  label: 'nav.overview',  icon: LayoutGrid,    slug: 'overview',  section: 'nav.secOperate' },
   { key: 'tenants',   label: 'nav.tenants',   icon: Building2,     slug: 'tenants',   section: 'nav.secOperate' },
+  { key: 'users',     label: 'nav.users',     icon: Users,         slug: 'users',     section: 'nav.secOperate' },
   { key: 'payments',  label: 'nav.payments',  icon: Wallet,        slug: 'payments',  section: 'nav.secOperate' },
   { key: 'broadcasts', label: 'nav.broadcasts', icon: Send,        slug: 'broadcasts', section: 'nav.secGrow'   },
   { key: 'ads',       label: 'nav.ads',       icon: Megaphone,     slug: 'ads',       section: 'nav.secGrow'    },

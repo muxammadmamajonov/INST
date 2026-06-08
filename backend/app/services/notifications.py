@@ -33,6 +33,13 @@ from app.models import Notification, TenantSettings, User
 
 log = logging.getLogger("muddato.notifications")
 
+# Telegram's documented bulk ceiling is ~30 messages/second to *different* users.
+# The old 0.03s gap = ~33/s actually EXCEEDED it (intermittent 429s / ban risk on
+# a large send). Pace at 20/s — comfortably under the ceiling with headroom for
+# the per-send round-trip + flood-control jitter; correctness over raw speed for
+# a money-platform bot. send_to_telegram still honours a per-message RetryAfter.
+BROADCAST_MIN_INTERVAL = 0.05  # seconds between successful sends (~20 msg/s)
+
 # Reuse a single Bot instance for all notification calls — the aiogram
 # default is to use one HTTP session per bot, which is fine for our QPS.
 _bot: Bot | None = None
@@ -308,8 +315,7 @@ async def deliver_broadcast_bg(*, broadcast_id: UUID, tenant_id: UUID) -> None:
                 ))
                 if ok:
                     sent += 1
-                    # Telegram caps bulk sends at ~30 msg/s; a small gap stays under it.
-                    await asyncio.sleep(0.03)
+                    await asyncio.sleep(BROADCAST_MIN_INTERVAL)  # stay under Telegram's bulk cap
                 else:
                     failed += 1
 
@@ -323,16 +329,20 @@ async def deliver_broadcast_bg(*, broadcast_id: UUID, tenant_id: UUID) -> None:
 
 
 async def deliver_platform_broadcast_bg(*, broadcast_id: UUID) -> None:
-    """(#203) Deliver a platform-wide (Muddato HQ) broadcast to every active
-    tenant owner. Recipients are owners across ALL tenants (deduped by chat), not
-    one tenant's customers — so this is a sibling of deliver_broadcast_bg with a
-    different recipient query. Best-effort, off the request path.
+    """Deliver a platform-wide (Muddato HQ) broadcast to a chosen user SEGMENT.
+
+    The segment (clients / demo-shop owners / lapsed trials / …) is stored on
+    ``broadcast.target_filter["segment"]``; recipients are resolved by
+    ``user_segments`` and deduped by Telegram chat. Each recipient gets the body
+    in their own locale (``body_ru`` for ru users when present, else ``body_uz``).
+    Best-effort, off the request path. Defaults to "owners" for legacy rows.
     """
     from datetime import UTC, datetime
 
     from app.db import SessionLocal
-    from app.models import Broadcast, BroadcastRecipient, TenantUser, User
-    from app.models.enums import BroadcastStatus, TenantRole
+    from app.models import Broadcast, BroadcastRecipient
+    from app.models.enums import BroadcastStatus
+    from app.services.user_segments import VALID_SEGMENTS, recipients_with_locale
 
     try:
         async with SessionLocal() as db:
@@ -341,25 +351,20 @@ async def deliver_platform_broadcast_bg(*, broadcast_id: UUID) -> None:
             )).scalar_one_or_none()
             if b is None:
                 return
-            rows = (await db.execute(
-                select(User.telegram_id)
-                .join(TenantUser, TenantUser.user_id == User.id)
-                .where(
-                    TenantUser.role == TenantRole.owner,
-                    TenantUser.is_active.is_(True),
-                    User.telegram_id.is_not(None),
-                )
-            )).all()
-            # One message per chat even if an owner runs several tenants.
-            chats = list({r[0] for r in rows if r[0]})
+            tf = b.target_filter if isinstance(b.target_filter, dict) else {}
+            segment = tf.get("segment") or "owners"
+            if segment not in VALID_SEGMENTS:
+                segment = "owners"
+            recipients = await recipients_with_locale(db, segment)
 
             button = (
                 (b.button_label, b.button_url)
                 if b.button_label and b.button_url else None
             )
-            text = f"<b>{b.title}</b>\n\n{b.body_uz}"
             sent = failed = 0
-            for tg in chats:
+            for tg, locale in recipients:
+                body = b.body_ru if (locale == "ru" and b.body_ru) else b.body_uz
+                text = f"<b>{b.title}</b>\n\n{body}"
                 ok = await send_to_telegram(tg, text, photo_url=b.media_url, button=button)
                 db.add(BroadcastRecipient(
                     broadcast_id=b.id, customer_id=None, telegram_id=tg,
@@ -369,7 +374,7 @@ async def deliver_platform_broadcast_bg(*, broadcast_id: UUID) -> None:
                 ))
                 if ok:
                     sent += 1
-                    await asyncio.sleep(0.03)  # stay under Telegram's ~30 msg/s cap
+                    await asyncio.sleep(BROADCAST_MIN_INTERVAL)  # under Telegram's bulk cap
                 else:
                     failed += 1
 
