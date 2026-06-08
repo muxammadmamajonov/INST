@@ -423,6 +423,18 @@ async def auth_debug(
     }
 
 
+@router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+async def logout_all(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """(#123) Revoke every outstanding session token for the caller, including this
+    one — bumps the user's revocation epoch so all tokens with an earlier ``iat`` are
+    rejected. The client must re-authenticate."""
+    user.tokens_valid_from = datetime.now(UTC)
+    await db.commit()
+
+
 @router.get("/me", response_model=MeResponse, response_model_by_alias=True)
 async def me(
     user: Annotated[User, Depends(current_user)],

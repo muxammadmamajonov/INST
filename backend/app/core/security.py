@@ -85,4 +85,13 @@ async def current_user(
     if not user.is_active:
         log.warning("auth.401 user_inactive user_id=%s", user_id)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "user_inactive")
+    # (#123) Reject any token issued before the user's revocation epoch — this is
+    # how "log out everywhere" / a leaked-token reset invalidates outstanding tokens
+    # before their 14-day expiry.
+    tvf = user.tokens_valid_from
+    if tvf is not None:
+        iat = payload.get("iat")
+        if not isinstance(iat, int) or iat < int(tvf.timestamp()):
+            log.warning("auth.401 token_revoked user_id=%s", user_id)
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "token_revoked")
     return user

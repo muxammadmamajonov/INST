@@ -59,6 +59,10 @@ class User(Base, TimestampMixin):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # (#123) Session-revocation epoch. A session token whose ``iat`` predates this
+    # is rejected, so "log out everywhere" / a leaked-token reset invalidates every
+    # outstanding token at once — no per-token tracking. NULL = never revoked.
+    tokens_valid_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     memberships: Mapped[list[TenantUser]] = relationship(
         back_populates="user",
