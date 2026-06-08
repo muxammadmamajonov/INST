@@ -191,7 +191,7 @@ jobs:
           version: 11.5.1
 
       - name: Set up Node 22 (pnpm cache)
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v6
         with:
           # pnpm 11.x needs Node >= 22.13 (11.x bundles 22+ builtins; Node 20
           # fails with ERR_UNKNOWN_BUILTIN_MODULE). 22 is the current LTS.
@@ -245,7 +245,7 @@ jobs:
           version: 11.5.1
 
       - name: Set up Node 22
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
