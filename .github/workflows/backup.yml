@@ -1,0 +1,55 @@
+name: Off-site DB backup
+
+# (#178) Daily logical backup to off-Supabase object storage, so the documented
+# ≤24h off-site RPO (docs/RUNBOOK.md §1) is an automated, version-controlled job
+# rather than a manual chore. Wraps backend/scripts/backup_db.sh (pg_dump → S3).
+#
+# REQUIRED repo secrets (Settings → Secrets and variables → Actions):
+#   DATABASE_URL_SYNC       libpq/psycopg URL of the prod DB
+#   BACKUP_S3_BUCKET        destination, e.g. s3://muddato-backups/db
+#   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY   object-store credentials
+# OPTIONAL:
+#   BACKUP_S3_ENDPOINT      custom endpoint (Cloudflare R2 / Backblaze B2 / …)
+#
+# Until those secrets are set (and Actions is enabled) the job no-ops safely:
+# backup_db.sh exits 0 and just logs that BACKUP_S3_BUCKET is unset.
+
+on:
+  schedule:
+    - cron: "17 2 * * *"   # 02:17 UTC daily — off-peak, off the top-of-hour stampede
+  workflow_dispatch: {}     # manual trigger for an on-demand backup / restore drill
+
+# A backup must not run concurrently with itself.
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: pg_dump -> off-site object storage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # pg_dump must be >= the server's major version. Install the PGDG client 16
+      # explicitly (don't rely on the runner's default, which can lag).
+      - name: Install Postgres 16 client + awscli
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
+          echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-16 awscli
+
+      - name: Run off-site backup
+        working-directory: backend
+        env:
+          DATABASE_URL_SYNC: ${{ secrets.DATABASE_URL_SYNC }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: bash scripts/backup_db.sh

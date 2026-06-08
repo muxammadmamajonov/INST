@@ -44,8 +44,11 @@ AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
 bash backend/scripts/backup_db.sh
 ```
 
-Schedule it via a Fly cron machine, a scheduled GitHub Actions workflow
-(`workflow_dispatch` + `schedule`), or any host with `pg_dump` + `awscli`.
+Scheduled job (#178): **`.github/workflows/backup.yml`** runs this daily (02:17 UTC)
+and on `workflow_dispatch`. **To activate:** set the repo secrets `DATABASE_URL_SYNC`,
+`BACKUP_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (+ optional
+`BACKUP_S3_ENDPOINT`) and enable Actions. (Alternatively a Fly cron machine or any
+host with `pg_dump` + `awscli`.)
 **Retention:** keep ≥ 14 daily + ≥ 8 weekly copies (configure as S3 lifecycle
 rules on the bucket).
 
