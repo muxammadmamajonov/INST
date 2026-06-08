@@ -23,6 +23,8 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import time
+from collections.abc import Callable
 from hashlib import sha256
 from typing import Annotated
 from uuid import UUID
@@ -80,11 +82,50 @@ def _tenant_secret(tenant_id: UUID) -> str:
     return h[:32]
 
 
-# Cache one aiogram Bot per tenant so we don't allocate an HTTP session
-# on every incoming update. Tokens rotate rarely; if a tenant rotates,
-# they re-run the activate wizard which clears the row → next update
-# rebuilds the Bot from the new token.
-_tenant_bots: dict[UUID, Bot] = {}
+# (#154) Bounded, lazily-expiring caches for per-tenant aiogram Bot/Dispatcher
+# instances. A plain dict grew unbounded and never reflected a deactivation done on
+# another machine. Entries now expire (so a deactivated/re-tokened bot re-resolves
+# from the DB within the TTL) and the dict can't exceed a max size.
+_BOT_TTL = 600.0      # 10 min — also the cross-machine stale-after-deactivate window
+_DISP_TTL = 3600.0    # dispatchers are stateless routers — just bound + periodic refresh
+_CACHE_MAX = 512
+
+
+class _TTLCache[V]:
+    """Bounded TTL cache. Evicted/expired values are dropped, not eagerly closed —
+    an aiogram Bot's HTTP session is reclaimed by GC; closing it here could race a
+    concurrent request still holding the instance."""
+
+    def __init__(self, *, ttl: float, maxsize: int, clock: Callable[[], float] = time.monotonic) -> None:
+        self._ttl = ttl
+        self._max = maxsize
+        self._clock = clock
+        self._d: dict[UUID, tuple[V, float]] = {}
+
+    def get(self, key: UUID) -> V | None:
+        item = self._d.get(key)
+        if item is None:
+            return None
+        value, expires_at = item
+        if expires_at <= self._clock():
+            self._d.pop(key, None)
+            return None
+        return value
+
+    def set(self, key: UUID, value: V) -> None:
+        if key not in self._d and len(self._d) >= self._max:
+            oldest = next(iter(self._d), None)  # insertion order ≈ oldest first
+            if oldest is not None:
+                self._d.pop(oldest, None)
+        self._d[key] = (value, self._clock() + self._ttl)
+
+    def pop(self, key: UUID) -> None:
+        self._d.pop(key, None)
+
+
+# A tenant that rotates/deactivates clears its DB row; the entry also expires after
+# _BOT_TTL so other machines stop serving the stale Bot.
+_tenant_bots: _TTLCache[Bot] = _TTLCache(ttl=_BOT_TTL, maxsize=_CACHE_MAX)
 
 
 def _build_tenant_bot(token: str) -> Bot:
@@ -104,13 +145,13 @@ async def _get_tenant_bot(db: AsyncSession, tenant_id: UUID) -> Bot | None:
     if not s or not s.bot_token_ciphertext:
         return None
     bot = _build_tenant_bot(s.bot_token_ciphertext)
-    _tenant_bots[tenant_id] = bot
+    _tenant_bots.set(tenant_id, bot)
     return bot
 
 
 def _invalidate_tenant_bot(tenant_id: UUID) -> None:
     """Called by tenant_settings.deactivate to drop the cached Bot."""
-    _tenant_bots.pop(tenant_id, None)
+    _tenant_bots.pop(tenant_id)
 
 
 # ── webhook update dedup + timeout (#148) ──────────────────────────────────
@@ -207,14 +248,14 @@ async def webhook_info(user: Annotated[User, Depends(current_user)]):
 # Routers are shared (one set of handlers) but each dispatcher gets its
 # own Bot bound through ``feed_update``, which is exactly what aiogram
 # expects.
-_tenant_dispatchers: dict[UUID, Dispatcher] = {}
+_tenant_dispatchers: _TTLCache[Dispatcher] = _TTLCache(ttl=_DISP_TTL, maxsize=_CACHE_MAX)
 
 
 def _get_tenant_dispatcher(tenant_id: UUID) -> Dispatcher:
     dp = _tenant_dispatchers.get(tenant_id)
     if dp is None:
         dp = build_dispatcher()
-        _tenant_dispatchers[tenant_id] = dp
+        _tenant_dispatchers.set(tenant_id, dp)
     return dp
 
 
