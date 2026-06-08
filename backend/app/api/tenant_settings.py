@@ -524,8 +524,6 @@ async def invite_staff(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    from sqlalchemy import func as _f
-
     from app.models import User
     from app.models.enums import TenantRole
     tenant, membership = ctx
@@ -536,13 +534,9 @@ async def invite_staff(
     # effective limit (plan + per-tenant overrides + demo config) lives in
     # plan_limits.
     from app.services import plan_limits
-    active_count = (await db.execute(
-        select(_f.count(TenantUser.id)).where(
-            TenantUser.tenant_id == tenant.id,
-            TenantUser.is_active.is_(True),
-        )
-    )).scalar_one()
-    decision = await plan_limits.check_limit(db, tenant, "staff", int(active_count), 1)
+    # (#135) Lock the tenant + count + check atomically — a parallel staff add or
+    # invite-claim for the same tenant can't also pass this check and exceed the cap.
+    decision = await plan_limits.locked_staff_decision(db, tenant.id)
     if not decision.allowed:
         raise HTTPException(
             status.HTTP_402_PAYMENT_REQUIRED,
