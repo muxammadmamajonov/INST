@@ -555,6 +555,14 @@ async def create_customer(
     customer = Customer(tenant_id=tenant.id, status=CustomerStatus.active, **data)
     db.add(customer)
     await db.flush()
+    # (#168) National-ID data collected → record the customer's KYC-processing consent
+    # (lawful basis = consent; the operator collects it from the customer at intake).
+    if customer.passport_id or customer.jshshir:
+        from app.services.consent import record_consent
+        await record_consent(
+            db, subject_kind="customer", subject_id=customer.id, kind="kyc_processing",
+            lawful_basis="consent", tenant_id=tenant.id, source="kyc",
+        )
     # Auto-issue a one-time invite link the operator hands to the customer; the
     # customer becomes "joined" (gets a telegram_id) only after opening it.
     invite = await _mint_customer_invite(db, tenant, customer.id)

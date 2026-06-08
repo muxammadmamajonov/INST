@@ -9,6 +9,7 @@ from .audit import AuditLog
 from .billing import Invoice, SequenceCounter
 from .broadcast import Broadcast, BroadcastRecipient
 from .catalog import CatalogBrand, CatalogCategory, CatalogColor, CatalogModel
+from .consent import ConsentRecord
 from .customer import Customer
 from .guarantor import Guarantor, InstallmentGuarantor
 from .holiday import Holiday
@@ -35,6 +36,7 @@ __all__ = (
     "CatalogCategory",
     "CatalogColor",
     "CatalogModel",
+    "ConsentRecord",
     "Customer",
     "CustomerRiskSignal",
     "Guarantor",

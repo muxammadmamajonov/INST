@@ -82,6 +82,15 @@ async def provision_tenant_from_intent(
     ))
     db.add(TenantSettings(tenant_id=tenant.id))
 
+    # (#168) Record the owner's terms acceptance at provision (clickwrap — signing up
+    # is what provisions the tenant). Lawful basis = contract (necessary to provide
+    # the service). The binding text + basis are in docs/CONSENT.md [LEGAL_REVIEW].
+    from app.services.consent import record_consent
+    await record_consent(
+        db, subject_kind="user", subject_id=user.id, kind="terms",
+        lawful_basis="contract", tenant_id=tenant.id, source="signup",
+    )
+
     plan = (await db.execute(select(Plan).where(Plan.code == plan_code))).scalar_one_or_none()
     if plan is None:
         plan = (await db.execute(select(Plan).where(Plan.code == "lite"))).scalar_one_or_none()
