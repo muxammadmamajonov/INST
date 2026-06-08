@@ -108,6 +108,63 @@ def _money(d: Decimal | None) -> str:
     return str(d or Decimal("0"))
 
 
+# ── GET /me/privacy/export · POST /me/privacy/erasure-request (#248) ───────
+
+@router.get("/privacy/export")
+async def my_data_export(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """(#248) Right-to-access: the signed-in person's own data across every shop they
+    are a customer of. Reuses privacy.export_customer (#167) per record."""
+    from app.services.privacy import export_customer
+    customers = await _my_customer_rows(db, user)
+    return {
+        "exported_at": datetime.now(UTC).isoformat(),
+        "subject": {
+            "telegram_id": user.telegram_id,
+            "first_name": user.first_name,
+            "phone": user.phone,
+        },
+        "shops": [await export_customer(db, c) for c in customers],
+    }
+
+
+@router.post("/privacy/erasure-request")
+async def my_erasure_request(
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """(#248) Right-to-erasure REQUEST. Does NOT erase — erasure is irreversible and the
+    shop must keep statutory financial records — so this logs the request + notifies each
+    shop's owner(s), who action it via the existing customer-delete flow (which purges
+    KYC/receipt media, #172)."""
+    from app.models import TenantUser
+    from app.models.enums import TenantRole
+    from app.services import audit
+    customers = await _my_customer_rows(db, user)
+    for c in customers:
+        await audit.record(
+            db, action="customer.erasure_requested", tenant_id=c.tenant_id,
+            actor_user_id=user.id, entity_type="customer", entity_id=str(c.id),
+            after={"requested_by": "customer_self_service"},
+        )
+        owner_ids = (await db.execute(
+            select(TenantUser.user_id).where(
+                TenantUser.tenant_id == c.tenant_id, TenantUser.role == TenantRole.owner,
+            )
+        )).scalars().all()
+        for oid in owner_ids:
+            db.add(Notification(
+                user_id=oid, kind="erasure_request",
+                title="Ma'lumotni o'chirish so'rovi",
+                body=f"{c.full_name} o'z shaxsiy ma'lumotlarini o'chirishni so'radi.",
+                link=f"/tenant/customers/{c.id}",
+            ))
+    await db.commit()
+    return {"requested": len(customers)}
+
+
 # ── GET /me/summary ──────────────────────────────────────────────────────
 
 @router.get("/summary")

@@ -1,4 +1,16 @@
 {
+  "clientPrivacy": {
+    "title": "Mening ma'lumotlarim",
+    "subtitle": "Shaxsiy ma'lumotlaringizni yuklab oling yoki o'chirishni so'rang.",
+    "exportTitle": "Ma'lumotlarni yuklab olish",
+    "exportHint": "Barcha do'konlardagi ma'lumotlaringiz bitta JSON faylida.",
+    "exportBtn": "Yuklab olish",
+    "eraseTitle": "Ma'lumotlarni o'chirish",
+    "eraseHint": "So'rov do'kon(lar)ga yuboriladi. Moliyaviy yozuvlar qonun talabiga ko'ra saqlanadi.",
+    "eraseBtn": "O'chirishni so'rash",
+    "eraseConfirm": "Ma'lumotlaringizni o'chirish so'rovini yuborasizmi? Har bir do'kon ko'rib chiqadi.",
+    "eraseDone": "So'rov yuborildi — do'kon ko'rib chiqadi."
+  },
   "common": {
     "appKicker": "MUDDATO · BO'LIB TO'LASH CRM",
     "loadFailed": "Ma'lumot olinmadi.",

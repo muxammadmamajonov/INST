@@ -70,6 +70,7 @@ const ClientInstallmentDetailPage = lazy(() => import('./client/InstallmentDetai
 const ClientPayPage         = lazy(() => import('./client/PayPage'));
 const ClientReceiptUploadPage = lazy(() => import('./client/ReceiptUploadPage'));
 const ClientPayoffPage      = lazy(() => import('./client/PayoffPage'));
+const ClientPrivacyPage     = lazy(() => import('./client/PrivacyPage'));
 
 /** Inline loader for inner Suspense boundaries (e.g. lazy page swap inside
  *  an AppShell). The first-paint splash uses <LoadingSplash /> instead. */
@@ -259,6 +260,7 @@ function ClientShell() {
           <Route path="installments/:id/pay" element={<ClientPayPage />} />
           <Route path="installments/:id/receipt" element={<ClientReceiptUploadPage />} />
           <Route path="installments/:id/payoff" element={<ClientPayoffPage />} />
+          <Route path="privacy"  element={<ClientPrivacyPage />} />
           <Route path="profile"  element={<ProfilePage />} />
           <Route path="*" element={<Navigate to="home" replace />} />
         </Routes>

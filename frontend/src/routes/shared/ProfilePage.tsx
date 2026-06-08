@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
   Building2, CheckCircle2, Check, Globe, HelpCircle, Loader2, LogOut, Mail,
-  Send, User as UserIcon,
+  Send, ShieldCheck, User as UserIcon,
 } from 'lucide-react';
+import ClientPrivacyPage from '../client/PrivacyPage';
 import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShell';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -84,6 +85,7 @@ export default function ProfilePage() {
     { key: 'details',  label: t('profile.menuDetails', 'Shaxsiy maʼlumotlar'), sub: t('profile.menuDetailsSub', 'Ism, telefon, sana'), icon: UserIcon },
     { key: 'language', label: t('profile.menuLanguage', 'Til'), sub: me?.locale === 'ru' ? 'Русский' : "O'zbekcha", icon: Globe },
     { key: 'help',     label: t('profile.menuHelp', 'Yordam'), sub: t('profile.menuHelpSub', 'Qo‘llab-quvvatlash bilan bog‘lanish'), icon: HelpCircle },
+    { key: 'privacy',  label: t('clientPrivacy.title'), sub: t('clientPrivacy.subtitle'), icon: ShieldCheck },
     ...(hasTenants
       ? [{ key: 'businesses', label: t('profile.businessesSection', 'Bizneslarim'), sub: String(me!.tenants.length), icon: Building2 } as SettingsTab]
       : []),
@@ -120,6 +122,7 @@ export default function ProfilePage() {
           case 'details':    return <DetailsView form={form} setForm={setForm} onSave={saveDetails} saving={update.isPending} saved={saved} t={t} />;
           case 'language':   return <LanguageView current={(me?.locale ?? 'uz') as 'uz' | 'ru'} onPick={pickLanguage} t={t} />;
           case 'help':       return <HelpView t={t} />;
+          case 'privacy':    return <ClientPrivacyPage />;
           case 'businesses': return <BusinessesView me={me} t={t} />;
           default:           return null;
         }
