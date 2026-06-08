@@ -470,22 +470,37 @@ async def claim_invitation(
                         ))
     elif inv.kind == "staff":
         assert isinstance(claim, ClaimStaffIn)
+        assert inv.tenant_id is not None  # staff invites are always tenant-scoped
         role = TenantRole(inv.role or "sales")
         existing = (await db.execute(
             select(TenantUser).where(
                 TenantUser.tenant_id == inv.tenant_id, TenantUser.user_id == user.id,
             )
         )).scalar_one_or_none()
-        if existing:
-            existing.is_active = True
-            existing.role = role
+        if existing and existing.is_active:
+            existing.role = role               # already counts toward the cap — just sync
             existing.invitation_status = "active"
         else:
-            db.add(TenantUser(
-                tenant_id=inv.tenant_id, user_id=user.id, role=role, is_active=True,
-                invited_by_id=inv.created_by_user_id,
-                invitation_status="active",   # they just claimed it
-            ))
+            # (#135) New or reactivated staff is a net +1 active member — enforce the
+            # plan's max_staff atomically. locked_staff_decision locks the tenant row
+            # so two concurrent claims can't both pass the check and exceed the cap.
+            from app.services import plan_limits
+            decision = await plan_limits.locked_staff_decision(db, inv.tenant_id)
+            if not decision.allowed:
+                raise HTTPException(
+                    status.HTTP_402_PAYMENT_REQUIRED,
+                    f"plan_staff_limit_reached:{decision.limit}",
+                )
+            if existing:
+                existing.is_active = True
+                existing.role = role
+                existing.invitation_status = "active"
+            else:
+                db.add(TenantUser(
+                    tenant_id=inv.tenant_id, user_id=user.id, role=role, is_active=True,
+                    invited_by_id=inv.created_by_user_id,
+                    invitation_status="active",   # they just claimed it
+                ))
         if claim.phone:
             user.phone = claim.phone
         if claim.first_name:

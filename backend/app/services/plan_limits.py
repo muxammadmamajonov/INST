@@ -12,11 +12,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Plan, Tenant
+from app.models import Plan, Tenant, TenantUser
 
 # limit_key → the Plan column holding the included quota (NULL = unlimited).
 LIMIT_COLUMN = {
@@ -110,3 +111,25 @@ def check(cfg: EffectiveConfig, key: str, current: int, increment: int = 1) -> L
 async def check_limit(db: AsyncSession, tenant: Tenant, key: str, current: int, increment: int = 1) -> LimitDecision:
     cfg = await effective_config(db, tenant)
     return check(cfg, key, current, increment)
+
+
+async def locked_staff_decision(db: AsyncSession, tenant_id: UUID, *, increment: int = 1) -> LimitDecision:
+    """(#135) Atomically decide whether ``increment`` more staff fit under max_staff.
+
+    Locks the tenant row (``SELECT … FOR UPDATE``) so two concurrent staff adds /
+    invite-claims for the same tenant serialize: the second blocks until the first
+    commits, then re-counts and sees it. Without the lock both read the same active
+    count, both pass ``current + 1 <= limit``, and the cap is exceeded.
+    """
+    tenant = (await db.execute(
+        select(Tenant).where(Tenant.id == tenant_id).with_for_update()
+    )).scalar_one_or_none()
+    if tenant is None:                      # caller handles a missing tenant elsewhere
+        return LimitDecision(True, False, "hard", 0, None, None)
+    active = (await db.execute(
+        select(func.count(TenantUser.id)).where(
+            TenantUser.tenant_id == tenant_id,
+            TenantUser.is_active.is_(True),
+        )
+    )).scalar_one()
+    return await check_limit(db, tenant, "staff", int(active), increment)
