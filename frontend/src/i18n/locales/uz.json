@@ -1494,6 +1494,19 @@
     "keep": "Davom ettirish"
   },
   "platform": {
+    "inviteAdmin": {
+      "title": "Admin qo'shish",
+      "subtitle": "Telegram ID orqali platforma rolini berish (super_admin yoki support)",
+      "adding": "Qo'shilmoqda…",
+      "add": "Qo'shish",
+      "telegramId": "Telegram ID",
+      "telegramIdHint": "Foydalanuvchining raqamli Telegram ID'si (masalan: 6780402470)",
+      "name": "Ism",
+      "nameHint": "Ixtiyoriy — agar foydalanuvchi mavjud bo'lmasa",
+      "role": "Rol",
+      "roleSuperAdmin": "Super admin",
+      "roleSupport": "Support"
+    },
     "createTenant": {
       "newTitle": "Yangi tenant",
       "newSubtitle": "Manual ravishda biznes qo'shish · status demo bo'lib boshlanadi",

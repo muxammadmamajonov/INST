@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -7,6 +8,7 @@ import { useInviteAdmin } from '@/lib/mutations';
 interface Props { open: boolean; onClose: () => void }
 
 export function InviteAdminModal({ open, onClose }: Props) {
+  const { t } = useTranslation();
   const [tgId, setTgId] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<'super_admin' | 'support'>('support');
@@ -25,22 +27,22 @@ export function InviteAdminModal({ open, onClose }: Props) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Admin qo'shish"
-      subtitle="Telegram ID orqali platforma rolini berish (super_admin yoki support)"
+      title={t('platform.inviteAdmin.title')}
+      subtitle={t('platform.inviteAdmin.subtitle')}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} type="button">Bekor qilish</Button>
+          <Button variant="ghost" onClick={onClose} type="button">{t('common.cancel')}</Button>
           <Button
             variant="primary" type="submit" form="invite-admin-form"
             disabled={m.isPending || !tgId}
           >
-            {m.isPending ? (<><Loader2 size={16} className="animate-spin" /> Qo'shilmoqda…</>) : "Qo'shish"}
+            {m.isPending ? (<><Loader2 size={16} className="animate-spin" /> {t('platform.inviteAdmin.adding')}</>) : t('platform.inviteAdmin.add')}
           </Button>
         </>
       }
     >
       <form id="invite-admin-form" onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="Telegram ID" required hint="Foydalanuvchining raqamli Telegram ID'si (masalan: 6780402470)">
+        <Field label={t('platform.inviteAdmin.telegramId')} required hint={t('platform.inviteAdmin.telegramIdHint')}>
           <input
             required type="number" inputMode="numeric"
             value={tgId} onChange={(e) => setTgId(e.target.value)}
@@ -48,11 +50,11 @@ export function InviteAdminModal({ open, onClose }: Props) {
           />
         </Field>
 
-        <Field label="Ism" hint="Ixtiyoriy — agar foydalanuvchi mavjud bo'lmasa">
+        <Field label={t('platform.inviteAdmin.name')} hint={t('platform.inviteAdmin.nameHint')}>
           <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="Sardor" />
         </Field>
 
-        <Field label="Rol" required>
+        <Field label={t('platform.inviteAdmin.role')} required>
           <div className="grid grid-cols-2 gap-2">
             {(['support', 'super_admin'] as const).map((r) => (
               <button
@@ -61,7 +63,7 @@ export function InviteAdminModal({ open, onClose }: Props) {
                 className={`h-11 rounded-xl border text-sm font-medium transition ${
                   role === r ? 'border-ink bg-ink text-white' : 'border-line bg-cream text-ink-soft hover:border-ink/30'
                 }`}
-              >{r === 'super_admin' ? 'Super admin' : 'Support'}</button>
+              >{r === 'super_admin' ? t('platform.inviteAdmin.roleSuperAdmin') : t('platform.inviteAdmin.roleSupport')}</button>
             ))}
           </div>
         </Field>

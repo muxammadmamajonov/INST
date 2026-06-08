@@ -1498,6 +1498,19 @@
     "keep": "Продолжить"
   },
   "platform": {
+    "inviteAdmin": {
+      "title": "Добавить админа",
+      "subtitle": "Назначить платформенную роль по Telegram ID (super_admin или support)",
+      "adding": "Добавляется…",
+      "add": "Добавить",
+      "telegramId": "Telegram ID",
+      "telegramIdHint": "Числовой Telegram ID пользователя (например: 6780402470)",
+      "name": "Имя",
+      "nameHint": "Необязательно — если пользователя ещё нет",
+      "role": "Роль",
+      "roleSuperAdmin": "Супер-админ",
+      "roleSupport": "Поддержка"
+    },
     "createTenant": {
       "newTitle": "Новый магазин",
       "newSubtitle": "Добавить бизнес вручную · начинается со статуса demo",
