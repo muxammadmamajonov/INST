@@ -5,8 +5,11 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { queryClient } from './lib/queryClient';
+import { initSentry } from './lib/sentry';
 import './i18n';
 import './styles/globals.css';
+
+initSentry(); // (#159) DSN-gated; inert without VITE_SENTRY_DSN
 
 // Canonical-domain redirect: the Cloudflare Pages preview host (*.pages.dev)
 // forwards visitors to the real domain, preserving the path.

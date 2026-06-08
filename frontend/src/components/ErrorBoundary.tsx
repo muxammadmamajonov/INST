@@ -1,5 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
+import { reportError } from '../lib/sentry';
+
 interface Props {
   children: ReactNode;
 }
@@ -22,7 +24,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    // TODO: report to Sentry once @sentry/react is added
+    reportError(error, info.componentStack);   // (#159) → Sentry when a DSN is set
     console.error('Unhandled render error:', error, info.componentStack);
   }
 
