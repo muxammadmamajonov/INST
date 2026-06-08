@@ -225,3 +225,83 @@ async def erase_customer(db: AsyncSession, customer: Any, *, actor_user_id: UUID
     )
     await db.flush()
     return counts
+
+
+async def _purge_media_blobs(
+    db: AsyncSession, model: Any, ids: list[UUID | None], tenant_id: UUID,
+) -> None:
+    """(#172) Delete private media blobs by id — object-store BYTES (when a bucket is
+    configured) AND the DB rows, tenant-scoped. Shared by the hard-delete paths so
+    deleting a customer/guarantor can't orphan the storage object forever."""
+    clean = [i for i in ids if i is not None]
+    if not clean:
+        return
+    from app.services.receipt_storage import get_receipt_store
+    store = get_receipt_store()
+    blobs = (await db.execute(
+        select(model).where(model.id.in_(clean), model.tenant_id == tenant_id)
+    )).scalars().all()
+    if store is not None:
+        for b in blobs:
+            if b.object_key:
+                await store.delete(b.object_key)
+    if blobs:
+        await db.execute(delete(model).where(model.id.in_([b.id for b in blobs])))
+
+
+async def purge_customer_media(db: AsyncSession, customer: Any) -> None:
+    """(#172) Delete a customer's KYC photos + receipt images (object-store bytes + DB
+    rows) before a hard delete, so the most sensitive PII isn't orphaned in storage.
+    Mirrors erase_customer's media purge for the non-anonymizing delete path."""
+    from app.models import KycBlob, Payment, ReceiptBlob
+
+    photo_vals = (
+        list(customer.passport_photo_urls or [])
+        + list(customer.mehnat_daftarchasi_photo_urls or [])
+    )
+    await _purge_media_blobs(
+        db, KycBlob, [_maybe_uuid(v) for v in photo_vals], customer.tenant_id,
+    )
+    pays = (await db.execute(
+        select(Payment).where(Payment.customer_id == customer.id)
+    )).scalars().all()
+    await _purge_media_blobs(
+        db, ReceiptBlob,
+        [_receipt_blob_id(p.receipt_image_url) for p in pays], customer.tenant_id,
+    )
+
+
+async def purge_guarantor_media(db: AsyncSession, guarantor: Any) -> None:
+    """(#172) Delete a guarantor's KYC photos (object-store bytes + DB rows) before a
+    hard delete."""
+    from app.models import KycBlob
+
+    await _purge_media_blobs(
+        db, KycBlob,
+        [_maybe_uuid(v) for v in (guarantor.photo_urls or [])], guarantor.tenant_id,
+    )
+
+
+async def purge_tenant_media(db: AsyncSession, tenant_id: UUID) -> int:
+    """(#172) Delete ALL of a tenant's KYC + receipt OBJECTS from object storage before
+    the tenant (and its blob rows) are cascade-deleted. The FK cascade frees the DB rows
+    but would orphan the bucket objects forever. Returns the count deleted; a no-op when
+    no object store is configured (postgres-mode keeps the bytes in the DB)."""
+    from app.models import KycBlob, ReceiptBlob
+    from app.services.receipt_storage import get_receipt_store
+
+    store = get_receipt_store()
+    if store is None:
+        return 0
+    deleted = 0
+    for model in (KycBlob, ReceiptBlob):
+        keys = (await db.execute(
+            select(model.object_key).where(
+                model.tenant_id == tenant_id, model.object_key.is_not(None),
+            )
+        )).scalars().all()
+        for key in keys:
+            if key:
+                await store.delete(key)
+                deleted += 1
+    return deleted

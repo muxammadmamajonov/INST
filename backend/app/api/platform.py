@@ -412,6 +412,10 @@ async def delete_tenant(
         entity_type="tenant", entity_id=str(tid),
         before={"slug": slug, "name": name, "status": st},
     )
+    # (#172) Purge the tenant's KYC + receipt OBJECTS from object storage before the FK
+    # cascade drops their rows — the cascade frees DB rows but would orphan bucket objects.
+    from app.services.privacy import purge_tenant_media
+    await purge_tenant_media(db, tid)
     # Drop the ORM object so its (non-cascade) relationships aren't walked at flush.
     db.expunge(tenant)
     # `payments.customer_id` and `installments.customer_id` are ON DELETE RESTRICT,

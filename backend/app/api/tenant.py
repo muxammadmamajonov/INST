@@ -628,6 +628,10 @@ async def delete_customer(
     )).scalar_one()
     if open_ins:
         raise HTTPException(status.HTTP_409_CONFLICT, "customer_has_open_installments")
+    # (#172) Purge KYC photos + receipt images (object-store bytes + rows) so the hard
+    # delete doesn't orphan the most sensitive PII in storage.
+    from app.services.privacy import purge_customer_media
+    await purge_customer_media(db, c)
     await db.delete(c)
     await db.commit()
 
@@ -797,6 +801,9 @@ async def delete_guarantor(
     )).scalar_one_or_none()
     if g is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "guarantor_not_found")
+    # (#172) Purge the guarantor's KYC photos from storage before the hard delete.
+    from app.services.privacy import purge_guarantor_media
+    await purge_guarantor_media(db, g)
     await db.delete(g)
     await db.commit()
 
