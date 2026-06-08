@@ -86,6 +86,13 @@ def recompute_state(inst: Installment, *, now: datetime) -> None:
 def apply_payment(inst: Installment, amount: Decimal, *, now: datetime) -> None:
     inst.paid_amount = (inst.paid_amount or Decimal("0")) + (amount or Decimal("0"))
     recompute_state(inst, now=now)
+    # (#120) The early-payoff discount applies only to the payoff payment, which
+    # settles the loan in one shot (paid reaches principal - discount). If this
+    # payment did NOT settle the loan, the payoff wasn't completed — drop the
+    # discount so it can't linger and let later regular payments accumulate past
+    # the lowered target and settle the loan below principal.
+    if inst.status != InstallmentStatus.completed and inst.payoff_discount_amount:
+        inst.payoff_discount_amount = None
 
 
 def reverse_payment(inst: Installment, amount: Decimal, *, now: datetime) -> None:
