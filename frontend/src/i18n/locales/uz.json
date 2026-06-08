@@ -1538,6 +1538,24 @@
       "spent": "Sarflangan",
       "notes": "Izoh"
     },
+    "createPromo": {
+      "editTitle": "Promo kodni tahrirlash",
+      "newTitle": "Yangi promo kod",
+      "subtitle": "Chegirma kodi — chiqim foiz yoki UZS miqdori",
+      "saving": "Saqlanmoqda…",
+      "create": "Yaratish",
+      "code": "Kod",
+      "kind": "Turi",
+      "percent": "Foiz (%)",
+      "fixed": "Aniq miqdor (UZS)",
+      "discountPercent": "Chegirma %",
+      "discountFixed": "Chegirma UZS",
+      "rangeError": "0–100 oralig'ida bo'lsin",
+      "maxUses": "Maksimal ishlatishlar",
+      "maxUsesHint": "Bo'sh = cheksiz",
+      "description": "Tavsif",
+      "activeLabel": "Faol (foydalanuvchilarga ko'rinadi)"
+    },
     "createTenant": {
       "newTitle": "Yangi tenant",
       "newSubtitle": "Manual ravishda biznes qo'shish · status demo bo'lib boshlanadi",

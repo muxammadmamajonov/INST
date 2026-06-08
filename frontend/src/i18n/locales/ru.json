@@ -1542,6 +1542,24 @@
       "spent": "Потрачено",
       "notes": "Заметка"
     },
+    "createPromo": {
+      "editTitle": "Редактировать промокод",
+      "newTitle": "Новый промокод",
+      "subtitle": "Код скидки — процент или сумма в UZS",
+      "saving": "Сохраняется…",
+      "create": "Создать",
+      "code": "Код",
+      "kind": "Тип",
+      "percent": "Процент (%)",
+      "fixed": "Фикс. сумма (UZS)",
+      "discountPercent": "Скидка %",
+      "discountFixed": "Скидка UZS",
+      "rangeError": "Должно быть в диапазоне 0–100",
+      "maxUses": "Макс. использований",
+      "maxUsesHint": "Пусто = без лимита",
+      "description": "Описание",
+      "activeLabel": "Активен (виден пользователям)"
+    },
     "createTenant": {
       "newTitle": "Новый магазин",
       "newSubtitle": "Добавить бизнес вручную · начинается со статуса demo",
