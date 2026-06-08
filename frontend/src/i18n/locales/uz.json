@@ -1494,6 +1494,25 @@
     "keep": "Davom ettirish"
   },
   "platform": {
+    "createTenant": {
+      "newTitle": "Yangi tenant",
+      "newSubtitle": "Manual ravishda biznes qo'shish · status demo bo'lib boshlanadi",
+      "name": "Biznes nomi",
+      "plan": "Tarif",
+      "phone": "Telefon",
+      "billingEmail": "Billing e-pochta",
+      "optional": "Ixtiyoriy",
+      "create": "Yaratish",
+      "creating": "Yaratilmoqda…",
+      "createFailed": "Yaratib bo'lmadi",
+      "createdTitle": "Tenant yaratildi",
+      "createdSubtitle": "{{name}} · egasiga havolani yuboring",
+      "done": "Tayyor",
+      "businessCreated": "Biznes yaratildi (status: demo).",
+      "ownerLink": "Egasi uchun havola",
+      "ownerLinkHint": "Birinchi ochgan odam egasi bo'ladi · bir martalik",
+      "share": "Ulashish"
+    },
     "supportReadOnly": "Support rejimida — ko‘rish mumkin, o‘zgartirish faqat super-admin uchun."
   },
   "table": {
