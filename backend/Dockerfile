@@ -2,10 +2,10 @@
 # Pin the base image to a specific patch + distro (3.12.8 on Debian bookworm)
 # instead of the floating `python:3.12-slim` tag, so rebuilds are reproducible
 # and a silently-republished `3.12-slim` can't shift our toolchain underneath us.
-# NOTE (#81 follow-up): digest-pinning (FROM python@sha256:...) is the stronger
-# guarantee — it freezes the *exact* image bytes — but needs a registry-resolution
-# step to look up / refresh the digest. Adopt that once such a step exists in CI.
-FROM python:3.12.8-slim-bookworm AS builder
+# (#153) Digest-pinned: the tag stays for readability, the @sha256 freezes the EXACT
+# image bytes so a silently-republished tag can't shift our toolchain underneath us.
+# Refresh: docker buildx imagetools inspect python:3.12.8-slim-bookworm --format '{{.Manifest.Digest}}'
+FROM python:3.12.8-slim-bookworm@sha256:2199a62885a12290dc9c5be3ca0681d367576ab7bf037da120e564723292a2f0 AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -25,8 +25,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install uv (fast Python package manager). Pinned to a concrete patch (0.5.11)
 # rather than the floating `:0.5` minor so the resolver/build is deterministic.
-# (Same #81 follow-up applies: prefer @sha256 digest once CI can resolve it.)
-COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /uvx /usr/local/bin/
+# (#153) Digest-pinned (refresh: docker buildx imagetools inspect ghcr.io/astral-sh/uv:0.5.11 --format '{{.Manifest.Digest}}').
+COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 COPY pyproject.toml uv.lock* ./
@@ -36,8 +36,8 @@ COPY . .
 RUN uv sync --frozen --no-dev || uv sync --no-dev
 
 # --- runtime ---
-# Same pin rationale (and #81 digest-pinning follow-up) as the builder stage above.
-FROM python:3.12.8-slim-bookworm AS runtime
+# Same digest-pin (#153) as the builder stage above.
+FROM python:3.12.8-slim-bookworm@sha256:2199a62885a12290dc9c5be3ca0681d367576ab7bf037da120e564723292a2f0 AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:${PATH}"
