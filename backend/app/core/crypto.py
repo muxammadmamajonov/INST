@@ -18,7 +18,7 @@ import hmac
 import logging
 from functools import lru_cache
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from sqlalchemy import String
 from sqlalchemy.types import TypeDecorator
 
@@ -29,14 +29,27 @@ log = logging.getLogger("muddato.crypto")
 _PREFIX = "enc:"
 
 
+def _derive(secret: str) -> bytes:
+    """Derive a urlsafe-base64 Fernet key from a SECRET_KEY string."""
+    return base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest())
+
+
 @lru_cache(maxsize=1)
-def _fernet() -> Fernet:
-    key = base64.urlsafe_b64encode(hashlib.sha256(settings.secret_key.encode()).digest())
-    return Fernet(key)
+def _multifernet() -> MultiFernet:
+    """MultiFernet over the current SECRET_KEY (primary — used to encrypt) plus any
+    SECRET_KEY_PREVIOUS values (decrypt-only), enabling zero-downtime key rotation
+    (#133): set the old key in SECRET_KEY_PREVIOUS and the new one in SECRET_KEY,
+    deploy, then re-encrypt at leisure with ``rotate_secret`` before retiring the
+    old key. Cached per process; a deploy with rotated config builds a fresh one.
+    """
+    keys = [Fernet(_derive(settings.secret_key))]
+    prev = settings.secret_key_previous or ""
+    keys += [Fernet(_derive(k.strip())) for k in prev.split(",") if k.strip()]
+    return MultiFernet(keys)
 
 
 def encrypt_secret(plaintext: str) -> str:
-    return _PREFIX + _fernet().encrypt(plaintext.encode()).decode()
+    return _PREFIX + _multifernet().encrypt(plaintext.encode()).decode()
 
 
 def is_encrypted(stored: str | None) -> bool:
@@ -49,9 +62,25 @@ def decrypt_secret(stored: str | None) -> str | None:
     if not stored.startswith(_PREFIX):
         return stored  # legacy plaintext — passthrough
     try:
-        return _fernet().decrypt(stored[len(_PREFIX):].encode()).decode()
+        return _multifernet().decrypt(stored[len(_PREFIX):].encode()).decode()
     except (InvalidToken, ValueError):
         log.error("crypto.decrypt_failed — secret unreadable (SECRET_KEY rotated?)")
+        return None
+
+
+def rotate_secret(stored: str | None) -> str | None:
+    """Re-encrypt an ``enc:`` value to the CURRENT primary key (#133).
+
+    For a one-off re-encryption pass after a rotation, so the old key in
+    SECRET_KEY_PREVIOUS can eventually be retired. Legacy plaintext and ``None``
+    pass through; an unreadable token returns ``None`` (fail-closed).
+    """
+    if not stored or not stored.startswith(_PREFIX):
+        return stored
+    try:
+        return _PREFIX + _multifernet().rotate(stored[len(_PREFIX):].encode()).decode()
+    except (InvalidToken, ValueError):
+        log.error("crypto.rotate_failed — secret unreadable")
         return None
 
 

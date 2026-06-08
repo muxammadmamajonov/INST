@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     environment: str = Field(default="development")
     project_name: str = Field(default="Muddato")
     secret_key: str = Field(default="change-me")
+    # (#133) Comma-separated PREVIOUS SECRET_KEYs (decrypt-only) for zero-downtime
+    # key rotation: set the old key here + the new one in secret_key, deploy, then
+    # re-encrypt with crypto.rotate_secret before retiring the old key.
+    secret_key_previous: str | None = Field(default=None)
     log_level: str = Field(default="info")
     # (#82) The reminder/billing scheduler runs in a dedicated worker process
     # (app/worker.py). Web machines set RUN_SCHEDULER=false so they don't each
