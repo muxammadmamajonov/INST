@@ -29,6 +29,7 @@ Idempotency
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -147,7 +148,7 @@ async def prepare(
         action=action,
         sign_time=sign_time,
     )
-    if expected_sign != sign_string.lower():
+    if not hmac.compare_digest(expected_sign.encode(), sign_string.lower().encode()):  # (#132) constant-time
         log.warning("click.prepare.bad_sign service=%s trans=%s", service_id, click_trans_id)
         record_webhook("click", "auth_failed")  # bad signature — forgery/credential signal
         return _err(click_trans_id, merchant_trans_id, None, ERR_SIGN_CHECK_FAILED, "sign_failed")
@@ -230,7 +231,7 @@ async def complete(
         action=action,
         sign_time=sign_time,
     )
-    if expected_sign != sign_string.lower():
+    if not hmac.compare_digest(expected_sign.encode(), sign_string.lower().encode()):  # (#132) constant-time
         record_webhook("click", "auth_failed")  # bad signature — forgery/credential signal
         return _err(click_trans_id, merchant_trans_id, merchant_prepare_id, ERR_SIGN_CHECK_FAILED, "sign_failed")
 
