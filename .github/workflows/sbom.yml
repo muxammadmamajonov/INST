@@ -1,0 +1,42 @@
+name: SBOM + provenance
+
+# (#153) Software Bill of Materials + build provenance — the second half of the
+# supply-chain issue (digest-pinning shipped in #238). Generates an SPDX SBOM of the
+# backend (uv) + frontend (pnpm) dependency trees on every push to main, attests it
+# (signed provenance via GitHub's attestation API), and keeps it as an artifact.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write        # required to sign the attestation
+  attestations: write    # required to record the provenance attestation
+
+jobs:
+  sbom:
+    name: Generate + attest SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Generate SBOM (SPDX-JSON) from dependency manifests
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: muddato-sbom.spdx.json
+
+      - name: Attest build provenance for the SBOM
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: muddato-sbom.spdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-spdx
+          path: muddato-sbom.spdx.json
+          retention-days: 90
