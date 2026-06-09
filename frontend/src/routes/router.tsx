@@ -1,6 +1,6 @@
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 
 import { AppShell } from '@/components/layout/AppShell';
 import { ClientShell as ClientFrame } from '@/components/layout/ClientShell';
@@ -271,6 +271,29 @@ function ClientShell() {
   );
 }
 
+// ── Route-change focus + scroll management (#559) ───────────────────────────
+// SPAs swap content without the native page-load focus reset, so SR users never
+// hear the new page and sighted users inherit the old scroll position. On every
+// pathname change (after the initial mount, so we don't steal focus on load) we
+// scroll to top and move focus to the <main> landmark. tabindex=-1 makes <main>
+// programmatically focusable without adding it to the tab order; the scroll
+// respects prefers-reduced-motion.
+function RouteFocusManager() {
+  const { pathname } = useLocation();
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, left: 0, behavior: reduce ? 'auto' : 'smooth' });
+    const main = document.querySelector('main');
+    if (main instanceof HTMLElement) {
+      if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+      main.focus({ preventScroll: true });
+    }
+  }, [pathname]);
+  return null;
+}
+
 // ── Top-level router ───────────────────────────────────────────────────────
 
 export function AppRouter() {
@@ -279,6 +302,7 @@ export function AppRouter() {
 
   return (
     <Suspense fallback={<PageLoading />}>
+      <RouteFocusManager />
       <Routes>
         {/* Inside a Mini-App the page launches at "/" → straight to /app via login bootstrap */}
         <Route path="/" element={<Navigate to={tgEntry ? '/auth/login' : '/uz'} replace />} />
