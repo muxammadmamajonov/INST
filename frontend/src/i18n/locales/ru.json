@@ -190,6 +190,8 @@
     "add": "Добавить карту"
   },
   "client": {
+    "paymentRejected": "Платёж отклонён — попробуйте другой способ или напишите @MuddatoSupport",
+    "paymentRefunded": "Платёж возвращён — попробуйте другой способ или напишите @MuddatoSupport",
     "confirmPayTitle": "Подтвердите оплату",
     "confirmPayAsk": "Начать оплату?",
     "greeting": "Здравствуйте, {{name}}",
@@ -1443,8 +1445,8 @@
     "active_installment_cannot_be_deleted": "Нельзя удалить активный договор",
     "plan_limit_reached": "Достигнут лимит тарифа",
     "rate_limited": "Слишком часто — попробуйте чуть позже",
-    "no_tenant_membership": "Нет доступа",
-    "bad_mapping": "Колонки сопоставлены неверно",
+    "no_tenant_membership": "Нет доступа — попросите приглашение у владельца или напишите @MuddatoSupport",
+    "bad_mapping": "Колонки сопоставлены неверно — заново выберите требуемые поля и повторите",
     "only_draft_installment_can_be_deleted": "Удалить можно только черновик — активные/закрытые отмените",
     "contract_number_conflict": "Конфликт номера договора — попробуйте ещё раз",
     "connection": "Нет связи или медленный интернет — попробуйте ещё раз"

@@ -246,7 +246,13 @@ export default function ClientPayPage() {
       <div className="mx-auto w-full max-w-[420px]">
         <div className="rounded-card border border-danger/30 bg-danger/10 p-6 text-center">
           <div className="text-base font-semibold text-danger">{t('client.paymentFailed', 'To\'lov amalga oshmadi')}</div>
-          <p className="mt-1 text-[12px] text-ink-soft">{status}</p>
+          {/* (#581) Map the raw provider status enum to friendly localized copy
+              with a recovery hint — never show the raw enum to the customer. */}
+          <p className="mt-1 text-[12px] text-ink-soft">
+            {status === 'rejected' ? t('client.paymentRejected', "To'lov rad etildi — boshqa usul bilan urinib ko'ring yoki @MuddatoSupport bilan bog'laning")
+              : status === 'refunded' ? t('client.paymentRefunded', "To'lov qaytarildi — boshqa usul bilan urinib ko'ring yoki @MuddatoSupport bilan bog'laning")
+              : status}
+          </p>
           <button
             onClick={() => { setPaymentId(null); setStatus(null); setParams({}, { replace: true }); }}
             className="mt-4 inline-flex items-center gap-1 rounded-pill border border-line px-4 py-2 text-[13px] font-medium"

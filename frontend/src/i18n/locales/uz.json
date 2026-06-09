@@ -186,6 +186,8 @@
     "add": "Karta qo'shish"
   },
   "client": {
+    "paymentRejected": "To'lov rad etildi — boshqa usul bilan urinib ko'ring yoki @MuddatoSupport bilan bog'laning",
+    "paymentRefunded": "To'lov qaytarildi — boshqa usul bilan urinib ko'ring yoki @MuddatoSupport bilan bog'laning",
     "confirmPayTitle": "To'lovni tasdiqlang",
     "confirmPayAsk": "To'lovni boshlaymizmi?",
     "greeting": "Salom, {{name}}",
@@ -1439,8 +1441,8 @@
     "active_installment_cannot_be_deleted": "Faol shartnomani o'chirib bo'lmaydi",
     "plan_limit_reached": "Tarif limiti to'ldi",
     "rate_limited": "Juda tez-tez — biroz keyin urinib ko'ring",
-    "no_tenant_membership": "Ruxsat yo'q",
-    "bad_mapping": "Ustunlar noto'g'ri moslangan",
+    "no_tenant_membership": "Ruxsat yo'q — egasidan taklif so'rang yoki @MuddatoSupport bilan bog'laning",
+    "bad_mapping": "Ustunlar noto'g'ri moslangan — talab qilingan maydonlarni qaytadan tanlang va qayta urinib ko'ring",
     "only_draft_installment_can_be_deleted": "Faqat qoralama shartnomani o'chirish mumkin — faol/yopilganlarni bekor qiling",
     "contract_number_conflict": "Shartnoma raqamida to'qnashuv — qaytadan urinib ko'ring",
     "connection": "Internet aloqasi yo'q yoki sekin — qayta urinib ko'ring"
