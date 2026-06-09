@@ -37,6 +37,9 @@
   --c-danger:       #c0473d;
   --c-danger-soft:  rgba(192, 71, 61, 0.14);
   --c-danger-strong: #9c362c;                      /* on danger-soft  -> 5.79:1 */
+  --c-info:         #2f6fb0;                        /* (#629) informational blue */
+  --c-info-soft:    rgba(47, 111, 176, 0.14);
+  --c-info-strong:  #1f4f80;                        /* on info-soft    -> ~6:1 */
 }
 
 /* Cross-browser baseline */

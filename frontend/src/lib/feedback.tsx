@@ -99,12 +99,12 @@ export function FeedbackHost() {
               'pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-pop animate-in slide-in-from-top',
               t.kind === 'success' && 'border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)] text-[color:var(--c-success-strong)]',
               t.kind === 'error'   && 'border-danger/30 bg-[color:var(--c-danger-soft)] text-[color:var(--c-danger-strong)]',
-              t.kind === 'info'    && 'border-line bg-surface text-ink',
+              t.kind === 'info'    && 'border-info/30 bg-info-soft text-info-strong',
             )}
           >
             {t.kind === 'success' && <CheckCircle2 size={16} className="mt-0.5 shrink-0" />}
             {t.kind === 'error' && <AlertTriangle size={16} className="mt-0.5 shrink-0" />}
-            {t.kind === 'info' && <Info size={16} className="mt-0.5 shrink-0 text-muted" />}
+            {t.kind === 'info' && <Info size={16} className="mt-0.5 shrink-0" />}
             <span className="min-w-0 flex-1">{t.msg}</span>
             <button
               type="button"

@@ -21,10 +21,15 @@ export default {
           DEFAULT: 'var(--c-accent)',
           soft:    'var(--c-accent-soft)',
           ink:     'var(--c-accent-ink)',
+          strong:  'var(--c-accent-strong)',
+          fill:    'var(--c-accent-fill)',
         },
-        success: 'var(--c-success)',
-        warn:    'var(--c-warn)',
-        danger:  'var(--c-danger)',
+        // (#629) Each semantic family exposes DEFAULT + soft + strong so callers
+        // can write text-success-strong / bg-info-soft instead of inline var().
+        success: { DEFAULT: 'var(--c-success)', soft: 'var(--c-success-soft)', strong: 'var(--c-success-strong)' },
+        warn:    { DEFAULT: 'var(--c-warn)',    soft: 'var(--c-warn-soft)',    strong: 'var(--c-warn-strong)' },
+        danger:  { DEFAULT: 'var(--c-danger)',  soft: 'var(--c-danger-soft)',  strong: 'var(--c-danger-strong)' },
+        info:    { DEFAULT: 'var(--c-info)',    soft: 'var(--c-info-soft)',    strong: 'var(--c-info-strong)' },
       },
       borderRadius: {
         // Subtly rounded — the design uses small radii on cards/buttons.

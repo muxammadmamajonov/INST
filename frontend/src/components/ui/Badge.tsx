@@ -2,14 +2,15 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 
 export type BadgeTone =
-  | 'neutral' | 'accent' | 'success' | 'warn' | 'danger' | 'dark';
+  | 'neutral' | 'accent' | 'success' | 'warn' | 'danger' | 'info' | 'dark';
 
 const tones: Record<BadgeTone, string> = {
   neutral: 'bg-line text-ink-soft',
-  accent:  'bg-[color:var(--c-accent-soft)] text-[color:var(--c-accent-strong)]',
-  success: 'bg-[color:var(--c-success-soft)] text-[color:var(--c-success-strong)]',
-  warn:    'bg-[color:var(--c-warn-soft)]    text-[color:var(--c-warn-strong)]',
-  danger:  'bg-[color:var(--c-danger-soft)]  text-[color:var(--c-danger-strong)]',
+  accent:  'bg-accent-soft text-accent-strong',
+  success: 'bg-success-soft text-success-strong',
+  warn:    'bg-warn-soft text-warn-strong',
+  danger:  'bg-danger-soft text-danger-strong',
+  info:    'bg-info-soft text-info-strong',
   dark:    'bg-ink text-white',
 };
 
