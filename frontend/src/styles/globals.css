@@ -40,6 +40,16 @@
   --c-info:         #2f6fb0;                        /* (#629) informational blue */
   --c-info-soft:    rgba(47, 111, 176, 0.14);
   --c-info-strong:  #1f4f80;                        /* on info-soft    -> ~6:1 */
+
+  --c-brand-telegram: #27A6E5;                     /* (#627) Telegram brand blue */
+  /* (#627) Avatar swatch palette — stable per-name background hues; 2-4 reuse
+   * the brand tokens so a brand change propagates instead of drifting. */
+  --c-avatar-1: #1c1f29;
+  --c-avatar-2: var(--c-accent);
+  --c-avatar-3: var(--c-success);
+  --c-avatar-4: var(--c-warn);
+  --c-avatar-5: #4f6e9d;
+  --c-avatar-6: #7a4f9d;
 }
 
 /* Cross-browser baseline */

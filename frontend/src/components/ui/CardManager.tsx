@@ -133,14 +133,14 @@ export function BankCard({ card, onDelete }: { card: PayoutCard; onDelete?: () =
         className={cn(
           'block w-full overflow-hidden rounded-2xl text-left shadow-card transition active:scale-[0.99]',
           'aspect-[1.586/1] p-[5.5%]',
-          dark ? 'text-white' : 'text-[#1b2436]',
+          dark ? 'text-white' : 'text-ink',
         )}
       >
         <div className="flex h-full flex-col justify-between">
           {/* Top: bank name (left) + scheme logo (right) */}
           <div className="flex items-start justify-between gap-2">
             <span className={cn('truncate text-[13px] font-semibold uppercase tracking-wide sm:text-sm',
-                                 dark ? 'text-white/90' : 'text-[#1b2436]/80')}>
+                                 dark ? 'text-white/90' : 'text-ink/80')}>
               {card.bank || ' '}
             </span>
             {s.logo
@@ -157,7 +157,7 @@ export function BankCard({ card, onDelete }: { card: PayoutCard; onDelete?: () =
 
           {/* Bottom: holder name */}
           <span className={cn('block min-w-0 truncate text-[11px] uppercase tracking-wide sm:text-[12px]',
-                               dark ? 'text-white/75' : 'text-[#1b2436]/65')}>
+                               dark ? 'text-white/75' : 'text-ink/65')}>
             {card.holder || (copied
               ? t('common.copied', 'Nusxalandi')
               : t('cards.tapCopy', 'Nusxalash uchun bosing'))}

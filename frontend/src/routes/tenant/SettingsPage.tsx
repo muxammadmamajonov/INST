@@ -295,7 +295,7 @@ function BotTab({ data }: { data: TenantSettingsBundle }) {
       <div className="space-y-5">
         <WizardStep n={1} title={t('tenantSettings.bot_step1Title')} body={t('tenantSettings.bot_step1Body')}>
           <a href="https://t.me/BotFather" target="_blank" rel="noreferrer"
-             className="mt-2 inline-flex h-9 items-center gap-2 rounded-pill bg-[#27A6E5] px-4 text-[13px] font-medium text-white hover:brightness-110">
+             className="mt-2 inline-flex h-9 items-center gap-2 rounded-pill bg-[color:var(--c-brand-telegram)] px-4 text-[13px] font-medium text-white hover:brightness-110">
             <ExternalLink size={14} /> @BotFather
           </a>
         </WizardStep>

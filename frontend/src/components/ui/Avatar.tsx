@@ -10,13 +10,14 @@ const sizes: Record<Size, string> = {
   lg: 'h-14 w-14 text-base',
 };
 
+// (#627) Tokenized swatches — see --c-avatar-* in globals.css.
 const tones = [
-  'bg-[#1c1f29] text-white',
-  'bg-[#e07347] text-white',
-  'bg-[#2f8a5b] text-white',
-  'bg-[#c98b2e] text-white',
-  'bg-[#4f6e9d] text-white',
-  'bg-[#7a4f9d] text-white',
+  'bg-[color:var(--c-avatar-1)] text-white',
+  'bg-[color:var(--c-avatar-2)] text-white',
+  'bg-[color:var(--c-avatar-3)] text-white',
+  'bg-[color:var(--c-avatar-4)] text-white',
+  'bg-[color:var(--c-avatar-5)] text-white',
+  'bg-[color:var(--c-avatar-6)] text-white',
 ];
 
 /** Stable colour from the name — same name always gets the same swatch. */

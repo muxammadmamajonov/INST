@@ -144,7 +144,7 @@ export default function LoginPage() {
             type="button"
             onClick={onTelegramClick}
             disabled={busy}
-            className="mt-8 inline-flex w-full items-center justify-center gap-3 rounded-xl bg-[#27A6E5] px-6 py-3 text-[15px] font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-8 inline-flex w-full items-center justify-center gap-3 rounded-xl bg-[color:var(--c-brand-telegram)] px-6 py-3 text-[15px] font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy ? (
               <><Loader2 size={18} className="animate-spin" /> {t('auth.checking')}</>

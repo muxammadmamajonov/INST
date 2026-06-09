@@ -112,7 +112,7 @@ export function AdminInviteLinkModal({ open, onClose }: Props) {
                 {copied === 'tg' ? <CheckCircle2 size={16} className="text-success" /> : <Copy size={16} />}
               </button>
               <a href={tgLink} target="_blank" rel="noreferrer"
-                 className="inline-flex h-11 items-center justify-center gap-1 rounded-xl bg-[#27A6E5] px-3 text-[13px] font-semibold text-white hover:brightness-110">
+                 className="inline-flex h-11 items-center justify-center gap-1 rounded-xl bg-[color:var(--c-brand-telegram)] px-3 text-[13px] font-semibold text-white hover:brightness-110">
                 <MessageCircle size={14} /> {t('platform.adminInviteLink.open')}
               </a>
             </div>
