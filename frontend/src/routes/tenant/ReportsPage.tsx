@@ -4,6 +4,7 @@ import { Download, FileSpreadsheet, FileText, Send } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { KpiCard } from '@/components/ui/KpiCard';
+import { ListError } from '@/components/ui/ListError';
 import { Donut } from '@/components/ui/Donut';
 import { Spark } from '@/components/ui/Spark';
 import { Button } from '@/components/ui/Button';
@@ -145,10 +146,12 @@ export default function TenantReportsPage() {
 
       {/* Top KPIs from margin */}
       <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label={t('reports.kpiRevenue', 'Tushum')} value={margin.data?.revenue ?? 0} unit={t('billing.currency')} />
-        <KpiCard label={t('reports.kpiGrossProfit', 'Yalpi foyda')} value={margin.data?.gross_profit ?? 0} unit={t('billing.currency')} tone="success" />
-        <KpiCard label={t('reports.kpiMargin', 'Marja')} value={pct(margin.data?.margin_pct ?? 0)} tone="accent" formatNumber={false} />
-        <KpiCard label={t('reports.kpiOutstanding', 'Qoldiq qarz')} value={a?.total_outstanding ?? 0} unit={t('billing.currency')} tone="warn" />
+        {/* (#401) On a query error show a dash, not a hard 0 that reads as a real
+            zero-revenue business. KpiCard renders a string value verbatim. */}
+        <KpiCard label={t('reports.kpiRevenue', 'Tushum')} value={margin.isError ? '—' : (margin.data?.revenue ?? 0)} unit={t('billing.currency')} />
+        <KpiCard label={t('reports.kpiGrossProfit', 'Yalpi foyda')} value={margin.isError ? '—' : (margin.data?.gross_profit ?? 0)} unit={t('billing.currency')} tone="success" />
+        <KpiCard label={t('reports.kpiMargin', 'Marja')} value={margin.isError ? '—' : pct(margin.data?.margin_pct ?? 0)} tone="accent" formatNumber={false} />
+        <KpiCard label={t('reports.kpiOutstanding', 'Qoldiq qarz')} value={aging.isError ? '—' : (a?.total_outstanding ?? 0)} unit={t('billing.currency')} tone="warn" />
       </section>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -157,6 +160,8 @@ export default function TenantReportsPage() {
           exportPath="/tenant/reports/cashflow" exportParams={{ from, to, granularity }}>
           {cashflow.isLoading
             ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : cashflow.isError
+              ? <ListError onRetry={() => cashflow.refetch()} />
             : series.length === 0
               ? <div className="py-10 text-center text-sm text-muted">{t('reports.empty', 'Maʼlumot yo‘q')}</div>
               : (
@@ -174,7 +179,9 @@ export default function TenantReportsPage() {
           exportPath="/tenant/reports/aging">
           {aging.isLoading
             ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
-            : <Donut slices={agingSlices} total={a?.total_count ?? 0} totalLabel={t('reports.contracts', 'shartnoma')} />}
+            : aging.isError
+              ? <ListError onRetry={() => aging.refetch()} />
+              : <Donut slices={agingSlices} total={a?.total_count ?? 0} totalLabel={t('reports.contracts', 'shartnoma')} />}
         </Card>
 
         {/* Staff performance */}
@@ -182,6 +189,8 @@ export default function TenantReportsPage() {
           exportPath="/tenant/reports/staff-performance">
           {staff.isLoading
             ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : staff.isError
+              ? <ListError onRetry={() => staff.refetch()} />
             : (staff.data?.staff.length ?? 0) === 0
               ? <div className="py-10 text-center text-sm text-muted">{t('reports.empty', 'Maʼlumot yo‘q')}</div>
               : (
@@ -215,6 +224,8 @@ export default function TenantReportsPage() {
           exportPath="/tenant/reports/products">
           {products.isLoading
             ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : products.isError
+              ? <ListError onRetry={() => products.refetch()} />
             : (products.data?.rows.length ?? 0) === 0
               ? <div className="py-10 text-center text-sm text-muted">{t('reports.empty', 'Maʼlumot yo‘q')}</div>
               : (
@@ -248,6 +259,8 @@ export default function TenantReportsPage() {
           exportPath="/tenant/reports/ltv" exportParams={{ limit: 20 }}>
           {ltv.isLoading
             ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : ltv.isError
+              ? <ListError onRetry={() => ltv.refetch()} />
             : (ltv.data?.customers.length ?? 0) === 0
               ? <div className="py-10 text-center text-sm text-muted">{t('reports.empty', 'Maʼlumot yo‘q')}</div>
               : (
@@ -281,6 +294,8 @@ export default function TenantReportsPage() {
           exportPath="/tenant/reports/margin">
           {margin.isLoading
             ? <div className="py-10 text-center text-sm text-muted">{t('common.loading')}</div>
+            : margin.isError
+              ? <ListError onRetry={() => margin.refetch()} />
             : (
               <dl className="grid grid-cols-2 gap-y-3 text-sm">
                 <dt className="text-ink-soft">{t('reports.kpiRevenue', 'Tushum')}</dt>
