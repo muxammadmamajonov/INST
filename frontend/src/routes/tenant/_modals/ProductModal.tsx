@@ -50,7 +50,10 @@ export function ProductModal({ open, onClose, existing }: Props) {
   const [attrs, setAttrs] = useState<Record<string, string>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [variantLabel, setVariantLabel] = useState('');
-  const [err, setErr] = useState<string | null>(null);
+  // (#537) Per-field validation errors (rendered under each Field) + a separate
+  // server-error banner for backend failures.
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverErr, setServerErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -88,7 +91,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
       setVariantLabel('');
       setAttrs({});
     }
-    setErr(null);
+    setErrors({}); setServerErr(null);
   }, [open, existing]);
 
   const setF = <K extends keyof ProductWrite>(k: K, v: ProductWrite[K]) =>
@@ -113,32 +116,47 @@ export function ProductModal({ open, onClose, existing }: Props) {
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErr(null);
+    setServerErr(null);
+    // (#537) Collect ALL field errors into a map so each renders under its own
+    // control (and the first is focused) instead of a single bottom banner.
+    const v: Record<string, string> = {};
     // Products must be backed by a catalog model — select one (or add a missing
     // model) via the catalog picker rather than free-typing a product.
-    if (!form.catalog_model_id) { setErr(t('products.errPickCatalog', "Katalogdan mahsulot tanlang")); return; }
-    if (!form.name_uz?.trim()) { setErr(t('products.errNameRequired')); return; }
-    if (!form.base_price || form.base_price <= 0) { setErr(t('products.errPriceRequired')); return; }
+    if (!form.catalog_model_id) v.catalog_model = t('products.errPickCatalog', "Katalogdan mahsulot tanlang");
+    if (!form.name_uz?.trim()) v.name_uz = t('products.errNameRequired');
+    if (!form.base_price || form.base_price <= 0) v.base_price = t('products.errPriceRequired');
 
     // Validate named catalog fields against their per-field rules.
     for (const f of productFields) {
       const val = (attrs[f.key] ?? '').trim();
       if (f.required && !val) {
-        setErr(t('products.errFieldRequired', { label: f.label, defaultValue: `"${f.label}" majburiy` }));
-        return;
+        v[f.key] = t('products.errFieldRequired', { label: f.label, defaultValue: `"${f.label}" majburiy` });
+        continue;
       }
       if (val && f.type === 'imei') {
         if (!/^\d+$/.test(val)) {
-          setErr(t('products.errImeiDigits', { label: f.label, defaultValue: `"${f.label}" faqat raqamlardan iborat bo'lishi kerak` }));
-          return;
-        }
-        const max = f.max_length ?? 14;
-        if (val.length > max) {
-          setErr(t('products.errImeiLen', { label: f.label, max, defaultValue: `"${f.label}" maksimal ${max} ta raqam` }));
-          return;
+          v[f.key] = t('products.errImeiDigits', { label: f.label, defaultValue: `"${f.label}" faqat raqamlardan iborat bo'lishi kerak` });
+        } else {
+          const max = f.max_length ?? 14;
+          if (val.length > max) {
+            v[f.key] = t('products.errImeiLen', { label: f.label, max, defaultValue: `"${f.label}" maksimal ${max} ta raqam` });
+          }
         }
       }
     }
+
+    if (Object.keys(v).length > 0) {
+      setErrors(v);
+      // Focus the first control Field marked aria-invalid (Field sets this when
+      // its `error` prop is present), scoped to this form.
+      setTimeout(() => {
+        const el = document.getElementById('product-form')?.querySelector<HTMLElement>('[aria-invalid="true"]');
+        el?.focus();
+        el?.scrollIntoView({ block: 'center' });
+      }, 0);
+      return;
+    }
+    setErrors({});
 
     const body: ProductWrite = { ...form };
     // strip empty optional strings so backend Pydantic doesn't blow up
@@ -162,7 +180,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
       onClose();
     } catch (ex) {
       const e = ex as { response?: { data?: { detail?: string } }; message?: string };
-      setErr(e.response?.data?.detail ?? e.message ?? 'failed');
+      setServerErr(e.response?.data?.detail ?? e.message ?? 'failed');
     }
   };
 
@@ -205,8 +223,11 @@ export function ProductModal({ open, onClose, existing }: Props) {
               <Layers size={14} /> {t('products.pickFromCatalog')}
             </Button>
           </div>
+          {errors.catalog_model && (
+            <p className="md:col-span-2 -mt-3 text-[11px] font-medium text-danger" role="alert">{errors.catalog_model}</p>
+          )}
 
-          <Field label={t('products.nameUz')} required>
+          <Field label={t('products.nameUz')} required error={errors.name_uz}>
             <input className={inputCls} value={form.name_uz} required
                    onChange={(e) => setF('name_uz', e.target.value)} />
           </Field>
@@ -224,7 +245,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
                    onChange={(e) => setF('stock', e.target.value ? Number(e.target.value) : undefined)} />
           </Field>
 
-          <Field label={t('products.basePrice')} required hint={t('billing.currency')}>
+          <Field label={t('products.basePrice')} required hint={t('billing.currency')} error={errors.base_price}>
             <MoneyInput value={form.base_price || 0} onChange={(n) => setF('base_price', n)} />
           </Field>
           <Field label={t('products.costPrice')} hint={t('billing.currency')}>
@@ -244,7 +265,7 @@ export function ProductModal({ open, onClose, existing }: Props) {
               </div>
               <div className="grid gap-4 md:grid-cols-2">
                 {productFields.map((f) => (
-                  <Field key={f.key} label={f.label} required={f.required}
+                  <Field key={f.key} label={f.label} required={f.required} error={errors[f.key]}
                          hint={f.type === 'imei' ? t('products.imeiHint', 'Faqat raqam, 14 tagacha') : undefined}>
                     {f.type === 'select' ? (
                       <Select
@@ -287,9 +308,9 @@ export function ProductModal({ open, onClose, existing }: Props) {
             {t('products.isActive')}
           </label>
 
-          {err && (
-            <div className="md:col-span-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
-              {err}
+          {serverErr && (
+            <div className="md:col-span-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger" role="alert">
+              {serverErr}
             </div>
           )}
         </form>
