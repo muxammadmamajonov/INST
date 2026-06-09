@@ -402,7 +402,11 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
             <span key={i} className={cn('h-1.5 flex-1 rounded-full transition', i <= step ? 'bg-ink' : 'bg-line')} />
           ))}
         </div>
-        <form onSubmit={(e) => { e.preventDefault(); goNext(); }} className="space-y-6">
+        {/* (#518) Implicit submit (Enter in a field) only ADVANCES steps — it must
+            never fire the irreversible contract create on the final step. The
+            commit is reachable solely via the explicit footer Save button (which
+            lives outside this <form>, so it isn't an implicit-submit target). */}
+        <form onSubmit={(e) => { e.preventDefault(); if (step < STEP_COUNT - 1) goNext(); }} className="space-y-6">
           {/* CUSTOMER */}
           {step === 0 && (
           <section>
