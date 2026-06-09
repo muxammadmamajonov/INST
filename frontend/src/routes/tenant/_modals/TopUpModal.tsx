@@ -13,6 +13,7 @@ import { money } from '@/lib/format';
 import { toast } from '@/lib/feedback';
 import { openExternalLink } from '@/lib/telegram';
 import { useSubmitGuard } from '@/hooks/useSubmitGuard';
+import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { downscaleImage, isAllowedImage, IMAGE_MAX_BYTES, IMAGE_MAX_MB } from '@/lib/image';
 
 interface Props { open: boolean; onClose: () => void }
@@ -34,6 +35,10 @@ export function TopUpModal({ open, onClose }: Props) {
   const [receipt, setReceipt] = useState<File | null>(null);
   const [cardId, setCardId] = useState<string>('');
   const { pending: busy, run: runSubmit } = useSubmitGuard();
+  // (#547) Prompt before discarding an entered amount/receipt/method on
+  // Esc/backdrop/Cancel. cardId is excluded — it auto-defaults to the first card
+  // and isn't user-entered work. Successful submit closes via onClose directly.
+  const requestClose = useUnsavedGuard(open, JSON.stringify({ amount, method, receipt: receipt?.name ?? null }), onClose);
 
   const amt = amount;
   const terms = lng === 'ru' ? d?.terms.ru : d?.terms.uz;
@@ -89,13 +94,13 @@ export function TopUpModal({ open, onClose }: Props) {
   };
 
   return (
-    <Modal open={open} onClose={onClose}
+    <Modal open={open} onClose={requestClose}
            title={t('topup.title', 'Balansni to‘ldirish')}
            subtitle={d ? `${t('topup.current', 'Joriy balans')}: ${money(d.balance)} ${t('billing.currency')}` : undefined}
            size="md"
            footer={
              <>
-               <Button variant="outline" size="md" type="button" onClick={onClose}>{t('common.cancel', 'Bekor qilish')}</Button>
+               <Button variant="outline" size="md" type="button" onClick={requestClose}>{t('common.cancel', 'Bekor qilish')}</Button>
                <Button variant="primary" size="md" type="button"
                        disabled={busy || !amt || (method === 'card' && (!receipt || !cardId))}
                        onClick={submit}>
