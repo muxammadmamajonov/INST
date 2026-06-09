@@ -166,7 +166,10 @@ export function DataTable<T>({
                       {c.label}
                     </span>
                     <span
-                      className={cn('min-w-0', doTruncate && 'truncate')}
+                      // (#647) Truncate only on the desktop grid (md+); on the
+                      // mobile card layout let long values WRAP so they stay fully
+                      // readable (title hover is useless on touch).
+                      className={cn('min-w-0', doTruncate && 'md:truncate')}
                       title={isText ? String(content) : undefined}
                     >{content}</span>
                   </div>
