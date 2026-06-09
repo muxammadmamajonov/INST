@@ -162,7 +162,7 @@ export default function LoginPage() {
           </button>
 
           {error && (
-            <div className="mt-6 flex items-start gap-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger text-left">
+            <div role="alert" aria-live="assertive" className="mt-6 flex items-start gap-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger text-left">
               <AlertCircle size={16} className="mt-0.5 shrink-0" />
               <div>
                 <div className="font-medium">{t('auth.errSign')}</div>

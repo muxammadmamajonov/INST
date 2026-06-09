@@ -178,7 +178,7 @@ export default function ClientPayPage() {
         <button onClick={() => nav(-1)} className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-2.5 text-[12px] text-muted hover:bg-ink/5 min-h-6">
           <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
         </button>
-        <div className="rounded-card border border-warn/30 bg-[color:var(--c-warn-soft)] p-6 text-center">
+        <div role="status" aria-live="polite" className="rounded-card border border-warn/30 bg-[color:var(--c-warn-soft)] p-6 text-center">
           <div className="text-base font-semibold">{t('client.payPendingTitle', "To'lov hali tasdiqlanmadi")}</div>
           <p className="mt-1 text-[12px] text-ink-soft">
             {t('client.payPendingBody', "Agar pulni to'lagan bo'lsangiz, u tez orada tasdiqlanadi. Keyinroq tekshiring yoki do'kon bilan bog'laning.")}
@@ -204,7 +204,7 @@ export default function ClientPayPage() {
         <button onClick={() => nav(-1)} className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-2.5 text-[12px] text-muted hover:bg-ink/5 min-h-6">
           <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
         </button>
-        <div className="rounded-card border border-line bg-surface p-6 text-center">
+        <div role="status" aria-live="polite" className="rounded-card border border-line bg-surface p-6 text-center">
           <Loader2 className="mx-auto animate-spin text-accent" size={32} />
           <div className="mt-4 text-base font-semibold">{t('client.payingTitle', 'To\'lov amalga oshmoqda…')}</div>
           <p className="mt-1 text-[12px] text-muted">
@@ -225,7 +225,7 @@ export default function ClientPayPage() {
   if (paymentId && status === 'approved') {
     return (
       <div className="mx-auto w-full max-w-[420px]">
-        <div className="rounded-card border border-success/30 bg-success/10 p-6 text-center">
+        <div role="status" aria-live="polite" className="rounded-card border border-success/30 bg-success/10 p-6 text-center">
           <CheckCircle2 className="mx-auto text-success" size={40} />
           <div className="mt-3 text-base font-semibold">{t('client.paidTitle', 'To\'lov qabul qilindi')}</div>
           <p className="mt-1 text-[12px] text-ink-soft">
@@ -244,7 +244,7 @@ export default function ClientPayPage() {
   if (paymentId && (status === 'rejected' || status === 'refunded')) {
     return (
       <div className="mx-auto w-full max-w-[420px]">
-        <div className="rounded-card border border-danger/30 bg-danger/10 p-6 text-center">
+        <div role="alert" aria-live="assertive" className="rounded-card border border-danger/30 bg-danger/10 p-6 text-center">
           <div className="text-base font-semibold text-danger">{t('client.paymentFailed', 'To\'lov amalga oshmadi')}</div>
           {/* (#581) Map the raw provider status enum to friendly localized copy
               with a recovery hint — never show the raw enum to the customer. */}
@@ -323,7 +323,7 @@ export default function ClientPayPage() {
       {/* Methods */}
       <div className="mt-5 space-y-2">
         <div className="kicker mb-2">{t('client.method', 'To\'lov turini tanlang')}</div>
-        {methodsErr && <div className="text-[12px] text-danger">{methodsErr}</div>}
+        {methodsErr && <div role="alert" aria-live="assertive" className="text-[12px] text-danger">{methodsErr}</div>}
         {!methods && !methodsErr && <Loader2 className="animate-spin text-accent" size={16} />}
         {methods?.map((m) => (
           <button
