@@ -134,9 +134,11 @@ export default function ClientReceiptUploadPage() {
 
       {/* Amount */}
       <div className="mb-4 rounded-card border border-line bg-surface p-4">
-        <div className="text-[11px] uppercase tracking-wider text-muted">{t('client.amount', 'Summa')}</div>
+        <label htmlFor="receipt-amount" className="block text-[11px] uppercase tracking-wider text-muted">{t('client.amount', 'Summa')}</label>
         <div className="mt-1 flex items-baseline gap-2">
           <input
+            id="receipt-amount"
+            aria-label={t('client.amount', 'Summa')}
             inputMode="numeric"
             value={amount ? formatMoney(Number(amount)) : ''}
             onChange={(e) => {

@@ -278,9 +278,11 @@ export default function ClientPayPage() {
 
       {/* Amount input */}
       <div className="mt-5 rounded-card bg-accent text-white p-5">
-        <div className="kicker text-white/70">{t('client.amount', 'Summa')}</div>
+        <label htmlFor="pay-amount" className="kicker block text-white/70">{t('client.amount', 'Summa')}</label>
         <div className="mt-1 flex items-baseline gap-2">
           <input
+            id="pay-amount"
+            aria-label={t('client.amount', 'Summa')}
             inputMode="numeric"
             value={amount ? formatMoney(Number(amount)) : ''}
             onChange={(e) => {
