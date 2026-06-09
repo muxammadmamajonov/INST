@@ -42,7 +42,7 @@ export function FilterDrawer({ open, onClose, onClear, children, title }: {
              style={{ paddingTop: topPad }}>
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="text-base font-semibold">{title ?? t('common.filter', 'Filtr')}</h2>
-          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl border border-line text-ink-soft hover:text-ink">
+          <button onClick={onClose} className="grid h-9 w-9 tap-target place-items-center rounded-xl border border-line text-ink-soft hover:text-ink">
             <X size={16} />
           </button>
         </div>

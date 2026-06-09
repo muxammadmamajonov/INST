@@ -85,6 +85,13 @@ summary:focus-visible,
 /* Controls that already render their own focus-visible ring keep just the ring. */
 .focus-visible\:ring-2:focus-visible { outline: none; }
 
+/* (#643) Comfortable >=44px touch target for icon-only controls on coarse
+   pointers (phones/tablets). Fine pointers (mouse) keep the compact desktop
+   size — this only enlarges the hit area where fingers tap. */
+@media (pointer: coarse) {
+  .tap-target { min-width: 2.75rem; min-height: 2.75rem; }
+}
+
 /* Custom utilities */
 @layer utilities {
   .kicker { @apply text-[11px] uppercase tracking-kicker text-muted font-medium; }

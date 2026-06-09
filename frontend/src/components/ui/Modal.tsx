@@ -95,7 +95,7 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
           </div>
           <button
             onClick={onClose}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"
+            className="grid h-9 w-9 tap-target shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"
             aria-label="Close"
           >
             <X size={18} />

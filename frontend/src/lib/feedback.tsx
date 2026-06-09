@@ -110,7 +110,7 @@ export function FeedbackHost() {
               type="button"
               onClick={() => dismissToast(t.id)}
               aria-label="Close"
-              className="-mr-1 -mt-0.5 shrink-0 rounded p-0.5 opacity-60 hover:opacity-100"
+              className="-mr-1 -mt-0.5 grid min-h-6 min-w-6 shrink-0 place-items-center rounded p-0.5 opacity-60 hover:opacity-100"
             >
               <X size={14} />
             </button>

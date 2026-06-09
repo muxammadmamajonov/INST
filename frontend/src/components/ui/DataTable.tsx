@@ -186,7 +186,7 @@ export function DataTable<T>({
             <button
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               disabled={page === 0}
-              className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:bg-ink/5 disabled:opacity-30"
+              className="grid h-8 w-8 tap-target place-items-center rounded-lg border border-line text-ink-soft hover:bg-ink/5 disabled:opacity-30"
               aria-label="Prev"
             >
               <ChevronLeft size={15} />
@@ -195,7 +195,7 @@ export function DataTable<T>({
             <button
               onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
               disabled={page >= pageCount - 1}
-              className="grid h-8 w-8 place-items-center rounded-lg border border-line text-ink-soft hover:bg-ink/5 disabled:opacity-30"
+              className="grid h-8 w-8 tap-target place-items-center rounded-lg border border-line text-ink-soft hover:bg-ink/5 disabled:opacity-30"
               aria-label="Next"
             >
               <ChevronRight size={15} />

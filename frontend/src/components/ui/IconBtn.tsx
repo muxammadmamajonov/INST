@@ -11,7 +11,7 @@ export const IconBtn = forwardRef<HTMLButtonElement, Props>(
     <button
       ref={ref}
       className={cn(
-        'relative grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-ink-soft transition hover:bg-ink/5 hover:text-ink',
+        'relative grid h-10 w-10 tap-target place-items-center rounded-xl border border-line bg-surface text-ink-soft transition hover:bg-ink/5 hover:text-ink',
         className,
       )}
       {...rest}

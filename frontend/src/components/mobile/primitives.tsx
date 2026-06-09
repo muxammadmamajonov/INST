@@ -77,7 +77,7 @@ export function MobileHeader({
     <div className="mb-3 flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2.5">
         {onBack && (
-          <button onClick={onBack} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5" aria-label={addLabel ?? 'back'}>
+          <button onClick={onBack} className="grid h-9 w-9 tap-target shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5" aria-label={addLabel ?? 'back'}>
             <ArrowLeft size={18} />
           </button>
         )}
