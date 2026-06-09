@@ -121,12 +121,22 @@ export function Field({
   // additionally wire the hint/error text to the control via aria-describedby so
   // screen-reader users hear it. Purely additive — no structural change.
   const descId = useId();
+  // (#561) When in error, additionally mark the control aria-invalid and point
+  // aria-errormessage at the message; the message <span> is a role="alert" live
+  // region (below) so a validation error that appears after submit is announced.
+  type AriaProps = {
+    'aria-describedby'?: string;
+    'aria-invalid'?: boolean | 'true' | 'false';
+    'aria-errormessage'?: string;
+  };
   const control = isValidElement(children) && (error || hint)
-    ? cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, {
+    ? cloneElement(children as ReactElement<AriaProps>, {
         'aria-describedby': [
-          (children as ReactElement<{ 'aria-describedby'?: string }>).props['aria-describedby'],
+          (children as ReactElement<AriaProps>).props['aria-describedby'],
           descId,
         ].filter(Boolean).join(' '),
+        'aria-invalid': error ? 'true' : undefined,
+        'aria-errormessage': error ? descId : undefined,
       })
     : children;
   return (
@@ -134,7 +144,7 @@ export function Field({
       <span>{label} {required && <span className="text-accent">*</span>}</span>
       {control}
       {error
-        ? <span id={descId} className="text-[11px] font-medium text-danger">{error}</span>
+        ? <span id={descId} role="alert" className="text-[11px] font-medium text-danger">{error}</span>
         : hint && <span id={descId} className="text-[11px] font-normal text-muted">{hint}</span>}
     </label>
   );
