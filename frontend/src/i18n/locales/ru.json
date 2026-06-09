@@ -12,6 +12,7 @@
     "eraseDone": "Запрос отправлен — магазин рассмотрит."
   },
   "common": {
+    "change": "Изменить",
     "appKicker": "MUDDATO · CRM РАССРОЧКИ",
     "loadFailed": "Не удалось загрузить данные.",
     "emptyTitle": "Пока пусто",
@@ -989,6 +990,8 @@
     }
   },
   "platformTenants": {
+    "planChangeConfirm": "Изменить тариф?",
+    "statusChangeConfirm": "Изменить статус?",
     "subtitle": "{{count}} · бизнесы, зарегистрированные в Muddato",
     "newTenant": "Новый бизнес",
     "filter": "Фильтр",

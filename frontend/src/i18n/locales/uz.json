@@ -12,6 +12,7 @@
     "eraseDone": "So'rov yuborildi — do'kon ko'rib chiqadi."
   },
   "common": {
+    "change": "O'zgartirish",
     "appKicker": "MUDDATO · BO'LIB TO'LASH CRM",
     "loadFailed": "Ma'lumot olinmadi.",
     "emptyTitle": "Hozircha bo'sh",
@@ -1042,6 +1043,8 @@
     }
   },
   "platformTenants": {
+    "planChangeConfirm": "Tarifni o'zgartirilsinmi?",
+    "statusChangeConfirm": "Holatni o'zgartirilsinmi?",
     "subtitle": "{{count}} ta · Muddato'da ro'yxatga olingan biznes",
     "newTenant": "Yangi biznes",
     "filter": "Filter",

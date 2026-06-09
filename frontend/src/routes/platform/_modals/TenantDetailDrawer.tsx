@@ -74,12 +74,29 @@ export function TenantDetailDrawer({ tenant, onClose }: Props) {
   };
   const onPlan = async (code: string) => {
     if (code === d?.plan_code) return;
+    // (#484) Explicit confirm before applying a plan change — billing-affecting,
+    // so it must not auto-commit on select. Cancel reverts: the Select is
+    // controlled by the server value (d?.plan_code), so it snaps back on re-render.
+    const cur = (d?.plan_code ?? tenant.plan_code ?? '').toUpperCase() || '—';
+    if (!(await confirmDialog({
+      message: `${t('platformTenants.planChangeConfirm', "Tarifni o'zgartirilsinmi?")}  ${cur} → ${code.toUpperCase()}`,
+      confirmLabel: t('common.change', "O'zgartirish"),
+    }))) return;
     try { await setPlan.mutateAsync({ id: tenant.id, plan_code: code }); toast.success(t('common.saved', 'Saqlandi')); }
     catch (ex) { fail(ex); }
   };
   const onStatus = async (s: string) => {
     if (s === d?.status) return;
-    try { await setStatus.mutateAsync({ id: tenant.id, status: s }); }
+    // (#484) Explicit confirm — suspend/block cut off a tenant's access, so an
+    // accidental select must not take effect silently. Danger styling for those.
+    const cur = d?.status ?? tenant.status;
+    const danger = s === 'blocked' || s === 'suspended';
+    if (!(await confirmDialog({
+      message: `${t('platformTenants.statusChangeConfirm', "Holatni o'zgartirilsinmi?")}  ${t(`status.${cur}`, cur)} → ${t(`status.${s}`, s)}`,
+      danger,
+      confirmLabel: t('common.change', "O'zgartirish"),
+    }))) return;
+    try { await setStatus.mutateAsync({ id: tenant.id, status: s }); toast.success(t('common.saved', 'Saqlandi')); }
     catch (ex) { fail(ex); }
   };
   const onEnter = () => {
