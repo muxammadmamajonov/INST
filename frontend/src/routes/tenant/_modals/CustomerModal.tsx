@@ -18,6 +18,7 @@ import {
 import {
   useCustomerChannels, type CustomerRow, type ChannelType, type CustomerChannel,
 } from '@/lib/queries';
+import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 
 interface Props {
   open: boolean;
@@ -108,10 +109,16 @@ export function CustomerModal({ open, onClose, existing }: Props) {
 
   const busy = create.isPending || update.isPending;
 
+  // (#532) Unsaved-changes guard — prompt before discarding edited fields on
+  // Esc/backdrop/Cancel. After a successful create the invite link is shown and
+  // the work is already saved, so that close bypasses the guard.
+  const requestClose = useUnsavedGuard(open, JSON.stringify(form), onClose);
+  const guardedClose = invite ? onClose : requestClose;
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={guardedClose}
       title={existing ? t('customers.edit') : t('customers.create')}
       subtitle={existing ? existing.full_name : t('customers.modalSub')}
       size="lg"
@@ -122,7 +129,7 @@ export function CustomerModal({ open, onClose, existing }: Props) {
           </Button>
         ) : (
           <>
-            <Button variant="outline" size="md" onClick={onClose} disabled={busy}>
+            <Button variant="outline" size="md" onClick={requestClose} disabled={busy}>
               {t('common.cancel')}
             </Button>
             <Button variant="primary" size="md" type="submit" form="customer-form" loading={busy}>

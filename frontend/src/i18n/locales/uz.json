@@ -14,6 +14,8 @@
     "eraseDone": "So'rov yuborildi — do'kon ko'rib chiqadi."
   },
   "common": {
+    "discardTitle": "Saqlanmagan o'zgarishlar",
+    "discardMsg": "Kiritilgan ma'lumotlar saqlanmaydi. Yopilsinmi?",
     "change": "O'zgartirish",
     "appKicker": "MUDDATO · BO'LIB TO'LASH CRM",
     "loadFailed": "Ma'lumot olinmadi.",
