@@ -130,13 +130,20 @@ export function Field({
     'aria-errormessage'?: string;
   };
   const control = isValidElement(children) && (error || hint)
-    ? cloneElement(children as ReactElement<AriaProps>, {
+    ? cloneElement(children as ReactElement<AriaProps & { className?: string }>, {
         'aria-describedby': [
           (children as ReactElement<AriaProps>).props['aria-describedby'],
           descId,
         ].filter(Boolean).join(' '),
         'aria-invalid': error ? 'true' : undefined,
         'aria-errormessage': error ? descId : undefined,
+        // (#284) Auto-apply the shared error border so callers needn't hand-wire
+        // inputErrCls. Merge with (not replace) the child's existing className;
+        // the FormFields inputs append it via cn(inputCls, …, className) so the
+        // danger border wins. Untouched when there's no error.
+        className: error
+          ? cn((children as ReactElement<{ className?: string }>).props.className, inputErrCls)
+          : (children as ReactElement<{ className?: string }>).props.className,
       })
     : children;
   return (

@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
+import { inputCls, inputErrCls } from './Modal';
 
 const EMAIL_DOMAINS = [
   'gmail.com', 'icloud.com', 'mail.ru', 'yandex.ru', 'outlook.com',
@@ -18,6 +19,8 @@ interface Props {
   id?: string;
   label?: string;
   className?: string;
+  /** (#284) Render the shared error state (red border + aria-invalid). */
+  error?: boolean;
 }
 
 /**
@@ -31,7 +34,7 @@ interface Props {
  *  Pasting / re-typing flips the mode automatically.
  */
 export function SmartContact({
-  value, onChange, onMetaChange, required, id = 'contact', label, className,
+  value, onChange, onMetaChange, required, id = 'contact', label, className, error,
 }: Props) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<'phone' | 'email' | 'empty'>(detectMode(value));
@@ -97,7 +100,8 @@ export function SmartContact({
           onFocus={() => setShowSuggest(mode === 'email')}
           onBlur={() => setTimeout(() => setShowSuggest(false), 150)}
           placeholder={t('smartContact.placeholder', '+998 90 123 45 67 yoki you@example.com')}
-          className="h-11 w-full rounded-xl border border-line bg-cream px-3 text-base placeholder:text-muted focus:border-ink/30 focus:outline-none focus:bg-white"
+          aria-invalid={error ? 'true' : undefined}
+          className={cn(inputCls, error && inputErrCls)}
         />
         {showSuggest && suggestions.length > 0 && (
           <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-xl border border-line bg-surface shadow-pop">
