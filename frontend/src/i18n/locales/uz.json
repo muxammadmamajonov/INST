@@ -1043,6 +1043,7 @@
     }
   },
   "platformTenants": {
+    "searchTruncatedHint": "Qidiruv faqat yuklangan {{shown}}/{{total}} tenantni qamraydi — topilmasa, holat bo'yicha filtrlang.",
     "planChangeConfirm": "Tarifni o'zgartirilsinmi?",
     "statusChangeConfirm": "Holatni o'zgartirilsinmi?",
     "subtitle": "{{count}} ta · Muddato'da ro'yxatga olingan biznes",

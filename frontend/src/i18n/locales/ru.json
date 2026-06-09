@@ -990,6 +990,7 @@
     }
   },
   "platformTenants": {
+    "searchTruncatedHint": "Поиск охватывает только загруженные {{shown}}/{{total}} тенантов — если не найдено, отфильтруйте по статусу.",
     "planChangeConfirm": "Изменить тариф?",
     "statusChangeConfirm": "Изменить статус?",
     "subtitle": "{{count}} · бизнесы, зарегистрированные в Muddato",

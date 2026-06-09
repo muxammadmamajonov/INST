@@ -11,7 +11,7 @@ import {
   FilterButton, FilterDrawer, RadioGroup, DateRangeGroup,
   matchesDatePreset, type DatePreset,
 } from '@/components/ui/FilterDrawer';
-import { usePlatformTenants, type TenantRow } from '@/lib/queries';
+import { usePlatformOverview, usePlatformTenants, type TenantRow } from '@/lib/queries';
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { CreateTenantModal } from './_modals/CreateTenantModal';
@@ -47,11 +47,17 @@ export default function PlatformTenantsPage() {
   }), [allRows, plan, datePreset, debouncedQ]);
 
   const activeFilters = (tab !== 'all' ? 1 : 0) + (plan !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
-  const counts = useMemo(() => {
+  // (#480) TRUE per-status counts from the server aggregate — never derived from
+  // the loaded (≤200) page, which silently undercounts once the list truncates.
+  const ov = usePlatformOverview();
+  const counts = useMemo<Record<StatusTab, number>>(() => {
+    const b = ov.data?.tenants_by_status;
+    if (b) return { all: ov.data!.tenants_total, active: b.active, demo: b.demo, suspended: b.suspended, blocked: b.blocked };
+    // Aggregate not loaded yet → best-effort from loaded rows (may undercount).
     const acc: Record<StatusTab, number> = { all: total, active: 0, demo: 0, suspended: 0, blocked: 0 };
     for (const r of allRows) acc[r.status] = (acc[r.status] ?? 0) + 1;
     return acc;
-  }, [allRows, total]);
+  }, [ov.data, allRows, total]);
 
   return (
     <>
@@ -102,6 +108,11 @@ export default function PlatformTenantsPage() {
           <div className="kicker">{t('platformTenants.emptyKicker')}</div>
           <h3 className="mt-2 text-lg font-semibold">{debouncedQ || activeFilters ? t('common.noResults', 'Topilmadi') : t('platformTenants.emptyTitle')}</h3>
           {!debouncedQ && !activeFilters && <p className="mt-2 text-sm text-muted max-w-md mx-auto">{t('platformTenants.emptyBody')}</p>}
+          {(debouncedQ || activeFilters) && allRows.length < total && (
+            <p className="mt-2 text-sm text-muted max-w-md mx-auto">
+              {t('platformTenants.searchTruncatedHint', { shown: allRows.length, total, defaultValue: "Qidiruv faqat yuklangan {{shown}}/{{total}} tenantni qamraydi — topilmasa, holat bo'yicha filtrlang." })}
+            </p>
+          )}
         </div>
       ) : (
         <ul className="space-y-2">
