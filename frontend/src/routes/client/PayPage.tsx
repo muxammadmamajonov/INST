@@ -175,7 +175,7 @@ export default function ClientPayPage() {
   if (paymentId && pollExhausted && status !== 'approved' && status !== 'rejected' && status !== 'refunded') {
     return (
       <div className="mx-auto w-full max-w-[420px]">
-        <button onClick={() => nav(-1)} className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-2.5 text-[12px] text-muted hover:bg-ink/5">
+        <button onClick={() => nav(-1)} className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-2.5 text-[12px] text-muted hover:bg-ink/5 min-h-6">
           <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
         </button>
         <div className="rounded-card border border-warn/30 bg-[color:var(--c-warn-soft)] p-6 text-center">
@@ -201,7 +201,7 @@ export default function ClientPayPage() {
   if (paymentId && (status === null || status === 'pending')) {
     return (
       <div className="mx-auto w-full max-w-[420px]">
-        <button onClick={() => nav(-1)} className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-2.5 text-[12px] text-muted hover:bg-ink/5">
+        <button onClick={() => nav(-1)} className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-2.5 text-[12px] text-muted hover:bg-ink/5 min-h-6">
           <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
         </button>
         <div className="rounded-card border border-line bg-surface p-6 text-center">
@@ -267,7 +267,7 @@ export default function ClientPayPage() {
   // Phase: method selector
   return (
     <div className="mx-auto w-full max-w-[420px]">
-      <button onClick={() => nav(-1)} className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-2.5 text-[12px] text-muted hover:bg-ink/5">
+      <button onClick={() => nav(-1)} className="mb-2 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-2.5 text-[12px] text-muted hover:bg-ink/5 min-h-6">
         <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
       </button>
 
@@ -310,11 +310,11 @@ export default function ClientPayPage() {
         {/* Quick-pick: monthly / full payoff — avoids hand-typing the amount. */}
         <div className="mt-3 flex gap-2">
           <button type="button" onClick={() => setAmount(String(i.monthly_amount))}
-                  className={`rounded-pill px-3 py-1.5 text-[12px] font-medium transition ${amount === String(i.monthly_amount) ? 'bg-white text-ink' : 'bg-white/15 text-white hover:bg-white/25'}`}>
+                  className={`inline-flex items-center justify-center min-h-6 rounded-pill px-3 py-1.5 text-[12px] font-medium transition ${amount === String(i.monthly_amount) ? 'bg-white text-ink' : 'bg-white/15 text-white hover:bg-white/25'}`}>
             {t('client.amountMonthly', 'Oylik')}
           </button>
           <button type="button" onClick={() => setAmount(String(i.remaining))}
-                  className={`rounded-pill px-3 py-1.5 text-[12px] font-medium transition ${amount === String(i.remaining) ? 'bg-white text-ink' : 'bg-white/15 text-white hover:bg-white/25'}`}>
+                  className={`inline-flex items-center justify-center min-h-6 rounded-pill px-3 py-1.5 text-[12px] font-medium transition ${amount === String(i.remaining) ? 'bg-white text-ink' : 'bg-white/15 text-white hover:bg-white/25'}`}>
             {t('client.amountFull', 'To‘liq')}
           </button>
         </div>
