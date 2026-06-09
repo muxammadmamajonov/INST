@@ -61,11 +61,11 @@ export function RadioGroup<T extends string>({ label, options, value, onChange }
   label: string; options: { value: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void;
 }) {
   return (
-    <div>
+    <div role="radiogroup" aria-label={label}>
       <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{label}</div>
       <div className="flex flex-wrap gap-1.5">
         {options.map((o) => (
-          <button key={o.value} type="button" onClick={() => onChange(o.value)}
+          <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
                   className={cn('inline-flex items-center gap-1.5 rounded-pill border px-3 py-1.5 text-sm transition',
                     value === o.value ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:border-ink/30')}>
             {o.label}
@@ -136,13 +136,13 @@ export function CheckGroup({ label, options, value, onChange }: {
   const toggle = (v: string) =>
     onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
   return (
-    <div>
+    <div role="group" aria-label={label}>
       <div className="mb-2 text-[11px] uppercase tracking-wider text-muted">{label}</div>
       <div className="space-y-1">
         {options.map((o) => {
           const sel = value.includes(o.value);
           return (
-            <button key={o.value} type="button" onClick={() => toggle(o.value)}
+            <button key={o.value} type="button" role="checkbox" aria-checked={sel} onClick={() => toggle(o.value)}
                     className={cn('flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm transition',
                       sel ? 'border-ink bg-ink/5 text-ink' : 'border-line text-ink-soft hover:border-ink/30')}>
               <span className="min-w-0 truncate">{o.label}</span>
