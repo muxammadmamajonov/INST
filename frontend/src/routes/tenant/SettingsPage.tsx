@@ -165,6 +165,7 @@ function SmsTab({ data }: { data: TenantSettingsBundle }) {
 
 function ContractTab({ data }: { data: TenantSettingsBundle }) {
   void data;
+  const { t } = useTranslation();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -188,27 +189,27 @@ function ContractTab({ data }: { data: TenantSettingsBundle }) {
 
   return (
     <SectionLayout
-      title="Shartnoma shabloni"
-      hint="Tayyor, professional shartnoma shabloni avtomatik ishlatiladi — HTML yozish shart emas."
+      title={t('tenantSettings.contract.title', 'Shartnoma shabloni')}
+      hint={t('tenantSettings.contract.hint', "Tayyor, professional shartnoma shabloni avtomatik ishlatiladi — HTML yozish shart emas.")}
     >
       <div className="grid gap-4">
         <div className="rounded-xl border border-line bg-cream p-4">
-          <div className="text-sm font-semibold">Tayyor shablon</div>
-          <p className="mt-0.5 text-[12px] text-muted">Har bir shartnoma uchun professional PDF avtomatik tayyorlanadi — do'kon nomi, mijoz va to'lov jadvali bilan.</p>
+          <div className="text-sm font-semibold">{t('tenantSettings.contract.readyTitle', 'Tayyor shablon')}</div>
+          <p className="mt-0.5 text-[12px] text-muted">{t('tenantSettings.contract.readyBody', "Har bir shartnoma uchun professional PDF avtomatik tayyorlanadi — do'kon nomi, mijoz va to'lov jadvali bilan.")}</p>
           <div className="mt-3">
             <Button variant="primary" size="md" onClick={previewPdf} disabled={previewing}>
               {previewing ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
-              PDF ko'rish
+              {t('tenantSettings.contract.previewBtn', "PDF ko'rish")}
             </Button>
           </div>
           {err && <p className="mt-2 text-[12px] text-danger">{err}</p>}
         </div>
         {previewUrl && (
-          <iframe src={previewUrl} className="h-[560px] w-full rounded-xl border border-line" title="Shartnoma preview" />
+          <iframe src={previewUrl} className="h-[560px] w-full rounded-xl border border-line" title={t('tenantSettings.contract.previewTitle', 'Shartnoma preview')} />
         )}
         {/* #54: custom HTML template not completed — hidden until it's ready. */}
         <div className="rounded-xl border border-dashed border-line bg-cream/60 px-4 py-3 text-[12px] text-muted">
-          O'z HTML shablonni yuklash — tez orada. Hozircha barcha shartnomalar tayyor shablon asosida tayyorlanadi.
+          {t('tenantSettings.contract.customSoon', "O'z HTML shablonni yuklash — tez orada. Hozircha barcha shartnomalar tayyor shablon asosida tayyorlanadi.")}
         </div>
       </div>
     </SectionLayout>

@@ -1148,6 +1148,7 @@
     "howFoundHint": "Onboardingdagi javob variantlari."
   },
   "tenantSettings": {
+    "contract": {"title": "Shartnoma shabloni", "hint": "Tayyor, professional shartnoma shabloni avtomatik ishlatiladi — HTML yozish shart emas.", "readyTitle": "Tayyor shablon", "readyBody": "Har bir shartnoma uchun professional PDF avtomatik tayyorlanadi — do'kon nomi, mijoz va to'lov jadvali bilan.", "previewBtn": "PDF ko'rish", "previewTitle": "Shartnoma preview", "customSoon": "O'z HTML shablonni yuklash — tez orada. Hozircha barcha shartnomalar tayyor shablon asosida tayyorlanadi."},
     "subtitle": "Biznes profili, formulalar, to'lov usullari va eslatmalarni shu yerda boshqaring.",
     "tabProfile": "Biznes profili",
     "tabCalc": "Bo'lib to'lash siyosati",
