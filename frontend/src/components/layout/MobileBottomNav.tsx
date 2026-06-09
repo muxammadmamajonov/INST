@@ -158,7 +158,7 @@ function MorePage({ items, onClose }: { items: SidebarItem[]; onClose: () => voi
                     <>
                       <span className={cn(
                         'grid h-9 w-9 shrink-0 place-items-center rounded-xl',
-                        isActive ? 'bg-ink text-white' : 'bg-[color:var(--c-accent-soft)] text-accent',
+                        isActive ? 'bg-ink text-white' : 'bg-[color:var(--c-accent-soft)] text-[color:var(--c-accent-strong)]',
                       )}>
                         <Icon size={18} />
                       </span>
