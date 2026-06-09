@@ -14,6 +14,7 @@ import { confirmDialog, toast } from '@/lib/feedback';
 import { openExternalLink } from '@/lib/telegram';
 import { formatMoney, MONEY_MAX } from '@/components/ui/FormFields';
 import { useSubmitGuard } from '@/hooks/useSubmitGuard';
+import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
 
 /** /me/installments/:id/pay
  *
@@ -46,6 +47,7 @@ export default function ClientPayPage() {
   const [chosen, setChosen] = useState<MethodRow['method'] | null>(null);
   const [amount, setAmount] = useState<string>('');
   const { pending: initiating, run: runInitiate } = useSubmitGuard();
+  const keyboardOpen = useKeyboardOpen();
   const [paymentId, setPaymentId] = useState<string | null>(params.get('payment_id'));
   const [status, setStatus] = useState<string | null>(null);
   const [pollExhausted, setPollExhausted] = useState(false);
@@ -349,10 +351,14 @@ export default function ClientPayPage() {
         </p>
       )}
 
-      {/* Sticky pay CTA — always reachable above the bottom nav, with safe-area. */}
+      {/* Sticky pay CTA. (#361) /pay is a subpage where MobileBottomNav renders
+          null, so the old 64px nav offset left a phantom empty band — sit flush
+          above the safe-area instead. When the soft keyboard is open the visual
+          viewport shrinks; drop to bottom:0 so the CTA lifts above the keypad and
+          stays tappable while the amount field is focused. */}
       <div
         className="sticky z-10 mt-6 -mx-4 border-t border-line bg-cream/95 px-4 py-3 backdrop-blur"
-        style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}
+        style={{ bottom: keyboardOpen ? 0 : 'env(safe-area-inset-bottom)' }}
       >
         <button
           disabled={!chosen || initiating || amountNum <= 0 || overRemaining}
