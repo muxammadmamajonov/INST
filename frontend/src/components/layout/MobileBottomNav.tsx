@@ -70,14 +70,14 @@ export function MobileBottomNav({ items, allItems, alwaysShow }: Props) {
             end
             className={({ isActive }) => cn(
               'flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium',
-              isActive ? 'text-accent' : 'text-muted',
+              isActive ? 'text-[color:var(--c-accent-strong)]' : 'text-muted',
             )}
           >
             {({ isActive }) => (
               <>
                 <span className={cn(
                   'grid h-8 w-12 place-items-center rounded-lg transition',
-                  isActive ? 'bg-[color:var(--c-accent-soft)] text-accent' : 'bg-transparent',
+                  isActive ? 'bg-[color:var(--c-accent-soft)] text-[color:var(--c-accent-strong)]' : 'bg-transparent',
                 )}>
                   <Icon size={18} />
                 </span>
