@@ -12,6 +12,9 @@ export interface Column<T> {
   align?: 'left' | 'right';
   /** Provide a comparable value to make this column sortable (click the header). */
   sortValue?: (row: T) => string | number;
+  /** (#293) Opt out of single-line ellipsis truncation for this column (e.g. a
+   *  column whose value should wrap). Defaults to true for left-aligned text. */
+  truncate?: boolean;
 }
 
 interface Props<T> {
@@ -144,20 +147,31 @@ export function DataTable<T>({
               className="contents md:!grid md:items-center"
               style={{ gridTemplateColumns: gridTemplate }}
             >
-              {columns.map((c) => (
-                <div
-                  key={c.key}
-                  className={cn(
-                    'flex justify-between gap-2 text-sm md:block',
-                    c.align === 'right' && 'md:text-right',
-                  )}
-                >
-                  <span className="text-[11px] uppercase tracking-wider text-muted md:hidden">
-                    {c.label}
-                  </span>
-                  <span className="min-w-0 truncate">{c.render(r)}</span>
-                </div>
-              ))}
+              {columns.map((c) => {
+                const content = c.render(r);
+                // (#293) Only ellipsis-clip left-aligned plain text. Rendered
+                // nodes (badges) and right-aligned money/numeric cells are never
+                // clipped; truncated text cells expose the full value via title.
+                const isText = typeof content === 'string' || typeof content === 'number';
+                const doTruncate = c.truncate !== false && isText && c.align !== 'right';
+                return (
+                  <div
+                    key={c.key}
+                    className={cn(
+                      'flex justify-between gap-2 text-sm md:block',
+                      c.align === 'right' && 'md:text-right',
+                    )}
+                  >
+                    <span className="text-[11px] uppercase tracking-wider text-muted md:hidden">
+                      {c.label}
+                    </span>
+                    <span
+                      className={cn('min-w-0', doTruncate && 'truncate')}
+                      title={isText ? String(content) : undefined}
+                    >{content}</span>
+                  </div>
+                );
+              })}
             </div>
           </li>
         ))}
