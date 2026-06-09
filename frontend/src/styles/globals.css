@@ -60,6 +60,31 @@ html { scroll-behavior: smooth; }
   }
 }
 
+/* (#637) Global keyboard focus ring — WCAG 2.2 SC 2.4.7. Every focusable control
+ * (sidebar/bottom-nav links, filter & menu controls, chips, etc.) gets a visible
+ * focus indicator. :focus-visible matches only keyboard/AT focus, so mouse and
+ * touch are unaffected. Uses an outline rather than a box-shadow ring so it never
+ * double-draws on Button/DataTable, which already ship the focus-visible:ring-2
+ * pattern — those suppress this outline via the rule below. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[role='button']:focus-visible,
+[role='option']:focus-visible,
+[role='tab']:focus-visible,
+[role='menuitem']:focus-visible,
+[role='switch']:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--c-accent-strong, #9a4a23);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* Controls that already render their own focus-visible ring keep just the ring. */
+.focus-visible\:ring-2:focus-visible { outline: none; }
+
 /* Custom utilities */
 @layer utilities {
   .kicker { @apply text-[11px] uppercase tracking-kicker text-muted font-medium; }
