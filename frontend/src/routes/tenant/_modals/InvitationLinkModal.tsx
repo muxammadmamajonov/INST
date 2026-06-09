@@ -32,20 +32,23 @@ export function InvitationLinkModal({ open, onClose, kind, role, preset }: Props
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState<'tg' | 'web' | null>(null);
 
+  // (#549) Extracted so the error banner's Retry can re-run link creation
+  // without forcing a close/reopen cycle.
+  const generate = async () => {
+    setErr(null); setCopied(null); setTgLink(''); setWebLink('');
+    try {
+      const data = await create.mutateAsync({ kind, role, preset });
+      setTgLink(data.telegram_url);
+      setWebLink(data.web_url);
+      setExpires(new Date(data.expires_at).toLocaleString());
+    } catch (ex) {
+      const e = ex as { response?: { data?: { detail?: string } }; message?: string };
+      setErr(e.response?.data?.detail ?? e.message ?? 'failed');
+    }
+  };
+
   useEffect(() => {
-    if (!open) return;
-    (async () => {
-      setErr(null); setCopied(null); setTgLink(''); setWebLink('');
-      try {
-        const data = await create.mutateAsync({ kind, role, preset });
-        setTgLink(data.telegram_url);
-        setWebLink(data.web_url);
-        setExpires(new Date(data.expires_at).toLocaleString());
-      } catch (ex) {
-        const e = ex as { response?: { data?: { detail?: string } }; message?: string };
-        setErr(e.response?.data?.detail ?? e.message ?? 'failed');
-      }
-    })();
+    if (open) void generate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -80,7 +83,11 @@ export function InvitationLinkModal({ open, onClose, kind, role, preset }: Props
 
       {err && (
         <div className="rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-4 py-3 text-sm text-danger">
-          {err}
+          <p>{err}</p>
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => void generate()} disabled={create.isPending}>
+            {create.isPending && <Loader2 size={14} className="animate-spin" />}
+            {t('common.retry', 'Qayta urinish')}
+          </Button>
         </div>
       )}
 
