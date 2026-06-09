@@ -4,9 +4,9 @@ import { cn } from '@/lib/cn';
 import { useRiskScore, type RiskScore, type RiskTier } from '@/lib/queries';
 
 const TIER_STYLE: Record<RiskTier, { cls: string; icon: typeof ShieldCheck }> = {
-  low:    { cls: 'border-success/30 bg-[color:var(--c-success-soft)] text-success', icon: ShieldCheck },
-  medium: { cls: 'border-warn/30 bg-[color:var(--c-warn-soft)] text-warn',          icon: ShieldAlert },
-  high:   { cls: 'border-danger/30 bg-[color:var(--c-danger-soft)] text-danger',    icon: ShieldX },
+  low:    { cls: 'border-success/30 bg-[color:var(--c-success-soft)] text-[color:var(--c-success-strong)]', icon: ShieldCheck },
+  medium: { cls: 'border-warn/30 bg-[color:var(--c-warn-soft)] text-[color:var(--c-warn-strong)]',          icon: ShieldAlert },
+  high:   { cls: 'border-danger/30 bg-[color:var(--c-danger-soft)] text-[color:var(--c-danger-strong)]',    icon: ShieldX },
 };
 
 /** Render a risk score the tenant has already loaded. */

@@ -97,8 +97,8 @@ export function FeedbackHost() {
             role={t.kind === 'error' ? 'alert' : 'status'}
             className={cn(
               'pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-pop animate-in slide-in-from-top',
-              t.kind === 'success' && 'border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)] text-success',
-              t.kind === 'error'   && 'border-danger/30 bg-[color:var(--c-danger-soft)] text-danger',
+              t.kind === 'success' && 'border-success/30 bg-[color:var(--c-success-soft,#e6f4ec)] text-[color:var(--c-success-strong)]',
+              t.kind === 'error'   && 'border-danger/30 bg-[color:var(--c-danger-soft)] text-[color:var(--c-danger-strong)]',
               t.kind === 'info'    && 'border-line bg-surface text-ink',
             )}
           >

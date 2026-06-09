@@ -45,7 +45,7 @@ export function KpiCard({
         <div className="mt-auto flex items-center justify-between gap-2 text-[11px] sm:text-[12px] min-w-0">
           {hint && <span className="text-muted truncate">{hint}</span>}
           {delta && (
-            <span className={cn('font-medium shrink-0', delta.positive ? 'text-success' : 'text-danger')}>
+            <span className={cn('font-medium shrink-0', delta.positive ? 'text-[color:var(--c-success-strong)]' : 'text-[color:var(--c-danger-strong)]')}>
               {delta.value}
             </span>
           )}

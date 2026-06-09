@@ -87,7 +87,7 @@ export function MobileHeader({
       </div>
       {action}
       {!action && onAdd && (
-        <button onClick={onAdd} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-pop" aria-label={addLabel ?? 'add'}>
+        <button onClick={onAdd} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[color:var(--c-accent-fill)] text-white shadow-pop" aria-label={addLabel ?? 'add'}>
           <Plus size={20} />
         </button>
       )}
