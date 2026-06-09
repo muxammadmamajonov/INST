@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -28,6 +28,12 @@ export function MultiSelect({
   const [active, setActive] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  // (#281) Stable ids for the WAI-ARIA combobox wiring (aria-controls +
+  // aria-activedescendant), mirroring <Select> (#639) so a screen reader
+  // announces the arrow-highlighted option.
+  const baseId = useId();
+  const listId = `${baseId}-list`;
+  const optionId = (i: number) => `${baseId}-opt-${i}`;
 
   const showSearch = searchable ?? options.length > 8;
   const filtered = useMemo(() => {
@@ -77,6 +83,7 @@ export function MultiSelect({
     : value.length === 1
       ? (options.find((o) => o.value === value[0])?.label ?? value[0])
       : t('common.selected', { count: value.length, defaultValue: '{{count}} tanlangan' });
+  const activeId = open && filtered.length > 0 ? optionId(active) : undefined;
 
   return (
     <div ref={ref} className={cn('relative', className)} onKeyDown={onKeyDown}>
@@ -87,6 +94,8 @@ export function MultiSelect({
         role="combobox"
         aria-expanded={open}
         aria-haspopup="listbox"
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={activeId}
         onClick={() => setOpen((v) => !v)}
         className={cn(inputCls, 'flex items-center justify-between gap-2 text-left disabled:opacity-50', value.length === 0 && 'text-muted')}
       >
@@ -103,6 +112,12 @@ export function MultiSelect({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                role="combobox"
+                aria-expanded
+                aria-controls={listId}
+                aria-activedescendant={activeId}
+                aria-autocomplete="list"
+                aria-label={t('common.search', 'Qidirish…')}
                 placeholder={t('common.search', 'Qidirish…')}
                 // text-base (16px) — stops iOS Safari zooming in when this
                 // dropdown search field gains focus.
@@ -110,14 +125,14 @@ export function MultiSelect({
               />
             </div>
           )}
-          <ul ref={listRef} role="listbox" aria-multiselectable="true" className="max-h-60 overflow-y-auto">
+          <ul ref={listRef} id={listId} role="listbox" aria-multiselectable="true" className="max-h-60 overflow-y-auto">
             {filtered.length === 0 && (
               <li className="px-3 py-3 text-center text-[12px] text-muted">{t('common.noResults', 'Topilmadi')}</li>
             )}
             {filtered.map((o, i) => {
               const sel = value.includes(o.value);
               return (
-                <li key={o.value} role="option" aria-selected={sel}>
+                <li key={o.value} id={optionId(i)} role="option" aria-selected={sel}>
                   <button
                     type="button"
                     onMouseEnter={() => setActive(i)}
