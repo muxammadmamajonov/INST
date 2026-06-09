@@ -49,6 +49,18 @@ body { font-family: 'Inter Tight', system-ui, -apple-system, BlinkMacSystemFont,
 /* Smooth scroll for hash links. */
 html { scroll-behavior: smooth; }
 
+/* (#641) Honor the OS "reduce motion" setting globally. Neutralizes every
+ * animation/transition (spinners, pulses, slide-ins, the ~74 animate-* usages)
+ * and disables smooth-scroll, without touching any component. Standard reset. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* iOS Safari zooms the whole page when a focused field's font-size is < 16px.
  * Force 16px on text-entry controls at phone widths so tapping a search box or
  * any input never triggers that zoom. Desktop keeps its designed sizes. (#31) */
