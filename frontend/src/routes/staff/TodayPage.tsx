@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { SkeletonKpis } from '@/components/ui/Skeleton';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
 import { MobileHeader, StatTile } from '@/components/mobile/primitives';
@@ -78,7 +79,12 @@ export default function StaffTodayPage() {
           <span className="text-[11px] uppercase tracking-wider text-muted">{t('staffToday.worklistHint', { defaultValue: 'Muddati bugun yoki kechikkan' })}</span>
         </div>
         {installmentsQ.isLoading && <div className="px-6 py-8 text-center text-sm text-muted">{t('common.loading')}</div>}
-        {!installmentsQ.isLoading && worklist.length === 0 && (
+        {/* (#406) A failed worklist fetch must show an explicit error+retry, not
+            the "nothing to collect today" empty copy (error-as-empty). */}
+        {!installmentsQ.isLoading && installmentsQ.isError && (
+          <div className="px-6 py-8"><ErrorCard onRetry={() => installmentsQ.refetch()} /></div>
+        )}
+        {!installmentsQ.isLoading && !installmentsQ.isError && worklist.length === 0 && (
           <div className="px-6 py-8 text-center text-sm text-muted">{t('staffToday.worklistEmpty', { defaultValue: "Bugun yig'ish kerak shartnoma yo'q" })}</div>
         )}
         <ul>
