@@ -23,7 +23,9 @@ interface Props { tenant: TenantRow | null; onClose: () => void }
 
 const ALL_STATUSES = ['active', 'demo', 'suspended', 'blocked'] as const;
 
-export function TenantDetailDrawer({ tenant, onClose }: Props) {
+// (#474) Renamed from TenantDetailDrawer — this renders a centered <Modal>, not
+// a right-anchored drawer, so the name now matches the actual pattern.
+export function TenantDetailModal({ tenant, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
   const lng = i18n.language?.startsWith('ru') ? 'ru' : 'uz';

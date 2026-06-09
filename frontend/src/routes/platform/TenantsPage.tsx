@@ -15,7 +15,7 @@ import { usePlatformOverview, usePlatformTenants, type TenantRow } from '@/lib/q
 import { shortDate } from '@/lib/format';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { CreateTenantModal } from './_modals/CreateTenantModal';
-import { TenantDetailDrawer } from './_modals/TenantDetailDrawer';
+import { TenantDetailModal } from './_modals/TenantDetailModal';
 
 const STATUS_TABS = ['all', 'active', 'demo', 'suspended', 'blocked'] as const;
 type StatusTab = (typeof STATUS_TABS)[number];
@@ -139,7 +139,7 @@ export default function PlatformTenantsPage() {
       )}
 
       <CreateTenantModal open={createOpen} onClose={() => setCreateOpen(false)} />
-      <TenantDetailDrawer tenant={drawerRow} onClose={() => setDrawerRow(null)} />
+      <TenantDetailModal tenant={drawerRow} onClose={() => setDrawerRow(null)} />
     </>
   );
 }
