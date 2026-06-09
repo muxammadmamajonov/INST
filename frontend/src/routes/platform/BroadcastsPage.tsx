@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { usePlatformBroadcasts, usePlatformSegments, type SegmentRow } from '@/lib/queries';
 import { useSendPlatformBroadcast } from '@/lib/mutations';
-import { toast } from '@/lib/feedback';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { apiErrorMessage } from '@/lib/errors';
 import { shortDate } from '@/lib/format';
 
@@ -38,7 +38,13 @@ export default function PlatformBroadcastsPage() {
 
   const submit = async () => {
     if (!title.trim() || !bodyUz.trim()) return;
-    if (!window.confirm(t('platformBroadcasts.confirm', { count: reach, defaultValue: `Xabar ${reach} foydalanuvchiga yuborilsinmi?` }))) return;
+    // (#653) Branded, danger-styled, Esc-cancellable, focus-trapped confirm —
+    // replaces the last unstyled native OS confirmation dialog in the app.
+    if (!(await confirmDialog({
+      message: t('platformBroadcasts.confirm', { count: reach, defaultValue: `Xabar ${reach} foydalanuvchiga yuborilsinmi?` }),
+      danger: true,
+      confirmLabel: t('platformBroadcasts.send', 'Yuborish'),
+    }))) return;
     try {
       await send.mutateAsync({
         title: title.trim(),
