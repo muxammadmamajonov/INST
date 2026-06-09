@@ -294,6 +294,45 @@ function RouteFocusManager() {
   return null;
 }
 
+// ── Per-route document title (#555) ─────────────────────────────────────────
+// SPAs don't reset <title> on navigation. Map the deepest recognised path
+// segment to a label (reusing the nav.* keys for dashboard routes + a small
+// routeTitle.* block for client/marketing/auth) and set "<Page> · Muddato".
+// Scanning from the end skips dynamic ids (e.g. /me/installments/:id). Landing
+// roots reset to the brand; truly-unmatched paths are left for NotFound's own
+// title so the 404 page keeps its specific title.
+const ROUTE_TITLE_KEYS: Record<string, string> = {
+  overview: 'nav.overview', tenants: 'nav.tenants', users: 'nav.users', customers: 'nav.customers',
+  payments: 'nav.payments', broadcasts: 'nav.broadcasts', catalog: 'nav.catalog', plans: 'nav.plans',
+  ads: 'nav.ads', promos: 'nav.promos', referrals: 'nav.referrals', admins: 'nav.admins', audit: 'nav.audit',
+  settings: 'nav.settings', profile: 'nav.profile', billing: 'nav.billing', import: 'nav.import',
+  reports: 'nav.reports', staff: 'nav.staff', installments: 'nav.installments',
+  today: 'routeTitle.today', my: 'routeTitle.my', home: 'routeTitle.home', pay: 'routeTitle.pay',
+  receipt: 'routeTitle.receipt', payoff: 'routeTitle.payoff', privacy: 'routeTitle.privacy',
+  pricing: 'routeTitle.pricing', features: 'routeTitle.features', demo: 'routeTitle.demo',
+  contact: 'routeTitle.contact', careers: 'routeTitle.careers', roadmap: 'routeTitle.roadmap',
+  terms: 'routeTitle.terms', refund: 'routeTitle.refund', cookies: 'routeTitle.cookies',
+  login: 'routeTitle.login', callback: 'routeTitle.login', 'telegram-callback': 'routeTitle.login',
+  signup: 'routeTitle.signup', i: 'routeTitle.join',
+};
+
+function RouteTitleManager() {
+  const { pathname } = useLocation();
+  const { t } = useTranslation();
+  useEffect(() => {
+    const segs = pathname.split('/').filter(Boolean);
+    let key: string | undefined;
+    for (let i = segs.length - 1; i >= 0; i--) {
+      if (ROUTE_TITLE_KEYS[segs[i]]) { key = ROUTE_TITLE_KEYS[segs[i]]; break; }
+    }
+    const isLanding = segs.length === 0 || (segs.length === 1 && (segs[0] === 'uz' || segs[0] === 'ru'));
+    if (key) document.title = `${t(key)} · Muddato`;
+    else if (isLanding) document.title = 'Muddato';
+    // else: unmatched path → leave it for NotFound to title.
+  }, [pathname, t]);
+  return null;
+}
+
 // ── Top-level router ───────────────────────────────────────────────────────
 
 export function AppRouter() {
@@ -303,6 +342,7 @@ export function AppRouter() {
   return (
     <Suspense fallback={<PageLoading />}>
       <RouteFocusManager />
+      <RouteTitleManager />
       <Routes>
         {/* Inside a Mini-App the page launches at "/" → straight to /app via login bootstrap */}
         <Route path="/" element={<Navigate to={tgEntry ? '/auth/login' : '/uz'} replace />} />
@@ -367,8 +407,9 @@ export function AppRouter() {
 
 function NotFound() {
   const { t } = useTranslation();
+  useEffect(() => { document.title = `${t('common.notFound')} · Muddato`; }, [t]);
   return (
-    <main className="grid min-h-screen place-items-center">
+    <main id="main" tabIndex={-1} className="grid min-h-screen place-items-center focus:outline-none">
       <div className="text-center">
         <div className="kicker">404</div>
         <h1 className="mt-2 text-3xl font-semibold">{t('common.notFound')}</h1>

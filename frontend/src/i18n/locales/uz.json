@@ -1,4 +1,5 @@
 {
+  "routeTitle": {"today": "Bugun", "my": "Mening to'lovlarim", "home": "Asosiy", "pay": "To'lov", "receipt": "Chek yuklash", "payoff": "Muddatidan oldin to'lash", "privacy": "Maxfiylik", "pricing": "Tariflar", "features": "Imkoniyatlar", "demo": "Demo", "contact": "Bog'lanish", "careers": "Vakansiyalar", "roadmap": "Yo'l xaritasi", "terms": "Foydalanish shartlari", "refund": "Pul qaytarish", "cookies": "Cookie-fayllar", "login": "Kirish", "signup": "Ro'yxatdan o'tish", "join": "Taklif"},
   "a11y": { "skip": "Asosiy kontentga o'tish" },
   "clientPrivacy": {
     "title": "Mening ma'lumotlarim",
