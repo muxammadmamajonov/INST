@@ -686,6 +686,7 @@
     "receiptHint": "Naqd/karta to‘lov uchun chek rasmini biriktiring — ega ko‘r-ko‘rona tasdiqlamasin"
   },
   "tenantPayments": {
+    "searchPh": "Mijoz, usul yoki summa…",
     "subtitle": "{{count}} ta to'lov",
     "filterAll": "Hammasi",
     "filterPending": "Tasdiqlash kutilmoqda",

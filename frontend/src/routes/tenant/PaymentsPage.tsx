@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, CheckCheck, Wallet, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
 import { RowCard } from '@/components/ui/RowCard';
 import { SkeletonList } from '@/components/ui/Skeleton';
+import { SearchInput } from '@/components/ui/SearchInput';
 import { MobileHeader } from '@/components/mobile/primitives';
 import {
   FilterButton, FilterDrawer, RadioGroup, DateRangeGroup,
@@ -33,6 +34,11 @@ export default function TenantPaymentsPage() {
   const [datePreset, setDatePreset] = useState<DatePreset>('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const [detail, setDetail] = useState<PaymentRow | null>(null);
+  // (#432) Debounced client-side search over the loaded rows, consistent with
+  // Customers/Installments/Products.
+  const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+  useEffect(() => { const id = setTimeout(() => setDebouncedQ(q.trim().toLowerCase()), 250); return () => clearTimeout(id); }, [q]);
 
   const approve = useApprovePayment();
   const reject = useRejectPayment();
@@ -44,8 +50,11 @@ export default function TenantPaymentsPage() {
   const rows = useMemo(
     () => allRows
       .filter((p) => (statusFilter ? p.status === statusFilter : true))
-      .filter((p) => matchesDatePreset(p.created_at, datePreset)),
-    [allRows, statusFilter, datePreset],
+      .filter((p) => matchesDatePreset(p.created_at, datePreset))
+      .filter((p) => (debouncedQ
+        ? `${p.customer_name ?? ''} ${p.method} ${p.amount}`.toLowerCase().includes(debouncedQ)
+        : true)),
+    [allRows, statusFilter, datePreset, debouncedQ],
   );
   const pendingCount = useMemo(() => allRows.filter((p) => p.status === 'pending').length, [allRows]);
   const activeFilters = (statusFilter ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
@@ -94,6 +103,8 @@ export default function TenantPaymentsPage() {
       </div>
 
       <div className="mb-4 flex items-center gap-2">
+        <SearchInput value={q} onChange={setQ} className="flex-1"
+          placeholder={t('tenantPayments.searchPh', { defaultValue: 'Mijoz, usul yoki summa…' })} />
         <FilterButton count={activeFilters} onClick={() => setFilterOpen(true)} />
         {pendingCount > 0 && (
           <Button variant="primary" size="md" onClick={onApproveAll} loading={bulkBusy}
