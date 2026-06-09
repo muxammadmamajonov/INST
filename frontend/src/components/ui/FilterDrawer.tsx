@@ -49,7 +49,9 @@ export function FilterDrawer({ open, onClose, onClear, children, title }: {
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">{children}</div>
         <div className="flex items-center justify-between gap-2 border-t border-line px-5 py-3">
           <Button variant="ghost" size="md" onClick={onClear}>{t('common.clear', 'Tozalash')}</Button>
-          <Button variant="primary" size="md" onClick={onClose}>{t('common.apply', 'Qo‘llash')}</Button>
+          {/* (#654) Filters apply live as options are tapped, so the primary
+              action is a close/done affordance — not a draft "Apply" step. */}
+          <Button variant="primary" size="md" onClick={onClose}>{t('common.done', 'Tayyor')}</Button>
         </div>
       </aside>
     </div>
