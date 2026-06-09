@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -34,6 +34,12 @@ export function Select({
   const [active, setActive] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  // (#639) Stable ids so we can wire aria-controls + aria-activedescendant per
+  // the WAI-ARIA APG combobox pattern — a screen reader can then announce the
+  // arrow-highlighted (not-yet-selected) option, which CSS background alone can't.
+  const baseId = useId();
+  const listId = `${baseId}-list`;
+  const optionId = (i: number) => `${baseId}-opt-${i}`;
 
   const showSearch = searchable ?? options.length > 8;
   const filtered = useMemo(() => {
@@ -63,6 +69,7 @@ export function Select({
 
   const current = options.find((o) => o.value === value);
   const choose = (v: string) => { onChange(v); setOpen(false); };
+  const activeId = open && filtered.length > 0 ? optionId(active) : undefined;
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!open && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) {
@@ -86,6 +93,8 @@ export function Select({
         role="combobox"
         aria-expanded={open}
         aria-haspopup="listbox"
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={activeId}
         onClick={() => setOpen((v) => !v)}
         className={cn(inputCls, 'flex items-center justify-between gap-2 text-left disabled:opacity-50', !current && 'text-muted')}
       >
@@ -102,6 +111,12 @@ export function Select({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                role="combobox"
+                aria-expanded
+                aria-controls={listId}
+                aria-activedescendant={activeId}
+                aria-autocomplete="list"
+                aria-label={t('common.search', 'Qidirish…')}
                 placeholder={t('common.search', 'Qidirish…')}
                 // text-base (16px) — stops iOS Safari zooming in when this
                 // dropdown search field gains focus.
@@ -109,14 +124,14 @@ export function Select({
               />
             </div>
           )}
-          <ul ref={listRef} role="listbox" className="max-h-60 overflow-y-auto">
+          <ul ref={listRef} id={listId} role="listbox" className="max-h-60 overflow-y-auto">
             {filtered.length === 0 && (
               <li className="px-3 py-3 text-center text-[12px] text-muted">{t('common.noResults', 'Topilmadi')}</li>
             )}
             {filtered.map((o, i) => {
               const sel = o.value === value;
               return (
-                <li key={o.value} role="option" aria-selected={sel}>
+                <li key={o.value} id={optionId(i)} role="option" aria-selected={sel}>
                   <button
                     type="button"
                     onMouseEnter={() => setActive(i)}
