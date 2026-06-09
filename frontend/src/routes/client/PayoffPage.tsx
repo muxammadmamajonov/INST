@@ -134,7 +134,7 @@ export default function ClientPayoffPage() {
                 value={`${money(quote.payoff_amount)} ${t('billing.currency')}`}
                 big />
             <div className="mt-2 text-[11px] text-muted">
-              {t('client.monthsLeft', '{n} oy qoldi', { n: quote.months_left })}
+              {t('client.monthsLeft', '{{n}} oy qoldi', { n: quote.months_left })}
             </div>
           </div>
 

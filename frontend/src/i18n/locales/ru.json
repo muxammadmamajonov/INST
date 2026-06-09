@@ -238,7 +238,7 @@
     "remainingPrincipal": "Остаток долга",
     "discount": "Скидка",
     "totalToPay": "К оплате сейчас",
-    "monthsLeft": "Осталось {n} мес.",
+    "monthsLeft": "Осталось {{n}} мес.",
     "payoffNow": "Погасить всё сейчас",
     "notifications": "Уведомления",
     "remainingShort": "Осталось",

@@ -234,7 +234,7 @@
     "remainingPrincipal": "Qarz qoldiq",
     "discount": "Chegirma",
     "totalToPay": "Hozir to'lash",
-    "monthsLeft": "{n} oy qoldi",
+    "monthsLeft": "{{n}} oy qoldi",
     "payoffNow": "Hammasini hozir to'lash",
     "notifications": "Bildirishnomalar",
     "remainingShort": "Qolgan",
