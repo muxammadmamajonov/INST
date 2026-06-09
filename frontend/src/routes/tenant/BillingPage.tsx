@@ -174,7 +174,7 @@ export default function BillingPage() {
             <div>
               <p className="font-semibold">{b.suggestion.message}</p>
               <p className="mt-0.5 text-[13px] text-ink-soft">
-                {t('billing.suggestCompare', 'Hozirgi taxмин: {{cur}} → {{plan}}: {{price}}', {
+                {t('billing.suggestCompare', 'Hozirgi taxmin: {{cur}} → {{plan}}: {{price}}', {
                   cur: `${money(b.suggestion.current_projected)} ${t('billing.currency')}`,
                   plan: b.suggestion.to_plan_name,
                   price: `${money(b.suggestion.plan_price)} ${t('billing.currency')}`,

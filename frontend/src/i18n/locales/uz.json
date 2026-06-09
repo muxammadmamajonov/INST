@@ -866,7 +866,7 @@
     "balance": "Balans",
     "estimate": "Joriy oy taxminiy hisobi",
     "overContracts": "qoʻshimcha shartnoma",
-    "suggestCompare": "Hozirgi taxмин: {{cur}} → {{plan}}: {{price}}"
+    "suggestCompare": "Hozirgi taxmin: {{cur}} → {{plan}}: {{price}}"
   },
   "months": {
     "jan": "yan",
