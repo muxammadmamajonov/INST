@@ -28,6 +28,45 @@
     <meta name="twitter:description" content="Telegram orqali bo'lib to'lash savdosi: mijozlar, to'lov jadvali, avtomatik eslatmalar va shartnomalar bitta paneldan." />
     <meta name="twitter:image" content="https://muddato.uz/hero-dashboard.png" />
 
+    <!-- (#309) JSON-LD structured data — Organization + SoftwareApplication + FAQ.
+         Kept static in index.html so crawlers see it in the raw HTML (the app is
+         client-rendered). Validate with Google's Rich Results Test. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://muddato.uz/#organization",
+          "name": "Muddato",
+          "url": "https://muddato.uz/",
+          "logo": "https://muddato.uz/favicon.svg",
+          "description": "Telegram orqali bo'lib to'lash (nasiya) savdosini boshqaradigan CRM platformasi.",
+          "areaServed": "UZ"
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://muddato.uz/#app",
+          "name": "Muddato",
+          "applicationCategory": "BusinessApplication",
+          "operatingSystem": "Web, Android, iOS (Telegram Mini App)",
+          "url": "https://muddato.uz/",
+          "publisher": { "@id": "https://muddato.uz/#organization" },
+          "description": "Telegram orqali bo'lib to'lash savdosi: mijozlar, to'lov jadvali, avtomatik eslatmalar va shartnomalar bitta paneldan."
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://muddato.uz/#faq",
+          "mainEntity": [
+            { "@type": "Question", "name": "Muddato nima?", "acceptedAnswer": { "@type": "Answer", "text": "Telegram orqali bo'lib to'lash (nasiya) savdosini boshqaradigan CRM platformasi." } },
+            { "@type": "Question", "name": "Qaysi tillarni qo'llab-quvvatlaydi?", "acceptedAnswer": { "@type": "Answer", "text": "O'zbek va rus tillari." } },
+            { "@type": "Question", "name": "Demo bormi?", "acceptedAnswer": { "@type": "Answer", "text": "Ha, muddato.uz/uz/demo sahifasida demoni sinab ko'rish mumkin." } }
+          ]
+        }
+      ]
+    }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
