@@ -119,7 +119,11 @@ export default function StaffTodayPage() {
           <span className="text-[11px] uppercase tracking-wider text-muted">{t('staffToday.pendingHint')}</span>
         </div>
         {payments.isLoading && <div className="px-6 py-8 text-center text-sm text-muted">{t('common.loading')}</div>}
-        {!payments.isLoading && recent.length === 0 && (
+        {/* (#321) Distinguish a failed payments fetch from a genuinely quiet day. */}
+        {!payments.isLoading && payments.isError && (
+          <div className="px-6 py-8"><ErrorCard onRetry={() => payments.refetch()} /></div>
+        )}
+        {!payments.isLoading && !payments.isError && recent.length === 0 && (
           <div className="px-6 py-8 text-center text-sm text-muted">{t('staffToday.empty')}</div>
         )}
         <ul>
