@@ -8,6 +8,7 @@ import { MobileHeader } from '@/components/mobile/primitives';
 import { Button } from '@/components/ui/Button';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { money, shortDate } from '@/lib/format';
 import {
   changeTenantPlan, downloadInvoicePdf, usePublicPlans,
@@ -87,6 +88,16 @@ export default function BillingPage() {
         <MobileHeader title={t('billing.title', 'Tarif va to’lovlar')} subtitle={t('billing.kicker', 'Hisob-kitob')} />
       </div>
 
+      {/* (#403) Gate the plan/usage + balance summary behind billing/topup
+          load+error so it never renders "Trial / 0 so'm" from an errored or
+          in-flight query. */}
+      {billing.isError || topupInfo.isError ? (
+        <ErrorCard onRetry={() => { void billing.refetch(); void topupInfo.refetch(); }} />
+      ) : billing.isLoading || topupInfo.isLoading ? (
+        <section className="grid gap-4 md:grid-cols-3">
+          {[0, 1, 2].map((i) => <div key={i} className="card h-28 animate-pulse bg-line/30" />)}
+        </section>
+      ) : (<>
       {/* current plan + usage */}
       <section className="grid gap-4 md:grid-cols-3">
         <div className="card p-5">
@@ -133,6 +144,7 @@ export default function BillingPage() {
           <Wallet size={15} /> {t('topup.title', 'Balansni to‘ldirish')}
         </Button>
       </section>
+      </>)}
 
       {/* Overage / Flex estimate breakdown */}
       {b?.projected && (b.projected.contract_overage_price != null || (b.projected.included_contracts ?? 0) === 0) && (
@@ -224,7 +236,9 @@ export default function BillingPage() {
       <section className="mt-8">
         <h3 className="mb-3 text-base font-semibold">{t('billing.invoices', 'Hisob-fakturalar')}</h3>
         <div className="card overflow-x-auto p-0">
-          {invoices.data && invoices.data.length > 0 ? (
+          {invoices.isError ? (
+            <div className="px-5 py-10"><ErrorCard onRetry={() => { void invoices.refetch(); }} /></div>
+          ) : invoices.data && invoices.data.length > 0 ? (
             <table className="w-full min-w-[480px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
