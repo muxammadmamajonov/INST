@@ -345,6 +345,9 @@
     "errImeiLen": "\"{{label}}\" maksimal {{max}} ta raqam"
   },
   "installments": {
+    "toastCreated": "Shartnoma yaratildi · {{no}}",
+    "toastCreatedPlain": "Shartnoma yaratildi",
+    "toastUpdated": "Shartnoma yangilandi",
     "create": "Yangi bo'lib to'lash",
     "subtitle": "{{count}} ta bo'lib to'lash",
     "modalSub": "Mijoz va mahsulot tanlang — Muddato to'lov jadvalini avtomatik chiqaradi.",

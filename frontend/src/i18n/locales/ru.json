@@ -292,6 +292,9 @@
     "errImeiLen": "«{{label}}» максимум {{max}} цифр"
   },
   "installments": {
+    "toastCreated": "Договор создан · {{no}}",
+    "toastCreatedPlain": "Договор создан",
+    "toastUpdated": "Договор обновлён",
     "create": "Новая рассрочка",
     "subtitle": "{{count}} рассрочек",
     "modalSub": "Выберите клиента и товар — Muddato автоматически построит график.",

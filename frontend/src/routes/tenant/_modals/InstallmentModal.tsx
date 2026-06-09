@@ -338,10 +338,16 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
     try {
       if (isEdit && editing) {
         await replace.mutateAsync({ id: editing.id, body: payload });
+        toast.success(t('installments.toastUpdated', { defaultValue: 'Shartnoma yangilandi' }));
       } else {
         // A soft overage returns the contract with an `overage` note; surface it.
-        const created = await create.mutateAsync(payload) as { overage?: { extra_message?: string } };
+        const created = await create.mutateAsync(payload) as { overage?: { extra_message?: string }; contract_number?: string | null };
         if (created?.overage?.extra_message) toast.info(created.overage.extra_message);
+        // (#516) Explicit success confirmation surfacing the generated contract no
+        // (the normal path was previously silent before this irreversible write).
+        toast.success(created?.contract_number
+          ? t('installments.toastCreated', { no: created.contract_number, defaultValue: 'Shartnoma yaratildi · {{no}}' })
+          : t('installments.toastCreatedPlain', { defaultValue: 'Shartnoma yaratildi' }));
       }
       onClose();
     } catch (ex) {
