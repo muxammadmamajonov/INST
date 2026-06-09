@@ -188,6 +188,8 @@
     "add": "Добавить карту"
   },
   "client": {
+    "confirmPayTitle": "Подтвердите оплату",
+    "confirmPayAsk": "Начать оплату?",
     "greeting": "Здравствуйте, {{name}}",
     "nextPayment": "СЛЕДУЮЩИЙ ПЛАТЁЖ",
     "overRemaining": "Максимум: {{amount}} сум",

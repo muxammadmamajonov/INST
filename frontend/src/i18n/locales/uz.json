@@ -184,6 +184,8 @@
     "add": "Karta qo'shish"
   },
   "client": {
+    "confirmPayTitle": "To'lovni tasdiqlang",
+    "confirmPayAsk": "To'lovni boshlaymizmi?",
     "greeting": "Salom, {{name}}",
     "nextPayment": "KEYINGI TO'LOV",
     "overRemaining": "Maksimal: {{amount}} so'm",

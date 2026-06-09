@@ -10,7 +10,7 @@ import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
 import { money } from '@/lib/format';
-import { toast } from '@/lib/feedback';
+import { confirmDialog, toast } from '@/lib/feedback';
 import { openExternalLink } from '@/lib/telegram';
 import { formatMoney, MONEY_MAX } from '@/components/ui/FormFields';
 import { useSubmitGuard } from '@/hooks/useSubmitGuard';
@@ -107,12 +107,22 @@ export default function ClientPayPage() {
   }, [status, qc]);
 
   // ── handlers ────────────────────────────────────────────────────────
-  const onInitiate = () => {
+  const onInitiate = async () => {
     if (!id || !chosen) return;
     if (chosen === 'cash') {
       nav(`/${locale}/me/installments/${id}/receipt?amount=${encodeURIComponent(amount || '0')}`);
       return;
     }
+    // (#363) Confirm before money moves online — mirror the friction the erasure
+    // flow already applies. Cash/receipt stays frictionless (no money yet).
+    const chosenMethod = methods?.find((x) => x.method === chosen);
+    const shopName = inst.data?.tenant?.name ?? '';
+    const confirmed = await confirmDialog({
+      title: t('client.confirmPayTitle', { defaultValue: "To'lovni tasdiqlang" }),
+      message: `${money(Number(amount) || 0)} ${t('billing.currency')} · ${chosenMethod?.label ?? chosen}${shopName ? ` · ${shopName}` : ''} — ${t('client.confirmPayAsk', { defaultValue: "To'lovni boshlaymizmi?" })}`,
+      confirmLabel: t('client.payNow', "Hozir to'lash"),
+    });
+    if (!confirmed) return;
     // Synchronous one-shot guard — a fast double-tap can't fire two /initiate
     // calls (two payments) before React disables the button.
     void runInitiate(async () => {
