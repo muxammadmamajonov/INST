@@ -2,6 +2,7 @@
    SmartContact input is colocated with its phone/email validators. The rule
    only guards dev-time Fast Refresh. */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 
 const EMAIL_DOMAINS = [
@@ -32,6 +33,7 @@ interface Props {
 export function SmartContact({
   value, onChange, onMetaChange, required, id = 'contact', label, className,
 }: Props) {
+  const { t } = useTranslation();
   const [mode, setMode] = useState<'phone' | 'email' | 'empty'>(detectMode(value));
   const [showSuggest, setShowSuggest] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -94,7 +96,7 @@ export function SmartContact({
           onChange={(e) => handleChange(e.target.value)}
           onFocus={() => setShowSuggest(mode === 'email')}
           onBlur={() => setTimeout(() => setShowSuggest(false), 150)}
-          placeholder="+998 90 123 45 67 yoki you@example.com"
+          placeholder={t('smartContact.placeholder', '+998 90 123 45 67 yoki you@example.com')}
           className="h-11 w-full rounded-xl border border-line bg-cream px-3 text-base placeholder:text-muted focus:border-ink/30 focus:outline-none focus:bg-white"
         />
         {showSuggest && suggestions.length > 0 && (
@@ -112,9 +114,9 @@ export function SmartContact({
         )}
       </div>
       <span className="text-[11px] text-muted">
-        {mode === 'phone' && (isValidPhone(value) ? 'Telefon raqami ✓' : "+998 bilan boshlanadi · 9 ta raqam")}
-        {mode === 'email' && (isValidEmail(value) ? 'E-pochta ✓' : 'E-pochta manzili')}
-        {mode === 'empty' && 'Telefon raqami yoki e-pochta manzili'}
+        {mode === 'phone' && (isValidPhone(value) ? t('smartContact.phoneValid', 'Telefon raqami ✓') : t('smartContact.phoneHint', "+998 bilan boshlanadi · 9 ta raqam"))}
+        {mode === 'email' && (isValidEmail(value) ? t('smartContact.emailValid', 'E-pochta ✓') : t('smartContact.emailHint', 'E-pochta manzili'))}
+        {mode === 'empty' && t('smartContact.emptyHint', 'Telefon raqami yoki e-pochta manzili')}
       </span>
     </label>
   );

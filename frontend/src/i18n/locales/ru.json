@@ -1,4 +1,5 @@
 {
+  "smartContact": {"placeholder": "+998 90 123 45 67 или you@example.com", "phoneValid": "Номер телефона ✓", "phoneHint": "Начинается с +998 · 9 цифр", "emailValid": "Эл. почта ✓", "emailHint": "Адрес эл. почты", "emptyHint": "Номер телефона или эл. почта"},
   "routeTitle": {"today": "Сегодня", "my": "Мои рассрочки", "home": "Главная", "pay": "Оплата", "receipt": "Загрузка чека", "payoff": "Досрочное погашение", "privacy": "Конфиденциальность", "pricing": "Тарифы", "features": "Возможности", "demo": "Демо", "contact": "Контакты", "careers": "Вакансии", "roadmap": "Дорожная карта", "terms": "Условия использования", "refund": "Возврат средств", "cookies": "Cookie-файлы", "login": "Вход", "signup": "Регистрация", "join": "Приглашение"},
   "a11y": { "skip": "Перейти к содержимому" },
   "clientPrivacy": {
