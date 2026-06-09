@@ -5,6 +5,7 @@ import { ChevronDown, Menu, X } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
 import { LocaleToggle } from '@/components/layout/LocaleToggle';
 import { Container } from '@/components/ui/Container';
+import { SkipLink } from '@/components/a11y/SkipLink';
 import { BOT_USERNAME, CHANNEL_USERNAME, SUPPORT_USERNAME } from '@/lib/telegram';
 import { cn } from '@/lib/cn';
 
@@ -273,8 +274,9 @@ export function PublicShell({ children }: { children: ReactNode }) {
   const lng = (locale ?? 'uz') as 'uz' | 'ru';
   return (
     <div className={cn('min-h-screen bg-cream text-ink')}>
+      <SkipLink />
       <PublicHeader lng={lng} />
-      <main>{children}</main>
+      <main id="main" tabIndex={-1} className="focus:outline-none">{children}</main>
       <PublicFooter lng={lng} />
     </div>
   );

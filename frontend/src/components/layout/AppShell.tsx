@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { Sidebar, type SidebarItem } from './Sidebar';
+import { SkipLink } from '@/components/a11y/SkipLink';
 import { MobileBottomNav, type BottomNavItem } from './MobileBottomNav';
 import { TopBar } from './TopBar';
 import { isInsideTelegramClient } from '@/lib/telegram';
@@ -50,13 +51,16 @@ export function AppShell({ sidebarItems, bottomNavItems, contextCard, children }
     : 'max(1.5rem, calc(env(safe-area-inset-top) + 0.5rem))';
   return (
     <div className="flex min-h-screen w-full bg-cream">
+      <SkipLink />
       <Sidebar items={sidebarItems} contextCard={contextCard} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <ImpersonationBanner />
         <TopBar />
         <main
-          className="flex-1 px-4 pb-24 pt-6 md:px-10 md:pb-10 md:pt-10"
+          id="main"
+          tabIndex={-1}
+          className="flex-1 px-4 pb-24 pt-6 md:px-10 md:pb-10 md:pt-10 focus:outline-none"
           style={{ paddingTop: mainPaddingTop }}
         >
           <div className="mx-auto w-full max-w-content">{children}</div>

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Logo } from './Logo';
 import { MobileBottomNav, type BottomNavItem } from './MobileBottomNav';
+import { SkipLink } from '@/components/a11y/SkipLink';
 import { isInsideTelegramClient } from '@/lib/telegram';
 
 /**
@@ -15,6 +16,7 @@ export function ClientShell({ navItems, children }: { navItems: BottomNavItem[];
   const insideTg = isInsideTelegramClient();
   return (
     <div className="flex min-h-screen flex-col bg-cream text-ink">
+      <SkipLink />
       {!insideTg && (
         <header
           className="sticky top-0 z-30 flex items-center justify-center border-b border-line bg-surface/95 backdrop-blur"
@@ -27,7 +29,9 @@ export function ClientShell({ navItems, children }: { navItems: BottomNavItem[];
         </header>
       )}
       <main
-        className="flex-1 px-4 pb-28 pt-6"
+        id="main"
+        tabIndex={-1}
+        className="flex-1 px-4 pb-28 pt-6 focus:outline-none"
         style={{ paddingTop: insideTg ? 'calc(env(safe-area-inset-top) + 3.25rem)' : '1.5rem' }}
       >
         <div className="mx-auto w-full max-w-md">{children}</div>
