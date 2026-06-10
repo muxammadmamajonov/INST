@@ -22,38 +22,41 @@ import { apiErrorMessage } from '@/lib/errors';
 
 function ExportRow({ path, params }: { path: string; params?: Record<string, unknown> }) {
   const { t } = useTranslation();
-  const [busy, setBusy] = useState<string | null>(null);
+  // (#442) Per-format loading: only the pressed button spins (Button's own
+  // loading prop carries the spinner + aria-busy and disables just itself), so
+  // exporting CSV doesn't block queueing the PDF of the same report.
+  const [loading, setLoading] = useState<'csv' | 'xlsx' | 'pdf' | 'tg' | null>(null);
   const go = async (fmt: 'csv' | 'xlsx' | 'pdf') => {
-    setBusy(fmt);
+    setLoading(fmt);
     try { await downloadReport(path, fmt, params); }
-    finally { setBusy(null); }
+    catch (e) { toast.error(apiErrorMessage(e)); }
+    finally { setLoading(null); }
   };
   // (#206) Deliver the report to the owner's Telegram via the bot (XLSX — the
   // richest "download everything" format).
   const toTelegram = async () => {
-    setBusy('tg');
+    setLoading('tg');
     try {
       await sendReportToTelegram(path, 'xlsx', params);
       toast.success(t('reports.sentToTelegram', 'Hisobot Telegramga yuborildi'));
     } catch (e) {
       toast.error(apiErrorMessage(e));
-    } finally { setBusy(null); }
+    } finally { setLoading(null); }
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => go('csv')}>
+      <Button variant="ghost" size="sm" loading={loading === 'csv'} onClick={() => go('csv')}>
         <Download size={14} /> CSV
       </Button>
-      <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => go('xlsx')}>
+      <Button variant="ghost" size="sm" loading={loading === 'xlsx'} onClick={() => go('xlsx')}>
         <FileSpreadsheet size={14} /> XLSX
       </Button>
-      <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => go('pdf')}>
+      <Button variant="ghost" size="sm" loading={loading === 'pdf'} onClick={() => go('pdf')}>
         <FileText size={14} /> PDF
       </Button>
-      <Button variant="ghost" size="sm" disabled={!!busy} onClick={toTelegram}>
+      <Button variant="ghost" size="sm" loading={loading === 'tg'} onClick={toTelegram}>
         <Send size={14} /> Telegram
       </Button>
-      {busy && <span className="text-[11px] text-muted">{busy === 'tg' ? t('reports.sending', 'Yuborilmoqda…') : t('reports.exporting', 'Yuklanmoqda…')}</span>}
     </div>
   );
 }
