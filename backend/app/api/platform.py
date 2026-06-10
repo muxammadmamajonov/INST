@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
@@ -36,6 +36,7 @@ from app.models.enums import (
     PlatformRole,
     TenantStatus,
 )
+from app.schemas.common import LimitQ, OffsetQ
 
 router = APIRouter(prefix="/platform", tags=["platform"])
 
@@ -168,8 +169,8 @@ async def list_platform_users(
     db: Annotated[AsyncSession, Depends(get_db)],
     segment: str = "all",
     q: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50,
+    offset: OffsetQ = 0,
 ) -> dict:
     """Every Muddato user (a Telegram recipient), filterable by segment +
     name/phone/username search, with their shop memberships and client flag.
@@ -363,7 +364,7 @@ async def platform_payments(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: LimitQ = 50,
 ) -> dict:
     """Cross-tenant payment oversight (read-only). Receipt approval stays with
     the tenant; this is the platform's monitoring view + the Overview CTA."""
@@ -1136,8 +1137,8 @@ async def list_tenants(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50,
+    offset: OffsetQ = 0,
 ) -> dict:
     _require_platform(user)
     q = select(Tenant).order_by(Tenant.created_at.desc())
@@ -1319,7 +1320,7 @@ from app.models import AuditLog
 async def list_audit(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50, offset: OffsetQ = 0,
     action: str | None = None,        # exact action OR a "tenant." category prefix
     tenant_id: str | None = None,
     date_from: str | None = None,     # ISO date (inclusive)
@@ -1426,8 +1427,8 @@ class PromoCodeIn(BaseModel):
 async def list_promos(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50,
+    offset: OffsetQ = 0,
 ) -> dict:
     _require_platform(user)
     rows = (await db.execute(
@@ -1518,8 +1519,8 @@ from app.models import AdCampaign
 async def list_ads(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50,
+    offset: OffsetQ = 0,
 ) -> dict:
     _require_platform(user)
     rows = (await db.execute(
@@ -1632,8 +1633,8 @@ def _display_name(u: User | None) -> str | None:
 async def list_referrals(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50,
+    offset: OffsetQ = 0,
 ) -> dict:
     _require_platform(user)
     rows = (await db.execute(

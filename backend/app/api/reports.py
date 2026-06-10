@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.redis import get_redis
 from app.db import get_db
 from app.models import Tenant, TenantUser
+from app.schemas.common import LimitQ
 from app.services import reports as svc
 from app.services.notifications import send_tenant_document
 
@@ -239,7 +240,7 @@ async def report_products(
 async def report_ltv(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(default=20, ge=1, le=200),
+    limit: LimitQ = 20,
     format: Fmt = "json",
     deliver: str = "download",
 ):

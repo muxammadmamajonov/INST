@@ -29,6 +29,7 @@ from app.models import (
     User,
 )
 from app.models.enums import PlatformRole
+from app.schemas.common import LimitQ, OffsetQ
 from app.services.media import upload_image as _store_image
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -266,8 +267,8 @@ async def list_models(
     category_id: UUID | None = None,
     brand_id: UUID | None = None,
     q: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50,
+    offset: OffsetQ = 0,
 ) -> list[dict]:
     """Flat model list for the platform Products subpage — filter by category /
     brand and free-text search the name/slug. (#78) Public endpoint: tightened

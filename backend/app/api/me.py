@@ -22,7 +22,7 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import and_, case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +39,7 @@ from app.models import (
     User,
 )
 from app.models.enums import InstallmentStatus, PaymentStatus
+from app.schemas.common import LimitMaxQ, OffsetQ
 
 router = APIRouter(prefix="/me", tags=["customer"])
 
@@ -248,8 +249,8 @@ async def list_my_installments(
     user: Annotated[User, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,  # "open" (default) | "completed" | "all"
-    limit: int = Query(default=20, ge=1, le=100),
-    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitMaxQ = 20,
+    offset: OffsetQ = 0,
 ) -> list[dict]:
     """List the user's installments + the shop name + the most-relevant
     next-step. Bounded + batched (#78): page size is capped and the per-row

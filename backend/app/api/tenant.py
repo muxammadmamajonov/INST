@@ -19,7 +19,6 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
-    Query,
     Response,
     UploadFile,
     status,
@@ -60,6 +59,7 @@ from app.models.enums import (
     TenantRole,
     TenantStatus,
 )
+from app.schemas.common import LimitQ, OffsetQ
 
 router = APIRouter(prefix="/tenant", tags=["tenant"])
 
@@ -390,7 +390,7 @@ async def list_customers(
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
     status_filter: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50, offset: OffsetQ = 0,
 ) -> dict:
     tenant, _ = ctx
     base = select(Customer).where(Customer.tenant_id == tenant.id)
@@ -734,7 +734,7 @@ async def list_guarantors(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50, offset: OffsetQ = 0,
 ) -> dict:
     tenant, _ = ctx
     base = select(Guarantor).where(Guarantor.tenant_id == tenant.id)
@@ -989,7 +989,7 @@ async def list_products(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50, offset: OffsetQ = 0,
 ) -> dict:
     tenant, _ = ctx
     base = select(Product).where(Product.tenant_id == tenant.id)
@@ -1224,7 +1224,7 @@ async def list_installments(
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
     q: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50, offset: OffsetQ = 0,
 ) -> dict:
     tenant, _ = ctx
     stmt = select(Installment).where(Installment.tenant_id == tenant.id).order_by(Installment.created_at.desc())
@@ -1794,7 +1794,7 @@ async def list_payments(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status_filter: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50, offset: OffsetQ = 0,
 ) -> dict:
     tenant, _ = ctx
     q = select(Payment).where(Payment.tenant_id == tenant.id).order_by(Payment.created_at.desc())
@@ -2034,8 +2034,8 @@ async def tenant_billing(
 async def tenant_invoices(
     ctx: Annotated[tuple[Tenant, TenantUser], Depends(resolve_tenant)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: LimitQ = 50,
+    offset: OffsetQ = 0,
 ) -> list[dict]:
     """Invoice history, newest first (#78: bounded)."""
     from app.models import Invoice
