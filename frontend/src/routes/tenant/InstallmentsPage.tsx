@@ -55,7 +55,7 @@ export default function TenantInstallmentsPage() {
   const query = useTenantInstallments(debouncedSearch ? { q: debouncedSearch } : undefined);
   const rows = useMemo(() => query.data?.items ?? [], [query.data]);
   const [open, setOpen] = useState(false);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const initialFilter = (['all', 'active', 'overdue', 'completed'] as const)
     .find((s) => s === searchParams.get('status')) ?? 'all';
   const [filter, setFilter] = useState<StatusFilter>(initialFilter);
@@ -64,7 +64,17 @@ export default function TenantInstallmentsPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const remind = useRemindInstallment();
   const [remindingId, setRemindingId] = useState<string | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  // (#414) The open contract lives in the URL (?installment=<id>), matching the
+  // SettingsShell ?tab= pattern: the detail survives refresh, is shareable, and
+  // setSearchParams pushes a history entry so Back closes the modal instead of
+  // leaving the list. Same setter name keeps the call sites unchanged.
+  const detailId = searchParams.get('installment');
+  const setDetailId = (id: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set('installment', id);
+    else next.delete('installment');
+    setSearchParams(next);
+  };
   const [editing, setEditing] = useState<InstallmentDetailType | null>(null);
 
   // Deep-link from the Overview "overdue"/"due-today" tap-through.
