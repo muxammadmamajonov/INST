@@ -21,6 +21,12 @@ const SIZES = {
 const FOCUSABLE =
   'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
+// (#522) Stack of currently-open modals. Only the TOPMOST one responds to Esc,
+// so a nested picker/sub-modal doesn't also close its parent — one Esc closes
+// one layer (native <dialog> behavior). Tokens are pushed on open in mount
+// order (parent first, child on top) and removed on close/unmount.
+const modalStack: symbol[] = [];
+
 /**
  * Dialog with backdrop + Esc-to-close + body-scroll lock + focus trap.
  * Mobile (`<sm`): a bottom-sheet anchored to the bottom edge (thumb-reachable,
@@ -37,11 +43,17 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
 
   useEffect(() => {
     if (!open) return;
+    const token = Symbol('modal');
+    modalStack.push(token);
     const restoreTo = document.activeElement as HTMLElement | null;  // (#161) for focus-return
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onCloseRef.current(); return; }
+      if (e.key === 'Escape') {
+        // (#522) Stacked modals: only the topmost layer closes on Esc.
+        if (modalStack[modalStack.length - 1] === token) onCloseRef.current();
+        return;
+      }
       if (e.key !== 'Tab') return;
       // Focus trap — keep Tab inside the dialog.
       const nodes = panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
@@ -58,6 +70,8 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
       panelRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     }, 0);
     return () => {
+      const i = modalStack.indexOf(token);
+      if (i >= 0) modalStack.splice(i, 1);
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
       window.clearTimeout(id);
