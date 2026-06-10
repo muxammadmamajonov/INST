@@ -597,9 +597,26 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                       )}
                     </Field>
                   </div>
+
+                  {/* (#524) Per-row subtotal so each line can be sanity-checked. */}
+                  {it.unit_price > 0 && (
+                    <div className="mt-2 flex items-center justify-between border-t border-line pt-2 text-[12px]">
+                      <span className="tabular-nums text-muted">{it.qty} × {money(it.unit_price)}</span>
+                      <span className="font-semibold tabular-nums">{money(it.qty * it.unit_price)} {t('billing.currency')}</span>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
+
+            {/* (#524) Goods total on the Items step — previously visible only in
+                the step-3 calc panel, so the sale amount couldn't be checked here. */}
+            {goodsTotal > 0 && (
+              <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-cream px-3 py-2.5 text-sm">
+                <span className="text-muted">{t('installments.itemsTotal', 'Mahsulotlar jami')}</span>
+                <span className="font-semibold tabular-nums">{money(goodsTotal)} {t('billing.currency')}</span>
+              </div>
+            )}
           </section>
           )}
 
