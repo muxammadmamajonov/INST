@@ -1,0 +1,228 @@
+{
+  "_README": "Golden parity vectors locking backend app/services/calc.py and frontend src/lib/calc.ts together. Generated from calc.py; verified the calc.ts float64 emulation agrees. Edit via scripts, not by hand.",
+  "cases": [
+    {
+      "name": "none-basic-with-down",
+      "input": {
+        "goodsTotal": 12000000,
+        "downPayment": 2000000,
+        "months": 12,
+        "formula": "none"
+      },
+      "expect": {
+        "total": 12000000,
+        "financed": 10000000,
+        "principal": 9999996,
+        "monthly": 833333
+      }
+    },
+    {
+      "name": "none-months-1",
+      "input": {
+        "goodsTotal": 1000000,
+        "downPayment": 200000,
+        "months": 1,
+        "formula": "none"
+      },
+      "expect": {
+        "total": 1000000,
+        "financed": 800000,
+        "principal": 800000,
+        "monthly": 800000
+      }
+    },
+    {
+      "name": "markup-20pct-no-down",
+      "input": {
+        "goodsTotal": 10000000,
+        "downPayment": 0,
+        "months": 10,
+        "formula": "markup",
+        "markupPct": 20
+      },
+      "expect": {
+        "total": 10000000,
+        "financed": 10000000,
+        "principal": 12000000,
+        "monthly": 1200000
+      }
+    },
+    {
+      "name": "markup-15pct-uneven",
+      "input": {
+        "goodsTotal": 5000000,
+        "downPayment": 1000000,
+        "months": 6,
+        "formula": "markup",
+        "markupPct": 15
+      },
+      "expect": {
+        "total": 5000000,
+        "financed": 4000000,
+        "principal": 4600002,
+        "monthly": 766667
+      }
+    },
+    {
+      "name": "markup-0pct-acts-as-none",
+      "input": {
+        "goodsTotal": 2000000,
+        "downPayment": 0,
+        "months": 4,
+        "formula": "markup",
+        "markupPct": 0
+      },
+      "expect": {
+        "total": 2000000,
+        "financed": 2000000,
+        "principal": 2000000,
+        "monthly": 500000
+      }
+    },
+    {
+      "name": "markup-months-1",
+      "input": {
+        "goodsTotal": 3000000,
+        "downPayment": 0,
+        "months": 1,
+        "formula": "markup",
+        "markupPct": 10
+      },
+      "expect": {
+        "total": 3000000,
+        "financed": 3000000,
+        "principal": 3300000,
+        "monthly": 3300000
+      }
+    },
+    {
+      "name": "annuity-2.5pct-12mo",
+      "input": {
+        "goodsTotal": 6000000,
+        "downPayment": 0,
+        "months": 12,
+        "formula": "annuity",
+        "interestRate": 0.025
+      },
+      "expect": {
+        "total": 6000000,
+        "financed": 6000000,
+        "principal": 7019076,
+        "monthly": 584923
+      }
+    },
+    {
+      "name": "annuity-3pct-24mo-with-down",
+      "input": {
+        "goodsTotal": 20000000,
+        "downPayment": 5000000,
+        "months": 24,
+        "formula": "annuity",
+        "interestRate": 0.03
+      },
+      "expect": {
+        "total": 20000000,
+        "financed": 15000000,
+        "principal": 21257064,
+        "monthly": 885711
+      }
+    },
+    {
+      "name": "annuity-zero-rate-as-none",
+      "input": {
+        "goodsTotal": 4000000,
+        "downPayment": 0,
+        "months": 8,
+        "formula": "annuity",
+        "interestRate": 0
+      },
+      "expect": {
+        "total": 4000000,
+        "financed": 4000000,
+        "principal": 4000000,
+        "monthly": 500000
+      }
+    },
+    {
+      "name": "diff-2pct-10mo",
+      "input": {
+        "goodsTotal": 8000000,
+        "downPayment": 0,
+        "months": 10,
+        "formula": "differentiated",
+        "interestRate": 0.02
+      },
+      "expect": {
+        "total": 8000000,
+        "financed": 8000000,
+        "principal": 8880000,
+        "monthly": 888000
+      }
+    },
+    {
+      "name": "diff-1.5pct-18mo-with-down",
+      "input": {
+        "goodsTotal": 10000000,
+        "downPayment": 2000000,
+        "months": 18,
+        "formula": "differentiated",
+        "interestRate": 0.015
+      },
+      "expect": {
+        "total": 10000000,
+        "financed": 8000000,
+        "principal": 9140004,
+        "monthly": 507778
+      }
+    },
+    {
+      "name": "diff-zero-rate-as-none",
+      "input": {
+        "goodsTotal": 4000000,
+        "downPayment": 0,
+        "months": 5,
+        "formula": "differentiated",
+        "interestRate": 0
+      },
+      "expect": {
+        "total": 4000000,
+        "financed": 4000000,
+        "principal": 4000000,
+        "monthly": 800000
+      }
+    },
+    {
+      "name": "down-equals-goods",
+      "input": {
+        "goodsTotal": 5000000,
+        "downPayment": 5000000,
+        "months": 6,
+        "formula": "markup",
+        "markupPct": 20
+      },
+      "expectError": "down_payment_too_high",
+      "frontendPreview": {
+        "total": 5000000,
+        "financed": 0,
+        "principal": 0,
+        "monthly": 0
+      }
+    },
+    {
+      "name": "down-exceeds-goods",
+      "input": {
+        "goodsTotal": 3000000,
+        "downPayment": 4000000,
+        "months": 6,
+        "formula": "none"
+      },
+      "expectError": "down_payment_too_high",
+      "frontendPreview": {
+        "total": 3000000,
+        "financed": 0,
+        "principal": 0,
+        "monthly": 0
+      }
+    }
+  ]
+}

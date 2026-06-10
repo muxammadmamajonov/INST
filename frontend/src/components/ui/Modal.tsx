@@ -35,6 +35,10 @@ const modalStack: symbol[] = [];
  */
 export function Modal({ open, title, subtitle, onClose, children, footer, size = 'md' }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // (#a11y) Stable ids so the dialog has a programmatic accessible name (title)
+  // and, when present, a description (subtitle). Purely additive.
+  const titleId = useId();
+  const subtitleId = useId();
   // Keep the latest onClose without making it an effect dependency — otherwise
   // an inline-arrow onClose (the common case) re-runs this effect every render
   // and the focus() call below steals focus from whatever field is being typed.
@@ -93,6 +97,8 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
         ref={panelRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={subtitle ? subtitleId : undefined}
         className={cn(
           'relative flex w-full max-h-[92vh] flex-col overflow-hidden border border-line bg-surface shadow-pop',
           'rounded-t-card sm:rounded-card',          // sheet on mobile, card on desktop
@@ -104,8 +110,8 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line sm:hidden" />
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6 sm:py-5">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold leading-tight">{title}</h2>
-            {subtitle && <p className="mt-1 text-sm text-ink-soft">{subtitle}</p>}
+            <h2 id={titleId} className="text-lg font-semibold leading-tight">{title}</h2>
+            {subtitle && <p id={subtitleId} className="mt-1 text-sm text-ink-soft">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
