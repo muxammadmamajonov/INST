@@ -1,0 +1,48 @@
+name: Deploy Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  preview-info:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Comment PR with preview info
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = `
+## 🚀 Preview Deployment
+
+### Frontend
+- **Cloudflare Pages**: Preview URL will be generated automatically
+- Check the Cloudflare deployment status below
+
+### Backend
+- **Staging API**: Available at \`staging-api.muddato.fly.dev\` (after Fly.io deployment)
+
+### Testing Checklist
+- [ ] Verify all features work in preview
+- [ ] Check both \`uz\` and \`ru\` locales
+- [ ] Test on mobile viewport
+- [ ] Verify no console errors
+
+### Changes Summary
+This PR modifies:
+- \`${{ github.event.pull_request.changed_files }}\` files
+
+---
+*Comment will be updated as deployments progress.*
+            `;
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
