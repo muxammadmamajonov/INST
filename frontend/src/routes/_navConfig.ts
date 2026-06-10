@@ -7,7 +7,9 @@ import {
 import type { SidebarItem } from '@/components/layout/Sidebar';
 import type { BottomNavItem } from '@/components/layout/MobileBottomNav';
 
-type Item = { key: string; label: string; icon: LucideIcon; slug: string; locked?: boolean; section?: string; shortLabel?: string };
+type Item = { key: string; label: string; icon: LucideIcon; slug: string; locked?: boolean; section?: string; shortLabel?: string;
+  /** (#424) Sibling slug that should also highlight this tab (resolved-redirect target). */
+  activeAliasSlug?: string };
 
 // Grouped into sections (rendered as headers in the sidebar). Order is kept
 // contiguous per section; the mobile bottom-nav picks items by key, so this
@@ -60,7 +62,9 @@ const STAFF_LOCKED: Item[] = [
 // Products/Plans browsing isn't part of the customer model (the shop creates
 // sales) — so the customer app is just their installments + profile.
 const CLIENT: Item[] = [
-  { key: 'home',     label: 'nav.overview', icon: Home,       slug: 'home'    },
+  // (#424) /me/home (Welcome) redirects returning customers to /me/my — alias
+  // it so the Home tab stays highlighted on the screen they actually land on.
+  { key: 'home',     label: 'nav.overview', icon: Home,       slug: 'home', activeAliasSlug: 'my' },
   { key: 'profile',  label: 'nav.profile',  icon: CircleUser, slug: 'profile' },
 ];
 
@@ -84,6 +88,7 @@ function buildBottom(locale: string, persona: string, items: Item[], t: (k: stri
       label: t(it.shortLabel ?? it.label),   // (#33) short bottom-nav label to avoid overflow
       icon: it.icon,
       to: `/${locale}/${persona}/${it.slug}`,
+      activeAlias: it.activeAliasSlug ? `/${locale}/${persona}/${it.activeAliasSlug}` : undefined,
     }));
 }
 

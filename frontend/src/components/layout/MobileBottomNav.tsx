@@ -13,6 +13,10 @@ export interface BottomNavItem {
   to: string;
   label: string;
   icon: LucideIcon;
+  /** (#424) Alternate path that should also highlight this tab — e.g. the
+   *  client Home tab targets /me/home (Welcome decides the landing) but a
+   *  returning customer lives on /me/my after its redirect. */
+  activeAlias?: string;
 }
 
 interface Props {
@@ -63,29 +67,34 @@ export function MobileBottomNav({ items, allItems, alwaysShow }: Props) {
         )}
         style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
       >
-        {quick.map(({ key, to, label, icon: Icon }) => (
-          <NavLink
-            key={key}
-            to={to}
-            end
-            className={({ isActive }) => cn(
-              'flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium',
-              isActive ? 'text-[color:var(--c-accent-strong)]' : 'text-muted',
-            )}
-          >
-            {({ isActive }) => (
-              <>
-                <span className={cn(
-                  'grid h-8 w-12 place-items-center rounded-lg transition',
-                  isActive ? 'bg-[color:var(--c-accent-soft)] text-[color:var(--c-accent-strong)]' : 'bg-transparent',
-                )}>
-                  <Icon size={18} />
-                </span>
-                <span>{label}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+        {quick.map(({ key, to, label, icon: Icon, activeAlias }) => {
+          // (#424) Treat the alias path as "here" too, so the highlighted tab
+          // matches the visible screen after a resolved redirect.
+          const aliasActive = !!activeAlias && pathname === activeAlias;
+          return (
+            <NavLink
+              key={key}
+              to={to}
+              end
+              className={({ isActive }) => cn(
+                'flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium',
+                isActive || aliasActive ? 'text-[color:var(--c-accent-strong)]' : 'text-muted',
+              )}
+            >
+              {({ isActive }) => (
+                <>
+                  <span className={cn(
+                    'grid h-8 w-12 place-items-center rounded-lg transition',
+                    isActive || aliasActive ? 'bg-[color:var(--c-accent-soft)] text-[color:var(--c-accent-strong)]' : 'bg-transparent',
+                  )}>
+                    <Icon size={18} />
+                  </span>
+                  <span>{label}</span>
+                </>
+              )}
+            </NavLink>
+          );
+        })}
         {hasMore && (
           <button
             type="button"
