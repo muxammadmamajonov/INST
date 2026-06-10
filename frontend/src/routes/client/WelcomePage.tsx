@@ -212,7 +212,7 @@ function BusinessWizard({ locale, onCancel }: { locale: 'uz' | 'ru'; onCancel: (
     <div className="mx-auto w-full max-w-[480px]">
       {/* Progress + back */}
       <div className="mb-5 flex items-center gap-3">
-        <button onClick={back} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line text-ink-soft hover:bg-ink/5">
+        <button onClick={back} aria-label={t('common.back', 'Orqaga')} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line text-ink-soft hover:bg-ink/5">
           <ArrowLeft size={16} />
         </button>
         <div className="flex flex-1 gap-1.5">

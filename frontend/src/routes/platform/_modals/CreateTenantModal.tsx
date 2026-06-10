@@ -68,7 +68,7 @@ export function CreateTenantModal({ open, onClose, onCreated }: Props) {
           <Field label={t('platform.createTenant.ownerLink')} hint={t('platform.createTenant.ownerLinkHint')}>
             <div className="flex gap-2">
               <input value={created.link} readOnly className={inputCls + ' font-mono text-[12px]'} />
-              <button type="button" onClick={copy}
+              <button type="button" onClick={copy} aria-label={t('common.copy', 'Nusxalash')}
                       className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-cream hover:border-ink/30">
                 {copied ? <CheckCircle2 size={16} className="text-success" /> : <Copy size={16} />}
               </button>
