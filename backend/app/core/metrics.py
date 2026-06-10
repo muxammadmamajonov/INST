@@ -49,6 +49,12 @@ try:
         "Unix timestamp of the last successful run of each cron job.",
         ["job"],
     )
+    _ratelimit_degraded = Counter(
+        "muddato_ratelimit_degraded_total",
+        "Rate-limit checks that hit the Redis-down degraded path, by bucket and "
+        "decision (deny=fail-closed bucket refused; allow=fail-open bucket passed).",
+        ["bucket", "decision"],
+    )
     _ENABLED = True
 except Exception:  # pragma: no cover - prometheus_client is a hard dep in practice
     _ENABLED = False
@@ -74,6 +80,21 @@ def record_webhook(provider: str, result: str) -> None:
         _webhooks.labels(provider=provider, result=result).inc()
     except Exception:
         log.debug("record_webhook failed", exc_info=True)
+
+
+def record_ratelimit_degraded(bucket: str, decision: str) -> None:
+    """Count a rate-limit check that fell into the Redis-down degraded path.
+
+    decision="deny" (fail-closed bucket refused the request) or "allow"
+    (fail-open bucket passed it through). A sustained rate here means the
+    limiter backend (Redis) is unreachable — backs an alert (see
+    ops/prometheus/muddato-alerts.yml)."""
+    if not _ENABLED:
+        return
+    try:
+        _ratelimit_degraded.labels(bucket=bucket, decision=decision).inc()
+    except Exception:
+        log.debug("record_ratelimit_degraded failed", exc_info=True)
 
 
 def record_cron_run(job: str, result: str) -> None:

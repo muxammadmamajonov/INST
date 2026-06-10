@@ -114,6 +114,28 @@ groups:
             runaway refund job, or a Payme/Click provider incident. Cross-check
             the payments panel and recent refund-triggering deploys.
 
+      # --- Rate limiter degraded (Redis down) ------------------------------
+      # Rationale (#258): muddato_ratelimit_degraded_total fires only when the
+      # limiter's Redis backend is unreachable. decision="deny" means a
+      # fail-closed bucket (auth/signup) refused real users — a brute-force-safe
+      # but customer-impacting state; decision="allow" means a fail-open bucket
+      # passed unthrottled (abuse exposure). Any sustained rate ⇒ Redis is down;
+      # page so it's fixed before either the auth outage or the abuse window
+      # lasts. 2m `for` rides out a transient blip.
+      - alert: RateLimiterDegraded
+        expr: sum(rate(muddato_ratelimit_degraded_total[5m])) > 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "Rate limiter degraded — Redis unreachable ({{ $value | humanize }}/s)"
+          description: >-
+            The rate limiter has hit its Redis-down path for 2m. Auth/signup
+            (fail-closed) are returning 503 to real users, and fail-open buckets
+            (payment-init, webhooks, public form) are unthrottled. Check Upstash
+            / REDIS_URL and `GET /ready` (probes Redis). See docs/OBSERVABILITY.md
+            and docs/RUNBOOK.md.
+
   - name: muddato-cron
     rules:
       # --- Cron job errors -------------------------------------------------

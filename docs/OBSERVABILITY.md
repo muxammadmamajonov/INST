@@ -49,6 +49,13 @@ All metrics live on the default Prometheus registry and are served at `/metrics`
 | `muddato_webhook_requests_total` | counter | `provider` = `payme`\|`click`\|`subscription`, `result` = `ok`\|`auth_failed`\|`error` | Payment-provider webhook RPC outcomes. | Payme/Click return **HTTP 200 even on auth failure** (verdict is in the JSON-RPC body), so HTTP metrics can't see forged calls. `result="auth_failed"` is the **attack signal** (credential-stuffing / signature forgery). |
 | `muddato_cron_runs_total` | counter | `job`, `result` = `ok`\|`error` | Scheduled-job executions. `job` ∈ {`mark_overdue_installments`, `apply_late_fees`, `publish_risk_signals`, `send_reminders`, `daily_owner_briefing`, `enforce_trials`, `billing_cycle`, `billing_dunning`}. | Cron runs in the **worker** process with no HTTP surface — invisible to RED. This is how a failing late-fee/billing/reminder job is caught. |
 | `muddato_cron_last_success_timestamp_seconds` | gauge | `job` | Unix seconds of the **last OK** run of each job. | Backs the **staleness** alerts. `billing_cycle` runs **monthly** (1st of the month); every other job runs **daily** — the alert windows differ accordingly. |
+| `muddato_ratelimit_degraded_total` | counter | `bucket`, `decision` = `deny`\|`allow` | Rate-limit checks that hit the **Redis-down** path (#258). `deny` = a fail-closed bucket (auth/signup) refused; `allow` = a fail-open bucket passed unthrottled. | Makes a limiter-backend outage **observable instead of silent**. Backs the `RateLimiterDegraded` page — see the fail-open/closed policy below. |
+
+#### Rate-limit fail-open vs fail-closed policy (#258)
+When Redis (the limiter backend) is unreachable, each bucket decides per its risk:
+- **Fail-closed** (`auth`, `signup`) → refuse with **503 + Retry-After**. Silently dropping brute-force / account-creation-abuse protection is the more dangerous failure for a fintech; a brief, *alerted* auth-unavailability is the safer trade. Auth login is briefly blocked during a Redis outage — that's deliberate.
+- **Fail-open** (`pay_init`, `public_form`, `webhook`) → allow. Availability of money flow and provider settlements must not depend on Redis.
+Either way the degraded path increments `muddato_ratelimit_degraded_total` + logs a warning, so it is never silent. (A future hardening could add a Postgres-backed fallback counter to preserve limiting *and* availability for the fail-closed buckets.)
 
 ### Process (prometheus_client default collectors)
 

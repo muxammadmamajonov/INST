@@ -47,10 +47,23 @@ def _identity(request: Request) -> str:
 
 
 def rate_limit(
-    bucket: str, *, limit: int, window_seconds: int,
+    bucket: str, *, limit: int, window_seconds: int, fail_closed: bool = False,
 ) -> Callable[[Request], Coroutine[Any, Any, None]]:
     """Return a dependency enforcing ``limit`` requests per ``window_seconds``
-    per (bucket, identity)."""
+    per (bucket, identity).
+
+    ``fail_closed`` controls what happens when the limiter backend (Redis) is
+    unreachable:
+
+    * ``False`` (default) — **fail open**: allow the request. Correct for paths
+      where availability beats enforcement (payment initiation, provider
+      webhooks, the public contact form) — a Redis blip must not block money
+      flow or a real settlement.
+    * ``True`` — **fail closed**: refuse with 503. Correct for abuse-sensitive
+      auth paths (login, signup) where silently dropping brute-force protection
+      during a Redis outage is the more dangerous failure. Either way the
+      degraded path is now **observable** (metric + warning log), never silent.
+    """
     async def dependency(request: Request) -> None:
         key = f"rl:{bucket}:{_identity(request)}"
         try:
@@ -61,7 +74,24 @@ def rate_limit(
         except HTTPException:
             raise
         except Exception:
-            log.warning("ratelimit.redis_unavailable bucket=%s", bucket)
+            # The limiter backend is down. Make it loud (was a silent allow),
+            # then decide per the bucket's policy.
+            decision = "deny" if fail_closed else "allow"
+            try:
+                from app.core.metrics import record_ratelimit_degraded
+                record_ratelimit_degraded(bucket, decision)
+            except Exception:
+                pass
+            log.warning(
+                "ratelimit.redis_unavailable bucket=%s fail_closed=%s decision=%s",
+                bucket, fail_closed, decision,
+            )
+            if fail_closed:
+                raise HTTPException(
+                    status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="rate_limiter_unavailable",
+                    headers={"Retry-After": str(min(window_seconds, 30))},
+                ) from None
             return
         if count > limit:
             raise HTTPException(
@@ -73,12 +103,16 @@ def rate_limit(
 
 
 # Pre-built dependencies for common buckets.
+# Auth + signup fail CLOSED: dropping brute-force / account-creation-abuse
+# protection during a Redis outage is more dangerous than a brief, alerted
+# auth-unavailability. Payment-init, public form, and webhooks fail OPEN so a
+# Redis blip never blocks money flow or a provider settlement.
 def login_limit() -> Any:
-    return Depends(rate_limit("auth", limit=30, window_seconds=60))
+    return Depends(rate_limit("auth", limit=30, window_seconds=60, fail_closed=True))
 
 
 def signup_limit() -> Any:
-    return Depends(rate_limit("signup", limit=10, window_seconds=3600))
+    return Depends(rate_limit("signup", limit=10, window_seconds=3600, fail_closed=True))
 
 
 def payment_init_limit() -> Any:

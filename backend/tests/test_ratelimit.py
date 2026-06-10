@@ -53,13 +53,36 @@ def test_blocks_after_limit(monkeypatch):
 
 def test_fails_open_when_redis_down(monkeypatch):
     monkeypatch.setattr(rl, "get_redis", lambda: _DeadRedis())
-    dep = rl.rate_limit("t", limit=1, window_seconds=60)
+    dep = rl.rate_limit("t", limit=1, window_seconds=60)  # default fail_closed=False
 
     async def run():
         for _ in range(10):
             await dep(_Req())  # never raises — fail open
 
     asyncio.run(run())
+
+
+def test_fail_closed_bucket_denies_when_redis_down(monkeypatch):
+    # (#258) Abuse-sensitive buckets refuse with 503 rather than silently
+    # dropping protection when the limiter backend is unreachable.
+    monkeypatch.setattr(rl, "get_redis", lambda: _DeadRedis())
+    dep = rl.rate_limit("auth", limit=30, window_seconds=60, fail_closed=True)
+
+    async def run():
+        with pytest.raises(HTTPException) as ei:
+            await dep(_Req())
+        assert ei.value.status_code == 503
+        assert "Retry-After" in ei.value.headers
+
+    asyncio.run(run())
+
+
+def test_login_and_signup_are_fail_closed():
+    # The shipped auth/signup limiters must be fail-closed; payment-init must not.
+    import inspect
+    assert "fail_closed=True" in inspect.getsource(rl.login_limit)
+    assert "fail_closed=True" in inspect.getsource(rl.signup_limit)
+    assert "fail_closed=True" not in inspect.getsource(rl.payment_init_limit)
 
 
 def test_identity_prefers_ip_for_anonymous():
