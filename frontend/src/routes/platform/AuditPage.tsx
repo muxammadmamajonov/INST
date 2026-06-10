@@ -26,16 +26,21 @@ export default function PlatformAuditPage() {
   const rows = q.data?.items ?? [];
   const [detail, setDetail] = useState<AuditRow | null>(null);
 
+  // (#506) Human-readable audit action label — falls back to the raw enum for
+  // any new backend action that has no translation yet. Dots become underscores
+  // so the lookup doesn't collide with i18next's nesting separator.
+  const actionLabel = (a: string) => t(`audit.actions.${a.replace(/\./g, '_')}`, a);
+
   // Action options: distinct actions from the server, plus category prefixes
   // (e.g. "tenant." matches every tenant.* action) derived from those actions.
   const actionOptions = useMemo(() => {
     const list = q.data?.actions ?? [];
     const cats = Array.from(new Set(list.map((a) => a.split('.')[0]))).sort();
     return [
-      ...cats.map((c) => ({ value: `${c}.`, label: `${c}.* (${t('audit.category', 'kategoriya')})` })),
-      ...list.map((a) => ({ value: a, label: a })),
+      ...cats.map((c) => ({ value: `${c}.`, label: `${t(`audit.cats.${c}`, c)} — ${c}.*` })),
+      ...list.map((a) => ({ value: a, label: actionLabel(a) })),
     ];
-  }, [q.data?.actions, t]);
+  }, [q.data?.actions, t]);  // eslint-disable-line react-hooks/exhaustive-deps -- actionLabel derives from t
 
   const tenantOptions = useMemo(() =>
     (tenants.data?.items ?? []).map((tn) => ({ value: tn.id, label: tn.name })),
@@ -87,7 +92,7 @@ export default function PlatformAuditPage() {
             <li key={a.id}>
               <RowCard
                 leading={<span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink/5 text-ink-soft"><FileClock size={18} /></span>}
-                title={<span className="font-mono text-[13px]">{a.action}</span>}
+                title={<span className="text-[13px]">{actionLabel(a.action)}</span>}
                 subtitle={`${a.entity_type ?? '—'}${a.entity_id ? ` · ${a.entity_id.slice(0, 8)}` : ''}`}
                 trailing={<span className="hidden text-[12px] tabular-nums text-muted sm:block">{shortDate(a.created_at)}</span>}
                 onClick={() => setDetail(a)}
