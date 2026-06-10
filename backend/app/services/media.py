@@ -91,7 +91,12 @@ async def upload_image(data: bytes, content_type: str | None) -> str:
     try:
         # (#149) archive.org uploads are flaky; retry with backoff. Idempotent —
         # the object key (ident) is fixed above, so each attempt re-PUTs the same blob.
-        r = await retry_http(_put, label="archive_upload")
+        # (#255) Under a SUSTAINED archive.org outage the breaker trips OPEN and
+        # fails fast, so uploads stop piling up retries that hold the request.
+        from app.core.breaker import BreakerOpenError, archive_breaker
+        r = await archive_breaker.call(lambda: retry_http(_put, label="archive_upload"))
+    except BreakerOpenError:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "upload_unavailable") from None
     except httpx.HTTPError:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "upload_transport_error") from None
     if r.status_code not in (200, 201):

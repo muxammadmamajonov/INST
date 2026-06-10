@@ -114,6 +114,25 @@ groups:
             runaway refund job, or a Payme/Click provider incident. Cross-check
             the payments panel and recent refund-triggering deploys.
 
+      # --- Outbound dependency circuit breaker open (#255) -----------------
+      # Rationale: muddato_breaker_state >= 2 means a breaker is OPEN — an
+      # outbound dependency (archive.org upload / Eskiz SMS / Telegram) is in a
+      # sustained outage and calls are failing fast to shed load. Ticket (not
+      # page): notifications degrade gracefully and catalog uploads return 503;
+      # nothing money-critical is blocked. 1m `for` confirms it's not a blip.
+      - alert: OutboundBreakerOpen
+        expr: max by (breaker) (muddato_breaker_state) >= 2
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Circuit breaker OPEN for {{ $labels.breaker }}"
+          description: >-
+            The {{ $labels.breaker }} breaker has been OPEN for 1m — that
+            outbound dependency is in a sustained outage and calls fail fast.
+            Check the provider's status and muddato_breaker_trips_total. SMS/
+            Telegram notifications degrade gracefully; archive.org catalog
+            uploads return 503 until the breaker closes.
       # --- Rate limiter degraded (Redis down) ------------------------------
       # Rationale (#258): muddato_ratelimit_degraded_total fires only when the
       # limiter's Redis backend is unreachable. decision="deny" means a

@@ -49,6 +49,16 @@ try:
         "Unix timestamp of the last successful run of each cron job.",
         ["job"],
     )
+    _breaker_state = Gauge(
+        "muddato_breaker_state",
+        "Circuit-breaker state per outbound dependency (0=closed, 1=half_open, 2=open).",
+        ["breaker"],
+    )
+    _breaker_trips = Counter(
+        "muddato_breaker_trips_total",
+        "Number of times a circuit breaker tripped to OPEN, by dependency.",
+        ["breaker"],
+    )
     _ratelimit_degraded = Counter(
         "muddato_ratelimit_degraded_total",
         "Rate-limit checks that hit the Redis-down degraded path, by bucket and "
@@ -108,3 +118,26 @@ def record_cron_run(job: str, result: str) -> None:
             _cron_last_ok.labels(job=job).set(time.time())
     except Exception:
         log.debug("record_cron_run failed", exc_info=True)
+
+
+_BREAKER_STATE_NUM = {"closed": 0, "half_open": 1, "open": 2}
+
+
+def record_breaker_state(name: str, state: str) -> None:
+    """Set the circuit-breaker state gauge (#255) for an outbound dependency."""
+    if not _ENABLED:
+        return
+    try:
+        _breaker_state.labels(breaker=name).set(_BREAKER_STATE_NUM.get(state, 0))
+    except Exception:
+        log.debug("record_breaker_state failed", exc_info=True)
+
+
+def record_breaker_trip(name: str) -> None:
+    """Count a circuit-breaker trip to OPEN (#255)."""
+    if not _ENABLED:
+        return
+    try:
+        _breaker_trips.labels(breaker=name).inc()
+    except Exception:
+        log.debug("record_breaker_trip failed", exc_info=True)

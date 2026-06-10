@@ -78,6 +78,15 @@ async def send_to_telegram(
     button: tuple[str, str] | None = None,  # (label, url)
 ) -> bool:
     """Low-level send. Returns True on success, False on Telegram error."""
+    # (#255) Fast-fail when the Telegram API is in a sustained outage (breaker
+    # OPEN), so a broadcast doesn't burn an 8s timeout per recipient. Only a
+    # network TIMEOUT trips the breaker below — a per-recipient TelegramAPIError
+    # (e.g. the user blocked the bot) is NOT a provider outage and must not.
+    from app.core.breaker import telegram_breaker
+    if not telegram_breaker.allow():
+        log.warning("notifications.telegram_circuit_open chat=%s", chat_id)
+        return False
+
     bot = get_bot()
     markup: InlineKeyboardMarkup | None = None
     if button:
@@ -97,6 +106,7 @@ async def send_to_telegram(
 
     try:
         await _do_send()
+        telegram_breaker.record_success()
         return True
     except TelegramRetryAfter as e:
         # (#75) Telegram flood control — honour retry_after once (capped so a
@@ -106,11 +116,22 @@ async def send_to_telegram(
         try:
             await asyncio.sleep(wait)
             await _do_send()
+            telegram_breaker.record_success()
             return True
-        except (TimeoutError, TelegramAPIError) as e2:
+        except TimeoutError as e2:
+            log.warning("notifications.send_timeout_after_flood chat=%s err=%s", chat_id, e2)
+            telegram_breaker.record_failure()
+            return False
+        except TelegramAPIError as e2:
             log.warning("notifications.send_failed_after_flood chat=%s err=%s", chat_id, e2)
             return False
-    except (TimeoutError, TelegramAPIError) as e:
+    except TimeoutError as e:
+        # Unreachable/slow API → a real outage signal; count it.
+        log.warning("notifications.send_timeout chat=%s err=%s", chat_id, e)
+        telegram_breaker.record_failure()
+        return False
+    except TelegramAPIError as e:
+        # Per-recipient error (blocked bot, bad chat) — NOT a provider outage.
         log.warning("notifications.send_failed chat=%s err=%s", chat_id, e)
         return False
 

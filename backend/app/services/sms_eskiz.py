@@ -158,6 +158,13 @@ async def send_sms(phone: str, text: str, *, sender: str | None = None) -> SmsRe
                 data={"mobile_phone": mobile, "message": body, "from": from_sender},
             )
 
+    # (#255) Shed load on a sustained Eskiz outage: when the breaker is OPEN,
+    # fail fast instead of waiting on a 15s timeout per message (a reminder/
+    # broadcast batch would otherwise stall the worker).
+    from app.core.breaker import sms_breaker
+    if not sms_breaker.allow():
+        return SmsResult(ok=False, parts=parts, cost_uzs=0, error="sms_circuit_open")
+
     token = await _get_token()
     if not token:
         return SmsResult(ok=False, parts=parts, cost_uzs=0, error="auth_failed")
@@ -172,7 +179,9 @@ async def send_sms(phone: str, text: str, *, sender: str | None = None) -> SmsRe
     except Exception as e:
         # (#144) Don't log the full phone (PII) — last 4 digits are enough to correlate.
         log.warning("sms.send_error phone=***%s err=%s", (mobile or "")[-4:], e)
+        sms_breaker.record_failure()   # transport error → counts toward the breaker
         return SmsResult(ok=False, parts=parts, cost_uzs=0, error=str(e)[:200])
+    sms_breaker.record_success()       # reached Eskiz (even a 4xx body is "up")
 
     if r.status_code not in (200, 201):
         return SmsResult(ok=False, parts=parts, cost_uzs=0, error=f"http_{r.status_code}:{r.text[:160]}")
