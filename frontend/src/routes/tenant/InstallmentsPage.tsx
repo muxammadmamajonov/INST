@@ -223,11 +223,33 @@ export default function TenantInstallmentsPage() {
       ) : query.isError ? (
         <ErrorCard onRetry={() => query.refetch()} />
       ) : filteredRows.length === 0 ? (
-        <EmptyCard
-          icon={<CreditCard size={20} className="text-muted" />}
-          title={debouncedSearch || activeFilters ? t('common.noResults', 'Topilmadi') : t('installments.emptyTitle')}
-          body={debouncedSearch || activeFilters ? '' : t('installments.emptyBody')}
-        />
+        activeFilters > 0 ? (
+          /* (#456) An Overview KPI deep-link (?status=…) can land on an empty
+             list. Name the active filter and offer a one-tap clear so the
+             empty state reads as "the filter excluded everything", not "the
+             KPI lied". */
+          <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
+            <CreditCard size={20} className="text-muted" />
+            <h3 className="text-base font-semibold">
+              {filter !== 'all'
+                ? t('installments.emptyFiltered', { status: t(`status.${filter}`), defaultValue: '"{{status}}" bo‘yicha shartnoma topilmadi' })
+                : t('common.noResults', 'Topilmadi')}
+            </h3>
+            <p className="max-w-md text-[13px] text-muted">
+              {t('installments.emptyFilteredHint', 'Filtrlarni tozalab, barcha shartnomalarni ko‘ring')}
+            </p>
+            <Button variant="outline" size="md"
+                    onClick={() => { setFilter('all'); setDatePreset('all'); setSort('new'); }}>
+              {t('common.clear', 'Tozalash')}
+            </Button>
+          </div>
+        ) : (
+          <EmptyCard
+            icon={<CreditCard size={20} className="text-muted" />}
+            title={debouncedSearch ? t('common.noResults', 'Topilmadi') : t('installments.emptyTitle')}
+            body={debouncedSearch ? '' : t('installments.emptyBody')}
+          />
+        )
       ) : (
         <>
           {/* Desktop (md+): dense, sortable, paginated table — full-width scannable. */}

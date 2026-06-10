@@ -354,6 +354,8 @@
     "errImeiLen": "\"{{label}}\" maksimal {{max}} ta raqam"
   },
   "installments": {
+    "emptyFiltered": "\"{{status}}\" bo‘yicha shartnoma topilmadi",
+    "emptyFilteredHint": "Filtrlarni tozalab, barcha shartnomalarni ko‘ring",
     "minDownHint": "Kamida {{amount}} ({{pct}}%)",
     "itemsTotal": "Mahsulotlar jami",
     "toastCreated": "Shartnoma yaratildi · {{no}}",
