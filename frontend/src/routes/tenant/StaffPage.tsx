@@ -109,11 +109,38 @@ function StaffDetailModal({ s, onClose }: { s: StaffRow; onClose: () => void }) 
     const e = ex as { response?: { data?: { detail?: string } } };
     toast.error(e.response?.data?.detail ?? 'failed');
   };
+  // (#450) Privilege changes are consequential and easy to mis-click in a
+  // dropdown: confirm escalations (sales < manager < owner) and deactivations
+  // BEFORE the existing mutation, and always toast success — silent success
+  // left the owner unsure the change took. Reversal is the same control.
+  const ROLE_RANK: Record<string, number> = { sales: 0, manager: 1, owner: 2 };
+  const roleLabel = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
   const onRoleChange = async (role: string) => {
-    try { await upd.mutateAsync({ id: s.id, body: { role } }); } catch (ex) { fail(ex); }
+    if (role === s.role) return;
+    const escalation = (ROLE_RANK[role] ?? 0) > (ROLE_RANK[s.role] ?? 0);
+    if (escalation && !(await confirmDialog({
+      message: t('tenantStaff.escalateConfirm', { name: staffName(s), role: roleLabel(role), defaultValue: `${staffName(s)} huquqi ${roleLabel(role)} darajasiga oshirilsinmi?` }),
+      danger: true,
+      confirmLabel: t('common.confirm'),
+    }))) return;
+    try {
+      await upd.mutateAsync({ id: s.id, body: { role } });
+      toast.success(t('tenantStaff.roleChanged', { role: roleLabel(role), defaultValue: `Rol o'zgartirildi: ${roleLabel(role)}` }));
+    } catch (ex) { fail(ex); }
   };
   const onToggle = async () => {
-    try { await upd.mutateAsync({ id: s.id, body: { is_active: !s.is_active } }); } catch (ex) { fail(ex); }
+    const deactivating = s.is_active;
+    if (deactivating && !(await confirmDialog({
+      message: t('tenantStaff.deactivateConfirm', { name: staffName(s), defaultValue: `${staffName(s)} faolsizlantirilsinmi? U tizimga kira olmaydi.` }),
+      danger: true,
+      confirmLabel: t('common.confirm'),
+    }))) return;
+    try {
+      await upd.mutateAsync({ id: s.id, body: { is_active: !s.is_active } });
+      toast.success(deactivating
+        ? t('tenantStaff.deactivated', 'Xodim faolsizlantirildi')
+        : t('tenantStaff.activated', 'Xodim faollashtirildi'));
+    } catch (ex) { fail(ex); }
   };
   const onDelete = async () => {
     if (!(await confirmDialog({ message: t('tenantStaff.revokeConfirm', { name: staffName(s) }), danger: true, confirmLabel: t('common.delete') }))) return;

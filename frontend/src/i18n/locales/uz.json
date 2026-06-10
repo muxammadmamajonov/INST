@@ -1358,6 +1358,11 @@
     "moreDetails": "Qo'shimcha ma'lumotlar (ixtiyoriy)"
   },
   "tenantStaff": {
+    "escalateConfirm": "{{name}} huquqi {{role}} darajasiga oshirilsinmi?",
+    "roleChanged": "Rol o'zgartirildi: {{role}}",
+    "deactivateConfirm": "{{name}} faolsizlantirilsinmi? U tizimga kira olmaydi.",
+    "deactivated": "Xodim faolsizlantirildi",
+    "activated": "Xodim faollashtirildi",
     "subtitle": "{{count}} ta xodim. Telegram ID orqali taklif qiling.",
     "invite": "Telegram ID bilan qo'shish",
     "inviteLink": "Havola yaratish",

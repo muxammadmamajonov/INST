@@ -1362,6 +1362,11 @@
     "rejectConfirm": "Отклонить {{name}}?"
   },
   "tenantStaff": {
+    "escalateConfirm": "Повысить права {{name}} до {{role}}?",
+    "roleChanged": "Роль изменена: {{role}}",
+    "deactivateConfirm": "Деактивировать {{name}}? Сотрудник потеряет доступ.",
+    "deactivated": "Сотрудник деактивирован",
+    "activated": "Сотрудник активирован",
     "subtitle": "{{count}} сотрудников. Приглашайте по Telegram ID.",
     "invite": "Добавить по Telegram ID",
     "inviteLink": "Создать ссылку",
