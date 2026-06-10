@@ -561,9 +561,9 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                       )}
                     </div>
                     <Field label={t('installments.qty')}>
-                      <input type="number" min={1} className={inputCls}
+                      <input type="text" inputMode="numeric" className={inputCls}
                              value={it.qty}
-                             onChange={(e) => patchItem(it.key, { qty: Math.max(1, Number(e.target.value || 0)) })} />
+                             onChange={(e) => patchItem(it.key, { qty: Math.max(1, Number(e.target.value.replace(/\D/g, '') || 0)) })} />
                     </Field>
                   </div>
 
@@ -685,9 +685,9 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
             <div className="grid gap-3 md:grid-cols-4">
               <Field label={t('installments.months')} required
                      hint={t('installments.maxMonthsHint', { max: maxMonths, defaultValue: `Maks. ${maxMonths} oy` })}>
-                <input type="number" min={1} max={maxMonths} className={inputCls}
+                <input type="text" inputMode="numeric" className={inputCls}
                        value={months}
-                       onChange={(e) => setMonths(Math.max(1, Math.min(maxMonths, Number(e.target.value || 6))))} />
+                       onChange={(e) => setMonths(Math.max(1, Math.min(maxMonths, Number(e.target.value.replace(/\D/g, '') || 6))))} />
               </Field>
               <Field label={t('installments.downPayment')} hint={minDownPct > 0 ? undefined : t('billing.currency')}
                      error={downTooLow ? t('installments.errDownTooLow', { amount: money(minDown), pct: minDownPct, defaultValue: `Kamida ${money(minDown)} (${minDownPct}%)` }) : undefined}>
@@ -707,13 +707,17 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
               </Field>
               {calcFormula === 'markup' ? (
                 <Field label={t('installments.markupPct', 'Ustama')} hint="%">
-                  <input type="number" min={0} max={200} step={0.5} className={inputCls} inputMode="decimal"
+                  <input type="text" inputMode="decimal" className={inputCls}
                          value={markup}
                          onChange={(e) => {
                            setCalcTouched(true);
-                           const n = Number(e.target.value);
-                           if (e.target.value === '') setMarkup('');
-                           else if (!isNaN(n)) setMarkup(String(Math.max(0, Math.min(200, n))));
+                           // (#526) text+decimal keypad: keep valid partials like "0."
+                           // while typing; reject extra dots; clamp only the ceiling.
+                           const raw = e.target.value.replace(/[^\d.]/g, '');
+                           if (raw === '') { setMarkup(''); return; }
+                           if (!/^\d*\.?\d*$/.test(raw)) return;
+                           const n = Number(raw);
+                           if (!isNaN(n)) setMarkup(n > 200 ? '200' : raw);
                          }} />
                 </Field>
               ) : calcFormula === 'none' ? (
@@ -722,13 +726,15 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                 </Field>
               ) : (
                 <Field label={t('installments.interestPct')} required hint={t('installments.monthlyPctHint', 'oylik %')}>
-                  <input type="number" min={0} max={1000} step={0.1} className={inputCls} inputMode="decimal"
+                  <input type="text" inputMode="decimal" className={inputCls}
                          value={interest}
                          onChange={(e) => {
                            setCalcTouched(true);
-                           const n = Number(e.target.value);
-                           if (e.target.value === '') setInterest('');
-                           else if (!isNaN(n)) setInterest(String(Math.max(0, Math.min(1000, n))));
+                           const raw = e.target.value.replace(/[^\d.]/g, '');
+                           if (raw === '') { setInterest(''); return; }
+                           if (!/^\d*\.?\d*$/.test(raw)) return;
+                           const n = Number(raw);
+                           if (!isNaN(n)) setInterest(n > 1000 ? '1000' : raw);
                          }} />
                 </Field>
               )}
