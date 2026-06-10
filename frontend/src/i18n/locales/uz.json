@@ -353,6 +353,7 @@
     "errImeiLen": "\"{{label}}\" maksimal {{max}} ta raqam"
   },
   "installments": {
+    "minDownHint": "Kamida {{amount}} ({{pct}}%)",
     "itemsTotal": "Mahsulotlar jami",
     "toastCreated": "Shartnoma yaratildi · {{no}}",
     "toastCreatedPlain": "Shartnoma yaratildi",

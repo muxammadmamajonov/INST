@@ -706,7 +706,13 @@ export function InstallmentModal({ open, onClose, editing }: Props) {
                        value={months}
                        onChange={(e) => setMonths(Math.max(1, Math.min(maxMonths, Number(e.target.value.replace(/\D/g, '') || 6))))} />
               </Field>
-              <Field label={t('installments.downPayment')} hint={minDownPct > 0 ? undefined : t('billing.currency')}
+              {/* (#520) With a tenant min-down rule the field is functionally
+                  mandatory: mark it required and surface the threshold in the
+                  hint up-front instead of only erroring after a violation. */}
+              <Field label={t('installments.downPayment')} required={minDownPct > 0}
+                     hint={minDownPct > 0
+                       ? t('installments.minDownHint', { amount: money(minDown), pct: minDownPct, defaultValue: `Kamida ${money(minDown)} (${minDownPct}%)` })
+                       : t('billing.currency')}
                      error={downTooLow ? t('installments.errDownTooLow', { amount: money(minDown), pct: minDownPct, defaultValue: `Kamida ${money(minDown)} (${minDownPct}%)` }) : undefined}>
                 <MoneyInput value={down} onChange={setDown} />
               </Field>

@@ -298,6 +298,7 @@
     "errImeiLen": "«{{label}}» максимум {{max}} цифр"
   },
   "installments": {
+    "minDownHint": "Минимум {{amount}} ({{pct}}%)",
     "itemsTotal": "Итого по товарам",
     "toastCreated": "Договор создан · {{no}}",
     "toastCreatedPlain": "Договор создан",
