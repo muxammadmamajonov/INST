@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { Button } from '@/components/ui/Button';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { ErrorCard } from '@/components/ui/ErrorCard';
 import { usePlatformBroadcasts, usePlatformSegments, type SegmentRow } from '@/lib/queries';
 import { useSendPlatformBroadcast } from '@/lib/mutations';
 import { confirmDialog, toast } from '@/lib/feedback';
@@ -34,7 +35,9 @@ export default function PlatformBroadcastsPage() {
   const [btnUrl, setBtnUrl] = useState('');
 
   const reach = (segs.data ?? []).find((s) => s.key === segment)?.count ?? 0;
-  const canSend = title.trim() && bodyUz.trim() && !send.isPending;
+  // (#422) Block Send while segments are errored: composing against a phantom
+  // reach of 0 risks a no-op or wrong-segment send to the whole user base.
+  const canSend = title.trim() && bodyUz.trim() && !send.isPending && !segs.isError;
 
   const submit = async () => {
     if (!title.trim() || !bodyUz.trim()) return;
@@ -81,11 +84,22 @@ export default function PlatformBroadcastsPage() {
         </div>
         <div className="grid gap-3">
           <Field label={t('platformBroadcasts.audience', 'Auditoriya')}>
-            <select className={inputCls} value={segment} onChange={(e) => setSegment(e.target.value)}>
-              {(segs.data ?? []).map((s) => (
-                <option key={s.key} value={s.key}>{segLabel(s, lng)} · {s.count}</option>
-              ))}
-            </select>
+            {segs.isError ? (
+              /* (#422) An errored segments call previously looked like an empty
+                 dropdown with "~0 oluvchi" — surface it and offer a retry. */
+              <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-[13px] text-danger">
+                {t('platformBroadcasts.segmentsError', 'Segmentlar yuklanmadi')}
+                <Button variant="outline" size="sm" onClick={() => segs.refetch()}>
+                  {t('common.retry', 'Qayta urinish')}
+                </Button>
+              </div>
+            ) : (
+              <select className={inputCls} value={segment} onChange={(e) => setSegment(e.target.value)}>
+                {(segs.data ?? []).map((s) => (
+                  <option key={s.key} value={s.key}>{segLabel(s, lng)} · {s.count}</option>
+                ))}
+              </select>
+            )}
           </Field>
 
           <Field label={t('platformBroadcasts.titleLabel', 'Sarlavha')}>
@@ -116,8 +130,11 @@ export default function PlatformBroadcastsPage() {
             </Field>
           </div>
 
-          <p className="inline-flex items-center gap-1.5 text-[12px] text-muted">
-            <Users size={13} /> {t('platformBroadcasts.reach', { count: reach, defaultValue: `~${reach} oluvchi` })}
+          <p className={`inline-flex items-center gap-1.5 text-[12px] ${segs.isError ? 'text-danger' : 'text-muted'}`}>
+            <Users size={13} />
+            {segs.isError
+              ? t('platformBroadcasts.reachError', "Auditoriyani hisoblab bo'lmadi")
+              : t('platformBroadcasts.reach', { count: reach, defaultValue: `~${reach} oluvchi` })}
           </p>
           <div>
             <Button variant="primary" size="md" disabled={!canSend} onClick={submit}>
@@ -135,6 +152,10 @@ export default function PlatformBroadcastsPage() {
         </div>
         {list.isLoading ? (
           <div className="grid place-items-center p-8"><Loader2 className="animate-spin text-accent" /></div>
+        ) : list.isError ? (
+          /* (#422) An errored list previously read as "no broadcasts yet",
+             masking delivery problems. */
+          <div className="p-4"><ErrorCard onRetry={() => list.refetch()} /></div>
         ) : items.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted">{t('platformBroadcasts.empty', "Hali eʼlon yoʻq")}</p>
         ) : (

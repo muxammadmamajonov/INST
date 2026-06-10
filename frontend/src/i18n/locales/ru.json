@@ -1512,6 +1512,8 @@
     "receiptTooLarge": "Фото должно быть меньше {{mb}} МБ"
   },
   "platformBroadcasts": {
+    "segmentsError": "Сегменты не загрузились",
+    "reachError": "Не удалось посчитать аудиторию",
     "sent": "Объявление отправлено",
     "composeTitle": "Новое объявление",
     "audience": "Аудитория",
