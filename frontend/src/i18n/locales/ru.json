@@ -1292,6 +1292,8 @@
     "moreDetails": "Дополнительные данные (необязательно)"
   },
   "customers": {
+    "toastCreated": "Клиент создан",
+    "toastUpdated": "Клиент обновлён",
     "channelsTitle": "Каналы связи",
     "channelsHint": "Напоминания сначала отправляются в Telegram. Если Telegram нет — резервно работает SMS. SMS можно отключить здесь.",
     "channelsSave": "Сохранить каналы",

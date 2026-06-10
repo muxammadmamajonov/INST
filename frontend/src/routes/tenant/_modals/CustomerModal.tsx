@@ -19,6 +19,7 @@ import {
   useCustomerChannels, type CustomerRow, type ChannelType, type CustomerChannel,
 } from '@/lib/queries';
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
+import { toast } from '@/lib/feedback';
 
 interface Props {
   open: boolean;
@@ -94,9 +95,13 @@ export function CustomerModal({ open, onClose, existing }: Props) {
     try {
       if (existing) {
         await update.mutateAsync({ id: existing.id, body: payload });
+        // (#533) Explicit success feedback — the modal closing alone doesn't
+        // confirm the save (an Esc/cancel close looks identical).
+        toast.success(t('customers.toastUpdated', 'Mijoz yangilandi'));
         onClose();
       } else {
         const created = await create.mutateAsync(payload);
+        toast.success(t('customers.toastCreated', 'Mijoz yaratildi'));
         // Keep the modal open showing the one-time join link until the user closes it.
         if (created?.invite) setInvite(created.invite);
         else onClose();

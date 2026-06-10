@@ -258,6 +258,8 @@
     "sendReceiptAmount": "To'lov chekini yuborish · {{amount}}"
   },
   "customers": {
+    "toastCreated": "Mijoz yaratildi",
+    "toastUpdated": "Mijoz yangilandi",
     "channelsTitle": "Aloqa kanallari",
     "channelsHint": "Eslatmalar avval Telegram'ga yuboriladi. Telegram'i bo'lmasa SMS zaxira sifatida ishlaydi. SMS'ni bu yerdan o'chirib qo'yish mumkin.",
     "channelsSave": "Kanallarni saqlash",
