@@ -15,6 +15,7 @@
     "eraseDone": "So'rov yuborildi — do'kon ko'rib chiqadi."
   },
   "common": {
+    "revert": "Qaytarish",
     "done": "Tayyor",
     "discardTitle": "Saqlanmagan o'zgarishlar",
     "discardMsg": "Kiritilgan ma'lumotlar saqlanmaydi. Yopilsinmi?",

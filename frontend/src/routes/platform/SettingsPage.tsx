@@ -51,37 +51,44 @@ export default function PlatformSettingsPage() {
     contact_channel_id: '-1003916712263',
     company_email: 'salom@muddato.uz',
   });
+  // (#486) Persisted-state snapshots (JSON) per group — back the dirty flags
+  // and the SaveBar Reset, so a half-typed edit can be reverted without a
+  // reload and a clean group shows no Reset at all.
+  const [baseline, setBaseline] = useState<{ d: string; r: string; s: string } | null>(null);
 
   useEffect(() => {
     if (!q.data) return;
-    setDefaults({
+    const d = {
       default_plan:     (get('default_plan', 'lite') as 'trial' | 'lite' | 'pro' | 'custom'),
       default_locale:   (get('default_locale', 'uz') as 'uz' | 'ru'),
       default_timezone: String(get('default_timezone', 'Asia/Tashkent')),
       trial_days:       Number(get('trial_days', 7)),
-    });
-    const r = get('reminders', {}) as Record<string, unknown>;
-    if (r && typeof r === 'object') {
-      setReminders((prev) => ({
-        before_due_days: Array.isArray(r.before_due_days) ? r.before_due_days as number[] : prev.before_due_days,
-        after_overdue_days: Array.isArray(r.after_overdue_days) ? r.after_overdue_days as number[] : prev.after_overdue_days,
-        receipt_review_sla_hours: typeof r.receipt_review_sla_hours === 'number' ? r.receipt_review_sla_hours : prev.receipt_review_sla_hours,
-      }));
-    }
-    const s = get('support', {}) as Record<string, unknown>;
-    if (s && typeof s === 'object') {
-      setSupport((prev) => ({
-        support_username: String(s.support_username ?? prev.support_username),
-        contact_channel_id: String(s.contact_channel_id ?? prev.contact_channel_id),
-        company_email: String(s.company_email ?? prev.company_email),
-      }));
-    }
+    };
+    const r0 = get('reminders', {}) as Record<string, unknown>;
+    const r = (r0 && typeof r0 === 'object') ? {
+      before_due_days: Array.isArray(r0.before_due_days) ? r0.before_due_days as number[] : reminders.before_due_days,
+      after_overdue_days: Array.isArray(r0.after_overdue_days) ? r0.after_overdue_days as number[] : reminders.after_overdue_days,
+      receipt_review_sla_hours: typeof r0.receipt_review_sla_hours === 'number' ? r0.receipt_review_sla_hours : reminders.receipt_review_sla_hours,
+    } : reminders;
+    const s0 = get('support', {}) as Record<string, unknown>;
+    const s = (s0 && typeof s0 === 'object') ? {
+      support_username: String(s0.support_username ?? support.support_username),
+      contact_channel_id: String(s0.contact_channel_id ?? support.contact_channel_id),
+      company_email: String(s0.company_email ?? support.company_email),
+    } : support;
+    setDefaults(d); setReminders(r); setSupport(s);
+    setBaseline({ d: JSON.stringify(d), r: JSON.stringify(r), s: JSON.stringify(s) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q.data]);
+
+  // Which baseline slot a saved settings key refreshes (onboarding keys: none).
+  const BASELINE_SLOT: Record<string, 'd' | 'r' | 's'> = { defaults: 'd', reminders: 'r', support: 's' };
 
   const saveGroup = async (key: string, value: unknown) => {
     try {
       await put.mutateAsync({ key, value });
+      const slot = BASELINE_SLOT[key];
+      if (slot) setBaseline((b) => (b ? { ...b, [slot]: JSON.stringify(value) } : b));
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (ex) {
@@ -89,6 +96,10 @@ export default function PlatformSettingsPage() {
       toast.error(e.response?.data?.detail ?? 'failed');
     }
   };
+
+  const dirtyDefaults  = !!baseline && JSON.stringify(defaults)  !== baseline.d;
+  const dirtyReminders = !!baseline && JSON.stringify(reminders) !== baseline.r;
+  const dirtySupport   = !!baseline && JSON.stringify(support)   !== baseline.s;
 
   const tabs: SettingsTab[] = [
     { key: 'defaults',  label: t('platformSettings.defaultsTitle'),  sub: t('platformSettings.defaultsHint'),  icon: SettingsIcon },
@@ -145,7 +156,8 @@ export default function PlatformSettingsPage() {
                          onChange={(e) => setDefaults((p) => ({ ...p, trial_days: Number(e.target.value || 0) }))} />
                 </Field>
               </div>
-              <SaveBar onSave={() => saveGroup('defaults', defaults)} pending={put.isPending} ok={saved} />
+              <SaveBar onSave={() => saveGroup('defaults', defaults)} pending={put.isPending} ok={saved}
+                       dirty={dirtyDefaults} onReset={() => baseline && setDefaults(JSON.parse(baseline.d))} />
             </SectionCard>
           );
 
@@ -176,7 +188,8 @@ export default function PlatformSettingsPage() {
                 <input type="number" min={1} className={inputCls} value={reminders.receipt_review_sla_hours}
                        onChange={(e) => setReminders((p) => ({ ...p, receipt_review_sla_hours: Number(e.target.value || 0) }))} />
               </Field>
-              <SaveBar onSave={() => saveGroup('reminders', reminders)} pending={put.isPending} ok={saved} />
+              <SaveBar onSave={() => saveGroup('reminders', reminders)} pending={put.isPending} ok={saved}
+                       dirty={dirtyReminders} onReset={() => baseline && setReminders(JSON.parse(baseline.r))} />
             </SectionCard>
           );
 
@@ -194,7 +207,8 @@ export default function PlatformSettingsPage() {
                 <input type="email" className={inputCls} value={support.company_email}
                        onChange={(e) => setSupport((p) => ({ ...p, company_email: e.target.value }))} />
               </Field>
-              <SaveBar onSave={() => saveGroup('support', support)} pending={put.isPending} ok={saved} />
+              <SaveBar onSave={() => saveGroup('support', support)} pending={put.isPending} ok={saved}
+                       dirty={dirtySupport} onReset={() => baseline && setSupport(JSON.parse(baseline.s))} />
             </SectionCard>
           );
 
@@ -422,7 +436,12 @@ function SectionCard({
   );
 }
 
-function SaveBar({ onSave, pending, ok }: { onSave: () => void; pending: boolean; ok: boolean }) {
+function SaveBar({ onSave, pending, ok, dirty, onReset }: {
+  onSave: () => void; pending: boolean; ok: boolean;
+  /** (#486) When provided, a secondary Revert button appears while dirty and
+   *  restores the last persisted values without a reload. */
+  dirty?: boolean; onReset?: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="mt-6 flex items-center justify-end gap-3">
@@ -430,6 +449,11 @@ function SaveBar({ onSave, pending, ok }: { onSave: () => void; pending: boolean
         <span className="inline-flex items-center gap-1.5 text-[13px] text-success">
           <CheckCircle2 size={14} /> {t('common.saved', 'Saqlandi')}
         </span>
+      )}
+      {onReset && dirty && (
+        <Button variant="outline" size="md" onClick={onReset} disabled={pending}>
+          {t('common.revert', 'Qaytarish')}
+        </Button>
       )}
       <Button variant="primary" size="md" onClick={onSave} disabled={pending}>
         {pending ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
