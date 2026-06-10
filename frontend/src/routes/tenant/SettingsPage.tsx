@@ -41,16 +41,22 @@ export default function TenantSettingsPage() {
   const { t } = useTranslation();
   const q = useTenantSettings();
 
+  // (#448) Nine tabs read as one undifferentiated wall — cluster them and badge
+  // the not-yet-functional stubs (SMS, Contract custom-template) "Tez orada".
+  const gBusiness = t('tenantSettings.groupBusiness', 'Biznes');
+  const gMoney    = t('tenantSettings.groupMoney', 'Pul qoidalari');
+  const gComms    = t('tenantSettings.groupComms', 'Aloqa');
+  const gAdvanced = t('tenantSettings.groupAdvanced', "Qo'shimcha");
   const tabs: SettingsTab[] = [
-    { key: 'profile',      label: t('tenantSettings.tabProfile'),      sub: t('tenantSettings.subProfile', 'Nom, logo, aloqa'), icon: Building2 },
-    { key: 'bot',          label: t('tenantSettings.tabBot'),          sub: t('tenantSettings.subBot', 'Telegram bot'), icon: Bot },
-    { key: 'customerForm', label: t('tenantSettings.tabCustomerForm'), sub: t('tenantSettings.subCustomerForm', 'Mijoz formasi maydonlari'), icon: UserPlus },
-    { key: 'calc',         label: t('tenantSettings.tabCalc'),         sub: t('tenantSettings.subCalc', "Bo'lib to'lash sozlamalari"), icon: Calculator },
-    { key: 'payments',     label: t('tenantSettings.tabPayments'),     sub: t('tenantSettings.subPayments', "To'lov usullari"), icon: CreditCard },
-    { key: 'reminders',    label: t('tenantSettings.tabReminders'),    sub: t('tenantSettings.subReminders', 'Eslatma jadvali'), icon: Bell },
-    { key: 'sms',          label: t('tenantSettings.tabSms', 'SMS'),    sub: t('tenantSettings.subSms', 'SMS byudjeti'), icon: MessageSquare },
-    { key: 'contract',     label: t('tenantSettings.tabContract', 'Shartnoma'), sub: t('tenantSettings.subContract', 'Shartnoma shabloni'), icon: FileText },
-    { key: 'risk',         label: t('tenantSettings.tabRisk', 'Risk tarmog\'i'), sub: t('tenantSettings.subRisk', 'Risk tarmog\'i'), icon: ShieldCheck },
+    { key: 'profile',      group: gBusiness, label: t('tenantSettings.tabProfile'),      sub: t('tenantSettings.subProfile', 'Nom, logo, aloqa'), icon: Building2 },
+    { key: 'bot',          group: gBusiness, label: t('tenantSettings.tabBot'),          sub: t('tenantSettings.subBot', 'Telegram bot'), icon: Bot },
+    { key: 'customerForm', group: gBusiness, label: t('tenantSettings.tabCustomerForm'), sub: t('tenantSettings.subCustomerForm', 'Mijoz formasi maydonlari'), icon: UserPlus },
+    { key: 'calc',         group: gMoney,    label: t('tenantSettings.tabCalc'),         sub: t('tenantSettings.subCalc', "Bo'lib to'lash sozlamalari"), icon: Calculator },
+    { key: 'payments',     group: gMoney,    label: t('tenantSettings.tabPayments'),     sub: t('tenantSettings.subPayments', "To'lov usullari"), icon: CreditCard },
+    { key: 'reminders',    group: gComms,    label: t('tenantSettings.tabReminders'),    sub: t('tenantSettings.subReminders', 'Eslatma jadvali'), icon: Bell },
+    { key: 'sms',          group: gComms,    label: t('tenantSettings.tabSms', 'SMS'),    sub: t('tenantSettings.subSms', 'SMS byudjeti'), icon: MessageSquare, soon: true },
+    { key: 'contract',     group: gAdvanced, label: t('tenantSettings.tabContract', 'Shartnoma'), sub: t('tenantSettings.subContract', 'Shartnoma shabloni'), icon: FileText, soon: true },
+    { key: 'risk',         group: gAdvanced, label: t('tenantSettings.tabRisk', 'Risk tarmog\'i'), sub: t('tenantSettings.subRisk', 'Risk tarmog\'i'), icon: ShieldCheck },
   ];
 
   return (

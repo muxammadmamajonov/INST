@@ -13,6 +13,12 @@ export interface SettingsTab {
   label: string;
   sub: string;
   icon: LucideIcon;
+  /** (#448) Section header this tab clusters under (consecutive tabs sharing a
+   *  group render below one header). Omit for a flat list. */
+  group?: string;
+  /** (#448) Marks a not-yet-functional stub — renders a "Tez orada" badge so
+   *  operators don't open a dead end expecting configuration. */
+  soon?: boolean;
 }
 
 interface Props {
@@ -81,6 +87,22 @@ export function SettingsShell({ title, tabs, children, loading, error, onRetry, 
         ? <ErrorCard onRetry={onRetry} />
         : children(key);
 
+  // (#448) Cluster tabs in declaration order: consecutive tabs sharing a group
+  // sit under one header; ungrouped tabs form unlabeled clusters, so pages
+  // that pass no `group` metadata render exactly as before.
+  const clusters: { group?: string; items: SettingsTab[] }[] = [];
+  for (const tab of tabs) {
+    const last = clusters[clusters.length - 1];
+    if (last && last.group === tab.group) last.items.push(tab);
+    else clusters.push({ group: tab.group, items: [tab] });
+  }
+
+  const soonBadge = (tt: SettingsTab) => tt.soon && (
+    <span className="shrink-0 rounded-pill bg-line px-1.5 py-0.5 text-[10px] font-medium text-ink-soft">
+      {t('common.soon', 'Tez orada')}
+    </span>
+  );
+
   return (
     <>
       {/* Desktop header — root title only; the rail + breadcrumb carry the
@@ -101,34 +123,44 @@ export function SettingsShell({ title, tabs, children, loading, error, onRetry, 
         <div className="sticky top-6 flex h-max flex-col gap-4">
         {railTop}
         <nav aria-label={title} className="card overflow-hidden p-0">
-          <ul className="divide-y divide-line">
-            {tabs.map((tt) => {
-              const active = tt.key === desktopKey;
-              return (
-                <li key={tt.key}>
-                  <button
-                    onClick={() => open(tt.key)}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'flex w-full items-center gap-3 px-4 py-3 text-left transition',
-                      active ? 'bg-[color:var(--c-accent-soft)]' : 'hover:bg-ink/5',
-                    )}
-                  >
-                    <span className={cn(
-                      'grid h-9 w-9 shrink-0 place-items-center rounded-xl',
-                      active ? 'bg-accent text-white' : 'bg-[color:var(--c-accent-soft)] text-accent',
-                    )}>
-                      <tt.icon size={17} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={cn('block truncate text-sm', active ? 'font-semibold text-ink' : 'font-medium')}>{tt.label}</span>
-                      <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          {clusters.map((c, ci) => (
+            <div key={ci} className={ci > 0 ? 'border-t border-line' : undefined}>
+              {c.group && (
+                <div className="bg-cream/60 px-4 pb-1.5 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-muted">{c.group}</div>
+              )}
+              <ul className="divide-y divide-line">
+                {c.items.map((tt) => {
+                  const active = tt.key === desktopKey;
+                  return (
+                    <li key={tt.key}>
+                      <button
+                        onClick={() => open(tt.key)}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                          'flex w-full items-center gap-3 px-4 py-3 text-left transition',
+                          active ? 'bg-[color:var(--c-accent-soft)]' : 'hover:bg-ink/5',
+                        )}
+                      >
+                        <span className={cn(
+                          'grid h-9 w-9 shrink-0 place-items-center rounded-xl',
+                          active ? 'bg-accent text-white' : 'bg-[color:var(--c-accent-soft)] text-accent',
+                        )}>
+                          <tt.icon size={17} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className={cn('truncate text-sm', active ? 'font-semibold text-ink' : 'font-medium')}>{tt.label}</span>
+                            {soonBadge(tt)}
+                          </span>
+                          <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
         {footer}
         </div>
@@ -153,20 +185,30 @@ export function SettingsShell({ title, tabs, children, loading, error, onRetry, 
           <div className="space-y-4">
             {railTop}
             <section className="card overflow-hidden p-0">
-              <ul className="divide-y divide-line">
-                {tabs.map((tt) => (
-                  <li key={tt.key}>
-                    <button onClick={() => open(tt.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
-                      <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><tt.icon size={17} /></span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{tt.label}</span>
-                        <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
-                      </span>
-                      <ChevronRight size={16} className="text-muted" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              {clusters.map((c, ci) => (
+                <div key={ci} className={ci > 0 ? 'border-t border-line' : undefined}>
+                  {c.group && (
+                    <div className="bg-cream/60 px-5 pb-1.5 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-muted">{c.group}</div>
+                  )}
+                  <ul className="divide-y divide-line">
+                    {c.items.map((tt) => (
+                      <li key={tt.key}>
+                        <button onClick={() => open(tt.key)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-ink/5">
+                          <span className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--c-accent-soft)] text-accent"><tt.icon size={17} /></span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5">
+                              <span className="truncate text-sm font-medium">{tt.label}</span>
+                              {soonBadge(tt)}
+                            </span>
+                            <span className="block truncate text-[12px] text-muted">{tt.sub}</span>
+                          </span>
+                          <ChevronRight size={16} className="text-muted" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </section>
             {footer}
           </div>
