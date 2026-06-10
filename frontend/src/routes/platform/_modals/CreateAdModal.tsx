@@ -68,11 +68,11 @@ export function CreateAdModal({ open, onClose, editing }: Props) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={t('platform.createAd.channel')} required>
             <Select value={channel} onChange={(v) => setChannel(v)}
-              options={CHANNELS.map((c) => ({ value: c, label: c }))} />
+              options={CHANNELS.map((c) => ({ value: c, label: t(`platformAds.channels.${c}`, c) }))} />
           </Field>
           <Field label={t('platform.createAd.status')}>
             <Select value={stat} onChange={(v) => setStat(v)}
-              options={STATUSES.map((s) => ({ value: s, label: s }))} />
+              options={STATUSES.map((s) => ({ value: s, label: t(`platformAds.status.${s}`, s) }))} />
           </Field>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

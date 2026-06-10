@@ -870,6 +870,8 @@
     "viewReceipt": "Чек"
   },
   "platformPlans": {
+    "overageSoft": "Мягкий (overage)",
+    "overageHard": "Жёсткий (блок)",
     "subtitle": "Тарифы · Trial / Lite / Pro / Custom",
     "activeCap": "активных рассрочек макс.",
     "colPlan": "Тариф",
@@ -911,6 +913,7 @@
     "editLater": "Лимиты, возможности и маркетинговую метку можно отредактировать после создания."
   },
   "platformAdmins": {
+    "roles": {"super_admin": "Главный админ", "support": "Поддержка"},
     "subtitle": "{{count}} администраторов платформы",
     "colUser": "Пользователь",
     "colRole": "Роль",
@@ -927,6 +930,7 @@
     "selfNote": "Это ваш аккаунт — нельзя изменить или удалить собственную роль."
   },
   "platformAds": {
+    "channels": {"telegram": "Telegram", "instagram": "Instagram", "facebook": "Facebook", "youtube": "YouTube", "google": "Google", "offline": "Офлайн"},
     "subtitle": "{{count}} кампаний",
     "newCampaign": "Новая кампания",
     "colCampaign": "Кампания",

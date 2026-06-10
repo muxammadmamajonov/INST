@@ -925,6 +925,8 @@
     "viewReceipt": "Chek"
   },
   "platformPlans": {
+    "overageSoft": "Yumshoq (overage)",
+    "overageHard": "Qat'iy (blok)",
     "subtitle": "Tariflar · Trial / Lite / Pro / Custom",
     "activeCap": "ta faol bo'lib to'lashgacha",
     "colPlan": "Tarif",
@@ -966,6 +968,7 @@
     "editLater": "Limitlar, imkoniyatlar va marketing belgisini yaratilgandan keyin tahrirlashingiz mumkin."
   },
   "platformAdmins": {
+    "roles": {"super_admin": "Bosh admin", "support": "Qo'llab-quvvatlash"},
     "subtitle": "{{count}} ta platforma admini",
     "colUser": "Foydalanuvchi",
     "colRole": "Rol",
@@ -982,6 +985,7 @@
     "selfNote": "Bu sizning hisobingiz — o‘zingizning rolingizni o‘zgartirib yoki o‘chirib bo‘lmaydi."
   },
   "platformAds": {
+    "channels": {"telegram": "Telegram", "instagram": "Instagram", "facebook": "Facebook", "youtube": "YouTube", "google": "Google", "offline": "Oflayn"},
     "subtitle": "{{count}} ta kampaniya",
     "newCampaign": "Yangi kampaniya",
     "colCampaign": "Kampaniya",

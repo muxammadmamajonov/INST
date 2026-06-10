@@ -131,7 +131,7 @@ export function EditPlanModal({ open, onClose, plan }: Props) {
                        placeholder={t('platformPlans.overagePrice', 'overage so‘m') ?? ''} />
                 <div className="flex items-center gap-1.5">
                   <Select className="flex-1" value={overage[k].mode} onChange={(v) => setOv(k, { mode: v as 'soft' | 'hard' })}
-                          options={[{ value: 'soft', label: 'Soft' }, { value: 'hard', label: 'Hard' }]} />
+                          options={[{ value: 'soft', label: t('platformPlans.overageSoft', 'Soft') }, { value: 'hard', label: t('platformPlans.overageHard', 'Hard') }]} />
                   <label className="inline-flex items-center" title={t('platformPlans.overageEnabled', 'Overage yoqilgan') ?? ''}>
                     <Switch size="sm" checked={overage[k].enabled} onChange={(v) => setOv(k, { enabled: v })} />
                   </label>

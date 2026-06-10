@@ -94,7 +94,7 @@ export default function PlatformUsersPage() {
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium">{name}</span>
                       {u.is_client && <Badge tone="success">{t('platformUsers.client', 'Mijoz')}</Badge>}
-                      {u.platform_role && <Badge tone="ink">{u.platform_role}</Badge>}
+                      {u.platform_role && <Badge tone="ink">{t(`platformAdmins.roles.${u.platform_role}`, u.platform_role)}</Badge>}
                     </div>
                     <div className="truncate text-[12px] text-muted">
                       {u.phone || '—'}

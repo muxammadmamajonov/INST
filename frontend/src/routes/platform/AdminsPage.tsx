@@ -62,7 +62,7 @@ export default function PlatformAdminsPage() {
                 leading={<Avatar name={adminName(a)} photoUrl={a.photo_url} size="md" />}
                 title={adminName(a)}
                 subtitle={a.telegram_username ? `@${a.telegram_username}` : `tg ${a.telegram_id}`}
-                leftBadge={<Badge tone={a.platform_role === 'super_admin' ? 'accent' : 'neutral'}>{ROLE_LABEL[a.platform_role] ?? a.platform_role}</Badge>}
+                leftBadge={<Badge tone={a.platform_role === 'super_admin' ? 'accent' : 'neutral'}>{t(`platformAdmins.roles.${a.platform_role}`, ROLE_LABEL[a.platform_role] ?? a.platform_role)}</Badge>}
                 trailing={a.is_active ? <Badge tone="success">{t('common.active')}</Badge> : <Badge tone="neutral">{t('common.inactive')}</Badge>}
                 onClick={() => setDetail(a)}
               />
@@ -154,7 +154,7 @@ function AdminDetailModal({ admin, onClose }: { admin: AdminRow | null; onClose:
                 <button key={r} onClick={() => saveRole(r)} disabled={upd.isPending}
                         className={`flex-1 rounded-xl border px-3 py-2.5 text-[13px] font-semibold transition ${
                           role === r ? 'border-ink bg-ink text-white' : 'border-line text-ink-soft hover:bg-ink/5'}`}>
-                  {ROLE_LABEL[r]}
+                  {t(`platformAdmins.roles.${r}`, ROLE_LABEL[r])}
                 </button>
               ))}
             </div>
