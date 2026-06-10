@@ -170,51 +170,61 @@ async def tenant_overview(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     tenant, _ = ctx
-    debt_total = (await db.execute(
-        select(func.coalesce(func.sum(Installment.principal - Installment.paid_amount), 0))
-        .where(Installment.tenant_id == tenant.id, Installment.status.in_([
-            InstallmentStatus.active, InstallmentStatus.overdue,
-        ]))
-    )).scalar_one()
-    overdue = (await db.execute(
-        select(func.coalesce(func.sum(Installment.principal - Installment.paid_amount), 0))
-        .where(Installment.tenant_id == tenant.id, Installment.status == InstallmentStatus.overdue)
-    )).scalar_one()
-    due_today = (await db.execute(
-        select(func.coalesce(func.sum(Installment.monthly_amount), 0))
-        .where(Installment.tenant_id == tenant.id, Installment.next_due_date == date.today())
-    )).scalar_one()
-    pending_receipts = (await db.execute(
-        select(func.count(Payment.id))
-        .where(Payment.tenant_id == tenant.id, Payment.status == PaymentStatus.pending)
-    )).scalar_one()
 
-    status_counts_raw = (await db.execute(
-        select(Installment.status, func.count(Installment.id))
-        .where(Installment.tenant_id == tenant.id)
-        .group_by(Installment.status)
-    )).all()
-    by_status = {row[0].value: row[1] for row in status_counts_raw}
+    async def _compute() -> dict:
+        debt_total = (await db.execute(
+            select(func.coalesce(func.sum(Installment.principal - Installment.paid_amount), 0))
+            .where(Installment.tenant_id == tenant.id, Installment.status.in_([
+                InstallmentStatus.active, InstallmentStatus.overdue,
+            ]))
+        )).scalar_one()
+        overdue = (await db.execute(
+            select(func.coalesce(func.sum(Installment.principal - Installment.paid_amount), 0))
+            .where(Installment.tenant_id == tenant.id, Installment.status == InstallmentStatus.overdue)
+        )).scalar_one()
+        due_today = (await db.execute(
+            select(func.coalesce(func.sum(Installment.monthly_amount), 0))
+            .where(Installment.tenant_id == tenant.id, Installment.next_due_date == date.today())
+        )).scalar_one()
+        pending_receipts = (await db.execute(
+            select(func.count(Payment.id))
+            .where(Payment.tenant_id == tenant.id, Payment.status == PaymentStatus.pending)
+        )).scalar_one()
 
-    cust_count = (await db.execute(
-        select(func.count(Customer.id)).where(Customer.tenant_id == tenant.id)
-    )).scalar_one()
-    prod_count = (await db.execute(
-        select(func.count(Product.id)).where(
-            Product.tenant_id == tenant.id, Product.is_active.is_(True),
-        )
-    )).scalar_one()
+        status_counts_raw = (await db.execute(
+            select(Installment.status, func.count(Installment.id))
+            .where(Installment.tenant_id == tenant.id)
+            .group_by(Installment.status)
+        )).all()
+        by_status = {row[0].value: row[1] for row in status_counts_raw}
 
-    return {
-        "tenant": {"id": str(tenant.id), "name": tenant.name, "status": tenant.status.value},
-        "debt_total_uzs": int(debt_total or 0),
-        "overdue_uzs": int(overdue or 0),
-        "due_today_uzs": int(due_today or 0),
-        "pending_receipts": pending_receipts,
-        "customers_count": cust_count,
-        "active_products_count": prod_count,
-        "installments_by_status": by_status,
-    }
+        cust_count = (await db.execute(
+            select(func.count(Customer.id)).where(Customer.tenant_id == tenant.id)
+        )).scalar_one()
+        prod_count = (await db.execute(
+            select(func.count(Product.id)).where(
+                Product.tenant_id == tenant.id, Product.is_active.is_(True),
+            )
+        )).scalar_one()
+
+        return {
+            "tenant": {"id": str(tenant.id), "name": tenant.name, "status": tenant.status.value},
+            "debt_total_uzs": int(debt_total or 0),
+            "overdue_uzs": int(overdue or 0),
+            "due_today_uzs": int(due_today or 0),
+            "pending_receipts": pending_receipts,
+            "customers_count": cust_count,
+            "active_products_count": prod_count,
+            "installments_by_status": by_status,
+        }
+
+    # (#256) Read-through cache: this dashboard aggregate runs 6 COUNT/SUM queries
+    # on every load and tolerates ~30s of staleness (it's a glanceable summary,
+    # not a money-authoritative read). Keyed per tenant; fail-open on Redis fault.
+    from app.core.cache import cached_json
+    return await cached_json(
+        f"overview:{tenant.id}", ttl=30, compute=_compute, label="tenant_overview",
+    )
 
 
 # ── customers ──────────────────────────────────────────────────────────────

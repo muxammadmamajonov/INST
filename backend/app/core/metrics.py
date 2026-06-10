@@ -49,6 +49,11 @@ try:
         "Unix timestamp of the last successful run of each cron job.",
         ["job"],
     )
+    _cache = Counter(
+        "muddato_cache_requests_total",
+        "Read-through cache lookups by cache name and result (hit|miss).",
+        ["cache", "result"],
+    )
     _breaker_state = Gauge(
         "muddato_breaker_state",
         "Circuit-breaker state per outbound dependency (0=closed, 1=half_open, 2=open).",
@@ -90,6 +95,16 @@ def record_webhook(provider: str, result: str) -> None:
         _webhooks.labels(provider=provider, result=result).inc()
     except Exception:
         log.debug("record_webhook failed", exc_info=True)
+
+
+def record_cache(name: str, result: str) -> None:
+    """Count a read-through cache lookup (#256). result = "hit" | "miss"."""
+    if not _ENABLED:
+        return
+    try:
+        _cache.labels(cache=name, result=result).inc()
+    except Exception:
+        log.debug("record_cache failed", exc_info=True)
 
 
 def record_ratelimit_degraded(bucket: str, decision: str) -> None:
