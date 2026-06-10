@@ -117,10 +117,10 @@ export function DateRangePicker({
           </div>
 
           <div className="mb-2 flex items-center justify-between">
-            <button type="button" onClick={() => setCursor(new Date(y, m - 1, 1))}
+            <button type="button" aria-label={t('a11y.prevMonth', 'Oldingi oy')} onClick={() => setCursor(new Date(y, m - 1, 1))}
                     className="grid h-8 w-8 place-items-center rounded-lg text-ink-soft hover:bg-ink/5"><ChevronLeft size={16} /></button>
             <span className="text-sm font-semibold">{MONTHS[lng][m]} {y}</span>
-            <button type="button" onClick={() => setCursor(new Date(y, m + 1, 1))}
+            <button type="button" aria-label={t('a11y.nextMonth', 'Keyingi oy')} onClick={() => setCursor(new Date(y, m + 1, 1))}
                     className="grid h-8 w-8 place-items-center rounded-lg text-ink-soft hover:bg-ink/5"><ChevronRight size={16} /></button>
           </div>
 

@@ -28,7 +28,7 @@ export function DatePicker({
   placeholder?: string;
   id?: string;
 }) {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const lng = (i18n.language?.startsWith('ru') ? 'ru' : 'uz') as 'uz' | 'ru';
   const [open, setOpen] = useState(false);
   const [yearGrid, setYearGrid] = useState(false);
@@ -91,7 +91,8 @@ export function DatePicker({
         <div className="absolute left-0 z-40 mt-2 w-[min(19rem,calc(100vw-2rem))] rounded-card border border-line bg-surface p-3 shadow-pop">
           {/* Header */}
           <div className="mb-2 flex items-center justify-between">
-            <button type="button" onClick={() => setCursor(new Date(y, m - 1, 1))}
+            <button type="button" aria-label={t('a11y.prevMonth', 'Oldingi oy')}
+                    onClick={() => setCursor(new Date(y, m - 1, 1))}
                     className="grid h-8 w-8 place-items-center rounded-lg text-ink-soft hover:bg-ink/5">
               <ChevronLeft size={16} />
             </button>
@@ -99,7 +100,8 @@ export function DatePicker({
                     className="rounded-lg px-3 py-1 text-sm font-semibold hover:bg-ink/5">
               {MONTHS[lng][m]} {y}
             </button>
-            <button type="button" onClick={() => setCursor(new Date(y, m + 1, 1))}
+            <button type="button" aria-label={t('a11y.nextMonth', 'Keyingi oy')}
+                    onClick={() => setCursor(new Date(y, m + 1, 1))}
                     className="grid h-8 w-8 place-items-center rounded-lg text-ink-soft hover:bg-ink/5">
               <ChevronRight size={16} />
             </button>

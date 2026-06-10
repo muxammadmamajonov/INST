@@ -1638,6 +1638,18 @@
     },
     "supportReadOnly": "Support rejimida — ko‘rish mumkin, o‘zgartirish faqat super-admin uchun."
   },
+  "smartContact": {
+    "placeholder": "+998 90 123 45 67 yoki you@example.com",
+    "phoneValid": "Telefon raqami ✓",
+    "phoneHint": "+998 bilan boshlanadi · 9 ta raqam",
+    "emailValid": "E-pochta ✓",
+    "emailHint": "E-pochta manzili",
+    "emptyHint": "Telefon raqami yoki e-pochta manzili"
+  },
+  "a11y": {
+    "prevMonth": "Oldingi oy",
+    "nextMonth": "Keyingi oy"
+  },
   "table": {
     "sortBy": "{{col}} bo'yicha saralash"
   }
