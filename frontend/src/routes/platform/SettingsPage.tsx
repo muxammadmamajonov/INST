@@ -8,6 +8,7 @@ import { SettingsShell, type SettingsTab } from '@/components/layout/SettingsShe
 import { Button } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
 import { Field, inputCls } from '@/components/ui/Modal';
+import { NumberChips } from '@/components/ui/NumberChips';
 import { Select } from '@/components/ui/Select';
 import { CardManager, type PayoutCard } from '@/components/ui/CardManager';
 import { TelegramInput } from '@/components/ui/FormFields';
@@ -150,21 +151,26 @@ export default function PlatformSettingsPage() {
 
           case 'reminders': return (
             <SectionCard icon={<Bell size={18} />} title={t('platformSettings.remindersTitle')} hint={t('platformSettings.remindersHint')}>
+              {/* (#492) Chip editor instead of a free-text comma list: each
+                  offset is a discrete, validated, removable token — a stray
+                  letter or "3, , 1" can no longer silently drop a reminder day. */}
               <Field label={t('platformSettings.beforeDueDays')} hint={t('platformSettings.beforeDueDaysHint')}>
-                <input className={inputCls} value={reminders.before_due_days.join(', ')}
-                       placeholder="3, 1, 0"
-                       onChange={(e) => setReminders((p) => ({
-                         ...p,
-                         before_due_days: e.target.value.split(/[,\s]+/).map(Number).filter((x) => !isNaN(x)),
-                       }))} />
+                <NumberChips values={reminders.before_due_days.map(String)}
+                             unit={t('platformSettings.daysUnit', 'kun')}
+                             placeholder={t('platformSettings.addDayOffset', '3, 1, 0 — Enter')}
+                             onChange={(vals) => setReminders((p) => ({
+                               ...p,
+                               before_due_days: vals.map(Number).filter((x) => !isNaN(x)),
+                             }))} />
               </Field>
               <Field label={t('platformSettings.afterOverdueDays')} hint={t('platformSettings.afterOverdueDaysHint')}>
-                <input className={inputCls} value={reminders.after_overdue_days.join(', ')}
-                       placeholder="1, 3, 7, 14"
-                       onChange={(e) => setReminders((p) => ({
-                         ...p,
-                         after_overdue_days: e.target.value.split(/[,\s]+/).map(Number).filter((x) => !isNaN(x)),
-                       }))} />
+                <NumberChips values={reminders.after_overdue_days.map(String)}
+                             unit={t('platformSettings.daysUnit', 'kun')}
+                             placeholder={t('platformSettings.addDayOffset', '1, 3, 7 — Enter')}
+                             onChange={(vals) => setReminders((p) => ({
+                               ...p,
+                               after_overdue_days: vals.map(Number).filter((x) => !isNaN(x)),
+                             }))} />
               </Field>
               <Field label={t('platformSettings.receiptSla')} hint="hours">
                 <input type="number" min={1} className={inputCls} value={reminders.receipt_review_sla_hours}

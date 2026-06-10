@@ -1110,6 +1110,8 @@
     "exit": "Chiqish"
   },
   "platformSettings": {
+    "daysUnit": "kun",
+    "addDayOffset": "Kun — Enter",
     "subtitle": "Platforma darajasidagi global sozlamalar — barcha tenantlarga ta'sir qiladi",
     "addCustomKv": "Custom kalit qo'shish",
     "defaultsTitle": "Asosiy qiymatlar",

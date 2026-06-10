@@ -1055,6 +1055,8 @@
     "exit": "Выйти"
   },
   "platformSettings": {
+    "daysUnit": "дн.",
+    "addDayOffset": "Дней — Enter",
     "subtitle": "Глобальные настройки платформы — влияют на всех тенантов",
     "addCustomKv": "Добавить ключ",
     "defaultsTitle": "Значения по умолчанию",

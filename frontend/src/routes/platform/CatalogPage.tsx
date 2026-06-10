@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { MultiSelect } from '@/components/ui/MultiSelect';
+import { NumberChips } from '@/components/ui/NumberChips';
 import { FilterButton, FilterDrawer, CheckGroup } from '@/components/ui/FilterDrawer';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { ErrorCard } from '@/components/ui/ErrorCard';
@@ -562,31 +563,6 @@ function VariantAxis({ axis, lng, colors, selected, onToggle, onSetValues }: {
         <NumberChips values={selected} onChange={onSetValues} unit={axis.unit ?? ''}
                      placeholder={t('platformCatalog.addValue', 'Qiymat — Enter')} />
       )}
-    </div>
-  );
-}
-
-function NumberChips({ values, onChange, placeholder, unit }: {
-  values: string[]; onChange: (vals: string[]) => void; placeholder: string; unit: string;
-}) {
-  const [draft, setDraft] = useState('');
-  const commit = () => {
-    const v = draft.replace(/[^0-9.]/g, '').trim();
-    if (v && !values.includes(v)) onChange([...values, v]);
-    setDraft('');
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {values.map((v) => (
-        <span key={v} className="inline-flex items-center gap-1 rounded-pill border border-ink bg-ink px-2.5 py-1 text-[12px] text-white">
-          {v}{unit ? ` ${unit}` : ''}
-          <button type="button" onClick={() => onChange(values.filter((x) => x !== v))} className="text-white/70 hover:text-white">×</button>
-        </span>
-      ))}
-      <input className="min-w-[80px] flex-1 rounded-pill border border-dashed border-line bg-surface px-3 py-1 text-[12px] outline-none focus:border-accent"
-             value={draft} inputMode="numeric" onChange={(e) => setDraft(e.target.value)}
-             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commit(); } }}
-             onBlur={commit} placeholder={placeholder} />
     </div>
   );
 }
