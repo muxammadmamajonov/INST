@@ -4,6 +4,8 @@ import { ChevronLeft, ChevronRight, Loader2, Search, Users } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader';
 import { MobileHeader } from '@/components/mobile/primitives';
 import { inputCls } from '@/components/ui/Modal';
+import { ErrorCard } from '@/components/ui/ErrorCard';
+import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { usePlatformSegments, usePlatformUsers, type SegmentRow } from '@/lib/queries';
 
@@ -41,6 +43,16 @@ export default function PlatformUsersPage() {
       </div>
 
       {/* Segment chips (with live recipient counts) */}
+      {/* (#408) An errored segments call previously rendered an empty chip row
+          indistinguishable from "no segments" — surface it with a retry. */}
+      {segs.isError && (
+        <div role="alert" className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-danger/30 bg-[color:var(--c-danger-soft)] px-3 py-2 text-[13px] text-danger">
+          {t('platformBroadcasts.segmentsError', 'Segmentlar yuklanmadi')}
+          <Button variant="outline" size="sm" onClick={() => segs.refetch()}>
+            {t('common.retry', 'Qayta urinish')}
+          </Button>
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap gap-2">
         {(segs.data ?? []).map((s) => (
           <button
@@ -82,6 +94,9 @@ export default function PlatformUsersPage() {
 
         {users.isLoading ? (
           <div className="grid place-items-center p-8"><Loader2 className="animate-spin text-accent" /></div>
+        ) : users.isError ? (
+          /* (#408) A failed users fetch previously collapsed into "Topilmadi". */
+          <div className="p-4"><ErrorCard onRetry={() => users.refetch()} /></div>
         ) : items.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted">{t('platformUsers.empty', 'Topilmadi')}</p>
         ) : (
