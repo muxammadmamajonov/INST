@@ -1,7 +1,37 @@
 {
-  "smartContact": {"placeholder": "+998 90 123 45 67 yoki you@example.com", "phoneValid": "Telefon raqami ✓", "phoneHint": "+998 bilan boshlanadi · 9 ta raqam", "emailValid": "E-pochta ✓", "emailHint": "E-pochta manzili", "emptyHint": "Telefon raqami yoki e-pochta manzili"},
-  "routeTitle": {"today": "Bugun", "my": "Mening to'lovlarim", "home": "Asosiy", "pay": "To'lov", "receipt": "Chek yuklash", "payoff": "Muddatidan oldin to'lash", "privacy": "Maxfiylik", "pricing": "Tariflar", "features": "Imkoniyatlar", "demo": "Demo", "contact": "Bog'lanish", "careers": "Vakansiyalar", "roadmap": "Yo'l xaritasi", "terms": "Foydalanish shartlari", "refund": "Pul qaytarish", "cookies": "Cookie-fayllar", "login": "Kirish", "signup": "Ro'yxatdan o'tish", "join": "Taklif"},
-  "a11y": { "skip": "Asosiy kontentga o'tish" },
+  "smartContact": {
+    "placeholder": "+998 90 123 45 67 yoki you@example.com",
+    "phoneValid": "Telefon raqami ✓",
+    "phoneHint": "+998 bilan boshlanadi · 9 ta raqam",
+    "emailValid": "E-pochta ✓",
+    "emailHint": "E-pochta manzili",
+    "emptyHint": "Telefon raqami yoki e-pochta manzili"
+  },
+  "routeTitle": {
+    "today": "Bugun",
+    "my": "Mening to'lovlarim",
+    "home": "Asosiy",
+    "pay": "To'lov",
+    "receipt": "Chek yuklash",
+    "payoff": "Muddatidan oldin to'lash",
+    "privacy": "Maxfiylik",
+    "pricing": "Tariflar",
+    "features": "Imkoniyatlar",
+    "demo": "Demo",
+    "contact": "Bog'lanish",
+    "careers": "Vakansiyalar",
+    "roadmap": "Yo'l xaritasi",
+    "terms": "Foydalanish shartlari",
+    "refund": "Pul qaytarish",
+    "cookies": "Cookie-fayllar",
+    "login": "Kirish",
+    "signup": "Ro'yxatdan o'tish",
+    "join": "Taklif"
+  },
+  "a11y": {
+    "prevMonth": "Oldingi oy",
+    "nextMonth": "Keyingi oy"
+  },
   "clientPrivacy": {
     "title": "Mening ma'lumotlarim",
     "subtitle": "Shaxsiy ma'lumotlaringizni yuklab oling yoki o'chirishni so'rang.",
@@ -257,7 +287,9 @@
     "nextDueDateMsg": "Keyingi to'lov: {{date}}",
     "overdueCount": "{{n}} ta o'tgan",
     "overdueDays": "{{n}} kun kechikdi",
-    "sendReceiptAmount": "To'lov chekini yuborish · {{amount}}"
+    "sendReceiptAmount": "To'lov chekini yuborish · {{amount}}",
+    "allPaidUp": "To'lovlaringiz hamma qilib bo'ldi",
+    "noInstallments": "Hozircha bo'lib to'lashlashlar yo'q"
   },
   "customers": {
     "toastCreated": "Mijoz yaratildi",
@@ -972,7 +1004,10 @@
     "editLater": "Limitlar, imkoniyatlar va marketing belgisini yaratilgandan keyin tahrirlashingiz mumkin."
   },
   "platformAdmins": {
-    "roles": {"super_admin": "Bosh admin", "support": "Qo'llab-quvvatlash"},
+    "roles": {
+      "super_admin": "Bosh admin",
+      "support": "Qo'llab-quvvatlash"
+    },
     "subtitle": "{{count}} ta platforma admini",
     "colUser": "Foydalanuvchi",
     "colRole": "Rol",
@@ -989,7 +1024,14 @@
     "selfNote": "Bu sizning hisobingiz — o‘zingizning rolingizni o‘zgartirib yoki o‘chirib bo‘lmaydi."
   },
   "platformAds": {
-    "channels": {"telegram": "Telegram", "instagram": "Instagram", "facebook": "Facebook", "youtube": "YouTube", "google": "Google", "offline": "Oflayn"},
+    "channels": {
+      "telegram": "Telegram",
+      "instagram": "Instagram",
+      "facebook": "Facebook",
+      "youtube": "YouTube",
+      "google": "Google",
+      "offline": "Oflayn"
+    },
     "subtitle": "{{count}} ta kampaniya",
     "newCampaign": "Yangi kampaniya",
     "colCampaign": "Kampaniya",
@@ -1168,7 +1210,15 @@
     "groupMoney": "Pul qoidalari",
     "groupComms": "Aloqa",
     "groupAdvanced": "Qo'shimcha",
-    "contract": {"title": "Shartnoma shabloni", "hint": "Tayyor, professional shartnoma shabloni avtomatik ishlatiladi — HTML yozish shart emas.", "readyTitle": "Tayyor shablon", "readyBody": "Har bir shartnoma uchun professional PDF avtomatik tayyorlanadi — do'kon nomi, mijoz va to'lov jadvali bilan.", "previewBtn": "PDF ko'rish", "previewTitle": "Shartnoma preview", "customSoon": "O'z HTML shablonni yuklash — tez orada. Hozircha barcha shartnomalar tayyor shablon asosida tayyorlanadi."},
+    "contract": {
+      "title": "Shartnoma shabloni",
+      "hint": "Tayyor, professional shartnoma shabloni avtomatik ishlatiladi — HTML yozish shart emas.",
+      "readyTitle": "Tayyor shablon",
+      "readyBody": "Har bir shartnoma uchun professional PDF avtomatik tayyorlanadi — do'kon nomi, mijoz va to'lov jadvali bilan.",
+      "previewBtn": "PDF ko'rish",
+      "previewTitle": "Shartnoma preview",
+      "customSoon": "O'z HTML shablonni yuklash — tez orada. Hozircha barcha shartnomalar tayyor shablon asosida tayyorlanadi."
+    },
     "subtitle": "Biznes profili, formulalar, to'lov usullari va eslatmalarni shu yerda boshqaring.",
     "tabProfile": "Biznes profili",
     "tabCalc": "Bo'lib to'lash siyosati",
@@ -1538,8 +1588,56 @@
     "empty": "Topilmadi"
   },
   "audit": {
-    "actions": {"admin_revoke": "Admin huquqi bekor qilindi", "admin_update": "Admin yangilandi", "admin_invitation_claim": "Admin taklifi qabul qilindi", "admin_invitation_create": "Admin taklifi yaratildi", "broadcast_delete": "Eʼlon o'chirildi", "broadcast_send": "Eʼlon yuborildi", "customer_approve": "Mijoz tasdiqlandi", "customer_erased": "Mijoz maʼlumotlari o'chirildi", "customer_erasure_requested": "Mijoz o'chirishni so'radi", "customer_reject": "Mijoz rad etildi", "installment_cancel": "Shartnoma bekor qilindi", "installment_edit": "Shartnoma tahrirlandi", "installment_reschedule": "Jadval qayta tuzildi", "invitation_claim": "Taklif qabul qilindi", "invitation_create": "Taklif yaratildi", "payment_approve": "To'lov tasdiqlandi", "payment_record_approved": "To'lov qayd etildi", "payment_reject": "To'lov rad etildi", "plan_create": "Tarif yaratildi", "plan_delete": "Tarif o'chirildi", "plan_update": "Tarif yangilandi", "risk_manual_report": "Risk qo'lda kiritildi", "staff_invite": "Xodim taklif qilindi", "staff_revoke": "Xodim chetlatildi", "subscription_confirm": "Obuna tasdiqlandi", "subscription_payment": "Obuna to'lovi", "tenant_balance_topup": "Balans to'ldirildi", "tenant_bot_activate": "Bot ulandi", "tenant_create": "Do'kon yaratildi", "tenant_delete": "Do'kon o'chirildi", "tenant_plan_change": "Tarif o'zgartirildi", "tenant_set_plan": "Tarif belgilandi", "tenant_status_change": "Holat o'zgartirildi", "tenant_super_admin_enter": "Super-admin kirdi"},
-    "cats": {"admin": "Admin", "admin_invitation": "Admin taklifi", "broadcast": "Eʼlon", "customer": "Mijoz", "installment": "Shartnoma", "invitation": "Taklif", "payment": "To'lov", "plan": "Tarif", "risk": "Risk", "staff": "Xodim", "subscription": "Obuna", "tenant": "Do'kon"},
+    "actions": {
+      "admin_revoke": "Admin huquqi bekor qilindi",
+      "admin_update": "Admin yangilandi",
+      "admin_invitation_claim": "Admin taklifi qabul qilindi",
+      "admin_invitation_create": "Admin taklifi yaratildi",
+      "broadcast_delete": "Eʼlon o'chirildi",
+      "broadcast_send": "Eʼlon yuborildi",
+      "customer_approve": "Mijoz tasdiqlandi",
+      "customer_erased": "Mijoz maʼlumotlari o'chirildi",
+      "customer_erasure_requested": "Mijoz o'chirishni so'radi",
+      "customer_reject": "Mijoz rad etildi",
+      "installment_cancel": "Shartnoma bekor qilindi",
+      "installment_edit": "Shartnoma tahrirlandi",
+      "installment_reschedule": "Jadval qayta tuzildi",
+      "invitation_claim": "Taklif qabul qilindi",
+      "invitation_create": "Taklif yaratildi",
+      "payment_approve": "To'lov tasdiqlandi",
+      "payment_record_approved": "To'lov qayd etildi",
+      "payment_reject": "To'lov rad etildi",
+      "plan_create": "Tarif yaratildi",
+      "plan_delete": "Tarif o'chirildi",
+      "plan_update": "Tarif yangilandi",
+      "risk_manual_report": "Risk qo'lda kiritildi",
+      "staff_invite": "Xodim taklif qilindi",
+      "staff_revoke": "Xodim chetlatildi",
+      "subscription_confirm": "Obuna tasdiqlandi",
+      "subscription_payment": "Obuna to'lovi",
+      "tenant_balance_topup": "Balans to'ldirildi",
+      "tenant_bot_activate": "Bot ulandi",
+      "tenant_create": "Do'kon yaratildi",
+      "tenant_delete": "Do'kon o'chirildi",
+      "tenant_plan_change": "Tarif o'zgartirildi",
+      "tenant_set_plan": "Tarif belgilandi",
+      "tenant_status_change": "Holat o'zgartirildi",
+      "tenant_super_admin_enter": "Super-admin kirdi"
+    },
+    "cats": {
+      "admin": "Admin",
+      "admin_invitation": "Admin taklifi",
+      "broadcast": "Eʼlon",
+      "customer": "Mijoz",
+      "installment": "Shartnoma",
+      "invitation": "Taklif",
+      "payment": "To'lov",
+      "plan": "Tarif",
+      "risk": "Risk",
+      "staff": "Xodim",
+      "subscription": "Obuna",
+      "tenant": "Do'kon"
+    },
     "category": "kategoriya",
     "colAction": "Amal",
     "tenant": "Tenant",
@@ -1654,18 +1752,6 @@
       "share": "Ulashish"
     },
     "supportReadOnly": "Support rejimida — ko‘rish mumkin, o‘zgartirish faqat super-admin uchun."
-  },
-  "smartContact": {
-    "placeholder": "+998 90 123 45 67 yoki you@example.com",
-    "phoneValid": "Telefon raqami ✓",
-    "phoneHint": "+998 bilan boshlanadi · 9 ta raqam",
-    "emailValid": "E-pochta ✓",
-    "emailHint": "E-pochta manzili",
-    "emptyHint": "Telefon raqami yoki e-pochta manzili"
-  },
-  "a11y": {
-    "prevMonth": "Oldingi oy",
-    "nextMonth": "Keyingi oy"
   },
   "table": {
     "sortBy": "{{col}} bo'yicha saralash"

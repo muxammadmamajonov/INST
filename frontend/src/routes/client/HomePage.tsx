@@ -33,11 +33,15 @@ export default function ClientHomePage() {
   const notifs = useMyNotifications();
   const [notifOpen, setNotifOpen] = useState(false);
 
+  // Determine hero state: due today vs. future vs. all clear (nothing due)
+  const isDueToday = s && s.due_today !== '0';
+  const isAllClear = s && s.due_today === '0' && !s.next_due_date;
+
   const heroAmount = s
-    ? (s.due_today !== '0' ? money(s.due_today) : money(s.next_due_amount))
+    ? (isDueToday ? money(s.due_today) : money(s.next_due_amount))
     : '0';
   const heroSubtitle = s
-    ? (s.due_today !== '0'
+    ? (isDueToday
         ? t('client.dueTodayMsg', 'Bugun to\'lash kerak')
         : s.next_due_date
           ? t('client.nextDueDateMsg', { date: s.next_due_date })
@@ -93,39 +97,52 @@ export default function ClientHomePage() {
 
         {s && !summary.isError && (
           <>
-            <div className="mt-2 flex items-baseline gap-1.5 font-mono leading-none">
-              <span className="text-[40px] font-semibold tabular-nums tracking-tight">{heroAmount}</span>
-              <span className="text-sm text-white/70">{t('billing.currency')}</span>
-            </div>
-            <div className="mt-2 text-[13px] text-white/85">{heroSubtitle}</div>
-
-            {s.overdue_count > 0 && (
-              <div className="mt-3 inline-flex items-center gap-1.5 rounded-pill bg-white/15 px-3 py-1 text-[12px] font-medium">
-                <AlertTriangle size={12} /> {t('client.overdueCount', { n: s.overdue_count })}
-              </div>
-            )}
-
-            {firstOpen && (
-              <div className="mt-5 flex items-center gap-3.5">
-                <ProgressRing paid={firstOpen.paid_count} total={firstOpen.months} size={56} light />
-                <div className="min-w-0 flex-1 text-[11.5px] leading-snug text-white/85">
-                  <div className="truncate">
-                    {firstOpen.item_summary} · {t('client.monthsTerm', { n: firstOpen.months, defaultValue: '{{n}} oylik' })}
-                  </div>
-                  <div className="text-white/65">
-                    {t('client.remainingShort', 'Qolgan')}: {money(firstOpen.remaining)} {t('billing.currency')}
-                  </div>
+            {/* All-clear empty state: nothing due now, no future payments */}
+            {isAllClear ? (
+              <div className="mt-4 text-center">
+                <div className="text-[13px] font-medium text-white">{heroSubtitle}</div>
+                <div className="mt-3 text-[11px] text-white/70">
+                  {t('client.allPaidUp', 'To\'lovlaringiz hamma qilib bo\'ldi')}
                 </div>
               </div>
-            )}
+            ) : (
+              <>
+                {/* Normal/future payment state: show amount + details */}
+                <div className="mt-2 flex items-baseline gap-1.5 font-mono leading-none">
+                  <span className="text-[40px] font-semibold tabular-nums tracking-tight">{heroAmount}</span>
+                  <span className="text-sm text-white/70">{t('billing.currency')}</span>
+                </div>
+                <div className="mt-2 text-[13px] text-white/85">{heroSubtitle}</div>
 
-            {hasOpen && (
-              <button
-                onClick={() => firstOpen && nav(`/${locale}/me/installments/${firstOpen.id}/pay`)}
-                className="mt-5 w-full rounded-pill bg-white py-3 text-sm font-semibold text-accent"
-              >
-                {t('client.payNow', 'To\'lash')}
-              </button>
+                {s.overdue_count > 0 && (
+                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-pill bg-white/15 px-3 py-1 text-[12px] font-medium">
+                    <AlertTriangle size={12} /> {t('client.overdueCount', { n: s.overdue_count })}
+                  </div>
+                )}
+
+                {firstOpen && (
+                  <div className="mt-5 flex items-center gap-3.5">
+                    <ProgressRing paid={firstOpen.paid_count} total={firstOpen.months} size={56} light />
+                    <div className="min-w-0 flex-1 text-[11.5px] leading-snug text-white/85">
+                      <div className="truncate">
+                        {firstOpen.item_summary} · {t('client.monthsTerm', { n: firstOpen.months, defaultValue: '{{n}} oylik' })}
+                      </div>
+                      <div className="text-white/65">
+                        {t('client.remainingShort', 'Qolgan')}: {money(firstOpen.remaining)} {t('billing.currency')}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {hasOpen && (
+                  <button
+                    onClick={() => firstOpen && nav(`/${locale}/me/installments/${firstOpen.id}/pay`)}
+                    className="mt-5 w-full rounded-pill bg-white py-3 text-sm font-semibold text-accent"
+                  >
+                    {t('client.payNow', 'To\'lash')}
+                  </button>
+                )}
+              </>
             )}
           </>
         )}

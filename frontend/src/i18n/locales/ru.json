@@ -1,7 +1,37 @@
 {
-  "smartContact": {"placeholder": "+998 90 123 45 67 или you@example.com", "phoneValid": "Номер телефона ✓", "phoneHint": "Начинается с +998 · 9 цифр", "emailValid": "Эл. почта ✓", "emailHint": "Адрес эл. почты", "emptyHint": "Номер телефона или эл. почта"},
-  "routeTitle": {"today": "Сегодня", "my": "Мои рассрочки", "home": "Главная", "pay": "Оплата", "receipt": "Загрузка чека", "payoff": "Досрочное погашение", "privacy": "Конфиденциальность", "pricing": "Тарифы", "features": "Возможности", "demo": "Демо", "contact": "Контакты", "careers": "Вакансии", "roadmap": "Дорожная карта", "terms": "Условия использования", "refund": "Возврат средств", "cookies": "Cookie-файлы", "login": "Вход", "signup": "Регистрация", "join": "Приглашение"},
-  "a11y": { "skip": "Перейти к содержимому" },
+  "smartContact": {
+    "placeholder": "+998 90 123 45 67 или you@example.com",
+    "phoneValid": "Номер телефона ✓",
+    "phoneHint": "Начинается с +998 · 9 цифр",
+    "emailValid": "Эл. почта ✓",
+    "emailHint": "Адрес эл. почты",
+    "emptyHint": "Номер телефона или адрес эл. почты"
+  },
+  "routeTitle": {
+    "today": "Сегодня",
+    "my": "Мои рассрочки",
+    "home": "Главная",
+    "pay": "Оплата",
+    "receipt": "Загрузка чека",
+    "payoff": "Досрочное погашение",
+    "privacy": "Конфиденциальность",
+    "pricing": "Тарифы",
+    "features": "Возможности",
+    "demo": "Демо",
+    "contact": "Контакты",
+    "careers": "Вакансии",
+    "roadmap": "Дорожная карта",
+    "terms": "Условия использования",
+    "refund": "Возврат средств",
+    "cookies": "Cookie-файлы",
+    "login": "Вход",
+    "signup": "Регистрация",
+    "join": "Приглашение"
+  },
+  "a11y": {
+    "prevMonth": "Предыдущий месяц",
+    "nextMonth": "Следующий месяц"
+  },
   "clientPrivacy": {
     "title": "Мои данные",
     "subtitle": "Скачайте свои персональные данные или запросите их удаление.",
@@ -261,7 +291,9 @@
     "nextDueDateMsg": "Следующий платёж: {{date}}",
     "overdueCount": "{{n}} просроч.",
     "overdueDays": "Просрочено на {{n}} дн.",
-    "sendReceiptAmount": "Отправить чек об оплате · {{amount}}"
+    "sendReceiptAmount": "Отправить чек об оплате · {{amount}}",
+    "allPaidUp": "Ваши платежи выполнены",
+    "noInstallments": "В настоящее время рассрочек нет"
   },
   "products": {
     "create": "Новый товар",
@@ -917,7 +949,10 @@
     "editLater": "Лимиты, возможности и маркетинговую метку можно отредактировать после создания."
   },
   "platformAdmins": {
-    "roles": {"super_admin": "Главный админ", "support": "Поддержка"},
+    "roles": {
+      "super_admin": "Главный админ",
+      "support": "Поддержка"
+    },
     "subtitle": "{{count}} администраторов платформы",
     "colUser": "Пользователь",
     "colRole": "Роль",
@@ -934,7 +969,14 @@
     "selfNote": "Это ваш аккаунт — нельзя изменить или удалить собственную роль."
   },
   "platformAds": {
-    "channels": {"telegram": "Telegram", "instagram": "Instagram", "facebook": "Facebook", "youtube": "YouTube", "google": "Google", "offline": "Офлайн"},
+    "channels": {
+      "telegram": "Telegram",
+      "instagram": "Instagram",
+      "facebook": "Facebook",
+      "youtube": "YouTube",
+      "google": "Google",
+      "offline": "Офлайн"
+    },
     "subtitle": "{{count}} кампаний",
     "newCampaign": "Новая кампания",
     "colCampaign": "Кампания",
@@ -1113,7 +1155,15 @@
     "groupMoney": "Денежные правила",
     "groupComms": "Связь",
     "groupAdvanced": "Дополнительно",
-    "contract": {"title": "Шаблон договора", "hint": "Используется готовый профессиональный шаблон — писать HTML не нужно.", "readyTitle": "Готовый шаблон", "readyBody": "Для каждого договора PDF готовится автоматически — с названием магазина, клиентом и графиком платежей.", "previewBtn": "Посмотреть PDF", "previewTitle": "Предпросмотр договора", "customSoon": "Загрузить свой HTML-шаблон — скоро. Пока все договоры создаются на основе готового шаблона."},
+    "contract": {
+      "title": "Шаблон договора",
+      "hint": "Используется готовый профессиональный шаблон — писать HTML не нужно.",
+      "readyTitle": "Готовый шаблон",
+      "readyBody": "Для каждого договора PDF готовится автоматически — с названием магазина, клиентом и графиком платежей.",
+      "previewBtn": "Посмотреть PDF",
+      "previewTitle": "Предпросмотр договора",
+      "customSoon": "Загрузить свой HTML-шаблон — скоро. Пока все договоры создаются на основе готового шаблона."
+    },
     "subtitle": "Бизнес-профиль, формулы, способы оплаты и напоминания.",
     "tabProfile": "Профиль бизнеса",
     "tabCalc": "Политика рассрочки",
@@ -1542,8 +1592,56 @@
     "empty": "Не найдено"
   },
   "audit": {
-    "actions": {"admin_revoke": "Права администратора отозваны", "admin_update": "Администратор обновлён", "admin_invitation_claim": "Приглашение администратора принято", "admin_invitation_create": "Создано приглашение администратора", "broadcast_delete": "Рассылка удалена", "broadcast_send": "Рассылка отправлена", "customer_approve": "Клиент одобрен", "customer_erased": "Данные клиента удалены", "customer_erasure_requested": "Запрошено удаление данных клиента", "customer_reject": "Клиент отклонён", "installment_cancel": "Договор отменён", "installment_edit": "Договор изменён", "installment_reschedule": "График пересмотрен", "invitation_claim": "Приглашение принято", "invitation_create": "Приглашение создано", "payment_approve": "Платёж подтверждён", "payment_record_approved": "Платёж зафиксирован", "payment_reject": "Платёж отклонён", "plan_create": "Тариф создан", "plan_delete": "Тариф удалён", "plan_update": "Тариф обновлён", "risk_manual_report": "Риск внесён вручную", "staff_invite": "Сотрудник приглашён", "staff_revoke": "Сотрудник отстранён", "subscription_confirm": "Подписка подтверждена", "subscription_payment": "Платёж по подписке", "tenant_balance_topup": "Баланс пополнен", "tenant_bot_activate": "Бот активирован", "tenant_create": "Магазин создан", "tenant_delete": "Магазин удалён", "tenant_plan_change": "Тариф изменён", "tenant_set_plan": "Тариф назначен", "tenant_status_change": "Статус изменён", "tenant_super_admin_enter": "Вход супер-админа"},
-    "cats": {"admin": "Администратор", "admin_invitation": "Приглашение админа", "broadcast": "Рассылка", "customer": "Клиент", "installment": "Договор", "invitation": "Приглашение", "payment": "Платёж", "plan": "Тариф", "risk": "Риск", "staff": "Сотрудник", "subscription": "Подписка", "tenant": "Магазин"},
+    "actions": {
+      "admin_revoke": "Права администратора отозваны",
+      "admin_update": "Администратор обновлён",
+      "admin_invitation_claim": "Приглашение администратора принято",
+      "admin_invitation_create": "Создано приглашение администратора",
+      "broadcast_delete": "Рассылка удалена",
+      "broadcast_send": "Рассылка отправлена",
+      "customer_approve": "Клиент одобрен",
+      "customer_erased": "Данные клиента удалены",
+      "customer_erasure_requested": "Запрошено удаление данных клиента",
+      "customer_reject": "Клиент отклонён",
+      "installment_cancel": "Договор отменён",
+      "installment_edit": "Договор изменён",
+      "installment_reschedule": "График пересмотрен",
+      "invitation_claim": "Приглашение принято",
+      "invitation_create": "Приглашение создано",
+      "payment_approve": "Платёж подтверждён",
+      "payment_record_approved": "Платёж зафиксирован",
+      "payment_reject": "Платёж отклонён",
+      "plan_create": "Тариф создан",
+      "plan_delete": "Тариф удалён",
+      "plan_update": "Тариф обновлён",
+      "risk_manual_report": "Риск внесён вручную",
+      "staff_invite": "Сотрудник приглашён",
+      "staff_revoke": "Сотрудник отстранён",
+      "subscription_confirm": "Подписка подтверждена",
+      "subscription_payment": "Платёж по подписке",
+      "tenant_balance_topup": "Баланс пополнен",
+      "tenant_bot_activate": "Бот активирован",
+      "tenant_create": "Магазин создан",
+      "tenant_delete": "Магазин удалён",
+      "tenant_plan_change": "Тариф изменён",
+      "tenant_set_plan": "Тариф назначен",
+      "tenant_status_change": "Статус изменён",
+      "tenant_super_admin_enter": "Вход супер-админа"
+    },
+    "cats": {
+      "admin": "Администратор",
+      "admin_invitation": "Приглашение админа",
+      "broadcast": "Рассылка",
+      "customer": "Клиент",
+      "installment": "Договор",
+      "invitation": "Приглашение",
+      "payment": "Платёж",
+      "plan": "Тариф",
+      "risk": "Риск",
+      "staff": "Сотрудник",
+      "subscription": "Подписка",
+      "tenant": "Магазин"
+    },
     "category": "категория",
     "colAction": "Действие",
     "tenant": "Магазин",
@@ -1658,18 +1756,6 @@
       "share": "Поделиться"
     },
     "supportReadOnly": "Режим поддержки — просмотр разрешён, изменение только для супер-админа."
-  },
-  "smartContact": {
-    "placeholder": "+998 90 123 45 67 или you@example.com",
-    "phoneValid": "Номер телефона ✓",
-    "phoneHint": "Начинается с +998 · 9 цифр",
-    "emailValid": "Эл. почта ✓",
-    "emailHint": "Адрес эл. почты",
-    "emptyHint": "Номер телефона или адрес эл. почты"
-  },
-  "a11y": {
-    "prevMonth": "Предыдущий месяц",
-    "nextMonth": "Следующий месяц"
   },
   "table": {
     "sortBy": "Сортировать по {{col}}"

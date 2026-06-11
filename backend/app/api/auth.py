@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -62,6 +62,7 @@ async def _upsert_user(
 @router.post("/telegram", response_model=LoginResponse, dependencies=[login_limit()])
 async def telegram_login(
     payload: TelegramLoginPayload,
+    response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> LoginResponse:
     """Login Widget (browser) — verifies the legacy HMAC scheme."""
@@ -74,7 +75,11 @@ async def telegram_login(
         first_name=payload.first_name, last_name=payload.last_name,
         photo_url=payload.photo_url,
     )
-    return LoginResponse(token=issue_token(user_id=str(user.id)))
+    token = issue_token(user_id=str(user.id))
+    # (#P1-A) Set HttpOnly cookie for browser clients
+    from app.core.security import set_session_cookie
+    set_session_cookie(response, token)
+    return LoginResponse(token=token)
 
 
 class WebAppLoginRequest(BaseModel):
@@ -369,6 +374,7 @@ async def _verify_webapp_initdata(db: AsyncSession, init_data: str) -> WebAppIni
 @router.post("/telegram/webapp", response_model=LoginResponse, dependencies=[login_limit()])
 async def telegram_webapp_login(
     body: WebAppLoginRequest,
+    response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> LoginResponse:
     """Mini-App initData — verifies the WebApp HMAC against the platform or the
@@ -384,7 +390,11 @@ async def telegram_webapp_login(
         first_name=u.first_name, last_name=u.last_name,
         photo_url=u.photo_url, language_code=u.language_code,
     )
-    return LoginResponse(token=issue_token(user_id=str(user.id)))
+    token = issue_token(user_id=str(user.id))
+    # (#P1-A) Set HttpOnly cookie for browser clients
+    from app.core.security import set_session_cookie
+    set_session_cookie(response, token)
+    return LoginResponse(token=token)
 
 
 @router.get("/debug", tags=["auth"])
