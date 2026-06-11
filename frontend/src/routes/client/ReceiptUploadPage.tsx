@@ -115,7 +115,23 @@ export default function ClientReceiptUploadPage() {
     return <div className="grid min-h-[40vh] place-items-center"><Loader2 className="animate-spin text-accent" /></div>;
   }
   const i = inst.data;
-  if (!i) return null;
+  // (#410) A bad/stale :id or a failed fetch used to `return null` — a blank
+  // white trap state inside the Mini-App with no way back. Match the sibling
+  // InstallmentDetailPage error card instead.
+  if (inst.isError || !i) {
+    return (
+      <div className="mx-auto w-full max-w-[440px] py-12 text-center">
+        <AlertTriangle className="mx-auto text-danger" size={28} />
+        <div className="mt-2 text-sm">{t('client.notFound', 'Kredit topilmadi')}</div>
+        <button
+          onClick={() => nav(`/${locale}/me`)}
+          className="mt-4 inline-flex items-center gap-1 text-[13px] text-accent hover:underline"
+        >
+          <ArrowLeft size={14} /> {t('client.back', 'Orqaga')}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[420px]">
