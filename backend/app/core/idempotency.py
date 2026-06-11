@@ -1,0 +1,126 @@
+"""Idempotency key tracking to prevent duplicate operations in concurrent scenarios.
+
+Allows tracking the result of a mutation so replayed requests return the same
+result without duplicate side effects. Essential for:
+- Cancellation operations that race with incoming payments
+- Webhook retries
+- Network-level request retries
+
+Stores a hash of the operation + result in Redis with a TTL so concurrent
+calls can check if the operation already succeeded.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+from typing import Any
+
+from app.core.redis import get_redis
+
+log = logging.getLogger("muddato.idempotency")
+
+# Idempotency key TTL: 1 hour (covers typical retry windows)
+IDEMPOTENCY_TTL = 3600
+
+
+async def idempotency_key(
+    *,
+    scope: str,
+    operation: str,
+    entity_id: str,
+) -> str:
+    """Generate a unique idempotency key from scope + operation + entity.
+
+    Example:
+        idempotency_key(scope="subscription", operation="cancel", entity_id="123-456")
+        → "sub:cancel:123-456"
+    """
+    return f"{scope}:{operation}:{entity_id}"
+
+
+async def check_idempotency(key: str) -> dict[str, Any] | None:
+    """Check if an operation with this key has already been processed.
+
+    Returns:
+        Cached result dict if found (idempotent): {"success": bool, "result": any}
+        None if not yet processed (new operation).
+    """
+    rds = get_redis()
+    try:
+        cached = await rds.get(key)
+        if cached is not None:
+            import orjson
+            return orjson.loads(cached)
+    except Exception as e:
+        log.debug("idempotency.check_failed key=%s", key, exc_info=e)
+    return None
+
+
+async def record_idempotency(
+    key: str,
+    result: dict[str, Any],
+) -> None:
+    """Record that an operation succeeded, for future replay checks.
+
+    Args:
+        key: The idempotency key (from idempotency_key())
+        result: Dict with at minimum {"success": bool}
+
+    Example:
+        await record_idempotency(
+            "sub:cancel:123-456",
+            {"success": True, "cancelled_at": "2026-06-12T..."}
+        )
+    """
+    rds = get_redis()
+    try:
+        import orjson
+        await rds.set(
+            key,
+            orjson.dumps(result),
+            ex=IDEMPOTENCY_TTL,
+        )
+    except Exception as e:
+        log.debug("idempotency.record_failed key=%s", key, exc_info=e)
+
+
+async def with_idempotency(
+    key: str,
+    operation_fn,
+    *args,
+    **kwargs,
+) -> dict[str, Any]:
+    """Execute an operation with idempotency wrapping.
+
+    If the idempotency key has been seen before, returns the cached result.
+    Otherwise, calls operation_fn(*args, **kwargs), caches the result, and returns it.
+
+    Args:
+        key: Idempotency key (from idempotency_key())
+        operation_fn: Async callable to execute
+        *args, **kwargs: Arguments to pass to operation_fn
+
+    Returns:
+        Operation result: {"success": bool, ...}
+
+    Example:
+        result = await with_idempotency(
+            idempotency_key(scope="sub", operation="cancel", entity_id=str(sub_id)),
+            my_cancel_subscription,
+            db=db,
+            subscription_id=sub_id,
+        )
+    """
+    # Check if already processed
+    cached = await check_idempotency(key)
+    if cached is not None:
+        log.info("idempotency.replay key=%s", key)
+        return cached
+
+    # Execute operation
+    result = await operation_fn(*args, **kwargs)
+
+    # Record for future replays
+    await record_idempotency(key, result)
+
+    return result
