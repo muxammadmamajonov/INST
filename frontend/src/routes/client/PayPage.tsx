@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { CardInstructions } from '@/components/ui/CardInstructions';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
 import { money } from '@/lib/format';
@@ -45,6 +46,8 @@ export default function ClientPayPage() {
   const qc = useQueryClient();
   const [methods, setMethods] = useState<MethodRow[] | null>(null);
   const [methodsErr, setMethodsErr] = useState<string | null>(null);
+  // (#369) Tenant card/transfer details — previously fetched and dropped.
+  const [cardInstructions, setCardInstructions] = useState<string | null>(null);
   const [chosen, setChosen] = useState<MethodRow['method'] | null>(null);
   const [amount, setAmount] = useState<string>('');
   const { pending: initiating, run: runInitiate } = useSubmitGuard();
@@ -65,7 +68,7 @@ export default function ClientPayPage() {
     api.get<{ methods: MethodRow[]; card_instructions: string | null }>(
       `/me/installments/${id}/payment-methods`,
     )
-      .then((r) => setMethods(r.data.methods))
+      .then((r) => { setMethods(r.data.methods); setCardInstructions(r.data.card_instructions); })
       .catch((err) => setMethodsErr(apiErrorMessage(err)));
   }, [id]);
 
@@ -359,6 +362,12 @@ export default function ClientPayPage() {
             {chosen === m.method && <CheckCircle2 size={18} className="text-accent" />}
           </button>
         ))}
+        {/* (#369) Show where/how to pay as soon as the cash path is chosen. */}
+        {chosen === 'cash' && cardInstructions && (
+          <div className="mt-3">
+            <CardInstructions text={cardInstructions} />
+          </div>
+        )}
       </div>
 
       {overRemaining && (
