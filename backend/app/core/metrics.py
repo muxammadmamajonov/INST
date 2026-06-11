@@ -70,6 +70,10 @@ try:
         "decision (deny=fail-closed bucket refused; allow=fail-open bucket passed).",
         ["bucket", "decision"],
     )
+    _webhook_dlq_depth = Gauge(
+        "muddato_webhook_dlq_depth",
+        "Number of webhooks in the dead-letter queue awaiting manual replay.",
+    )
     _ENABLED = True
 except Exception:  # pragma: no cover - prometheus_client is a hard dep in practice
     _ENABLED = False
@@ -156,3 +160,17 @@ def record_breaker_trip(name: str) -> None:
         _breaker_trips.labels(breaker=name).inc()
     except Exception:
         log.debug("record_breaker_trip failed", exc_info=True)
+
+
+def gauge_webhook_dlq_depth(depth: int) -> None:
+    """Set the webhook DLQ depth gauge (#754).
+
+    Called periodically to track pending webhooks awaiting manual replay.
+    Alert when depth > 0 (indicates DLQ items).
+    """
+    if not _ENABLED:
+        return
+    try:
+        _webhook_dlq_depth.set(depth)
+    except Exception:
+        log.debug("gauge_webhook_dlq_depth failed", exc_info=True)
