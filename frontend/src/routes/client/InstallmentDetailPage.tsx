@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, Check, Clock, CreditCard, FileText,
+  AlertTriangle, ArrowLeft, Check, ChevronRight, Clock, CreditCard, FileText,
   Loader2, MapPin, Phone, Receipt, Send, ShoppingBag, TrendingDown,
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
@@ -145,23 +145,41 @@ export default function ClientInstallmentDetailPage() {
           {inst.schedule.map((row) => {
             const isPaid = row.status === 'paid';
             const isNext = row.status === 'next';
-            return (
-              <li key={row.n} className="flex items-center gap-3 px-4 py-3">
+            // (#383) Overdue gets danger treatment distinct from the accent
+            // "next", and the actionable row taps straight through to /pay
+            // instead of forcing a scroll to the bottom buttons.
+            const isOverdue = isNext && inst.headline?.kind === 'overdue';
+            const inner = (
+              <>
                 <span className={cn(
                   'grid h-8 w-8 shrink-0 place-items-center rounded-full font-mono text-[12px] font-bold',
-                  isPaid ? 'bg-success text-white' : isNext ? 'bg-accent text-white' : 'bg-cream text-muted',
+                  isPaid ? 'bg-success text-white' : isOverdue ? 'bg-danger text-white' : isNext ? 'bg-accent text-white' : 'bg-cream text-muted',
                 )}>
                   {isPaid ? <Check size={15} /> : row.n}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="text-[12.5px] font-semibold">{row.due_date ?? '—'}</div>
                   {isNext && inst.headline && (
-                    <div className="mt-0.5 text-[12px] font-semibold text-accent">{headlineLine(inst.headline, t)}</div>
+                    <div className={cn('mt-0.5 text-[12px] font-semibold', isOverdue ? 'text-danger' : 'text-accent')}>{headlineLine(inst.headline, t)}</div>
                   )}
                 </div>
-                <span className={cn('font-mono text-[12.5px] tabular-nums', isPaid ? 'text-muted' : 'text-ink')}>
+                <span className={cn('font-mono text-[12.5px] tabular-nums', isPaid ? 'text-muted' : isOverdue ? 'text-danger' : 'text-ink')}>
                   {money(row.amount)}<span className="ml-1 text-[11px] text-muted">{t('billing.currency')}</span>
                 </span>
+                {isNext && <ChevronRight size={16} className="shrink-0 text-muted" />}
+              </>
+            );
+            return (
+              <li key={row.n}>
+                {isNext ? (
+                  <button type="button"
+                          onClick={() => nav(`/${locale}/me/installments/${inst.id}/pay`)}
+                          className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-ink/5">
+                    {inner}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-3 px-4 py-3">{inner}</div>
+                )}
               </li>
             );
           })}
