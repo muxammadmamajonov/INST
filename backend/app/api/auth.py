@@ -397,6 +397,32 @@ async def telegram_webapp_login(
     return LoginResponse(token=token)
 
 
+
+@router.delete("/logout", status_code=status.HTTP_200_OK)
+async def logout(
+    user: Annotated[User, Depends(current_user)],
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, str]:
+    """(#734) Logout — revoke all outstanding tokens and clear the session cookie.
+    
+    Returns 200 + clears the muddato.session cookie so the browser doesn't resend it.
+    The revocation epoch persists — old tokens remain invalid until re-auth.
+    """
+    # Revoke all outstanding tokens by bumping the revocation epoch
+    user.tokens_valid_from = datetime.now(UTC)
+    await db.commit()
+    
+    # Clear the session cookie (value='', max_age=0 tells the browser to delete it)
+    from app.core.security import SESSION_COOKIE_NAME
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        domain=None,
+    )
+    
+    return {"message": "logged out"}
+
 @router.get("/debug", tags=["auth"])
 async def auth_debug(
     request: Request,

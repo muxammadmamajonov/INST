@@ -63,7 +63,7 @@ function Hero({ lng }: { lng: 'uz' | 'ru' }) {
                 {tCopy(lng, 'cta.tryDemo')} <ArrowRight size={18} />
               </Button>
             </Link>
-            <Link to={`/${lng}/demo`}>
+            <Link to={`/${lng}/contact`}>
               <Button variant="outline" size="lg">
                 {tCopy(lng, 'cta.talkToSales')}
               </Button>
@@ -358,7 +358,7 @@ export function Pricing({ lng, variant = 'full' }: { lng: 'uz' | 'ru'; variant?:
                 )}
 
                 <div className="mt-auto pt-6">
-                  <Link to={p.is_contact_sales ? `/${lng}/demo` : `/${lng}/signup?plan=${p.code}`} className="block">
+                  <Link to={p.is_contact_sales ? `/${lng}/contact` : `/${lng}/signup?plan=${p.code}`} className="block">
                     <Button variant={popular ? 'primary' : 'dark'} block size="md">
                       {p.is_contact_sales
                         ? (lng === 'ru' ? 'Связаться' : 'Bogʻlanish')
@@ -543,7 +543,7 @@ function FinalCta({ lng }: { lng: 'uz' | 'ru' }) {
               {tCopy(lng, 'cta.tryDemo')} <ArrowRight size={18} />
             </Button>
           </Link>
-          <Link to={`/${lng}/demo`}>
+          <Link to={`/${lng}/contact`}>
             <Button variant="outline" size="lg" className="border-white/20 bg-transparent text-white hover:bg-white/5">
               {tCopy(lng, 'cta.talkToSales')}
             </Button>

@@ -13,6 +13,7 @@ from app.config import settings
 from app.core.health import readiness
 from app.core.limits import MaxBodySizeMiddleware
 from app.core.observability import (
+    CSRFValidationMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
     configure_logging,
@@ -24,6 +25,13 @@ from app.core.observability import (
 configure_logging()
 init_sentry()
 logger = logging.getLogger("muddato")
+
+# Enable detailed SQLAlchemy logging during profiling (PROFILING_MODE=true)
+import os
+if os.getenv("PROFILING_MODE") == "true":
+    logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
+    logging.getLogger("sqlalchemy.pool").setLevel(logging.DEBUG)
+    logger.info("profiling.mode enabled — SQLAlchemy query logging activated")
 
 
 @asynccontextmanager
@@ -82,6 +90,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Tenant-Id"],
 )
 # (#88) Reject an oversized request body on its Content-Length before it is read.
+app.add_middleware(CSRFValidationMiddleware)
 app.add_middleware(MaxBodySizeMiddleware)
 # (#70) Baseline security headers on every API response + per-request
 # correlation id. Order: SecurityHeaders is added last so it runs outermost and

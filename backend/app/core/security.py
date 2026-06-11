@@ -24,7 +24,9 @@ from app.db import get_db
 from app.models import User
 
 ALGORITHM = "HS256"
-TOKEN_TTL = timedelta(days=14)
+# (#734) Reduce TTL from 14 days to 1 day — security best practice.
+# Sessions auto-renew on activity; users re-auth every 24h if idle.
+TOKEN_TTL = timedelta(days=1)
 SESSION_COOKIE_NAME = "muddato.session"
 
 bearer = OAuth2PasswordBearer(tokenUrl="/api/auth/telegram", auto_error=False)

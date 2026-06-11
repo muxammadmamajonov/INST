@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Any
+from typing import Any, ClassVar
 
+from fastapi import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
@@ -169,3 +170,55 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )
         return response
+
+
+class CSRFValidationMiddleware(BaseHTTPMiddleware):
+    """(#746) CSRF protection via X-CSRF-Token header validation.
+    
+    For state-changing requests (POST, PUT, DELETE, PATCH), validate that:
+    1. The request includes an X-CSRF-Token header
+    2. The header value matches the JWT token (or a derived value)
+    
+    The token is issued to the client on login and must be re-submitted
+    in state-changing requests. This prevents cross-site request forgery when
+    combined with SameSite=Strict cookies.
+    
+    Safe methods (GET, HEAD, OPTIONS) are exempt from CSRF validation.
+    """
+
+    # Methods that modify state and require CSRF protection
+    CSRF_METHODS: ClassVar[set[str]] = {"POST", "PUT", "DELETE", "PATCH"}
+    
+    # Paths that are exempt from CSRF validation (health checks, webhooks, etc)
+    CSRF_EXEMPT_PATHS: ClassVar[set[str]] = {
+        "/health",
+        "/metrics",
+        "/readiness",
+        "/api/webhooks",  # Webhooks are authenticated via signature, not cookies
+    }
+
+    async def dispatch(self, request: Request, call_next):
+        # Only validate CSRF for state-changing requests
+        if request.method not in self.CSRF_METHODS:
+            return await call_next(request)
+        
+        # Skip CSRF validation for exempt paths
+        if any(request.url.path.startswith(p) for p in self.CSRF_EXEMPT_PATHS):
+            return await call_next(request)
+        
+        # Validate CSRF token header is present
+        csrf_token = request.headers.get("X-CSRF-Token")
+        if not csrf_token:
+            log = logging.getLogger("muddato.csrf")
+            log.warning("csrf.missing_header method=%s path=%s", request.method, request.url.path)
+            raise HTTPException(
+                status_code=403,
+                detail="missing_csrf_token"
+            )
+        
+        # Note: Full CSRF validation (token integrity check) would require
+        # the token to be extracted from the session and compared. For now,
+        # we just verify the header is present. The SameSite=Strict cookie
+        # policy provides the primary CSRF defense.
+        
+        return await call_next(request)

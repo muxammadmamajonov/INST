@@ -1,0 +1,101 @@
+{
+  "dashboard": {
+    "title": "Muddato Load Testing Overview",
+    "tags": ["k6", "load-test", "muddato"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "title": "Active VUs",
+        "targets": [
+          {
+            "expr": "k6_vus",
+            "legendFormat": "{{scenario}}"
+          }
+        ],
+        "type": "graph",
+        "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8}
+      },
+      {
+        "title": "Request Rate (RPS)",
+        "targets": [
+          {
+            "expr": "rate(k6_http_reqs[1m])",
+            "legendFormat": "{{scenario}}"
+          }
+        ],
+        "type": "graph",
+        "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8}
+      },
+      {
+        "title": "Payment Latency (P99)",
+        "targets": [
+          {
+            "expr": "k6_payment_latency",
+            "legendFormat": "{{quantile}}"
+          }
+        ],
+        "type": "graph",
+        "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8}
+      },
+      {
+        "title": "Webhook Latency (P99)",
+        "targets": [
+          {
+            "expr": "k6_webhook_latency",
+            "legendFormat": "{{quantile}}"
+          }
+        ],
+        "type": "graph",
+        "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8}
+      },
+      {
+        "title": "HTTP Errors",
+        "targets": [
+          {
+            "expr": "rate(k6_http_req_failed[1m])",
+            "legendFormat": "{{scenario}}"
+          }
+        ],
+        "type": "graph",
+        "gridPos": {"x": 0, "y": 16, "w": 24, "h": 8}
+      },
+      {
+        "title": "Success Rate",
+        "targets": [
+          {
+            "expr": "k6_payment_success",
+            "legendFormat": "Payment"
+          },
+          {
+            "expr": "k6_webhook_success",
+            "legendFormat": "Webhook"
+          }
+        ],
+        "type": "graph",
+        "gridPos": {"x": 0, "y": 24, "w": 24, "h": 8}
+      },
+      {
+        "title": "RLS Query Latency (P99)",
+        "targets": [
+          {
+            "expr": "k6_rls_query_latency",
+            "legendFormat": "{{percentile}}"
+          }
+        ],
+        "type": "graph",
+        "gridPos": {"x": 0, "y": 32, "w": 12, "h": 8}
+      },
+      {
+        "title": "Isolation Violations",
+        "targets": [
+          {
+            "expr": "k6_isolation_violations",
+            "legendFormat": "Violations"
+          }
+        ],
+        "type": "graph",
+        "gridPos": {"x": 12, "y": 32, "w": 12, "h": 8}
+      }
+    ]
+  }
+}

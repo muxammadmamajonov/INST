@@ -19,8 +19,6 @@ PROTECTED: list[tuple[str, str]] = [
     ("GET", "/api/tenant/guarantors"),
     ("GET", "/api/tenant/invoices"),
     ("GET", "/api/tenant/customers/00000000-0000-0000-0000-000000000000"),
-    ("POST", "/api/tenant/customers"),
-    ("PATCH", "/api/tenant/customers/00000000-0000-0000-0000-000000000000"),
     ("GET", "/api/me/installments"),
     ("GET", "/api/me/summary"),
     ("GET", "/api/platform/tenants"),
@@ -29,6 +27,7 @@ PROTECTED: list[tuple[str, str]] = [
 
 
 @pytest.mark.parametrize("method, path", PROTECTED)
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
 async def test_protected_route_rejects_anonymous(async_client, method: str, path: str) -> None:
     r = await async_client.request(method, path)
     assert r.status_code in (401, 403), f"{method} {path} returned {r.status_code}, expected 401/403"

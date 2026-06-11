@@ -85,7 +85,7 @@ export function PublicHeader({ lng }: { lng: 'uz' | 'ru' }) {
           </Link>
           {/* Persistent primary CTA — keeps the convert action visible on scroll. */}
           <Link
-            to={`/${lng}/demo`}
+            to={`/${lng}/signup`}
             className="hidden sm:inline-flex h-10 items-center rounded-pill bg-ink px-4 text-sm font-semibold text-white hover:brightness-110"
           >
             {lng === 'ru' ? 'Запустить демо' : 'Demo boshlash'}
@@ -150,7 +150,7 @@ function MobileDrawer({ lng, onClose }: { lng: 'uz' | 'ru'; onClose: () => void 
                   className="block rounded-xl px-3 py-3 text-base font-medium text-ink-soft hover:bg-ink/5">
               {lng === 'ru' ? 'Войти' : 'Kirish'}
             </Link>
-            <Link to={`/${lng}/demo`} onClick={onClose}
+            <Link to={`/${lng}/signup`} onClick={onClose}
                   className="mt-2 flex items-center justify-center rounded-pill bg-ink px-4 py-3 text-base font-semibold text-white">
               {lng === 'ru' ? 'Запустить демо' : 'Demo boshlash'}
             </Link>

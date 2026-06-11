@@ -1,0 +1,122 @@
+version: '3.9'
+
+services:
+  # PostgreSQL database
+  postgres:
+    image: postgres:16
+    container_name: muddato-postgres
+    environment:
+      POSTGRES_USER: muddato
+      POSTGRES_PASSWORD: testpassword
+      POSTGRES_DB: muddato_test
+    command:
+      - "postgres"
+      - "-c"
+      - "log_statement=all"
+      - "-c"
+      - "log_min_duration_statement=100"
+      - "-c"
+      - "log_line_prefix=%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h "
+      - "-c"
+      - "log_connections=on"
+      - "-c"
+      - "log_disconnections=on"
+      - "-c"
+      - "shared_preload_libraries=pg_stat_statements"
+      - "-c"
+      - "pg_stat_statements.track=all"
+      - "-c"
+      - "pg_stat_statements.max=10000"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U muddato"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - load-test
+
+  # Redis cache
+  redis:
+    image: redis:7-alpine
+    container_name: muddato-test-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - load-test
+
+  # InfluxDB for metrics collection
+  influxdb:
+    image: influxdb:2.7-alpine
+    container_name: muddato-test-influxdb
+    environment:
+      INFLUXDB_DB: k6
+      INFLUXDB_ADMIN_USER: admin
+      INFLUXDB_ADMIN_PASSWORD: password
+      INFLUX_TOKEN: my-token
+      INFLUX_ORG: myorg
+      INFLUX_BUCKET: mybucket
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    networks:
+      - load-test
+
+  # Grafana for visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: muddato-test-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_USER: admin
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources
+    depends_on:
+      - influxdb
+    networks:
+      - load-test
+
+  # k6 load testing (runs tests)
+  k6:
+    image: grafana/k6:latest
+    container_name: muddato-test-k6
+    environment:
+      K6_OUT: influxdb=http://influxdb:8086/k6
+      API_BASE: http://app:8000
+      WEBHOOK_SECRET: test-webhook-secret
+      CRON_SECRET: test-cron-secret
+    volumes:
+      - .:/scripts
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - load-test
+    profiles:
+      - test
+
+volumes:
+  postgres-data:
+  influxdb-data:
+  grafana-data:
+
+networks:
+  load-test:
+    driver: bridge

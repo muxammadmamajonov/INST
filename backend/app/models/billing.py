@@ -82,3 +82,29 @@ class SequenceCounter(Base):
 
     name: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class WebhookDLQ(Base, TimestampMixin):
+    """Dead-letter queue for failed webhooks (#754).
+
+    When a webhook fails after MAX_WEBHOOK_RETRIES attempts, it's moved here
+    for manual inspection and replay. Tracks:
+    - The original webhook payload (provider, method, form data)
+    - Retry count and error details
+    - Tenant context for audit/replay
+
+    Monitoring: alert when dlq_depth > 0; manual replay via admin endpoint.
+    """
+
+    __tablename__ = "webhook_dlq"
+
+    id: Mapped[uuid_pk]
+    tenant_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("tenants.id", ondelete="SET NULL"), index=True,
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    method: Mapped[str] = mapped_column(String(32), nullable=False)  # "prepare", "complete", etc.
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String(1024))
+    dlq_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)

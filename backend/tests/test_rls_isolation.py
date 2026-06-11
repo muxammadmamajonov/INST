@@ -33,7 +33,7 @@ async def test_rls_customer_read_isolation(migrated_db) -> None:
     """Tenant A (as muddato_app role) cannot read tenant B's customers."""
     from app.db import _rls_set_local_sql
     from app.models import Customer, Tenant
-    from app.models import Base
+    from app.db import Base
 
     # Ensure schema exists.
     async with migrated_db.begin() as conn:
@@ -77,7 +77,7 @@ async def test_rls_payment_read_isolation(migrated_db) -> None:
     """Tenant B (as muddato_app role) cannot read tenant A's payments."""
     from app.db import _rls_set_local_sql
     from app.models import Customer, Payment, Tenant
-    from app.models import Base
+    from app.db import Base
 
     # Ensure schema exists.
     async with migrated_db.begin() as conn:
@@ -135,7 +135,7 @@ async def test_rls_installment_read_isolation(migrated_db) -> None:
     """Cross-tenant installment read is blocked by RLS."""
     from app.db import _rls_set_local_sql
     from app.models import Customer, Installment, Tenant
-    from app.models import Base
+    from app.db import Base
 
     async with migrated_db.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -190,7 +190,7 @@ async def test_rls_notification_read_isolation(migrated_db) -> None:
     """Cross-tenant notification read is blocked by RLS."""
     from app.db import _rls_set_local_sql
     from app.models import Customer, Notification, NotificationChannel, Tenant
-    from app.models import Base
+    from app.db import Base
 
     async with migrated_db.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -251,7 +251,7 @@ async def test_rls_write_isolation_insert_blocked(migrated_db) -> None:
     """Tenant A (as muddato_app) cannot INSERT a row with tenant_b's tenant_id."""
     from app.db import _rls_set_local_sql
     from app.models import Customer, Tenant
-    from app.models import Base
+    from app.db import Base
 
     async with migrated_db.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -302,7 +302,7 @@ async def test_rls_write_isolation_update_blocked(migrated_db) -> None:
     """Tenant A (as muddato_app) cannot UPDATE a row to belong to tenant_b."""
     from app.db import _rls_set_local_sql
     from app.models import Customer, Tenant
-    from app.models import Base
+    from app.db import Base
 
     async with migrated_db.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -345,7 +345,7 @@ async def test_rls_write_isolation_update_blocked(migrated_db) -> None:
 async def test_rls_postgres_bypass_still_works(migrated_db) -> None:
     """The postgres role (which has BYPASSRLS) can read all rows regardless of RLS."""
     from app.models import Customer, Tenant
-    from app.models import Base
+    from app.db import Base
 
     async with migrated_db.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
