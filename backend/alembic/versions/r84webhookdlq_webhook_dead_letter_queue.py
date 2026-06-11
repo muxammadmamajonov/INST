@@ -35,9 +35,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
     )
-    op.create_index("ix_webhook_dlq_tenant_id", "webhook_dlq", ["tenant_id"])
-    op.create_index("ix_webhook_dlq_provider", "webhook_dlq", ["provider"])
-    op.create_index("ix_webhook_dlq_dlq_at", "webhook_dlq", ["dlq_at"])
 
     # Tenant-isolation RLS (same policy as r83/r73)
     op.execute("ALTER TABLE webhook_dlq ENABLE ROW LEVEL SECURITY")
