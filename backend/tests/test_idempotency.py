@@ -200,3 +200,58 @@ class TestConcurrencyScenarios:
         assert all(r == results[0] for r in results)
         # Operation executed once (others got cached result)
         assert call_count == 1
+
+
+class TestTenantIsolation:
+    """Test tenant isolation in idempotency keys (#750)."""
+
+    @pytest.mark.asyncio
+    async def test_same_operation_different_tenants_different_keys(self) -> None:
+        """Same operation on different tenants produces different keys."""
+        key1 = await idempotency_key(
+            scope="subscription",
+            operation="cancel",
+            entity_id="sub-123",
+            tenant_id="tenant-1",
+        )
+        key2 = await idempotency_key(
+            scope="subscription",
+            operation="cancel",
+            entity_id="sub-123",
+            tenant_id="tenant-2",
+        )
+        assert key1 != key2
+        assert "tenant-1" in key1
+        assert "tenant-2" in key2
+
+    @pytest.mark.asyncio
+    async def test_key_format_with_tenant(self) -> None:
+        """Key format includes tenant when provided."""
+        key = await idempotency_key(
+            scope="sub",
+            operation="cancel",
+            entity_id="123",
+            tenant_id="tenant-abc",
+        )
+        assert key == "tenant-abc:sub:cancel:123"
+
+    @pytest.mark.asyncio
+    async def test_key_format_without_tenant(self) -> None:
+        """Key format is unchanged when tenant_id is None."""
+        key = await idempotency_key(
+            scope="sub",
+            operation="cancel",
+            entity_id="123",
+            tenant_id=None,
+        )
+        assert key == "sub:cancel:123"
+
+    @pytest.mark.asyncio
+    async def test_backward_compatibility_no_tenant(self) -> None:
+        """Existing keys without tenant_id still work."""
+        key = await idempotency_key(
+            scope="payment",
+            operation="process",
+            entity_id="pay-456",
+        )
+        assert key == "payment:process:pay-456"

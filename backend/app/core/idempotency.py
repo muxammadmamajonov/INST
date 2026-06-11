@@ -27,13 +27,27 @@ async def idempotency_key(
     scope: str,
     operation: str,
     entity_id: str,
+    tenant_id: str | None = None,
 ) -> str:
     """Generate a unique idempotency key from scope + operation + entity.
 
+    For multi-tenant deployments, include tenant_id to avoid collisions.
+    Keys are tenant-scoped: "tenant:scope:operation:entity_id"
+
     Example:
-        idempotency_key(scope="subscription", operation="cancel", entity_id="123-456")
-        → "sub:cancel:123-456"
+        idempotency_key(
+            scope="subscription", 
+            operation="cancel", 
+            entity_id="sub-123",
+            tenant_id="tenant-456"
+        )
+        → "tenant-456:subscription:cancel:sub-123"
+    
+    Without tenant_id (for single-tenant operations):
+        → "subscription:cancel:sub-123"
     """
+    if tenant_id:
+        return f"{tenant_id}:{scope}:{operation}:{entity_id}"
     return f"{scope}:{operation}:{entity_id}"
 
 
