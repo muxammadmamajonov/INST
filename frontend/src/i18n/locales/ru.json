@@ -222,6 +222,7 @@
     "add": "Добавить карту"
   },
   "client": {
+    "payInstructions": "Реквизиты для оплаты",
     "paymentRejected": "Платёж отклонён — попробуйте другой способ или напишите @MuddatoSupport",
     "paymentRefunded": "Платёж возвращён — попробуйте другой способ или напишите @MuddatoSupport",
     "confirmPayTitle": "Подтвердите оплату",

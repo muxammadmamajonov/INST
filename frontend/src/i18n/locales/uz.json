@@ -218,6 +218,7 @@
     "add": "Karta qo'shish"
   },
   "client": {
+    "payInstructions": "To'lov rekvizitlari",
     "paymentRejected": "To'lov rad etildi — boshqa usul bilan urinib ko'ring yoki @MuddatoSupport bilan bog'laning",
     "paymentRefunded": "To'lov qaytarildi — boshqa usul bilan urinib ko'ring yoki @MuddatoSupport bilan bog'laning",
     "confirmPayTitle": "To'lovni tasdiqlang",

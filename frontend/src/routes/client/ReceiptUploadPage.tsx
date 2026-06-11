@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
 import { api } from '@/lib/api';
+import { CardInstructions } from '@/components/ui/CardInstructions';
 import { apiErrorMessage } from '@/lib/errors';
 import { money } from '@/lib/format';
 import { formatMoney, MONEY_MAX } from '@/components/ui/FormFields';
@@ -26,6 +27,17 @@ export default function ClientReceiptUploadPage() {
   const locale = (i18n.language?.startsWith('ru') ? 'ru' : 'uz') as 'uz' | 'ru';
   const nav = useNavigate();
   const inst = useMyInstallment(id);
+
+  // (#369) The tenant's card/transfer details — fetched here too (not passed
+  // via URL) so a direct Telegram deep link to this page still shows where to
+  // pay before asking for the receipt photo. Non-blocking enhancement.
+  const [cardInstructions, setCardInstructions] = useState<string | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    api.get<{ card_instructions: string | null }>(`/me/installments/${id}/payment-methods`)
+      .then((r) => setCardInstructions(r.data.card_instructions))
+      .catch(() => { /* panel is optional — upload still works without it */ });
+  }, [id]);
 
   const [amount, setAmount] = useState<string>(params.get('amount') ?? '');
   const [file, setFile] = useState<File | null>(null);
@@ -147,6 +159,13 @@ export default function ClientReceiptUploadPage() {
              'Do\'konda naqd to\'laganingizda olingan chek rasmini yuboring. Do\'kon egasi tasdiqlagach, qarz qoldiq yangilanadi.')}
         </p>
       </header>
+
+      {/* (#369) Where/how to pay — before the proof-of-payment ask. */}
+      {cardInstructions && (
+        <div className="mb-4">
+          <CardInstructions text={cardInstructions} />
+        </div>
+      )}
 
       {/* Amount */}
       <div className="mb-4 rounded-card border border-line bg-surface p-4">
