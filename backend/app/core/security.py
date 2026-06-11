@@ -1,4 +1,11 @@
-"""JWT session tokens — short-lived bearer issued after Telegram login."""
+"""JWT session tokens — short-lived bearer issued after Telegram login.
+
+(#P1-A) Tokens are now issued in both:
+1. HttpOnly cookie (muddato.session) for browser clients — XSS-proof
+2. Response body (LoginResponse.token) for non-browser clients (SDKs, CLIs)
+
+Extraction is cookie-first: browser sends cookie automatically; SDKs use bearer token.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -6,7 +13,7 @@ import hmac
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy import select
@@ -18,6 +25,7 @@ from app.models import User
 
 ALGORITHM = "HS256"
 TOKEN_TTL = timedelta(days=14)
+SESSION_COOKIE_NAME = "muddato.session"
 
 bearer = OAuth2PasswordBearer(tokenUrl="/api/auth/telegram", auto_error=False)
 
@@ -58,8 +66,45 @@ def decode_token(token: str) -> dict[str, Any]:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid_token") from e
 
 
+def set_session_cookie(response: Response, token: str) -> None:
+    """Set an HttpOnly session cookie with OWASP-recommended settings.
+    
+    (#P1-A) HttpOnly prevents XSS from reading the token; Secure ensures
+    HTTPS-only transmission in production; SameSite=Strict blocks CSRF.
+    """
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=int(TOKEN_TTL.total_seconds()),
+        secure=settings.is_production,  # HTTPS-only in production
+        httponly=True,  # XSS-proof: JS cannot read this cookie
+        samesite="strict",  # CSRF protection
+        domain=None,  # Let the browser infer from request
+        path="/",
+    )
+
+
+async def extract_token_from_request(
+    cookie_token: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    bearer_token: Annotated[str | None, Depends(bearer)] = None,
+) -> str | None:
+    """Extract JWT from cookie (primary) or bearer token (fallback).
+    
+    Browser clients send the cookie automatically; non-browser clients
+    (SDKs, CLIs, scripts) can use the Authorization: Bearer header.
+    """
+    # Cookie takes precedence — it's how browsers send the token
+    if cookie_token:
+        return cookie_token
+    # Fallback to bearer token for non-browser clients
+    if bearer_token:
+        return bearer_token
+    # No token found
+    return None
+
+
 async def current_user(
-    token: Annotated[str | None, Depends(bearer)],
+    token: Annotated[str | None, Depends(extract_token_from_request)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
     import logging
