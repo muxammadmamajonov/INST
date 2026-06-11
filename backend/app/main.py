@@ -26,6 +26,13 @@ configure_logging()
 init_sentry()
 logger = logging.getLogger("muddato")
 
+# Enable detailed SQLAlchemy logging during profiling (PROFILING_MODE=true)
+import os
+if os.getenv("PROFILING_MODE") == "true":
+    logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
+    logging.getLogger("sqlalchemy.pool").setLevel(logging.DEBUG)
+    logger.info("profiling.mode enabled — SQLAlchemy query logging activated")
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):

@@ -3,14 +3,32 @@ version: '3.9'
 services:
   # PostgreSQL database
   postgres:
-    image: postgres:16-alpine
-    container_name: muddato-test-postgres
+    image: postgres:16
+    container_name: muddato-postgres
     environment:
       POSTGRES_USER: muddato
       POSTGRES_PASSWORD: testpassword
       POSTGRES_DB: muddato_test
+    command:
+      - "postgres"
+      - "-c"
+      - "log_statement=all"
+      - "-c"
+      - "log_min_duration_statement=100"
+      - "-c"
+      - "log_line_prefix=%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h "
+      - "-c"
+      - "log_connections=on"
+      - "-c"
+      - "log_disconnections=on"
+      - "-c"
+      - "shared_preload_libraries=pg_stat_statements"
+      - "-c"
+      - "pg_stat_statements.track=all"
+      - "-c"
+      - "pg_stat_statements.max=10000"
     ports:
-      - "5432:6000"
+      - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
