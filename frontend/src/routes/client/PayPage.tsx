@@ -7,6 +7,7 @@ import {
   Loader2, RefreshCw, ShoppingBag,
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
 import { money } from '@/lib/format';
@@ -156,9 +157,16 @@ export default function ClientPayPage() {
 
   // ── render ──────────────────────────────────────────────────────────
   if (inst.isLoading) {
+    // (#365) Page-shaped skeleton: back chip, amount card, three method rows.
     return (
-      <div className="grid min-h-[40vh] place-items-center">
-        <Loader2 className="animate-spin text-accent" size={24} />
+      <div className="mx-auto w-full max-w-[420px]" role="status" aria-busy="true">
+        <Skeleton className="h-9 w-24 rounded-lg" />
+        <Skeleton className="mt-3 h-40 w-full rounded-card" />
+        <div className="mt-5 space-y-2">
+          <Skeleton className="h-14 w-full rounded-card" />
+          <Skeleton className="h-14 w-full rounded-card" />
+          <Skeleton className="h-14 w-full rounded-card" />
+        </div>
       </div>
     );
   }

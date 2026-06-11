@@ -2,9 +2,10 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeft, Check, ChevronRight, Clock, CreditCard, FileText,
-  Loader2, MapPin, Phone, Receipt, Send, ShoppingBag, TrendingDown,
+  MapPin, Phone, Receipt, Send, ShoppingBag, TrendingDown,
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
+import { Skeleton, SkeletonList } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -25,9 +26,13 @@ export default function ClientInstallmentDetailPage() {
   const nav = useNavigate();
 
   if (q.isLoading) {
+    // (#365) Structural skeleton mirroring the page (back chip, dark hero,
+    // schedule rows) — stable layout, no content jump when data lands.
     return (
-      <div className="grid min-h-[40vh] place-items-center">
-        <Loader2 className="animate-spin text-accent" size={24} />
+      <div className="mx-auto w-full max-w-[440px]" role="status" aria-busy="true">
+        <Skeleton className="h-9 w-24 rounded-lg" />
+        <Skeleton className="mt-3 h-44 w-full rounded-card" />
+        <SkeletonList rows={4} className="mt-5" />
       </div>
     );
   }

@@ -6,6 +6,7 @@ import {
   Loader2, TrendingDown,
 } from 'lucide-react';
 import { useMyInstallment } from '@/lib/queries';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
 import { money } from '@/lib/format';
@@ -77,7 +78,16 @@ export default function ClientPayoffPage() {
     });
   };
 
-  if (inst.isLoading) return <div className="grid min-h-[40vh] place-items-center"><Loader2 className="animate-spin text-accent" /></div>;
+  if (inst.isLoading) {
+    // (#365) Page-shaped skeleton: back chip, header, quote card.
+    return (
+      <div className="mx-auto w-full max-w-[420px]" role="status" aria-busy="true">
+        <Skeleton className="h-9 w-24 rounded-lg" />
+        <Skeleton className="mt-3 h-12 w-2/3" />
+        <Skeleton className="mt-4 h-48 w-full rounded-card" />
+      </div>
+    );
+  }
   if (!inst.data) return <div className="py-16 text-center text-sm text-muted">{t('client.notFound', 'Topilmadi')}</div>;
 
   return (
@@ -98,8 +108,9 @@ export default function ClientPayoffPage() {
       )}
 
       {!quote && !quoteErr && (
-        <div className="grid min-h-[30vh] place-items-center">
-          <Loader2 className="animate-spin text-accent" size={22} />
+        <div className="space-y-3" role="status" aria-busy="true">
+          <Skeleton className="h-32 w-full rounded-card" />
+          <Skeleton className="h-24 w-full rounded-card" />
         </div>
       )}
 

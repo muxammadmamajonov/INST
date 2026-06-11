@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Bell, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
+import { Skeleton, SkeletonList } from '@/components/ui/Skeleton';
 import { useSession } from '@/store/session';
 import {
   useMyInstallments, useMySummary, useMyNotifications, type MyInstallmentRow, type NotificationRow,
@@ -77,9 +78,13 @@ export default function ClientHomePage() {
           {t('client.nextPayment', 'Keyingi to\'lov')}
         </div>
 
+        {/* (#365) Hero-shaped skeleton instead of a spinner — the amount and
+            subtitle land without a layout jump. White-tinted to read on the
+            accent background. */}
         {summary.isLoading && (
-          <div className="mt-4 flex items-center gap-2 text-sm text-white/80">
-            <Loader2 size={14} className="animate-spin" /> {t('common.loading')}
+          <div className="mt-4 space-y-3" role="status" aria-busy="true">
+            <Skeleton className="h-10 w-2/3 bg-white/25" />
+            <Skeleton className="h-3.5 w-1/2 bg-white/20" />
           </div>
         )}
 
@@ -159,11 +164,7 @@ export default function ClientHomePage() {
           </span>
         </div>
 
-        {open.isLoading && (
-          <div className="rounded-card border border-dashed border-line bg-surface p-6 text-center text-sm text-muted">
-            <Loader2 className="mx-auto animate-spin" size={16} />
-          </div>
-        )}
+        {open.isLoading && <SkeletonList rows={2} />}
         {open.data && open.data.length === 0 && (
           <div className="rounded-card border border-dashed border-line bg-surface p-6 text-center text-sm text-muted">
             {t('client.noInstallmentsYet', 'Hozircha aktiv kreditingiz yo\'q.')}
