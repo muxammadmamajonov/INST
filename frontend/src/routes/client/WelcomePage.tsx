@@ -65,8 +65,11 @@ export default function ClientWelcomePage() {
     return <BusinessWizard locale={locale} onCancel={() => setShowBiz(false)} />;
   }
 
+  // (#379) Match the peer client pages' 440px column — the previous 640px width
+  // and sm: row layouts targeted a desktop breakpoint that never fires inside
+  // Telegram Mini-App frames and broke the persona-card rhythm.
   return (
-    <div className="mx-auto w-full max-w-[640px]">
+    <div className="mx-auto w-full max-w-[440px]">
       <header className="mb-8 text-center sm:text-left">
         <div className="text-[28px] font-semibold tracking-tight">
           {t('welcome.greeting', { name: me?.firstName ?? '' })}
@@ -79,36 +82,36 @@ export default function ClientWelcomePage() {
 
       <div className="grid gap-4">
         {/* Card 1 — Customer */}
-        <article className="card flex flex-col p-6 sm:flex-row sm:items-center sm:gap-5">
+        <article className="card flex flex-col p-6">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[color:var(--c-accent-soft)] text-accent">
             <ShoppingBag size={22} />
           </span>
-          <div className="mt-3 min-w-0 flex-1 sm:mt-0">
+          <div className="mt-3 min-w-0 flex-1">
             <h3 className="text-[17px] font-semibold tracking-tight">{t('welcome.customer.title')}</h3>
             <p className="mt-1 text-sm text-ink-soft">{t('welcome.customer.body')}</p>
           </div>
           <a
             href={`https://t.me/${SUPPORT_USERNAME}`}
             target="_blank" rel="noreferrer"
-            className="mt-4 inline-flex h-10 items-center justify-center gap-1 rounded-pill border border-line bg-surface px-4 text-[13px] font-medium text-ink-soft hover:bg-ink/5 sm:mt-0 sm:shrink-0"
+            className="mt-4 inline-flex h-10 items-center justify-center gap-1 rounded-pill border border-line bg-surface px-4 text-[13px] font-medium text-ink-soft hover:bg-ink/5"
           >
             {t('welcome.customer.cta')} <ArrowRight size={14} />
           </a>
         </article>
 
         {/* Card 2 — Business owner (primary CTA) */}
-        <article className="rounded-card bg-ink text-white p-6 flex flex-col sm:flex-row sm:items-center sm:gap-5">
+        <article className="rounded-card bg-ink text-white p-6 flex flex-col">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/10 text-accent">
             <Briefcase size={22} />
           </span>
-          <div className="mt-3 min-w-0 flex-1 sm:mt-0">
+          <div className="mt-3 min-w-0 flex-1">
             <h3 className="text-[17px] font-semibold tracking-tight">{t('welcome.business.title')}</h3>
             <p className="mt-1 text-sm text-white/70">{t('welcome.business.body')}</p>
           </div>
           <Button
             variant="primary"
             size="md"
-            className="mt-4 sm:mt-0 sm:shrink-0"
+            className="mt-4"
             onClick={() => setShowBiz(true)}
           >
             {t('welcome.business.cta')} <ArrowRight size={14} />
@@ -116,18 +119,18 @@ export default function ClientWelcomePage() {
         </article>
 
         {/* Card 3 — Staff */}
-        <article className="card flex flex-col p-6 sm:flex-row sm:items-center sm:gap-5">
+        <article className="card flex flex-col p-6">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-cream text-ink">
             <Users size={22} />
           </span>
-          <div className="mt-3 min-w-0 flex-1 sm:mt-0">
+          <div className="mt-3 min-w-0 flex-1">
             <h3 className="text-[17px] font-semibold tracking-tight">{t('welcome.staff.title')}</h3>
             <p className="mt-1 text-sm text-ink-soft">{t('welcome.staff.body')}</p>
           </div>
           <a
             href={`https://t.me/${SUPPORT_USERNAME}`}
             target="_blank" rel="noreferrer"
-            className="mt-4 inline-flex h-10 items-center justify-center gap-1 rounded-pill border border-line bg-surface px-4 text-[13px] font-medium text-ink-soft hover:bg-ink/5 sm:mt-0 sm:shrink-0"
+            className="mt-4 inline-flex h-10 items-center justify-center gap-1 rounded-pill border border-line bg-surface px-4 text-[13px] font-medium text-ink-soft hover:bg-ink/5"
           >
             <MessageCircle size={14} /> {t('welcome.staff.cta')}
           </a>
