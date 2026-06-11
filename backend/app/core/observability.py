@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Any
+from typing import Any, ClassVar
 
+from fastapi import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
 from app.config import settings
-from fastapi import HTTPException
 
 log = logging.getLogger("muddato.observability")
 
@@ -187,10 +187,10 @@ class CSRFValidationMiddleware(BaseHTTPMiddleware):
     """
 
     # Methods that modify state and require CSRF protection
-    CSRF_METHODS = {"POST", "PUT", "DELETE", "PATCH"}
+    CSRF_METHODS: ClassVar[set[str]] = {"POST", "PUT", "DELETE", "PATCH"}
     
     # Paths that are exempt from CSRF validation (health checks, webhooks, etc)
-    CSRF_EXEMPT_PATHS = {
+    CSRF_EXEMPT_PATHS: ClassVar[set[str]] = {
         "/health",
         "/metrics",
         "/readiness",
